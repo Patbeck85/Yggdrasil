@@ -2,6 +2,7 @@
 name = "rathena-tools"
 description = "rAthena CLI tools: yaml2sql, csv2yaml, mapcache, adduser"
 version = "0.1.0"
+license = "MIT"
 edition = "2021"
 
 [dependencies]

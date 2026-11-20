@@ -2,6 +2,7 @@
 name = "rathena-map"
 description = "rAthena map server (port 5121)"
 version = "0.1.0"
+license = "MIT"
 edition = "2021"
 
 [dependencies]
