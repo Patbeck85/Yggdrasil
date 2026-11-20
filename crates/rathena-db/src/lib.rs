@@ -28,9 +28,16 @@ pub mod error;
 /// YAML database loader with layer precedence.
 pub mod yaml_loader;
 
+/// Static game database types (Item, Mob, Skill, Job, Pet, etc.).
+pub mod static_db;
+
 pub use error::{DbError, DbResult};
 pub use pool::{PoolBuilder, PoolConfig, PoolStats, ResilientPool, RetryConfig};
 pub use schema::{run_migrations, MigrationRecord, SchemaManager, SCHEMA_VERSION};
+pub use static_db::{
+    AchievementDb, BarterDb, CastleDb, CombosDb, ElementalDb, EnchantGradeDb, HomunculusDb, InstanceDb, ItemDb, JobDb,
+    MercenaryDb, MobDb, PetDb, QuestDb, RandomOptDb, ReformDb, RuneTabletDb, SkillDb, StatusDb, StylistDb, ZoneDb,
+};
 pub use yaml_loader::{load_yaml_db, YamlDb, YamlDbConfig, YamlEntry, YamlHeader};
 
 /// Initializes the database connection pool and runs migrations.

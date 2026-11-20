@@ -282,13 +282,11 @@ where
 
     /// Loads a single YAML file.
     fn load_file(path: &Path) -> DbResult<(YamlHeader, BTreeMap<T, Value>)> {
-        let content = std::fs::read_to_string(path).map_err(|e| {
-            DbError::Serialization(format!("Failed to read {}: {}", path.display(), e))
-        })?;
+        let content = std::fs::read_to_string(path)
+            .map_err(|e| DbError::Serialization(format!("Failed to read {}: {}", path.display(), e)))?;
 
-        let value: Value = serde_yaml::from_str(&content).map_err(|e| {
-            DbError::Serialization(format!("Failed to parse YAML {}: {}", path.display(), e))
-        })?;
+        let value: Value = serde_yaml::from_str(&content)
+            .map_err(|e| DbError::Serialization(format!("Failed to parse YAML {}: {}", path.display(), e)))?;
 
         // Extract header
         let header: YamlHeader = serde_yaml::from_value(value.get("Header").cloned().unwrap_or_default())
@@ -296,9 +294,8 @@ where
 
         // Extract body - deserialize as HashMap<T, Value> where key is ID and value is entry data (with Copy/Clear)
         let body_value = value.get("Body").cloned().unwrap_or_default();
-        let body_map: HashMap<T, Value> = serde_yaml::from_value(body_value).map_err(|e| {
-            DbError::Serialization(format!("Invalid Body in {}: {}", path.display(), e))
-        })?;
+        let body_map: HashMap<T, Value> = serde_yaml::from_value(body_value)
+            .map_err(|e| DbError::Serialization(format!("Invalid Body in {}: {}", path.display(), e)))?;
         let body: BTreeMap<T, Value> = body_map.into_iter().collect();
 
         Ok((header, body))
@@ -519,8 +516,8 @@ Body:
         let temp_dir = TempDir::new().expect("Failed to create temp dir");
         create_test_db_structure(&temp_dir).expect("Failed to create test DB structure");
 
-        let db: YamlDb<TestId> = YamlDb::load(YamlDbConfig::new(temp_dir.path()))
-            .expect("Failed to load YAML database");
+        let db: YamlDb<TestId> =
+            YamlDb::load(YamlDbConfig::new(temp_dir.path())).expect("Failed to load YAML database");
 
         assert_eq!(db.len(), 4);
 
@@ -550,8 +547,8 @@ Body:
         let temp_dir = TempDir::new().expect("Failed to create temp dir");
         create_test_db_structure(&temp_dir).expect("Failed to create test DB structure");
 
-        let db: YamlDb<TestId> = YamlDb::load(YamlDbConfig::new(temp_dir.path()))
-            .expect("Failed to load YAML database");
+        let db: YamlDb<TestId> =
+            YamlDb::load(YamlDbConfig::new(temp_dir.path())).expect("Failed to load YAML database");
 
         let header = db.header().expect("Header should exist");
         assert_eq!(header.db_type, "item_db");
@@ -561,8 +558,7 @@ Body:
     #[test]
     fn test_copy_circular_detection() {
         let temp_dir = TempDir::new().expect("Failed to create temp dir");
-        fs::create_dir_all(temp_dir.path().join("import"))
-            .expect("Failed to create import dir");
+        fs::create_dir_all(temp_dir.path().join("import")).expect("Failed to create import dir");
 
         // Circular copy: 1001 -> 1002 -> 1001
         fs::write(
@@ -579,7 +575,8 @@ Body:
     Copy: 1001
     Name: "B"
 "#,
-        ).expect("Failed to write test YAML file");
+        )
+        .expect("Failed to write test YAML file");
 
         let result: DbResult<YamlDb<TestId>> = YamlDb::load(YamlDbConfig::new(temp_dir.path()));
         assert!(result.is_err());
@@ -590,8 +587,7 @@ Body:
     #[test]
     fn test_clear_removes_fields() {
         let temp_dir = TempDir::new().expect("Failed to create temp dir");
-        fs::create_dir_all(temp_dir.path().join("import"))
-            .expect("Failed to create import dir");
+        fs::create_dir_all(temp_dir.path().join("import")).expect("Failed to create import dir");
 
         fs::write(
             temp_dir.path().join("import/item.yml"),
@@ -606,10 +602,11 @@ Body:
     Extra: "keep"
     Clear: ["Value"]
 "#,
-        ).expect("Failed to write test YAML file");
+        )
+        .expect("Failed to write test YAML file");
 
-        let db: YamlDb<TestId> = YamlDb::load(YamlDbConfig::new(temp_dir.path()))
-            .expect("Failed to load YAML database");
+        let db: YamlDb<TestId> =
+            YamlDb::load(YamlDbConfig::new(temp_dir.path())).expect("Failed to load YAML database");
         let entry = db.get(&TestId(1001)).expect("Entry 1001 should exist");
         assert_eq!(entry["Name"], "Test");
         assert!(entry.get("Value").is_none()); // Cleared
@@ -622,8 +619,7 @@ Body:
         struct StringId(String);
 
         let temp_dir = TempDir::new().expect("Failed to create temp dir");
-        fs::create_dir_all(temp_dir.path().join("import"))
-            .expect("Failed to create import dir");
+        fs::create_dir_all(temp_dir.path().join("import")).expect("Failed to create import dir");
 
         fs::write(
             temp_dir.path().join("import/skill.yml"),
@@ -639,16 +635,21 @@ Body:
     Copy: "AL_HEAL"
     Name: "Fire Bolt"
 "#,
-        ).expect("Failed to write test YAML file");
+        )
+        .expect("Failed to write test YAML file");
 
-        let db: YamlDb<StringId> = YamlDb::load(YamlDbConfig::new(temp_dir.path()))
-            .expect("Failed to load YAML database");
+        let db: YamlDb<StringId> =
+            YamlDb::load(YamlDbConfig::new(temp_dir.path())).expect("Failed to load YAML database");
         assert_eq!(db.len(), 2);
 
-        let heal = db.get(&StringId("AL_HEAL".to_string())).expect("Entry AL_HEAL should exist");
+        let heal = db
+            .get(&StringId("AL_HEAL".to_string()))
+            .expect("Entry AL_HEAL should exist");
         assert_eq!(heal["Name"], "Heal");
 
-        let firebolt = db.get(&StringId("MG_FIREBOLT".to_string())).expect("Entry MG_FIREBOLT should exist");
+        let firebolt = db
+            .get(&StringId("MG_FIREBOLT".to_string()))
+            .expect("Entry MG_FIREBOLT should exist");
         assert_eq!(firebolt["Name"], "Fire Bolt");
         assert_eq!(firebolt["Level"], 10); // Copied from AL_HEAL
     }
@@ -665,8 +666,8 @@ Body:
     fn test_empty_layers() {
         let temp_dir = TempDir::new().expect("Failed to create temp dir");
         // Only create the root, no layer dirs
-        let db: YamlDb<TestId> = YamlDb::load(YamlDbConfig::new(temp_dir.path()))
-            .expect("Failed to load YAML database");
+        let db: YamlDb<TestId> =
+            YamlDb::load(YamlDbConfig::new(temp_dir.path())).expect("Failed to load YAML database");
         assert!(db.is_empty());
         assert!(db.header().is_none());
     }
@@ -674,8 +675,7 @@ Body:
     #[test]
     fn test_missing_body_section() {
         let temp_dir = TempDir::new().expect("Failed to create temp dir");
-        fs::create_dir_all(temp_dir.path().join("import"))
-            .expect("Failed to create import dir");
+        fs::create_dir_all(temp_dir.path().join("import")).expect("Failed to create import dir");
 
         // File with Header but no Body
         fs::write(
@@ -685,10 +685,11 @@ Header:
   Type: "item_db"
   Version: 1
 "#,
-        ).expect("Failed to write test YAML file");
+        )
+        .expect("Failed to write test YAML file");
 
-        let db: YamlDb<TestId> = YamlDb::load(YamlDbConfig::new(temp_dir.path()))
-            .expect("Failed to load YAML database");
+        let db: YamlDb<TestId> =
+            YamlDb::load(YamlDbConfig::new(temp_dir.path())).expect("Failed to load YAML database");
         assert!(db.is_empty());
         let header = db.header().expect("Header should exist");
         assert_eq!(header.version, 1);
@@ -697,10 +698,8 @@ Header:
     #[test]
     fn test_custom_layers() {
         let temp_dir = TempDir::new().expect("Failed to create temp dir");
-        fs::create_dir_all(temp_dir.path().join("custom1"))
-            .expect("Failed to create custom1 dir");
-        fs::create_dir_all(temp_dir.path().join("custom2"))
-            .expect("Failed to create custom2 dir");
+        fs::create_dir_all(temp_dir.path().join("custom1")).expect("Failed to create custom1 dir");
+        fs::create_dir_all(temp_dir.path().join("custom2")).expect("Failed to create custom2 dir");
 
         fs::write(
             temp_dir.path().join("custom1/item.yml"),
@@ -712,7 +711,8 @@ Body:
   1001:
     Name: "First"
 "#,
-        ).expect("Failed to write test YAML file");
+        )
+        .expect("Failed to write test YAML file");
 
         fs::write(
             temp_dir.path().join("custom2/item.yml"),
@@ -726,15 +726,17 @@ Body:
   1002:
     Name: "Third"
 "#,
-        ).expect("Failed to write test YAML file");
+        )
+        .expect("Failed to write test YAML file");
 
-        let config = YamlDbConfig::new(temp_dir.path())
-            .with_layers(vec!["custom1".to_string(), "custom2".to_string()]);
+        let config = YamlDbConfig::new(temp_dir.path()).with_layers(vec!["custom1".to_string(), "custom2".to_string()]);
 
-        let db: YamlDb<TestId> = YamlDb::load(config)
-            .expect("Failed to load YAML database");
+        let db: YamlDb<TestId> = YamlDb::load(config).expect("Failed to load YAML database");
         assert_eq!(db.len(), 2);
-        assert_eq!(db.get(&TestId(1001)).expect("Entry 1001 should exist")["Name"], "Second");
+        assert_eq!(
+            db.get(&TestId(1001)).expect("Entry 1001 should exist")["Name"],
+            "Second"
+        );
         assert_eq!(db.get(&TestId(1002)).expect("Entry 1002 should exist")["Name"], "Third");
         let header = db.header().expect("Header should exist");
         assert_eq!(header.version, 2);
