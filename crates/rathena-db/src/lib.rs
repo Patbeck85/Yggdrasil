@@ -16,17 +16,68 @@
     rust_2018_idioms
 )]
 
-/// Placeholder for database connection pool initialization.
-pub async fn init_pool(_database_url: &str) -> Result<(), String> {
-    Err("DB pool not yet implemented (WP-2.1)".to_string())
+/// Database connection pool with auto-reconnect and deadlock retry.
+pub mod pool;
+
+/// Schema migration manager.
+pub mod schema;
+
+/// Error types for the database layer.
+pub mod error;
+
+pub use error::{DbError, DbResult};
+pub use pool::{PoolBuilder, PoolConfig, PoolStats, ResilientPool, RetryConfig};
+pub use schema::{run_migrations, MigrationRecord, SchemaManager, SCHEMA_VERSION};
+
+/// Initializes the database connection pool and runs migrations.
+///
+/// This is the main entry point for setting up the database layer.
+/// It creates a `ResilientPool` with the given configuration and applies
+/// all pending migrations automatically.
+///
+/// # Errors
+/// Returns `DbError` if pool creation or migration fails.
+pub async fn init_pool(config: PoolConfig) -> DbResult<ResilientPool> {
+    let pool = ResilientPool::new(config).await?;
+    let manager = SchemaManager::new(pool);
+    manager.initialize().await?;
+    Ok(manager.pool().clone())
+}
+
+/// Initializes the database with default configuration from environment.
+///
+/// Reads `DATABASE_URL` from environment, or uses the provided default.
+/// Runs all migrations automatically.
+///
+/// # Errors
+/// Returns `DbError` if pool creation or migration fails.
+pub async fn init_pool_from_env(default_url: &str) -> DbResult<ResilientPool> {
+    let database_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| default_url.to_string());
+    let config = PoolConfig {
+        database_url,
+        ..Default::default()
+    };
+    init_pool(config).await
+}
+
+/// Convenience function to create a pool builder with sensible defaults.
+#[must_use]
+pub fn pool_builder() -> PoolBuilder {
+    PoolBuilder::new()
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use rathena_common::TARGET_PACKETVER;
 
     #[test]
     fn target_packetver_is_20260219() {
         assert_eq!(TARGET_PACKETVER, 20260219);
+    }
+
+    #[test]
+    fn schema_version_matches_migrations() {
+        assert_eq!(SCHEMA_VERSION, 3);
     }
 }

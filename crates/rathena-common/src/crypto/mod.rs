@@ -139,8 +139,8 @@ pub mod auth_hash {
 /// Entspricht rAthena `md5_crypt` Ersatz für sichere Passwort-Hashes.
 pub mod password {
     use super::CryptoError;
-    use argon2::{Argon2, Algorithm, Params, Version, PasswordHash, PasswordHasher, PasswordVerifier};
     use argon2::password_hash::{Error as Argon2PasswordError, SaltString};
+    use argon2::{Algorithm, Argon2, Params, PasswordHash, PasswordHasher, PasswordVerifier, Version};
     use rand::rngs::OsRng;
 
     /// Erzeugt einen Argon2id-Hash für ein Passwort.
