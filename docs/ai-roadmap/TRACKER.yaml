@@ -7,7 +7,7 @@ enterprise_policy:
   require_zero_clippy_warnings: true
   require_parity_oracle: true
 
-current_active_wp: "WP-1.3"
+current_active_wp: "WP-1.4"
 
 work_packages:
   # Phase 0
@@ -16,7 +16,7 @@ work_packages:
   # Phase 1
   - { id: "WP-1.1", phase: 1, title: "Domain Newtypes & String Encoding", status: "done", blocked_reason: null, commit_sha: "2daee2b" }
   - { id: "WP-1.2", phase: 1, title: "conf/ & import/ Loader + BattleConfig", status: "done", blocked_reason: null, commit_sha: "4a4fecb" }
-  - { id: "WP-1.3", phase: 1, title: "Timing Wheel & Deterministic RNG", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-1.3", phase: 1, title: "Timing Wheel & Deterministic RNG", status: "done", blocked_reason: null, commit_sha: "08980d2" }
   - { id: "WP-1.4", phase: 1, title: "Observability, Metrics & Graceful Shutdown", status: "todo", blocked_reason: null, commit_sha: null }
   - { id: "WP-1.5", phase: 1, title: "Legacy & Modern Crypto", status: "todo", blocked_reason: null, commit_sha: null }
   # Phase 2
