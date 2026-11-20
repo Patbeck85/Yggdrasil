@@ -206,6 +206,12 @@ pub mod rng;
 
 pub mod timer;
 
+pub mod observability;
+
+pub mod health;
+
+pub mod graceful_shutdown;
+
 #[cfg(test)]
 mod tests {
     use super::*;
