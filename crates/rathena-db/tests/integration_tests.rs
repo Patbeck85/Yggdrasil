@@ -130,15 +130,17 @@ fn error_display() {
 
 /// Tests DbResult type alias.
 #[test]
+#[allow(clippy::expect_used)]
 fn db_result_type() {
     fn returns_result() -> rathena_db::DbResult<i32> {
         Ok(42)
     }
-    assert_eq!(returns_result().unwrap(), 42);
+    assert_eq!(returns_result().expect("DbResult should be Ok"), 42);
 }
 
 /// Tests that migration files exist and are readable (compile-time check).
 #[test]
+#[allow(clippy::expect_used)]
 fn migration_files_exist() {
     let migrations_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
     for i in 1..=SCHEMA_VERSION {
@@ -153,7 +155,7 @@ fn migration_files_exist() {
         );
         let path = migrations_dir.join(&filename);
         assert!(path.exists(), "Migration file {} does not exist", filename);
-        let content = std::fs::read_to_string(&path).unwrap();
+        let content = std::fs::read_to_string(&path).expect("Failed to read migration file");
         assert!(!content.is_empty(), "Migration file {} is empty", filename);
     }
 }

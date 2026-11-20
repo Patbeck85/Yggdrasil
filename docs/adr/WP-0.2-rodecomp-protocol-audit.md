@@ -2,7 +2,7 @@
 
 **Datum:** 2026-11-20  
 **Work Package:** WP-0.2 — rAthena Referenz-Mirror & Golden-Master Oracle  
-**Status:** Implementierung  
+**Status:** done  
 **Referenz-Commits:** rathena-ref: `dd073ca`, rodecomp-ref: `a159180`
 
 ---

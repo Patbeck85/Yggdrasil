@@ -591,50 +591,44 @@ impl ConfigLoader {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
 
-    #[allow(clippy::panic)]
     fn make_temp_conf_dir() -> tempfile::TempDir {
-        tempfile::tempdir().unwrap_or_else(|_| panic!("TempDir erstellen fehlgeschlagen"))
+        tempfile::tempdir().expect("TempDir erstellen fehlgeschlagen")
     }
 
-    #[allow(clippy::panic)]
     fn write_conf_file(dir: &tempfile::TempDir, filename: &str, content: &str) -> PathBuf {
         let path = dir.path().join(filename);
-        std::fs::write(&path, content).unwrap_or_else(|_| panic!("Schreiben fehlgeschlagen"));
+        std::fs::write(&path, content).expect("Schreiben fehlgeschlagen");
         path
     }
 
-    #[allow(clippy::panic)]
     #[test]
     fn config_error_display() {
         let err = ConfigError::FileNotFound(PathBuf::from("test.conf"));
         assert!(err.to_string().contains("test.conf"));
     }
 
-    #[allow(clippy::panic)]
     #[test]
     fn config_value_int() {
         let v = ConfigValue::Int(42);
         assert!(matches!(v, ConfigValue::Int(42)));
     }
 
-    #[allow(clippy::panic)]
     #[test]
     fn config_value_bool() {
         let v = ConfigValue::Bool(true);
         assert!(matches!(v, ConfigValue::Bool(true)));
     }
 
-    #[allow(clippy::panic)]
     #[test]
     fn config_value_str() {
         let v = ConfigValue::Str("hello".to_string());
         assert!(matches!(v, ConfigValue::Str(s) if s == "hello"));
     }
 
-    #[allow(clippy::panic)]
     #[test]
     fn battle_config_default_all_zero() {
         let config = BattleConfig::default();
@@ -644,36 +638,29 @@ mod tests {
         assert_eq!(config.party_hp_mode, 0);
     }
 
-    #[allow(clippy::panic)]
     #[test]
     fn load_single_conf_file() {
         let dir = make_temp_conf_dir();
         let path = write_conf_file(&dir, "test.conf", "max_aspd: 196\nbase_exp_rate: 100\n");
 
         let mut loader = ConfigLoader::new(dir.path());
-        loader
-            .load_file(&path)
-            .unwrap_or_else(|_| panic!("Laden fehlgeschlagen"));
+        loader.load_file(&path).expect("Laden fehlgeschlagen");
 
         assert_eq!(loader.get_int("max_aspd"), Some(196));
         assert_eq!(loader.get_int("base_exp_rate"), Some(100));
     }
 
-    #[allow(clippy::panic)]
     #[test]
     fn bool_as_int() {
         let dir = make_temp_conf_dir();
         let path = write_conf_file(&dir, "test.conf", "pet_rename: 1\n");
 
         let mut loader = ConfigLoader::new(dir.path());
-        loader
-            .load_file(&path)
-            .unwrap_or_else(|_| panic!("Laden fehlgeschlagen"));
+        loader.load_file(&path).expect("Laden fehlgeschlagen");
 
         assert_eq!(loader.get_int("pet_rename"), Some(1));
     }
 
-    #[allow(clippy::panic)]
     #[test]
     fn import_overrides_main_config() {
         let dir = make_temp_conf_dir();
@@ -683,14 +670,14 @@ mod tests {
 
         // Import-Config überschreibt
         let import_dir = dir.path().join("import");
-        std::fs::create_dir_all(&import_dir).unwrap_or_else(|_| panic!("Import-Verzeichnis erstellen"));
+        std::fs::create_dir_all(&import_dir).expect("Import-Verzeichnis erstellen");
         write_conf_file(&dir, "import/battle.conf", "max_aspd: 196\nbase_exp_rate: 100\n");
         // Korrektur: die Datei muss im import/ Verzeichnis liegen, nicht im Root
         let _ = std::fs::remove_file(dir.path().join("import/battle.conf"));
         write_conf_file(&dir, "import/battle.conf", "max_aspd: 196\nbase_exp_rate: 100\n");
 
         let mut loader = ConfigLoader::new(dir.path());
-        loader.load_all().unwrap_or_else(|_| panic!("Laden fehlgeschlagen"));
+        loader.load_all().expect("Laden fehlgeschlagen");
 
         // Import-Werte müssen gewinnen
         assert_eq!(loader.get_int("max_aspd"), Some(196));
@@ -699,12 +686,11 @@ mod tests {
         assert_eq!(loader.battle_config().base_exp_rate, 100);
     }
 
-    #[allow(clippy::panic)]
     #[test]
     fn battle_config_from_yaml() {
         let dir = make_temp_conf_dir();
         let battle_dir = dir.path().join("battle");
-        std::fs::create_dir_all(&battle_dir).unwrap_or_else(|_| panic!("Battle-Verzeichnis erstellen"));
+        std::fs::create_dir_all(&battle_dir).expect("Battle-Verzeichnis erstellen");
         write_conf_file(
             &dir,
             "battle/battle.conf",
@@ -712,7 +698,7 @@ mod tests {
         );
 
         let mut loader = ConfigLoader::new(dir.path());
-        loader.load_all().unwrap_or_else(|_| panic!("Laden fehlgeschlagen"));
+        loader.load_all().expect("Laden fehlgeschlagen");
 
         let bc = loader.battle_config();
         assert_eq!(bc.max_aspd, 196);
@@ -720,7 +706,6 @@ mod tests {
         assert_eq!(bc.party_hp_mode, 1);
     }
 
-    #[allow(clippy::panic)]
     #[test]
     fn missing_file_returns_error() {
         let dir = make_temp_conf_dir();
