@@ -17,6 +17,7 @@
 )]
 
 pub mod codec;
+pub mod inter_server;
 pub mod lengths;
 pub mod obfuscation;
 pub mod rate_limit;
@@ -51,6 +52,13 @@ pub mod s2c_registry {
 /// Re-exports for convenience
 pub use c2s::C2sPacketId;
 pub use c2s_registry::C2sPacketLengthRegistry;
+pub use inter_server::{
+    AuthFailedPacket, AuthOkPacket, AuthReqAckPacket, AuthResponsePacket, BanNotificationPacket, CharConnectPacket,
+    CharMapPacketRegistry, CharSelResPacket, CharToLoginPacket, CharToMapPacket, ConnectAckPacket, GetMapNamePacket,
+    HmacConfig, InterAuthState, InterPacketHeader, InterPacketHeaderVar, InterPacketKind, InterServerConnection,
+    InterServerDirection, InterServerPacketCategory, InterServerPacketRegistry, LoginCharPacketRegistry,
+    LoginToCharPacket, MtlsConfig, PlayerCountPacket, ReqAuthPacket, ReqSaveCharPacket, SendMiscPacket,
+};
 pub use registry::PacketLengthRegistry;
 pub use s2c::S2cPacketId;
 pub use s2c_registry::S2cPacketLengthRegistry;
