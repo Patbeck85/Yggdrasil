@@ -14,20 +14,34 @@
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     clippy::cast_possible_wrap,
+    clippy::too_many_arguments,
     rust_2018_idioms
 )]
+#![allow(clippy::too_many_arguments)]
 
+pub mod channels;
+pub mod instances;
 pub mod line_of_sight;
 pub mod map_actor;
+pub mod mapflags;
+pub mod mapreg;
+pub mod navigation;
 pub mod pathfinding;
 pub mod slot_map;
 pub mod spatial_grid;
 pub mod world_directory;
+pub mod zones;
 
 // Re-export key types for convenience
-pub use line_of_sight::{has_line_of_sight, LineOfSightResult};
+pub use channels::{Channel, ChannelConfig, ChannelManager, ChannelType};
+pub use instances::{InstanceConfig, InstanceManager, InstanceStatus, InstanceType, MapInstance};
+pub use line_of_sight::{can_see, has_line_of_sight, LineOfSightResult};
 pub use map_actor::{ActorType, MapActor, MovementState};
+pub use mapflags::MapFlags;
+pub use mapreg::{MapVarEntry, MapVarRegistry, MapVarValue, VarScope};
+pub use navigation::{NavMode, NavState, NavigationService};
 pub use pathfinding::{PathResult, Pathfinder};
 pub use slot_map::{EntitySlot, EntitySlotMap, MapActorEntry as SlotMapEntry};
 pub use spatial_grid::{SpatialGrid, DEFAULT_CELL_SIZE};
 pub use world_directory::{MapConfig, WorldDirectory, WorldMap};
+pub use zones::{Zone, ZoneManager, ZoneType};

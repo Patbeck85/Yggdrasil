@@ -86,6 +86,16 @@ impl Pathfinder {
         }
     }
 
+    /// Get the grid width
+    pub fn grid_width(&self) -> u16 {
+        self.grid_width
+    }
+
+    /// Get the grid height
+    pub fn grid_height(&self) -> u16 {
+        self.grid_height
+    }
+
     /// Find a path from start to goal using A*
     /// `is_blocked` returns true if a cell is impassable
     pub fn find_path<F>(&self, start: GridCoord, goal: GridCoord, is_blocked: F) -> PathResult
