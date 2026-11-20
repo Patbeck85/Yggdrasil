@@ -22,7 +22,7 @@ work_packages:
   # Phase 2
   - { id: "WP-2.1", phase: 2, title: "SQLx Schema, Migrations & Resilient Pool", status: "done", blocked_reason: null, commit_sha: "41d5f02" }
   - { id: "WP-2.2", phase: 2, title: "Generischer YAML-DB-Loader (Header/Clear/Import)", status: "done", blocked_reason: null, commit_sha: "493f1ad" }
-  - { id: "WP-2.3", phase: 2, title: "Alle Statischen Game-DBs (Item, Mob, Skill, Quest, etc.)", status: "done", blocked_reason: null, commit_sha: "TBD" }
+  - { id: "WP-2.3", phase: 2, title: "Alle Statischen Game-DBs (Item, Mob, Skill, Quest, etc.)", status: "done", blocked_reason: null, commit_sha: "fe99c7c" }
   - { id: "WP-2.4", phase: 2, title: "map_cache.dat & map_index Loader", status: "todo", blocked_reason: null, commit_sha: null }
   # Phase 3
   - { id: "WP-3.1", phase: 3, title: "Socket Framing, Rate-Limiting & Obfuscation", status: "todo", blocked_reason: null, commit_sha: null }
