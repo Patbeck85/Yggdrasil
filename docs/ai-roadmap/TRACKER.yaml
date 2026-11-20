@@ -12,7 +12,7 @@ enterprise_policy:
   require_dual_parity_oracle: true
   require_sqlx_offline_sync: true
 
-current_active_wp: "WP-6.1"
+current_active_wp: "WP-6.2"
 
 work_packages:
   # Phase 0
@@ -40,7 +40,7 @@ work_packages:
   - { id: "WP-5.1", phase: 5, title: "Char Select/Create/Delete/Pincode & VIP-Slots (20260219)", status: "done", blocked_reason: null, commit_sha: "842e1f8" }
   - { id: "WP-5.2", phase: 5, title: "Inter-Server Services (Storage, Guild, RODEX, Regs, sc_data)", status: "done", blocked_reason: null, commit_sha: "845b43e" }
   # Phase 6
-  - { id: "WP-6.1", phase: 6, title: "Web-Server Axum Core & Auth", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-6.1", phase: 6, title: "Web-Server Axum Core & Auth", status: "done", blocked_reason: null, commit_sha: "71ed3d30ce6708b22998931f9e31f437b8a5f365" }
   - { id: "WP-6.2", phase: 6, title: "Web Controllers (Emblem, Config, MerchantStore, PartyBooking, AdventurerAgency)", status: "todo", blocked_reason: null, commit_sha: null }
   # Phase 7
   - { id: "WP-7.1", phase: 7, title: "WorldDirectory, Map-Actor, SlotMap & Spatial Grid", status: "todo", blocked_reason: null, commit_sha: null }
