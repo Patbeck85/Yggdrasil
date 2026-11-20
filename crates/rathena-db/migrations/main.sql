@@ -50,6 +50,17 @@ CREATE TABLE IF NOT EXISTS `loginlog` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================
+-- ipbanlist (Brute-Force IP Ban)
+-- ============================================================
+CREATE TABLE IF NOT EXISTS `ipbanlist` (
+    `list`     VARCHAR(45) NOT NULL DEFAULT '',
+    `btime`    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `rtime`    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `reason`   VARCHAR(255) NOT NULL DEFAULT '',
+    PRIMARY KEY (`list`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================
 -- chars
 -- ============================================================
 CREATE TABLE IF NOT EXISTS `chars` (
