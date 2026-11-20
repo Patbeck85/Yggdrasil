@@ -202,6 +202,10 @@ pub mod encoding {
 
 pub mod config;
 
+pub mod rng;
+
+pub mod timer;
+
 #[cfg(test)]
 mod tests {
     use super::*;
