@@ -12,7 +12,7 @@ enterprise_policy:
   require_dual_parity_oracle: true
   require_sqlx_offline_sync: true
 
-current_active_wp: "WP-3.1"
+current_active_wp: "WP-3.2"
 
 work_packages:
   # Phase 0
@@ -30,7 +30,7 @@ work_packages:
   - { id: "WP-2.3", phase: 2, title: "Alle Statischen Game-DBs (inkl. Laphine, Reputation, Refine, Penalties)", status: "done", blocked_reason: null, commit_sha: "fe99c7c" }
   - { id: "WP-2.4", phase: 2, title: "map_cache.dat & map_index Loader", status: "done", blocked_reason: null, commit_sha: "c6e47a6" }
   # Phase 3
-  - { id: "WP-3.1", phase: 3, title: "Socket Framing, Rate-Limiting & RODecomp-Obfuscation", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-3.1", phase: 3, title: "Socket Framing, Per-IP Limits, Flood-Protection & Obfuscation", status: "done", blocked_reason: null, commit_sha: "d071717" }
   - { id: "WP-3.2", phase: 3, title: "PACKETVER 20260219 Packet-Registry & Codecs (verifiziert gegen RODecomp)", status: "todo", blocked_reason: null, commit_sha: null }
   - { id: "WP-3.3", phase: 3, title: "Inter-Server RPC/Protocol", status: "todo", blocked_reason: null, commit_sha: null }
   # Phase 4
