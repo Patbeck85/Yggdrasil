@@ -12,7 +12,7 @@ enterprise_policy:
   require_dual_parity_oracle: true
   require_sqlx_offline_sync: true
 
-current_active_wp: "WP-5.1"
+current_active_wp: "WP-5.2"
 
 work_packages:
   # Phase 0
@@ -37,7 +37,7 @@ work_packages:
   - { id: "WP-4.1", phase: 4, title: "Login Account Repo, VIP-Status & IP-Ban", status: "done", blocked_reason: null, commit_sha: "fb63d6a" }
   - { id: "WP-4.2", phase: 4, title: "Login Client/Char Interfaces & Subnets (20260219)", status: "done", blocked_reason: null, commit_sha: "3916544" }
   # Phase 5
-  - { id: "WP-5.1", phase: 5, title: "Char Select/Create/Delete/Pincode & VIP-Slots (20260219)", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-5.1", phase: 5, title: "Char Select/Create/Delete/Pincode & VIP-Slots (20260219)", status: "done", blocked_reason: null, commit_sha: "842e1f8" }
   - { id: "WP-5.2", phase: 5, title: "Inter-Server Services (Storage, Guild, RODEX, Regs, sc_data)", status: "todo", blocked_reason: null, commit_sha: null }
   # Phase 6
   - { id: "WP-6.1", phase: 6, title: "Web-Server Axum Core & Auth", status: "todo", blocked_reason: null, commit_sha: null }
