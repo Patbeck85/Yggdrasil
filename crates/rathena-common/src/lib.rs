@@ -212,6 +212,8 @@ pub mod health;
 
 pub mod graceful_shutdown;
 
+pub mod crypto;
+
 #[cfg(test)]
 mod tests {
     use super::*;
