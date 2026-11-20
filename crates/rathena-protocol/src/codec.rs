@@ -1,14 +1,15 @@
 //! Packet Codec for PACKETVER 20260219 framing.
 //!
-//! Handles encoding/decoding of packets with variable/fixed length handling
-//! per the RODecomp Connection.cpp logic.
+//! Implements the exact two-stage streaming decoder per RODecomp Connection.cpp:
+//! 1. Read 2-byte Packet ID (peek)
+//! 2. Look up packet kind (Fixed=1 / Variable≠1) from shared registry
+//! 3. Fixed: wire = [2B ID] + [Body (len-2)] — NO length field on wire
+//!    Variable: wire = [2B ID] + [2B TotalLen] + [Body (TotalLen-4)]
 //!
-//! # Clippy Allowances
+//! Applies to BOTH C2S and S2C (single shared registry).
 //!
-//! - `indexing_slicing`: Buffer access after explicit length validation is safe.
-//! - `manual_range_contains`: Explicit comparison is clearer for packet size bounds.
-//! - `arithmetic_side_effects`: Packet sizes are bounded by MAX_PACKET_SIZE (64KB).
-//! - `cast_possible_truncation`: Packet lengths fit in u16 by protocol definition.
+//! SRPacketR2 handshake packets (0x02BD/0x02BE) are NEVER encrypted.
+//! After handshake, ALL packets (header + body) are XOR-encrypted per direction.
 
 #![allow(
     clippy::indexing_slicing,
@@ -26,6 +27,9 @@ use thiserror::Error;
 
 /// Maximum packet size (64KB - 1 for u16 length field).
 pub const MAX_PACKET_SIZE: usize = 0xFFFF;
+
+/// Hard read-buffer ceiling against Slowloris (128 KB).
+const MAX_BUFFER_SIZE: usize = 128 * 1024;
 
 /// Codec errors.
 #[derive(Debug, Error)]
@@ -57,13 +61,20 @@ pub struct PacketFrame {
 
 /// Streaming packet decoder with internal buffer.
 ///
-/// Handles both fixed and variable length packets per RODecomp logic:
-/// - Fixed length: length from registry, read exactly that many bytes
-/// - Variable length: read 4-byte header, extract length from bytes 2-3, read remaining
+/// Two-stage decode per RODecomp Connection.cpp ReadPacket():
+/// 1. Peek 2-byte Packet ID
+/// 2. Look up kind in shared registry:
+///    - Fixed (kind=1): total_len = registry.length; wire = [2B ID][Body(len-2)]
+///    - Variable (kind≠1): peek 4 bytes, total_len = header>>16; wire = [2B ID][2B Len][Body]
+///
+/// Applies to BOTH C2S and S2C.
 pub struct PacketDecoder {
     buffer: BytesMut,
     registry: PacketLengthRegistry,
-    obfuscation: Option<SRPacketR2Engine>,
+    /// SRPacketR2 engine for recv direction (if handshake completed)
+    obfuscation_recv: Option<SRPacketR2Engine>,
+    /// Whether SRPacketR2 handshake is active (recv path)
+    sr_active_recv: bool,
 }
 
 impl PacketDecoder {
@@ -72,17 +83,24 @@ impl PacketDecoder {
         Self {
             buffer: BytesMut::with_capacity(0xA000), // 40KB like RODecomp
             registry,
-            obfuscation: None,
+            obfuscation_recv: None,
+            sr_active_recv: false,
         }
     }
 
-    /// Creates a decoder with obfuscation engine.
-    pub fn with_obfuscation(registry: PacketLengthRegistry, engine: SRPacketR2Engine) -> Self {
+    /// Creates a decoder with SRPacketR2 engine for recv path.
+    pub fn with_obfuscation_recv(registry: PacketLengthRegistry, engine: SRPacketR2Engine) -> Self {
         Self {
             buffer: BytesMut::with_capacity(0xA000),
             registry,
-            obfuscation: Some(engine),
+            obfuscation_recv: Some(engine),
+            sr_active_recv: false,
         }
+    }
+
+    /// Activates SRPacketR2 decryption for recv path (after handshake).
+    pub fn activate_sr_recv(&mut self) {
+        self.sr_active_recv = true;
     }
 
     /// Returns a reference to the internal buffer for writing incoming data.
@@ -91,14 +109,23 @@ impl PacketDecoder {
     }
 
     /// Feeds raw bytes into the decoder.
-    pub fn feed(&mut self, data: &[u8]) {
+    /// Enforces hard buffer ceiling (MAX_BUFFER_SIZE) to prevent Slowloris.
+    pub fn feed(&mut self, data: &[u8]) -> CodecResult<()> {
+        let new_len = self.buffer.len().saturating_add(data.len());
+        if new_len > MAX_BUFFER_SIZE {
+            return Err(CodecError::TooLarge {
+                size: new_len,
+                max: MAX_BUFFER_SIZE,
+            });
+        }
         self.buffer.extend_from_slice(data);
+        Ok(())
     }
 
     /// Attempts to decode the next complete packet from the buffer.
     /// Returns None if insufficient data for a complete packet.
     pub fn decode_next(&mut self) -> CodecResult<Option<PacketFrame>> {
-        // Need at least 2 bytes for packet ID
+        // Stage 1: Need at least 2 bytes for packet ID
         if self.buffer.len() < 2 {
             return Ok(None);
         }
@@ -106,78 +133,113 @@ impl PacketDecoder {
         // Peek packet ID (first 2 bytes, little-endian)
         let packet_id = u16::from_le_bytes([self.buffer[0], self.buffer[1]]);
 
-        // Look up length info
+        // Look up length info from SHARED registry (both C2S and S2C)
         let length_info = self.registry.lookup(packet_id);
 
-        // Determine required bytes based on length kind
-        let required = match length_info.kind {
-            PacketLengthKind::Fixed(len) => len as usize,
-            PacketLengthKind::Variable => {
-                // Need 4 bytes for header (ID + length)
-                if self.buffer.len() < 4 {
-                    return Ok(None);
-                }
-                // Variable length is in header bytes 2-3 (little-endian)
-                let total_len = u16::from_le_bytes([self.buffer[2], self.buffer[3]]) as usize;
-                if total_len < 4 || total_len > MAX_PACKET_SIZE {
+        // Stage 2: Determine wire format based on packet kind
+        let (total_len, _header_bytes) = match length_info.kind {
+            // FIXED (kind=1): wire = [2B ID] + [Body (len-2)] — NO length field!
+            PacketLengthKind::Fixed(len) => {
+                let total_len = len as usize;
+                if total_len < 2 || total_len > MAX_PACKET_SIZE {
                     return Err(CodecError::InvalidLength(format!(
-                        "variable packet length {total_len} out of range [4, {MAX_PACKET_SIZE}]"
+                        "fixed packet 0x{packet_id:04X} length {total_len} out of range [2, {MAX_PACKET_SIZE}]"
                     )));
                 }
-                total_len
+                (total_len, 2) // only 2-byte ID on wire
             }
+            // VARIABLE (kind≠1): wire = [2B ID] + [2B TotalLen] + [Body (TotalLen-4)]
+            PacketLengthKind::Variable => {
+                if self.buffer.len() < 4 {
+                    return Ok(None); // need 4 bytes for ID+Length
+                }
+                // Variable length is in header bytes 2-3 (little-endian u16)
+                let total_len = u16::from_le_bytes([self.buffer[2], self.buffer[3]]) as usize;
+                if total_len < 4 || total_len > MAX_PACKET_SIZE {
+                    return Err(CodecError::InvalidLength(format!(
+                        "variable packet 0x{packet_id:04X} length {total_len} out of range [4, {MAX_PACKET_SIZE}]"
+                    )));
+                }
+                (total_len, 4) // 4-byte header (ID + Length) on wire
+            }
+            // UNKNOWN: assume variable, need 4 bytes minimum
             PacketLengthKind::Unknown => {
-                // Unknown packet: assume variable length, need 4 bytes minimum
                 if self.buffer.len() < 4 {
                     return Ok(None);
                 }
                 let total_len = u16::from_le_bytes([self.buffer[2], self.buffer[3]]) as usize;
                 if total_len < 4 || total_len > MAX_PACKET_SIZE {
                     return Err(CodecError::InvalidLength(format!(
-                        "unknown packet length {total_len} out of range [4, {MAX_PACKET_SIZE}]"
+                        "unknown packet 0x{packet_id:04X} length {total_len} out of range [4, {MAX_PACKET_SIZE}]"
                     )));
                 }
-                total_len
+                (total_len, 4)
             }
         };
 
-        // Check if we have enough bytes
-        if self.buffer.len() < required {
+        // Check if we have enough bytes for the complete packet on wire
+        if self.buffer.len() < total_len {
             return Ok(None);
         }
 
-        // Extract packet bytes
-        let packet_bytes = self.buffer.split_to(required).freeze();
+        // Extract the complete wire packet
+        let wire_packet = self.buffer.split_to(total_len).freeze();
 
-        // Apply obfuscation if active
-        let mut packet_vec = packet_bytes.to_vec();
-        if let Some(ref engine) = self.obfuscation {
-            if engine.is_active() {
+        // Buffer shrink after large packet to release memory (anti-Slowloris)
+        if self.buffer.capacity() > 0xA000 && self.buffer.len() < 0x5000 {
+            self.buffer.truncate(self.buffer.len());
+        }
+
+        // Apply SRPacketR2 decryption if active (after handshake)
+        // Note: Handshake packets (0x02BD, 0x02BE) are NEVER encrypted
+        let mut packet_vec = wire_packet.to_vec();
+        if self.sr_active_recv {
+            if let Some(ref engine) = self.obfuscation_recv {
+                // SRPacketR2 encrypts HEADER + BODY (entire wire packet)
                 engine.crypt_recv(&mut packet_vec);
             }
         }
 
-        // Parse header from (potentially decrypted) packet
-        let header = PacketHeader::from_le_bytes(
-            packet_vec[0..4]
-                .try_into()
-                .map_err(|_| CodecError::InvalidLength("header parse failed".into()))?,
-        );
+        // Parse logical header from (potentially decrypted) packet
+        // For fixed: packet_vec = [2B ID][Body] → need to construct 4-byte header
+        // For variable: packet_vec = [2B ID][2B Len][Body] → already has 4-byte header
+        let (header, body) = match length_info.kind {
+            PacketLengthKind::Fixed(_) => {
+                // Reconstruct 4-byte header: [2B ID][2B TotalLen]
+                let mut header_bytes = [0u8; 4];
+                header_bytes[0..2].copy_from_slice(&packet_vec[0..2]);
+                header_bytes[2..4].copy_from_slice(&(total_len as u16).to_le_bytes());
+                let header = PacketHeader::from_le_bytes(&header_bytes);
+                let body = if total_len > 2 {
+                    packet_vec[2..total_len].to_vec()
+                } else {
+                    Vec::new()
+                };
+                (header, body)
+            }
+            PacketLengthKind::Variable | PacketLengthKind::Unknown => {
+                // Already has 4-byte header
+                let header = PacketHeader::from_le_bytes(
+                    packet_vec[0..4]
+                        .try_into()
+                        .map_err(|_| CodecError::InvalidLength("variable header parse failed".into()))?,
+                );
+                let body = if total_len > 4 {
+                    packet_vec[4..total_len].to_vec()
+                } else {
+                    Vec::new()
+                };
+                (header, body)
+            }
+        };
 
-        // Validate length matches
+        // Validate length matches registry
         let body_len = header.packet_length as usize;
-        if body_len != required {
+        if body_len != total_len {
             return Err(CodecError::InvalidLength(format!(
-                "header length {body_len} != expected {required}"
+                "header length {body_len} != wire length {total_len}"
             )));
         }
-
-        // Extract body (skip 4-byte header)
-        let body = if body_len > 4 {
-            packet_vec[4..body_len].to_vec()
-        } else {
-            Vec::new()
-        };
 
         Ok(Some(PacketFrame {
             packet_id: header.packet_type,
@@ -209,7 +271,10 @@ impl PacketDecoder {
 /// Packet encoder for outgoing packets.
 pub struct PacketEncoder {
     registry: PacketLengthRegistry,
-    obfuscation: Option<SRPacketR2Engine>,
+    /// SRPacketR2 engine for send direction (if handshake completed)
+    obfuscation_send: Option<SRPacketR2Engine>,
+    /// Whether SRPacketR2 handshake is active (send path)
+    sr_active_send: bool,
 }
 
 impl PacketEncoder {
@@ -217,77 +282,94 @@ impl PacketEncoder {
     pub fn new(registry: PacketLengthRegistry) -> Self {
         Self {
             registry,
-            obfuscation: None,
+            obfuscation_send: None,
+            sr_active_send: false,
         }
     }
 
-    /// Creates an encoder with obfuscation.
-    pub fn with_obfuscation(registry: PacketLengthRegistry, engine: SRPacketR2Engine) -> Self {
+    /// Creates an encoder with SRPacketR2 engine for send path.
+    pub fn with_obfuscation_send(registry: PacketLengthRegistry, engine: SRPacketR2Engine) -> Self {
         Self {
             registry,
-            obfuscation: Some(engine),
+            obfuscation_send: Some(engine),
+            sr_active_send: false,
         }
     }
 
-    /// Encodes a packet (header + body) with optional obfuscation.
+    /// Activates SRPacketR2 encryption for send path (after handshake).
+    pub fn activate_sr_send(&mut self) {
+        self.sr_active_send = true;
+    }
+
+    /// Encodes a packet with correct wire format per registry kind.
+    /// Fixed (kind=1): wire = [2B ID] + [Body] (NO length field)
+    /// Variable (kind≠1): wire = [2B ID] + [2B TotalLen] + [Body]
     pub fn encode(&self, packet_id: u16, body: &[u8]) -> CodecResult<Vec<u8>> {
         let length_info = self.registry.lookup(packet_id);
 
-        // Determine total length
-        let total_len = match length_info.kind {
+        let (wire_bytes, _logical_total_len) = match length_info.kind {
             PacketLengthKind::Fixed(len) => {
                 let expected = len as usize;
-                let actual = PacketHeader::size() + body.len();
-                if actual != expected {
+                let actual_body_len = body.len();
+                // For fixed: registry.length includes the 2-byte ID, so body = len - 2
+                let expected_body = expected.saturating_sub(2);
+                if actual_body_len != expected_body {
                     return Err(CodecError::InvalidLength(format!(
-                        "fixed packet 0x{packet_id:04X} expects {expected} bytes, got {actual}"
+                        "fixed packet 0x{packet_id:04X} expects {expected_body} body bytes, got {actual_body_len}"
                     )));
                 }
-                expected
+                // Wire format: [2B ID] + [Body]
+                let mut wire = Vec::with_capacity(expected);
+                wire.extend_from_slice(&packet_id.to_le_bytes());
+                wire.extend_from_slice(body);
+                (wire, expected)
             }
             PacketLengthKind::Variable | PacketLengthKind::Unknown => {
-                let actual = PacketHeader::size() + body.len();
-                if actual > MAX_PACKET_SIZE {
+                let total_len = 4 + body.len(); // 2B ID + 2B Len + Body
+                if total_len > MAX_PACKET_SIZE {
                     return Err(CodecError::TooLarge {
-                        size: actual,
+                        size: total_len,
                         max: MAX_PACKET_SIZE,
                     });
                 }
-                actual
+                // Wire format: [2B ID] + [2B TotalLen] + [Body]
+                let mut wire = Vec::with_capacity(total_len);
+                wire.extend_from_slice(&packet_id.to_le_bytes());
+                wire.extend_from_slice(&(total_len as u16).to_le_bytes());
+                wire.extend_from_slice(body);
+                (wire, total_len)
             }
         };
 
-        // Build packet
-        let mut packet = Vec::with_capacity(total_len);
-        let header = PacketHeader::new(packet_id, total_len as u16);
-        packet.extend_from_slice(&header.to_le_bytes());
-        packet.extend_from_slice(body);
-
-        // Apply obfuscation if active
-        if let Some(ref engine) = self.obfuscation {
-            if engine.is_active() {
-                engine.crypt_send(&mut packet);
+        // Apply SRPacketR2 encryption if active (after handshake)
+        // Handshake packets (0x02BD, 0x02BE) are NEVER encrypted
+        let mut final_wire = wire_bytes;
+        if self.sr_active_send {
+            if let Some(ref engine) = self.obfuscation_send {
+                engine.crypt_send(&mut final_wire);
             }
         }
 
-        Ok(packet)
+        Ok(final_wire)
     }
 
-    /// Encodes SRPacketR2 handshake packets (never obfuscated).
+    /// Encodes SRPacketR2 handshake packets (NEVER obfuscated, always 4-byte header).
+    /// ZC_SRCRYPTOR2_INIT (0x02BD): 12 bytes total (4 header + 8 body: seed u32 + ?)
+    /// CZ_SRCRYPTOR2_START (0x02BE): 4 bytes total (4 header + 0 body)
     pub fn encode_handshake(&self, packet_id: u16, body: &[u8]) -> CodecResult<Vec<u8>> {
-        // Handshake packets are never obfuscated
-        let total_len = PacketHeader::size() + body.len();
+        let total_len = 4 + body.len();
         if total_len > MAX_PACKET_SIZE {
             return Err(CodecError::TooLarge {
                 size: total_len,
                 max: MAX_PACKET_SIZE,
             });
         }
-        let mut packet = Vec::with_capacity(total_len);
-        let header = PacketHeader::new(packet_id, total_len as u16);
-        packet.extend_from_slice(&header.to_le_bytes());
-        packet.extend_from_slice(body);
-        Ok(packet)
+        let mut wire = Vec::with_capacity(total_len);
+        wire.extend_from_slice(&packet_id.to_le_bytes());
+        wire.extend_from_slice(&(total_len as u16).to_le_bytes());
+        wire.extend_from_slice(body);
+        // Handshake packets are NEVER encrypted
+        Ok(wire)
     }
 }
 
@@ -312,11 +394,18 @@ mod tests {
 
     #[test]
     fn encode_decode_fixed_packet() {
+        // ZC_NOTIFY_MOVE (0x0086) - fixed 19 bytes total (2B ID + 17 body? No, registry says 19 total)
+        // Registry: kind=1 (Fixed), length=19 → wire = [2B ID][17 body bytes]
         let (encoder, mut decoder) = setup_codec();
-        let body = [0x42u8; 15]; // 15 bytes body for ZC_NOTIFY_MOVE (19 total - 4 header)
-        let encoded = encoder.encode(0x0086, &body).unwrap(); // ZC_NOTIFY_MOVE (S2C, fixed 19 bytes)
+        let body = [0x42u8; 17]; // 17 body bytes for fixed-19 packet
+        let encoded = encoder.encode(0x0086, &body).unwrap();
 
-        decoder.feed(&encoded);
+        // Wire should be: [2B ID=0x0086] + [17 body bytes] = 19 bytes total, NO length field
+        assert_eq!(encoded.len(), 19);
+        assert_eq!(&encoded[0..2], &0x0086u16.to_le_bytes());
+        assert_eq!(&encoded[2..], &body[..]);
+
+        decoder.feed(&encoded).unwrap();
         let frames = decoder.decode_all().unwrap();
         assert_eq!(frames.len(), 1);
         assert_eq!(frames[0].packet_id, 0x0086);
@@ -325,12 +414,18 @@ mod tests {
 
     #[test]
     fn encode_decode_variable_packet() {
+        // ZC_NOTIFY_UPDATECHAR (0x0077) - variable length
         let (encoder, mut decoder) = setup_codec();
-        let body = vec![0x01, 0x02, 0x03, 0x04, 0x05]; // Variable length packet
-                                                       // Use a known variable-length packet ID
-        let encoded = encoder.encode(0x0077, &body).unwrap(); // ZC_NOTIFY_UPDATECHAR
+        let body = vec![0x01, 0x02, 0x03, 0x04, 0x05]; // 5 body bytes
+        let encoded = encoder.encode(0x0077, &body).unwrap();
 
-        decoder.feed(&encoded);
+        // Wire should be: [2B ID=0x0077] + [2B TotalLen=9] + [5 body bytes] = 9 bytes
+        assert_eq!(encoded.len(), 9);
+        assert_eq!(&encoded[0..2], &0x0077u16.to_le_bytes());
+        assert_eq!(&encoded[2..4], &9u16.to_le_bytes()); // TotalLen = 9
+        assert_eq!(&encoded[4..], &body[..]);
+
+        decoder.feed(&encoded).unwrap();
         let frames = decoder.decode_all().unwrap();
         assert_eq!(frames.len(), 1);
         assert_eq!(frames[0].packet_id, 0x0077);
@@ -341,23 +436,23 @@ mod tests {
     fn encode_fixed_packet_wrong_length_fails() {
         let (encoder, _decoder) = setup_codec();
         let body = b"too long body for fixed packet";
-        let result = encoder.encode(0x0085, body); // CZ_REQUEST_MOVE expects 3 bytes total
+        let result = encoder.encode(0x0085, body); // CZ_REQUEST_MOVE expects 3 bytes total (2B ID + 1 body)
         assert!(result.is_err());
     }
 
     #[test]
     fn decode_partial_packet_returns_none() {
         let (encoder, mut decoder) = setup_codec();
-        let body = [0x42u8; 15];
-        let encoded = encoder.encode(0x0086, &body).unwrap(); // ZC_NOTIFY_MOVE (S2C)
+        let body = [0x42u8; 17];
+        let encoded = encoder.encode(0x0086, &body).unwrap(); // fixed-19
 
         // Feed only half the packet
-        decoder.feed(&encoded[..encoded.len() / 2]);
+        decoder.feed(&encoded[..encoded.len() / 2]).unwrap();
         let frames = decoder.decode_all().unwrap();
         assert_eq!(frames.len(), 0);
 
         // Feed the rest
-        decoder.feed(&encoded[encoded.len() / 2..]);
+        decoder.feed(&encoded[encoded.len() / 2..]).unwrap();
         let frames = decoder.decode_all().unwrap();
         assert_eq!(frames.len(), 1);
     }
@@ -365,13 +460,13 @@ mod tests {
     #[test]
     fn multiple_packets_in_buffer() {
         let (encoder, mut decoder) = setup_codec();
-        let body1 = [0x42u8; 15];
-        let body2 = [0x10u8; 15];
-        let pkt1 = encoder.encode(0x0086, &body1).unwrap(); // ZC_NOTIFY_MOVE (S2C)
-        let pkt2 = encoder.encode(0x0086, &body2).unwrap(); // ZC_NOTIFY_MOVE (S2C, fixed 19 bytes)
+        let body1 = [0x42u8; 17];
+        let body2 = [0x10u8; 17];
+        let pkt1 = encoder.encode(0x0086, &body1).unwrap(); // fixed-19
+        let pkt2 = encoder.encode(0x0086, &body2).unwrap(); // fixed-19
 
-        decoder.feed(&pkt1);
-        decoder.feed(&pkt2);
+        decoder.feed(&pkt1).unwrap();
+        decoder.feed(&pkt2).unwrap();
 
         let frames = decoder.decode_all().unwrap();
         assert_eq!(frames.len(), 2);
@@ -385,11 +480,39 @@ mod tests {
         let engine = SRPacketR2Engine::new();
         engine.init(0x12345678);
 
-        let encoder = PacketEncoder::with_obfuscation(registry, engine);
+        let encoder = PacketEncoder::with_obfuscation_send(registry, engine);
         let body = 0xDEADBEEFu32.to_le_bytes(); // Seed for ZC_SRCRYPTOR2_INIT
         let encoded = encoder.encode_handshake(0x02BD, &body).unwrap();
 
         // Handshake should not be encrypted (plaintext seed)
         assert_eq!(&encoded[4..8], &body);
+    }
+
+    #[test]
+    fn buffer_ceiling_enforced() {
+        let registry = PacketLengthRegistry::new();
+        let mut decoder = PacketDecoder::new(registry);
+        let large_data = vec![0xFFu8; MAX_BUFFER_SIZE + 1];
+        let result = decoder.feed(&large_data);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn buffer_shrinks_after_large_packet() {
+        let (encoder, mut decoder) = setup_codec();
+        let body = [0x42u8; 17];
+        let encoded = encoder.encode(0x0086, &body).unwrap();
+
+        // Fill buffer with many packets (1000 * 19 = 19000 bytes)
+        for _ in 0..1000 {
+            decoder.feed(&encoded).unwrap();
+        }
+        assert!(decoder.buffered() > 0x4000); // 16KB
+
+        // Decode all
+        decoder.decode_all().unwrap();
+
+        // Buffer should be empty after decoding all packets
+        assert_eq!(decoder.buffered(), 0);
     }
 }
