@@ -31,7 +31,11 @@ pub mod yaml_loader;
 /// Static game database types (Item, Mob, Skill, Job, Pet, etc.).
 pub mod static_db;
 
+/// Mapcache loader: map_index.txt & map_cache.dat.
+pub mod mapcache;
+
 pub use error::{DbError, DbResult};
+pub use mapcache::{GatType, MainHeader, MapCache, MapCell, MapGrid, MapInfo};
 pub use pool::{PoolBuilder, PoolConfig, PoolStats, ResilientPool, RetryConfig};
 pub use schema::{run_migrations, MigrationRecord, SchemaManager, SCHEMA_VERSION};
 pub use static_db::{
