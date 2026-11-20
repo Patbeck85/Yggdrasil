@@ -12,7 +12,7 @@ enterprise_policy:
   require_dual_parity_oracle: true
   require_sqlx_offline_sync: true
 
-current_active_wp: "WP-6.2"
+current_active_wp: "WP-7.1"
 
 work_packages:
   # Phase 0
@@ -41,7 +41,7 @@ work_packages:
   - { id: "WP-5.2", phase: 5, title: "Inter-Server Services (Storage, Guild, RODEX, Regs, sc_data)", status: "done", blocked_reason: null, commit_sha: "845b43e" }
   # Phase 6
   - { id: "WP-6.1", phase: 6, title: "Web-Server Axum Core & Auth", status: "done", blocked_reason: null, commit_sha: "71ed3d30ce6708b22998931f9e31f437b8a5f365" }
-  - { id: "WP-6.2", phase: 6, title: "Web Controllers (Emblem, Config, MerchantStore, PartyBooking, AdventurerAgency)", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-6.2", phase: 6, title: "Web Controllers (Emblem, Config, MerchantStore, PartyBooking, AdventurerAgency)", status: "done", blocked_reason: null, commit_sha: "10dd49fbc32b66f13935148fbed71a13e9455544" }
   # Phase 7
   - { id: "WP-7.1", phase: 7, title: "WorldDirectory, Map-Actor, SlotMap & Spatial Grid", status: "todo", blocked_reason: null, commit_sha: null }
   - { id: "WP-7.2", phase: 7, title: "Pathfinding (A*) & Line-of-Sight", status: "todo", blocked_reason: null, commit_sha: null }
