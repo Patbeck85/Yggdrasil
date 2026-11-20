@@ -13,6 +13,8 @@ uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", features = ["serde"] }
 tracing = "0.1"
 metrics = "0.20"
+serde_yaml = "0.9"
 
 [dev-dependencies]
 proptest = "1"
+tempfile = "3"

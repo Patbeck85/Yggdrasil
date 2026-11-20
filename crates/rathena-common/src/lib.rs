@@ -200,6 +200,8 @@ pub mod encoding {
     }
 }
 
+pub mod config;
+
 #[cfg(test)]
 mod tests {
     use super::*;
