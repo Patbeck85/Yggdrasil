@@ -16,7 +16,7 @@ tokio = { version = "1", features = ["full"] }
 tracing = "0.1"
 tracing-subscriber = "0.3"
 slotmap = "1"
-bitflags = "2"
+bitflags = { version = "2", features = ["serde"] }
 
 [dev-dependencies]
 proptest = "1"
