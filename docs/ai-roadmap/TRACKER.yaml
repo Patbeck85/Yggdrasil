@@ -34,7 +34,7 @@ work_packages:
   - { id: "WP-3.2", phase: 3, title: "PACKETVER 20260219 Packet-Registry & Codecs (verifiziert gegen RODecomp)", status: "done", blocked_reason: null, commit_sha: "52282a5" }
   - { id: "WP-3.3", phase: 3, title: "Inter-Server RPC/Protocol", status: "done", blocked_reason: null, commit_sha: "4b676fe" }
   # Phase 4
-  - { id: "WP-4.1", phase: 4, title: "Login Account Repo, VIP-Status & IP-Ban", status: "done", blocked_reason: null, commit_sha: "PENDING" }
+  - { id: "WP-4.1", phase: 4, title: "Login Account Repo, VIP-Status & IP-Ban", status: "done", blocked_reason: null, commit_sha: "fb63d6a" }
   - { id: "WP-4.2", phase: 4, title: "Login Client/Char Interfaces & Subnets (20260219)", status: "todo", blocked_reason: null, commit_sha: null }
   # Phase 5
   - { id: "WP-5.1", phase: 5, title: "Char Select/Create/Delete/Pincode & VIP-Slots (20260219)", status: "todo", blocked_reason: null, commit_sha: null }
