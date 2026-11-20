@@ -18,3 +18,6 @@ async-trait = "0.1"
 rand = "0.9"
 chrono = { version = "0.4", features = ["serde"] }
 sqlx = { version = "0.8", features = ["mysql", "runtime-tokio", "chrono"] }
+parking_lot = "0.12"
+bytes = "1"
+hex = "0.4"
