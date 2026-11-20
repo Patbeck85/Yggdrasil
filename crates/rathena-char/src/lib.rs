@@ -30,10 +30,12 @@ use thiserror::Error;
 
 pub mod character;
 pub mod handlers;
+pub mod services;
 pub mod slots;
 
 pub use character::CharacterRepository;
 pub use handlers::CharHandler;
+pub use services::*;
 pub use slots::SlotManager;
 
 /// Character sex (matching rAthena SEX_MALE=0, SEX_FEMALE=1)
