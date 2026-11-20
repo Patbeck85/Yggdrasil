@@ -1,0 +1,33 @@
+[package]
+name = "rathena-tools"
+description = "rAthena CLI tools: yaml2sql, csv2yaml, mapcache, adduser"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+rathena-common = { path = "../rathena-common" }
+rathena-db = { path = "../rathena-db" }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+clap = { version = "4", features = ["derive"] }
+tracing = "0.1"
+tracing-subscriber = "0.3"
+
+[[bin]]
+name = "yaml2sql"
+path = "src/yaml2sql/main.rs"
+
+[[bin]]
+name = "csv2yaml"
+path = "src/csv2yaml/main.rs"
+
+[[bin]]
+name = "mapcache"
+path = "src/mapcache/main.rs"
+
+[[bin]]
+name = "adduser"
+path = "src/adduser/main.rs"
+
+[dev-dependencies]
+proptest = "1"

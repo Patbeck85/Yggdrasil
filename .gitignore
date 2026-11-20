@@ -1,0 +1,16 @@
+# Referenz-Repositories nicht in eigenen Commits landen lassen
+vendor/
+
+# Build-Artifacts
+target/
+*.lock
+Cargo.lock
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db

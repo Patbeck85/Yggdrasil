@@ -1,0 +1,16 @@
+[package]
+name = "rathena-db"
+description = "rAthena database layer: SQLx, YAML-DB loader, mapcache"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+rathena-common = { path = "../rathena-common" }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "mysql"] }
+chrono = { version = "0.4", features = ["serde"] }
+tracing = "0.1"
+
+[dev-dependencies]
+proptest = "1"

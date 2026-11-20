@@ -1,0 +1,18 @@
+# cargo-deny configuration for rust-athena workspace
+
+[version]
+version = 1
+
+[lint]
+# Allow all licenses except explicitly forbidden ones
+copyright = { level = "warn", restrict-source-licenses = {} }
+
+[[lint.crates.names]]
+# No crates are explicitly forbidden by default
+# Add forbidden crate names here if needed
+
+# Advisory checks
+[advisories]
+vulnerability = { level = "deny", ignore = {} }
+unmaintained = { level = "warn", ignore = {} }
+yanked = { level = "warn", ignore = {} }

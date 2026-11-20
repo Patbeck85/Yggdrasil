@@ -1,0 +1,63 @@
+project: rust-athena
+reference_repo: vendor/rathena-ref
+reference_server_commit: "dd073ca4720b90e4eaf90fd5788eb7676f1b9146"
+reference_client_commit: "a15918052c07067f9e80748eaa19e65af059396f"
+enterprise_policy:
+  forbid_unsafe: true
+  require_zero_clippy_warnings: true
+  require_parity_oracle: true
+
+current_active_wp: "WP-0.1"
+
+work_packages:
+  # Phase 0
+  - { id: "WP-0.1", phase: 0, title: "Workspace & CI-Skelett", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-0.2", phase: 0, title: "rAthena Referenz-Mirror & Golden-Master Oracle", status: "todo", blocked_reason: null, commit_sha: null }
+  # Phase 1
+  - { id: "WP-1.1", phase: 1, title: "Domain Newtypes & String Encoding", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-1.2", phase: 1, title: "conf/ & import/ Loader + BattleConfig", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-1.3", phase: 1, title: "Timing Wheel & Deterministic RNG", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-1.4", phase: 1, title: "Observability, Metrics & Graceful Shutdown", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-1.5", phase: 1, title: "Legacy & Modern Crypto", status: "todo", blocked_reason: null, commit_sha: null }
+  # Phase 2
+  - { id: "WP-2.1", phase: 2, title: "SQLx Schema, Migrations & Resilient Pool", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-2.2", phase: 2, title: "Generischer YAML-DB-Loader (Header/Clear/Import)", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-2.3", phase: 2, title: "Alle Statischen Game-DBs (Item, Mob, Skill, Quest, etc.)", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-2.4", phase: 2, title: "map_cache.dat & map_index Loader", status: "todo", blocked_reason: null, commit_sha: null }
+  # Phase 3
+  - { id: "WP-3.1", phase: 3, title: "Socket Framing, Rate-Limiting & Obfuscation", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-3.2", phase: 3, title: "PACKETVER Packet-Registry & Codecs", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-3.3", phase: 3, title: "Inter-Server RPC/Protocol", status: "todo", blocked_reason: null, commit_sha: null }
+  # Phase 4
+  - { id: "WP-4.1", phase: 4, title: "Login Account Repo & IP-Ban", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-4.2", phase: 4, title: "Login Client/Char Interfaces & Subnets", status: "todo", blocked_reason: null, commit_sha: null }
+  # Phase 5
+  - { id: "WP-5.1", phase: 5, title: "Char Select/Create/Delete/Pincode", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-5.2", phase: 5, title: "Inter-Server Services (Storage, Guild, Party, RODEX, etc.)", status: "todo", blocked_reason: null, commit_sha: null }
+  # Phase 6
+  - { id: "WP-6.1", phase: 6, title: "Web-Server Axum Core & Auth", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-6.2", phase: 6, title: "Web Controllers (Emblem, Config, MerchantStore, PartyBooking)", status: "todo", blocked_reason: null, commit_sha: null }
+  # Phase 7
+  - { id: "WP-7.1", phase: 7, title: "Map-Actor, SlotMap Entity Registry & Spatial Grid", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-7.2", phase: 7, title: "Pathfinding (A*) & Line-of-Sight", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-7.3", phase: 7, title: "Mapflags, Zones, Instances, Mapreg, Channels", status: "todo", blocked_reason: null, commit_sha: null }
+  # Phase 8
+  - { id: "WP-8.1", phase: 8, title: "PlayerEntity (pc) & Status Calculation", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-8.2", phase: 8, title: "Battle-Formeln (Pre-RE & Renewal Parity)", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-8.3", phase: 8, title: "Status-Change Engine (SC_*) & Item Bonuses", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-8.4", phase: 8, title: "Unit Controller (Movement, Attack, Cast)", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-8.5", phase: 8, title: "Mob-AI, MVP, Pet, Homunculus, Mercenary, Elemental", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-8.6", phase: 8, title: "Skill-System & Skill-Factory (Alle Klassen)", status: "todo", blocked_reason: null, commit_sha: null }
+  # Phase 9
+  - { id: "WP-9.1", phase: 9, title: "Item Ops, Refine, Grade, Random Options", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-9.2", phase: 9, title: "Atomarer Trade, Vending, BuyingStore, CashShop, Barter", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-9.3", phase: 9, title: "Party, Guild, WoE 1.0/SE, Battleground, Duel, Clan", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-9.4", phase: 9, title: "Quest, Achievement, Mail/RODEX & GM @atcommands", status: "todo", blocked_reason: null, commit_sha: null }
+  # Phase 10
+  - { id: "WP-10.1", phase: 10, title: "rAthena Script Lexer & AST-Parser", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-10.2", phase: 10, title: "Bytecode Compiler & Coroutine-VM (Gas-Limited)", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-10.3", phase: 10, title: "Alle Builtin Script Commands & Event Dispatcher", status: "todo", blocked_reason: null, commit_sha: null }
+  # Phase 11
+  - { id: "WP-11.1", phase: 11, title: "CLI-Tools (yaml2sql, csv2yaml, mapcache, adduser)", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-11.2", phase: 11, title: "24h Soak-, Chaos- & Concurrency-Dupe-Tests", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-11.3", phase: 11, title: "Enterprise Packaging, Docker & Runbooks", status: "todo", blocked_reason: null, commit_sha: null }

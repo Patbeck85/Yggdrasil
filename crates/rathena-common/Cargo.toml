@@ -1,0 +1,18 @@
+[package]
+name = "rathena-common"
+description = "rAthena common core: domain newtypes, config, encoding, timer, crypto"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+encoding_rs = "0.8"
+bitflags = "2"
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", features = ["serde"] }
+tracing = "0.1"
+metrics = "0.20"
+
+[dev-dependencies]
+proptest = "1"
