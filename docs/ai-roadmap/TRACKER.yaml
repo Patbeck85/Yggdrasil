@@ -12,7 +12,7 @@ enterprise_policy:
   require_dual_parity_oracle: true
   require_sqlx_offline_sync: true
 
-current_active_wp: "WP-7.3"
+current_active_wp: "WP-8.1"
 
 work_packages:
   # Phase 0
@@ -45,7 +45,7 @@ work_packages:
   # Phase 7
   - { id: "WP-7.1", phase: 7, title: "WorldDirectory, Map-Actor, SlotMap & Spatial Grid", status: "done", blocked_reason: null, commit_sha: "e43405e1782168b038e89f4e9a22c00ecef1c9fc" }
   - { id: "WP-7.2", phase: 7, title: "Pathfinding (A*) & Line-of-Sight", status: "done", blocked_reason: null, commit_sha: "2662f98abf19a541248a8ce8c75299d427bb9869" }
-  - { id: "WP-7.3", phase: 7, title: "Mapflags, Zones, Instances, Mapreg, Channels, Navigation", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-7.3", phase: 7, title: "Mapflags, Zones, Instances, Mapreg, Channels, Navigation", status: "done", blocked_reason: null, commit_sha: "a4c78c1c6e4188402f28be31526421acf5f9c2ea" }
   # Phase 8
   - { id: "WP-8.1", phase: 8, title: "PlayerEntity (pc, AP, Trait-Stats, VIP, Persistente SC/Regs)", status: "todo", blocked_reason: null, commit_sha: null }
   - { id: "WP-8.2", phase: 8, title: "Battle-Formeln (Pre-RE & Renewal Parity) & DelayedDamageQueue", status: "todo", blocked_reason: null, commit_sha: null }
