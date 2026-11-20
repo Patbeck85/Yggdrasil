@@ -16,6 +16,11 @@
     rust_2018_idioms
 )]
 
+pub mod codec;
+pub mod lengths;
+pub mod obfuscation;
+pub mod rate_limit;
+
 /// All client-to-server packet opcodes for PACKETVER 20260219.
 /// Exactly one definition per opcode — no #ifdef dispatch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,6 +40,8 @@ pub enum C2sPacketId {
     NpcInput = 0x00A4,
     /// 0x00A6 - C_NPC_SELECT
     NpcSelect = 0x00A6,
+    /// 0x02BE - CZ_SRCRYPTOR2_START (SRPacketR2 handshake)
+    Srcryptor2Start = 0x02BE,
 }
 
 /// All server-to-client packet opcodes for PACKETVER 20260219.
@@ -47,6 +54,8 @@ pub enum S2cPacketId {
     NpcAckMapMove = 0x0091,
     /// 0x0093 - ZC_NPCACK_ENABLE
     NpcAckEnable = 0x0093,
+    /// 0x02BD - ZC_SRCRYPTOR2_INIT (SRPacketR2 handshake)
+    Srcryptor2Init = 0x02BD,
 }
 
 /// Header for every packet: 2-byte ID + 2-byte length.
@@ -68,18 +77,43 @@ impl PacketHeader {
     pub const fn size() -> usize {
         4
     }
+
+    /// Encode to little-endian bytes.
+    pub fn to_le_bytes(self) -> [u8; 4] {
+        let mut buf = [0u8; 4];
+        buf[0..2].copy_from_slice(&self.packet_type.to_le_bytes());
+        buf[2..4].copy_from_slice(&self.packet_length.to_le_bytes());
+        buf
+    }
+
+    /// Decode from little-endian bytes.
+    pub fn from_le_bytes(buf: &[u8; 4]) -> Self {
+        Self {
+            packet_type: u16::from_le_bytes([buf[0], buf[1]]),
+            packet_length: u16::from_le_bytes([buf[2], buf[3]]),
+        }
+    }
 }
 
-/// Validate that a packet length is plausible for the given opcode.
-pub fn validate_packet_length(_opcode: u16, length: usize) -> Result<(), String> {
-    if length < PacketHeader::size() {
-        return Err(format!(
-            "packet length {} < header size {}",
-            length,
-            PacketHeader::size()
-        ));
+/// Packet length kind for framing logic.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PacketLengthKind {
+    /// Fixed length packet (length known from registry).
+    Fixed(u16),
+    /// Variable length packet (length encoded in header bytes 2-3).
+    Variable,
+    /// Unknown packet (default to 4-byte header minimum).
+    Unknown,
+}
+
+impl PacketLengthKind {
+    /// Returns the fixed length if known, otherwise None.
+    pub const fn fixed_length(&self) -> Option<u16> {
+        match self {
+            Self::Fixed(len) => Some(*len),
+            _ => None,
+        }
     }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -105,5 +139,19 @@ mod tests {
     #[test]
     fn s2c_notify_chat_opcode() {
         assert_eq!(S2cPacketId::NotifyChat as u16, 0x008D);
+    }
+
+    #[test]
+    fn srcryptor2_opcodes() {
+        assert_eq!(C2sPacketId::Srcryptor2Start as u16, 0x02BE);
+        assert_eq!(S2cPacketId::Srcryptor2Init as u16, 0x02BD);
+    }
+
+    #[test]
+    fn header_roundtrip() {
+        let hdr = PacketHeader::new(0x0085, 0x0012);
+        let bytes = hdr.to_le_bytes();
+        let decoded = PacketHeader::from_le_bytes(&bytes);
+        assert_eq!(hdr, decoded);
     }
 }

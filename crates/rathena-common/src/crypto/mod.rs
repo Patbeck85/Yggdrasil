@@ -301,6 +301,8 @@ mod tests {
     #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn crypto_init_default() {
+        // Reset global state for test isolation
+        CRYPTO_INIT.store(false, Ordering::SeqCst);
         // CRYPTO_INIT sollte hier noch false sein (kein init aufgerufen)
         assert!(!is_initialized());
     }

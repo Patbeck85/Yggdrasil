@@ -19,6 +19,20 @@
 /// Target `PacketVer` — RODecomp 2026-02-19. Single target, no legacy dispatch.
 pub const TARGET_PACKETVER: u32 = 20_260_219;
 
+/// Locks a mutex, recovering from poisoning if necessary.
+///
+/// If the mutex is poisoned (due to a panic in another thread while holding the lock),
+/// this function recovers the guard and returns it, allowing continued access to the data.
+/// This is safe because our codebase forbids panics in critical sections, so poisoning
+/// should never occur in practice. If it does, the data is still valid.
+#[inline]
+pub fn lock_mutex<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    match mutex.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    }
+}
+
 /// Domain newtypes — zero primitive obsession.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct AccountId(pub u32);

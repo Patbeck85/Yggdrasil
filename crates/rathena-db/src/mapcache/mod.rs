@@ -287,24 +287,25 @@ impl MapCache {
             let compressed_len = u32::from_le_bytes([info_buf[28], info_buf[29], info_buf[30], info_buf[31]]);
 
             // Read compressed data
-            let compressed_len_usize = usize::try_from(compressed_len).map_err(|_| {
-                DbError::Config("Compressed length exceeds usize::MAX".to_string())
-            })?;
+            let compressed_len_usize = usize::try_from(compressed_len)
+                .map_err(|_| DbError::Config("Compressed length exceeds usize::MAX".to_string()))?;
             let mut compressed = vec![0u8; compressed_len_usize];
             file.read_exact(&mut compressed)
                 .map_err(|e| DbError::Config(format!("Failed to read compressed data for {name}: {e}")))?;
 
             // Decompress with Zlib
             let mut decoder = ZlibDecoder::new(&compressed[..]);
-            let xs_usize = usize::try_from(xs).ok().filter(|&v| v > 0).ok_or_else(|| {
-                DbError::Config("Invalid map width".to_string())
-            })?;
-            let ys_usize = usize::try_from(ys).ok().filter(|&v| v > 0).ok_or_else(|| {
-                DbError::Config("Invalid map height".to_string())
-            })?;
-            let expected_size = xs_usize.checked_mul(ys_usize).ok_or_else(|| {
-                DbError::Config("Map size exceeds usize::MAX".to_string())
-            })?;
+            let xs_usize = usize::try_from(xs)
+                .ok()
+                .filter(|&v| v > 0)
+                .ok_or_else(|| DbError::Config("Invalid map width".to_string()))?;
+            let ys_usize = usize::try_from(ys)
+                .ok()
+                .filter(|&v| v > 0)
+                .ok_or_else(|| DbError::Config("Invalid map height".to_string()))?;
+            let expected_size = xs_usize
+                .checked_mul(ys_usize)
+                .ok_or_else(|| DbError::Config("Map size exceeds usize::MAX".to_string()))?;
             let mut decompressed = Vec::with_capacity(expected_size);
             decoder
                 .read_to_end(&mut decompressed)
