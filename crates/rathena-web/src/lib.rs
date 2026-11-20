@@ -18,6 +18,7 @@
 )]
 
 pub mod auth;
+pub mod controllers;
 pub mod handlers;
 pub mod rate_limit;
 pub mod server;
