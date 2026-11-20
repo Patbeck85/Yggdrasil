@@ -25,9 +25,13 @@ pub mod schema;
 /// Error types for the database layer.
 pub mod error;
 
+/// YAML database loader with layer precedence.
+pub mod yaml_loader;
+
 pub use error::{DbError, DbResult};
 pub use pool::{PoolBuilder, PoolConfig, PoolStats, ResilientPool, RetryConfig};
 pub use schema::{run_migrations, MigrationRecord, SchemaManager, SCHEMA_VERSION};
+pub use yaml_loader::{load_yaml_db, YamlDb, YamlDbConfig, YamlEntry, YamlHeader};
 
 /// Initializes the database connection pool and runs migrations.
 ///

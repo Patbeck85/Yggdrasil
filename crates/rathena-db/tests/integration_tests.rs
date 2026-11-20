@@ -142,12 +142,15 @@ fn db_result_type() {
 fn migration_files_exist() {
     let migrations_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
     for i in 1..=SCHEMA_VERSION {
-        let filename = format!("{}.sql", match i {
-            1 => "main",
-            2 => "logs",
-            3 => "web",
-            _ => continue,
-        });
+        let filename = format!(
+            "{}.sql",
+            match i {
+                1 => "main",
+                2 => "logs",
+                3 => "web",
+                _ => continue,
+            }
+        );
         let path = migrations_dir.join(&filename);
         assert!(path.exists(), "Migration file {} does not exist", filename);
         let content = std::fs::read_to_string(&path).unwrap();

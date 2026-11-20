@@ -1,0 +1,742 @@
+use crate::error::{DbError, DbResult};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_yaml::Value;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use tracing::{debug, info, warn};
+
+/// Represents the header metadata of a YAML database file.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct YamlHeader {
+    /// Database type identifier (e.g., "item_db", "mob_db").
+    #[serde(rename = "Type")]
+    pub db_type: String,
+
+    /// Version of the database format.
+    #[serde(rename = "Version")]
+    pub version: u32,
+
+    /// Optional description.
+    #[serde(rename = "Description", default)]
+    pub description: Option<String>,
+}
+
+/// A single entry in the YAML database body.
+///
+/// Supports `Copy` (inheritance) and `Clear` (field reset) operations.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct YamlEntry<T> {
+    /// The entry ID (can be integer or string depending on DB).
+    #[serde(flatten)]
+    pub id: T,
+
+    /// Optional: Copy fields from another entry by ID.
+    #[serde(rename = "Copy", default)]
+    pub copy: Option<T>,
+
+    /// Optional: Clear specific fields (reset to defaults).
+    #[serde(rename = "Clear", default)]
+    pub clear: Option<Vec<String>>,
+
+    /// The actual data fields (excluding Copy/Clear).
+    #[serde(flatten)]
+    pub data: Value,
+}
+
+impl<'de, T> Deserialize<'de> for YamlEntry<T>
+where
+    T: Clone + Ord + std::hash::Hash + DeserializeOwned + Serialize + std::fmt::Debug + Default,
+{
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        // Deserialize as Value first, then extract fields
+        let value = Value::deserialize(deserializer)?;
+
+        // Extract id from the flattened structure
+        // We need to find the ID field - it could be any key that's not Copy/Clear
+        let id = if let Value::Mapping(map) = &value {
+            // Find the first key that's not Copy or Clear
+            map.iter()
+                .find_map(|(k, _)| {
+                    k.as_str().and_then(|s| {
+                        if s != "Copy" && s != "Clear" {
+                            serde_yaml::from_value::<T>(k.clone()).ok()
+                        } else {
+                            None
+                        }
+                    })
+                })
+                .unwrap_or_default()
+        } else {
+            T::default()
+        };
+
+        // Extract copy
+        let copy = value
+            .get("Copy")
+            .and_then(|v| serde_yaml::from_value::<T>(v.clone()).ok());
+
+        // Extract clear
+        let clear = value
+            .get("Clear")
+            .and_then(|v| serde_yaml::from_value::<Vec<String>>(v.clone()).ok());
+
+        // Extract data (everything except id, Copy, Clear)
+        let mut data = Value::Null;
+        if let Value::Mapping(map) = value {
+            let mut data_map = serde_yaml::Mapping::new();
+            for (k, v) in map {
+                let key_str = k.as_str().unwrap_or("");
+                if key_str != "Copy" && key_str != "Clear" {
+                    // Check if this is the ID field
+                    if serde_yaml::from_value::<T>(k.clone()).is_err() {
+                        data_map.insert(k, v);
+                    }
+                }
+            }
+            if !data_map.is_empty() {
+                data = Value::Mapping(data_map);
+            }
+        }
+
+        Ok(YamlEntry { id, copy, clear, data })
+    }
+}
+
+/// Complete YAML database structure with header and body entries.
+#[derive(Debug, Clone, Serialize)]
+pub struct YamlDatabase<T> {
+    /// Header metadata.
+    pub header: YamlHeader,
+
+    /// Body entries keyed by their ID (raw values with Copy/Clear for resolution).
+    pub body: BTreeMap<T, Value>,
+}
+
+/// Configuration for loading YAML databases from directory layers.
+///
+/// rAthena uses three layers with precedence (highest to lowest):
+/// 1. `db/import/` - Server-specific overrides
+/// 2. `db/re/` - Renewal (modern) databases
+/// 3. `db/pre-re/` - Pre-Renewal (classic) databases
+///
+/// Later layers override earlier ones.
+#[derive(Debug, Clone)]
+pub struct YamlDbConfig {
+    /// Root directory containing db/ subdirectories.
+    pub db_root: PathBuf,
+
+    /// Layer names in precedence order (last wins).
+    pub layers: Vec<String>,
+
+    /// File extension to look for (default: "yml").
+    pub extension: String,
+}
+
+impl Default for YamlDbConfig {
+    fn default() -> Self {
+        Self {
+            db_root: PathBuf::from("db"),
+            layers: vec!["pre-re".to_string(), "re".to_string(), "import".to_string()],
+            extension: "yml".to_string(),
+        }
+    }
+}
+
+impl YamlDbConfig {
+    /// Creates a new config with custom db root.
+    #[must_use]
+    pub fn new(db_root: impl Into<PathBuf>) -> Self {
+        Self {
+            db_root: db_root.into(),
+            ..Default::default()
+        }
+    }
+
+    /// Sets custom layers (order matters: last = highest precedence).
+    #[must_use]
+    pub fn with_layers(mut self, layers: Vec<String>) -> Self {
+        self.layers = layers;
+        self
+    }
+}
+
+/// Generic YAML database loader with layer precedence support.
+///
+/// Loads and merges YAML database files from multiple directories
+/// following rAthena's precedence rules.
+#[derive(Debug)]
+pub struct YamlDb<T> {
+    /// The merged database entries.
+    entries: HashMap<T, Value>,
+
+    /// Header from the highest-precedence file.
+    header: Option<YamlHeader>,
+}
+
+impl<T> YamlDb<T>
+where
+    T: Clone + Ord + std::hash::Hash + for<'de> Deserialize<'de> + Serialize + std::fmt::Debug + Default,
+{
+    /// Loads a YAML database from the configured directory layers.
+    ///
+    /// # Errors
+    /// Returns `DbError::Serialization` if any file cannot be parsed,
+    /// or `DbError::Config` if the db root doesn't exist.
+    pub fn load(config: YamlDbConfig) -> DbResult<Self> {
+        info!("Loading YAML database from: {}", config.db_root.display());
+
+        if !config.db_root.exists() {
+            return Err(DbError::Config(format!(
+                "Database root does not exist: {}",
+                config.db_root.display()
+            )));
+        }
+
+        let mut merged_entries = HashMap::new();
+        let mut final_header = None;
+
+        for layer in &config.layers {
+            let layer_dir = config.db_root.join(layer);
+            if !layer_dir.exists() {
+                debug!("Layer directory does not exist, skipping: {}", layer_dir.display());
+                continue;
+            }
+
+            debug!("Processing layer: {}", layer);
+            let entries = Self::load_layer(&layer_dir, &config.extension)?;
+
+            // Merge entries - later layers override earlier ones (raw values with Copy/Clear)
+            for (id, entry_value) in entries.body {
+                merged_entries.insert(id, entry_value);
+            }
+
+            // Header from highest precedence layer wins
+            final_header = Some(entries.header);
+        }
+
+        // Resolve Copy references after all layers are merged
+        let resolved_raw = Self::resolve_copies(merged_entries)?;
+
+        // Extract final data (without Copy/Clear) for storage
+        let mut final_entries = HashMap::new();
+        for (id, entry_value) in resolved_raw {
+            let mut data = entry_value;
+            // Remove Copy and Clear fields from final data
+            if let Value::Mapping(ref mut map) = data {
+                map.remove(Value::String("Copy".to_string()));
+                map.remove(Value::String("Clear".to_string()));
+            }
+            final_entries.insert(id, data);
+        }
+
+        info!(
+            "Loaded {} entries from {} layers",
+            final_entries.len(),
+            config.layers.len()
+        );
+
+        Ok(Self {
+            entries: final_entries,
+            header: final_header,
+        })
+    }
+
+    /// Loads a single layer directory (all .yml files).
+    fn load_layer(dir: &Path, extension: &str) -> DbResult<YamlDatabase<T>> {
+        let mut all_entries = BTreeMap::new();
+        let mut header = None;
+
+        for entry in std::fs::read_dir(dir)
+            .map_err(|e| DbError::Config(format!("Failed to read directory {}: {}", dir.display(), e)))?
+        {
+            let entry = entry.map_err(|e| DbError::Config(format!("Failed to read directory entry: {}", e)))?;
+            let path = entry.path();
+
+            if path.extension().and_then(|s| s.to_str()) == Some(extension) {
+                debug!("Loading file: {}", path.display());
+                let (file_header, file_entries) = Self::load_file(&path)?;
+
+                if header.is_none() {
+                    header = Some(file_header);
+                }
+
+                for (id, yaml_entry) in file_entries {
+                    all_entries.insert(id, yaml_entry);
+                }
+            }
+        }
+
+        Ok(YamlDatabase {
+            header: header.unwrap_or_else(|| YamlHeader {
+                db_type: "unknown".to_string(),
+                version: 1,
+                description: None,
+            }),
+            body: all_entries,
+        })
+    }
+
+    /// Loads a single YAML file.
+    fn load_file(path: &Path) -> DbResult<(YamlHeader, BTreeMap<T, Value>)> {
+        let content = std::fs::read_to_string(path).map_err(|e| {
+            DbError::Serialization(format!("Failed to read {}: {}", path.display(), e))
+        })?;
+
+        let value: Value = serde_yaml::from_str(&content).map_err(|e| {
+            DbError::Serialization(format!("Failed to parse YAML {}: {}", path.display(), e))
+        })?;
+
+        // Extract header
+        let header: YamlHeader = serde_yaml::from_value(value.get("Header").cloned().unwrap_or_default())
+            .map_err(|e| DbError::Serialization(format!("Invalid Header in {}: {}", path.display(), e)))?;
+
+        // Extract body - deserialize as HashMap<T, Value> where key is ID and value is entry data (with Copy/Clear)
+        let body_value = value.get("Body").cloned().unwrap_or_default();
+        let body_map: HashMap<T, Value> = serde_yaml::from_value(body_value).map_err(|e| {
+            DbError::Serialization(format!("Invalid Body in {}: {}", path.display(), e))
+        })?;
+        let body: BTreeMap<T, Value> = body_map.into_iter().collect();
+
+        Ok((header, body))
+    }
+
+    /// Resolves Copy references across all entries.
+    ///
+    /// Performs a topological-like resolution: for each entry with a Copy,
+    /// merges the base entry's fields into it, recursively.
+    fn resolve_copies(entries: HashMap<T, Value>) -> DbResult<HashMap<T, Value>> {
+        let mut resolved = HashMap::new();
+        let mut visiting = HashSet::new();
+
+        // Collect all keys first to avoid borrow issues
+        let keys: Vec<T> = entries.keys().cloned().collect();
+
+        for id in keys {
+            let entry = entries.get(&id).cloned().unwrap_or(Value::Null);
+            let resolved_entry = Self::resolve_entry(&id, &entry, &entries, &mut resolved, &mut visiting)?;
+            resolved.insert(id, resolved_entry);
+        }
+
+        Ok(resolved)
+    }
+
+    fn resolve_entry(
+        id: &T,
+        entry: &Value,
+        all_entries: &HashMap<T, Value>,
+        resolved: &mut HashMap<T, Value>,
+        visiting: &mut HashSet<T>,
+    ) -> DbResult<Value> {
+        // Check for circular references
+        if visiting.contains(id) {
+            return Err(DbError::Config(format!(
+                "Circular Copy reference detected for id: {:?}",
+                id
+            )));
+        }
+
+        // If already resolved, return it
+        if let Some(resolved_entry) = resolved.get(id) {
+            return Ok(resolved_entry.clone());
+        }
+
+        // Extract Copy field if present
+        let copy_id = entry
+            .get("Copy")
+            .and_then(|v| serde_yaml::from_value::<T>(v.clone()).ok());
+
+        let mut base = match copy_id {
+            Some(ref copy_id) => {
+                visiting.insert(id.clone());
+
+                // Get the base entry (either already resolved or from all_entries)
+                let base_entry = if let Some(resolved_base) = resolved.get(copy_id) {
+                    resolved_base.clone()
+                } else if let Some(raw_base) = all_entries.get(copy_id) {
+                    Self::resolve_entry(copy_id, raw_base, all_entries, resolved, visiting)?
+                } else {
+                    warn!("Copy target {:?} not found for {:?}", copy_id, id);
+                    Value::Null
+                };
+
+                visiting.remove(id);
+                base_entry
+            }
+            None => entry.clone(),
+        };
+
+        // Merge current entry on top of base
+        if let (Value::Mapping(base_map), Value::Mapping(entry_map)) = (&mut base, entry) {
+            for (key, value) in entry_map {
+                let key_str = key.as_str().unwrap_or("");
+                // Skip Copy and Clear fields during merge
+                if key_str != "Copy" && key_str != "Clear" {
+                    base_map.insert(key.clone(), value.clone());
+                }
+            }
+
+            // Handle Clear - remove specified fields
+            if let Some(Value::Sequence(clear_list)) = entry.get("Clear") {
+                for clear_item in clear_list {
+                    if let Some(field) = clear_item.as_str() {
+                        base_map.remove(Value::String(field.to_string()));
+                    }
+                }
+            }
+        }
+
+        Ok(base)
+    }
+
+    /// Returns the header from the highest-precedence file.
+    #[must_use]
+    pub fn header(&self) -> Option<&YamlHeader> {
+        self.header.as_ref()
+    }
+
+    /// Returns all entries as an iterator.
+    pub fn entries(&self) -> impl Iterator<Item = (&T, &Value)> {
+        self.entries.iter()
+    }
+
+    /// Returns an entry by ID.
+    #[must_use]
+    pub fn get(&self, id: &T) -> Option<&Value> {
+        self.entries.get(id)
+    }
+
+    /// Returns the number of entries.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Returns true if the database is empty.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+}
+
+/// Convenience function to load a database with default config.
+///
+/// # Errors
+/// Returns `DbError` if loading fails.
+pub fn load_yaml_db<T>(db_root: impl Into<PathBuf>) -> DbResult<YamlDb<T>>
+where
+    T: Clone + Ord + std::hash::Hash + for<'de> Deserialize<'de> + Serialize + std::fmt::Debug + Default,
+{
+    YamlDb::load(YamlDbConfig::new(db_root))
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::expect_used, clippy::unwrap_used)]
+
+    use super::*;
+    use serde::{Deserialize, Serialize};
+    use std::fs;
+    use tempfile::TempDir;
+
+    #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash, Ord, PartialOrd, Default)]
+    struct TestId(u32);
+
+    #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+    #[expect(dead_code, reason = "Test helper struct for potential future use")]
+    struct TestItem {
+        id: TestId,
+        name: String,
+        value: u32,
+    }
+
+    fn create_test_db_structure(temp_dir: &TempDir) -> std::io::Result<()> {
+        // Create layer directories
+        fs::create_dir_all(temp_dir.path().join("pre-re"))?;
+        fs::create_dir_all(temp_dir.path().join("re"))?;
+        fs::create_dir_all(temp_dir.path().join("import"))?;
+
+        // pre-re/item.yml
+        fs::write(
+            temp_dir.path().join("pre-re/item.yml"),
+            r#"
+Header:
+  Type: "item_db"
+  Version: 1
+Body:
+  1001:
+    Name: "Apple"
+    Value: 10
+  1002:
+    Name: "Banana"
+    Value: 20
+"#,
+        )?;
+
+        // re/item.yml (overrides pre-re)
+        fs::write(
+            temp_dir.path().join("re/item.yml"),
+            r#"
+Header:
+  Type: "item_db"
+  Version: 2
+Body:
+  1002:
+    Name: "Banana (Renewal)"
+    Value: 25
+  1003:
+    Name: "Cherry"
+    Value: 30
+"#,
+        )?;
+
+        // import/item.yml (highest precedence, uses Copy)
+        fs::write(
+            temp_dir.path().join("import/item.yml"),
+            r#"
+Header:
+  Type: "item_db"
+  Version: 3
+Body:
+  1003:
+    Copy: 1001
+    Name: "Cherry (Imported)"
+  1004:
+    Name: "Date"
+    Value: 40
+    Clear: ["Value"]
+"#,
+        )?;
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_load_basic_layers() {
+        let temp_dir = TempDir::new().expect("Failed to create temp dir");
+        create_test_db_structure(&temp_dir).expect("Failed to create test DB structure");
+
+        let db: YamlDb<TestId> = YamlDb::load(YamlDbConfig::new(temp_dir.path()))
+            .expect("Failed to load YAML database");
+
+        assert_eq!(db.len(), 4);
+
+        // 1001 from pre-re
+        let e1001 = db.get(&TestId(1001)).expect("Entry 1001 should exist");
+        assert_eq!(e1001["Name"], "Apple");
+        assert_eq!(e1001["Value"], 10);
+
+        // 1002 from re (overrides pre-re)
+        let e1002 = db.get(&TestId(1002)).expect("Entry 1002 should exist");
+        assert_eq!(e1002["Name"], "Banana (Renewal)");
+        assert_eq!(e1002["Value"], 25);
+
+        // 1003 from re, overridden by import with Copy from 1001
+        let e1003 = db.get(&TestId(1003)).expect("Entry 1003 should exist");
+        assert_eq!(e1003["Name"], "Cherry (Imported)");
+        assert_eq!(e1003["Value"], 10); // Copied from 1001
+
+        // 1004 from import with Clear
+        let e1004 = db.get(&TestId(1004)).expect("Entry 1004 should exist");
+        assert_eq!(e1004["Name"], "Date");
+        assert!(e1004.get("Value").is_none()); // Cleared
+    }
+
+    #[test]
+    fn test_header_from_highest_precedence() {
+        let temp_dir = TempDir::new().expect("Failed to create temp dir");
+        create_test_db_structure(&temp_dir).expect("Failed to create test DB structure");
+
+        let db: YamlDb<TestId> = YamlDb::load(YamlDbConfig::new(temp_dir.path()))
+            .expect("Failed to load YAML database");
+
+        let header = db.header().expect("Header should exist");
+        assert_eq!(header.db_type, "item_db");
+        assert_eq!(header.version, 3); // From import layer
+    }
+
+    #[test]
+    fn test_copy_circular_detection() {
+        let temp_dir = TempDir::new().expect("Failed to create temp dir");
+        fs::create_dir_all(temp_dir.path().join("import"))
+            .expect("Failed to create import dir");
+
+        // Circular copy: 1001 -> 1002 -> 1001
+        fs::write(
+            temp_dir.path().join("import/item.yml"),
+            r#"
+Header:
+  Type: "item_db"
+  Version: 1
+Body:
+  1001:
+    Copy: 1002
+    Name: "A"
+  1002:
+    Copy: 1001
+    Name: "B"
+"#,
+        ).expect("Failed to write test YAML file");
+
+        let result: DbResult<YamlDb<TestId>> = YamlDb::load(YamlDbConfig::new(temp_dir.path()));
+        assert!(result.is_err());
+        let err = result.expect_err("Expected error for circular copy");
+        assert!(err.to_string().contains("Circular"));
+    }
+
+    #[test]
+    fn test_clear_removes_fields() {
+        let temp_dir = TempDir::new().expect("Failed to create temp dir");
+        fs::create_dir_all(temp_dir.path().join("import"))
+            .expect("Failed to create import dir");
+
+        fs::write(
+            temp_dir.path().join("import/item.yml"),
+            r#"
+Header:
+  Type: "item_db"
+  Version: 1
+Body:
+  1001:
+    Name: "Test"
+    Value: 100
+    Extra: "keep"
+    Clear: ["Value"]
+"#,
+        ).expect("Failed to write test YAML file");
+
+        let db: YamlDb<TestId> = YamlDb::load(YamlDbConfig::new(temp_dir.path()))
+            .expect("Failed to load YAML database");
+        let entry = db.get(&TestId(1001)).expect("Entry 1001 should exist");
+        assert_eq!(entry["Name"], "Test");
+        assert!(entry.get("Value").is_none()); // Cleared
+        assert_eq!(entry["Extra"], "keep"); // Not cleared
+    }
+
+    #[test]
+    fn test_string_ids() {
+        #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash, Ord, PartialOrd, Default)]
+        struct StringId(String);
+
+        let temp_dir = TempDir::new().expect("Failed to create temp dir");
+        fs::create_dir_all(temp_dir.path().join("import"))
+            .expect("Failed to create import dir");
+
+        fs::write(
+            temp_dir.path().join("import/skill.yml"),
+            r#"
+Header:
+  Type: "skill_db"
+  Version: 1
+Body:
+  "AL_HEAL":
+    Name: "Heal"
+    Level: 10
+  "MG_FIREBOLT":
+    Copy: "AL_HEAL"
+    Name: "Fire Bolt"
+"#,
+        ).expect("Failed to write test YAML file");
+
+        let db: YamlDb<StringId> = YamlDb::load(YamlDbConfig::new(temp_dir.path()))
+            .expect("Failed to load YAML database");
+        assert_eq!(db.len(), 2);
+
+        let heal = db.get(&StringId("AL_HEAL".to_string())).expect("Entry AL_HEAL should exist");
+        assert_eq!(heal["Name"], "Heal");
+
+        let firebolt = db.get(&StringId("MG_FIREBOLT".to_string())).expect("Entry MG_FIREBOLT should exist");
+        assert_eq!(firebolt["Name"], "Fire Bolt");
+        assert_eq!(firebolt["Level"], 10); // Copied from AL_HEAL
+    }
+
+    #[test]
+    fn test_nonexistent_db_root() {
+        let result: DbResult<YamlDb<TestId>> = YamlDb::load(YamlDbConfig::new("/nonexistent/path"));
+        assert!(result.is_err());
+        let err = result.expect_err("Expected error for nonexistent path");
+        assert!(err.to_string().contains("does not exist"));
+    }
+
+    #[test]
+    fn test_empty_layers() {
+        let temp_dir = TempDir::new().expect("Failed to create temp dir");
+        // Only create the root, no layer dirs
+        let db: YamlDb<TestId> = YamlDb::load(YamlDbConfig::new(temp_dir.path()))
+            .expect("Failed to load YAML database");
+        assert!(db.is_empty());
+        assert!(db.header().is_none());
+    }
+
+    #[test]
+    fn test_missing_body_section() {
+        let temp_dir = TempDir::new().expect("Failed to create temp dir");
+        fs::create_dir_all(temp_dir.path().join("import"))
+            .expect("Failed to create import dir");
+
+        // File with Header but no Body
+        fs::write(
+            temp_dir.path().join("import/item.yml"),
+            r#"
+Header:
+  Type: "item_db"
+  Version: 1
+"#,
+        ).expect("Failed to write test YAML file");
+
+        let db: YamlDb<TestId> = YamlDb::load(YamlDbConfig::new(temp_dir.path()))
+            .expect("Failed to load YAML database");
+        assert!(db.is_empty());
+        let header = db.header().expect("Header should exist");
+        assert_eq!(header.version, 1);
+    }
+
+    #[test]
+    fn test_custom_layers() {
+        let temp_dir = TempDir::new().expect("Failed to create temp dir");
+        fs::create_dir_all(temp_dir.path().join("custom1"))
+            .expect("Failed to create custom1 dir");
+        fs::create_dir_all(temp_dir.path().join("custom2"))
+            .expect("Failed to create custom2 dir");
+
+        fs::write(
+            temp_dir.path().join("custom1/item.yml"),
+            r#"
+Header:
+  Type: "item_db"
+  Version: 1
+Body:
+  1001:
+    Name: "First"
+"#,
+        ).expect("Failed to write test YAML file");
+
+        fs::write(
+            temp_dir.path().join("custom2/item.yml"),
+            r#"
+Header:
+  Type: "item_db"
+  Version: 2
+Body:
+  1001:
+    Name: "Second"
+  1002:
+    Name: "Third"
+"#,
+        ).expect("Failed to write test YAML file");
+
+        let config = YamlDbConfig::new(temp_dir.path())
+            .with_layers(vec!["custom1".to_string(), "custom2".to_string()]);
+
+        let db: YamlDb<TestId> = YamlDb::load(config)
+            .expect("Failed to load YAML database");
+        assert_eq!(db.len(), 2);
+        assert_eq!(db.get(&TestId(1001)).expect("Entry 1001 should exist")["Name"], "Second");
+        assert_eq!(db.get(&TestId(1002)).expect("Entry 1002 should exist")["Name"], "Third");
+        let header = db.header().expect("Header should exist");
+        assert_eq!(header.version, 2);
+    }
+}

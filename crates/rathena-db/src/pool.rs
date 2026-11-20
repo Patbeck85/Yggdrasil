@@ -232,14 +232,9 @@ impl ResilientPool {
         let jitter_range = (delay_nanos / 10000).saturating_mul(jitter_bps as u128);
 
         // Simple pseudo-random based on attempt (LCG)
-        let pseudo_random = (attempt as u128)
-            .wrapping_mul(1103515245)
-            .wrapping_add(12345)
-            % 2147483648;
+        let pseudo_random = (attempt as u128).wrapping_mul(1103515245).wrapping_add(12345) % 2147483648;
 
-        let jitter_nanos = jitter_range
-            .saturating_mul(pseudo_random)
-            / 2147483648;
+        let jitter_nanos = jitter_range.saturating_mul(pseudo_random) / 2147483648;
 
         let jitter_duration = Duration::from_nanos(u64::try_from(jitter_nanos).unwrap_or(u64::MAX));
         delay.saturating_add(jitter_duration).min(max)
