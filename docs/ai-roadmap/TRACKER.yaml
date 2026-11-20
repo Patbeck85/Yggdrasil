@@ -7,12 +7,12 @@ enterprise_policy:
   require_zero_clippy_warnings: true
   require_parity_oracle: true
 
-current_active_wp: "WP-0.2"
+current_active_wp: "WP-1.1"
 
 work_packages:
   # Phase 0
   - { id: "WP-0.1", phase: 0, title: "Workspace & CI-Skelett", status: "done", blocked_reason: null, commit_sha: "91a78d2" }
-  - { id: "WP-0.2", phase: 0, title: "rAthena Referenz-Mirror & Golden-Master Oracle", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-0.2", phase: 0, title: "rAthena Referenz-Mirror & Golden-Master Oracle", status: "done", blocked_reason: null, commit_sha: "de3c64a" }
   # Phase 1
   - { id: "WP-1.1", phase: 1, title: "Domain Newtypes & String Encoding", status: "todo", blocked_reason: null, commit_sha: null }
   - { id: "WP-1.2", phase: 1, title: "conf/ & import/ Loader + BattleConfig", status: "todo", blocked_reason: null, commit_sha: null }

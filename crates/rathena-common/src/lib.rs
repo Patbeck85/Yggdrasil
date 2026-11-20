@@ -81,17 +81,219 @@ impl GridCoord {
 /// Default maximum zeny (configurable).
 pub const MAX_ZENY: u64 = 1_000_000_000;
 
+/// Maximale Zeichenlänge für Char-Namen (rAthena NAME_LENGTH = 24).
+pub const NAME_LENGTH: usize = 24;
+
+/// Maximale Zeichenlänge für Chat-Nachrichten.
+pub const MESSAGE_SIZE: usize = 120;
+
+/// Maximale Zeichenlänge für Account-IDs.
+pub const ACCOUNT_ID_LENGTH: usize = 23;
+
+/// Maximale Zeichenlänge für E-Mail-Adressen.
+pub const EMAIL_LENGTH: usize = 39;
+
+/// String-Encoding-Utilities für RO-Client-Kompatibilität.
+/// Unterstützt EUC-KR, Shift-JIS, CP1252 und UTF-8.
+/// Alle Funktionen prüfen Längenlimits und vermeiden Null-Byte-Truncation.
+pub mod encoding {
+    use crate::NAME_LENGTH;
+    use encoding_rs::{EUC_KR, SHIFT_JIS, UTF_8, WINDOWS_1252};
+
+    /// Konvertiert EUC-KR Bytes zu UTF-8 String.
+    /// Gibt `None` zurück wenn die Ziel-Länge `NAME_LENGTH` überschritten würde.
+    #[must_use]
+    pub fn euckr_to_utf8(input: &[u8]) -> Option<String> {
+        let (decoded, _encoding, had_errors) = EUC_KR.decode(input);
+        if had_errors {
+            return None;
+        }
+        if decoded.len() > NAME_LENGTH {
+            return None;
+        }
+        Some(decoded.into_owned())
+    }
+
+    /// Konvertiert UTF-8 String zu EUC-KR Bytes.
+    /// Gibt `None` zurück wenn die Ziel-Länge `NAME_LENGTH` überschritten würde.
+    #[must_use]
+    pub fn utf8_to_euckr(input: &str) -> Option<Vec<u8>> {
+        if input.len() > NAME_LENGTH {
+            return None;
+        }
+        let (encoded, _encoding, had_errors) = EUC_KR.encode(input);
+        if had_errors {
+            return None;
+        }
+        Some(encoded.into_owned())
+    }
+
+    /// Konvertiert Shift-JIS Bytes zu UTF-8 String.
+    #[must_use]
+    pub fn shiftjis_to_utf8(input: &[u8]) -> Option<String> {
+        let (decoded, _encoding, had_errors) = SHIFT_JIS.decode(input);
+        if had_errors {
+            return None;
+        }
+        if decoded.len() > NAME_LENGTH {
+            return None;
+        }
+        Some(decoded.into_owned())
+    }
+
+    /// Konvertiert UTF-8 String zu Shift-JIS Bytes.
+    #[must_use]
+    pub fn utf8_to_shiftjis(input: &str) -> Option<Vec<u8>> {
+        if input.len() > NAME_LENGTH {
+            return None;
+        }
+        let (encoded, _encoding, had_errors) = SHIFT_JIS.encode(input);
+        if had_errors {
+            return None;
+        }
+        Some(encoded.into_owned())
+    }
+
+    /// Konvertiert CP1252 Bytes zu UTF-8 String.
+    #[must_use]
+    pub fn cp1252_to_utf8(input: &[u8]) -> Option<String> {
+        let (decoded, _encoding, had_errors) = WINDOWS_1252.decode(input);
+        if had_errors {
+            return None;
+        }
+        if decoded.len() > NAME_LENGTH {
+            return None;
+        }
+        Some(decoded.into_owned())
+    }
+
+    /// Konvertiert UTF-8 String zu CP1252 Bytes.
+    #[must_use]
+    pub fn utf8_to_cp1252(input: &str) -> Option<Vec<u8>> {
+        if input.len() > NAME_LENGTH {
+            return None;
+        }
+        let (encoded, _encoding, had_errors) = WINDOWS_1252.encode(input);
+        if had_errors {
+            return None;
+        }
+        Some(encoded.into_owned())
+    }
+
+    /// Prüft ob ein String nur gültige EUC-KR Zeichen enthält und in die Länge passt.
+    #[must_use]
+    pub fn is_valid_euckr_name(input: &str) -> bool {
+        utf8_to_euckr(input).is_some()
+    }
+
+    /// Prüft ob ein String nur gültige Shift-JIS Zeichen enthält und in die Länge passt.
+    #[must_use]
+    pub fn is_valid_shiftjis_name(input: &str) -> bool {
+        utf8_to_shiftjis(input).is_some()
+    }
+
+    /// Prüft ob Bytes gültiges UTF-8 sind und in die Länge passen.
+    #[must_use]
+    pub fn is_valid_utf8_name(input: &[u8]) -> bool {
+        let (decoded, _, had_errors) = UTF_8.decode(input);
+        !had_errors && decoded.len() <= NAME_LENGTH
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    #[allow(clippy::panic)]
     #[test]
     fn target_packetver_is_20260219() {
         assert_eq!(TARGET_PACKETVER, 20_260_219);
     }
 
+    #[allow(clippy::panic)]
     #[test]
     fn zeny_max_guard() {
         assert_eq!(MAX_ZENY, 1_000_000_000);
+    }
+
+    #[allow(clippy::panic)]
+    #[test]
+    fn name_length_constant() {
+        assert_eq!(NAME_LENGTH, 24);
+    }
+
+    #[allow(clippy::panic)]
+    #[test]
+    fn message_size_constant() {
+        assert_eq!(MESSAGE_SIZE, 120);
+    }
+
+    #[allow(clippy::panic)]
+    #[test]
+    fn account_id_length_constant() {
+        assert_eq!(ACCOUNT_ID_LENGTH, 23);
+    }
+
+    #[allow(clippy::panic)]
+    #[test]
+    fn email_length_constant() {
+        assert_eq!(EMAIL_LENGTH, 39);
+    }
+
+    #[allow(clippy::panic)]
+    #[test]
+    fn euckr_roundtrip() {
+        let original = "Test";
+        let encoded = encoding::utf8_to_euckr(original).unwrap_or_else(|| panic!("EUC-KR encode failed"));
+        let decoded = encoding::euckr_to_utf8(&encoded).unwrap_or_else(|| panic!("EUC-KR decode failed"));
+        assert_eq!(decoded, original);
+    }
+
+    #[allow(clippy::panic)]
+    #[test]
+    fn shiftjis_roundtrip() {
+        let original = "テスト";
+        let encoded = encoding::utf8_to_shiftjis(original).unwrap_or_else(|| panic!("Shift-JIS encode failed"));
+        let decoded = encoding::shiftjis_to_utf8(&encoded).unwrap_or_else(|| panic!("Shift-JIS decode failed"));
+        assert_eq!(decoded, original);
+    }
+
+    #[allow(clippy::panic)]
+    #[test]
+    fn cp1252_roundtrip() {
+        let original = "Café";
+        let encoded = encoding::utf8_to_cp1252(original).unwrap_or_else(|| panic!("CP1252 encode failed"));
+        let decoded = encoding::cp1252_to_utf8(&encoded).unwrap_or_else(|| panic!("CP1252 decode failed"));
+        assert_eq!(decoded, original);
+    }
+
+    #[allow(clippy::panic)]
+    #[test]
+    fn euckr_name_too_long() {
+        let too_long = "a".repeat(NAME_LENGTH + 1);
+        assert!(encoding::utf8_to_euckr(&too_long).is_none());
+    }
+
+    #[allow(clippy::panic)]
+    #[test]
+    fn euckr_name_exact_limit() {
+        let exact = "a".repeat(NAME_LENGTH);
+        assert!(encoding::utf8_to_euckr(&exact).is_some());
+    }
+
+    #[allow(clippy::panic)]
+    #[test]
+    fn invalid_euckr_bytes() {
+        // Ungültige EUC-KR Sequenz
+        let invalid = vec![0x81, 0x00];
+        assert!(encoding::euckr_to_utf8(&invalid).is_none());
+    }
+
+    #[allow(clippy::panic)]
+    #[test]
+    fn invalid_utf8_bytes() {
+        // Ungültige UTF-8 Sequenz
+        let invalid = vec![0xFF, 0xFE, 0x00];
+        assert!(!encoding::is_valid_utf8_name(&invalid));
     }
 }
