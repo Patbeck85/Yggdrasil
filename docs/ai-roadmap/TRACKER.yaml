@@ -12,7 +12,7 @@ enterprise_policy:
   require_dual_parity_oracle: true
   require_sqlx_offline_sync: true
 
-current_active_wp: "WP-3.3"
+current_active_wp: "WP-4.1"
 
 work_packages:
   # Phase 0
@@ -32,7 +32,7 @@ work_packages:
   # Phase 3
   - { id: "WP-3.1", phase: 3, title: "Socket Framing, Per-IP Limits, Flood-Protection & Obfuscation", status: "done", blocked_reason: null, commit_sha: "d071717" }
   - { id: "WP-3.2", phase: 3, title: "PACKETVER 20260219 Packet-Registry & Codecs (verifiziert gegen RODecomp)", status: "done", blocked_reason: null, commit_sha: "52282a5" }
-  - { id: "WP-3.3", phase: 3, title: "Inter-Server RPC/Protocol", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-3.3", phase: 3, title: "Inter-Server RPC/Protocol", status: "done", blocked_reason: null, commit_sha: "4b676fe" }
   # Phase 4
   - { id: "WP-4.1", phase: 4, title: "Login Account Repo, VIP-Status & IP-Ban", status: "todo", blocked_reason: null, commit_sha: null }
   - { id: "WP-4.2", phase: 4, title: "Login Client/Char Interfaces & Subnets (20260219)", status: "todo", blocked_reason: null, commit_sha: null }
