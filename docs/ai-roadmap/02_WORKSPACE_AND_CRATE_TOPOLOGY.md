@@ -1,11 +1,11 @@
-02 — Cargo Workspace & 1:1 Crate-Topology (Target: RODecomp 20260219)
+# 02 — Cargo Workspace & 1:1 Crate-Topologie (Target: RODecomp 20260219 — v2)
 
-1. Repository-Layout
-
+## 1. Repository-Layout & Strikt Azyklischer Dependency-DAG
 rust-athena/
 ├── Cargo.toml                  # Workspace Root
 ├── deny.toml                   # cargo-deny (CVEs, Lizenzen)
-├── .gitattributes              # * text=auto eol=lf (wichtig für Windows + WSL2/Docker!)
+├── .gitattributes              # * text=auto eol=lf
+├── .sqlx/                      # Offline Query Cache (`cargo sqlx prepare`)
 ├── .github/workflows/ci.yml    # fmt, clippy, test, fuzz-smoke, sqlx-check
 ├── vendor/
 │   ├── rathena-ref/            # Gepinnter rAthena-Referenz-Commit (Server-Orakel)
@@ -18,26 +18,19 @@ rust-athena/
 │   ├── ai-roadmap/             # Diese Roadmap-Dateien
 │   └── adr/                    # Architecture Decision Records
 ├── crates/
-│   ├── rathena-common/         # src/common/, src/config/
-│   ├── rathena-protocol/       # Ausschließlich PACKETVER 20260219 (RODecomp) + Inter-RPC
-│   ├── rathena-db/             # SQLx-Layer, YAML-DB-Loader, Mapcache
-│   ├── rathena-script/         # Script Lexer, AST, Bytecode-VM
+│   ├── rathena-common/         # Basis: Newtypes, Config/BattleConfig-Daten, TimerWheel, Crypto, Encoding
+│   ├── rathena-protocol/       # Ausschließlich PACKETVER 20260219 (RODecomp) + Inter-RPC (dep: common)
+│   ├── rathena-db/             # SQLx-Layer, YAML-DB-Loader, Mapcache (dep: common)
+│   ├── rathena-script/         # Script Lexer, AST, Bytecode-VM + Host-Trait (dep: common)
 │   ├── rathena-login/          # src/login/ (Port 6900)
 │   ├── rathena-char/           # src/char/ (Port 6121)
-│   ├── rathena-map/            # src/map/ (Port 5121)
 │   ├── rathena-web/            # src/web/ (Port 8888)
+│   ├── rathena-map/            # src/map/ (Port 5121) — implementiert ScriptHost-Trait
 │   └── rathena-tools/          # src/tool/ (yaml2sql, csv2yaml, mapcache, adduser)
 └── tests/
     ├── differential/           # Orakel gegen rathena-ref & rodecomp-ref
     └── integration/            # E2E-Tests (Login -> Char -> Map -> Web)
-
-2. Besonderheit rathena-protocol (RODecomp-Spezialisierung)
-
-  - Alle C2S- und S2C-Pakete werden exakt 1x als stark typisierte Rust-Structs
-    für PACKETVER = 20260219 definiert (kein #ifdef- oder
-    Versions-Dispatch-Overhead).
-  - Die Obfuscation-Keys (3-Key LCG) und exakten Struct-Offsets werden in WP-0.2
-    direkt aus vendor/rodecomp-ref/ extrahiert und per Test festgeschrieben.
-  - Alle weiteren Crates (rathena-common, rathena-db, rathena-login,
-    rathena-char, rathena-web, rathena-map, rathena-script, rathena-tools)
-    bilden rAthena 1:1 ab.
+## 2. Architektur-Regel zur Zirkelvermeidung
+- rathena-common darf niemals von rathena-db, rathena-protocol, rathena-script oder rathena-map abhängen. BattleConfig enthält dort nur reine primitive Config-Werte/Flags.
+- rathena-script definiert einen abstrakten ScriptHost-Trait (für getitem, warp, query_sql, attachrid, mes, menu, unitwarp, etc.), den rathena-map implementiert. Dadurch ist die Script-VM komplett isoliert testbar.
+- rathena-protocol enthält jedes Paket genau 1x für PACKETVER = 20260219 (direkt gegen vendor/rodecomp-ref/ verifiziert).
