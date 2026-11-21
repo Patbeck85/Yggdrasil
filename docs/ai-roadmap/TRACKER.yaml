@@ -12,7 +12,7 @@ enterprise_policy:
   require_dual_parity_oracle: true
   require_sqlx_offline_sync: true
 
-current_active_wp: "WP-10.3"
+current_active_wp: "WP-11.1"
 
 work_packages:
   # Phase 0
@@ -61,7 +61,7 @@ work_packages:
   # Phase 10
   - { id: "WP-10.1", phase: 10, title: "rAthena Script Lexer & AST-Parser (Switch-Fallthrough, 100% npc/ Corpus)", status: "done", blocked_reason: null, commit_sha: "71489cd" }
   - { id: "WP-10.2", phase: 10, title: "Bytecode Compiler & Coroutine-VM (close2, sleep2, Gas-Limit)", status: "done", blocked_reason: null, commit_sha: "9eb25bf" }
-  - { id: "WP-10.3", phase: 10, title: "100% Builtin Script Commands, Events & ScriptSqlBridge", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-10.3", phase: 10, title: "100% Builtin Script Commands, Events & ScriptSqlBridge", status: "done", blocked_reason: null, commit_sha: "4799bfc" }
   # Phase 11
   - { id: "WP-11.1", phase: 11, title: "CLI-Tools (yaml2sql, csv2yaml, mapcache, adduser, map-server-generator)", status: "todo", blocked_reason: null, commit_sha: null }
   - { id: "WP-11.2", phase: 11, title: "24h Soak-, Chaos- & Concurrency-Dupe-Tests", status: "todo", blocked_reason: null, commit_sha: null }
