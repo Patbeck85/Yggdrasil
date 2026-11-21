@@ -19,7 +19,9 @@
 )]
 #![allow(clippy::too_many_arguments)]
 
+pub mod battle_formula;
 pub mod channels;
+pub mod delayed_damage_queue;
 pub mod instances;
 pub mod line_of_sight;
 pub mod map_actor;
@@ -37,7 +39,9 @@ pub mod world_directory;
 pub mod zones;
 
 // Re-export key types for convenience
+pub use battle_formula::{BattleConfig, BattleFormula, DamageResult, DamageType};
 pub use channels::{Channel, ChannelConfig, ChannelManager, ChannelType};
+pub use delayed_damage_queue::{DelayedDamage, DelayedDamageQueue};
 pub use instances::{InstanceConfig, InstanceManager, InstanceStatus, InstanceType, MapInstance};
 pub use line_of_sight::{can_see, has_line_of_sight, LineOfSightResult};
 pub use map_actor::{ActorType, MapActor, MovementState};
