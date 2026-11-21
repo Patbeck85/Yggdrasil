@@ -22,21 +22,16 @@
 pub mod ast;
 pub mod lexer;
 pub mod parser;
+pub mod vm;
 
 // Re-export key types for convenience
 pub use ast::{BinOp, Expr, Script, ScriptError, SourcePos, Span, Stmt, SwitchCase, UnaryOp, VarScope, Variable};
 pub use lexer::{Lexer, Token, TokenKind};
 pub use parser::Parser;
-
-// Placeholder for the script VM (to be implemented in WP-10.2).
-#[derive(Default)]
-pub struct ScriptVm;
-
-impl ScriptVm {
-    pub fn new() -> Self {
-        Self
-    }
-}
+pub use vm::{
+    Bytecode, ExecResult, Instruction, Opcode, ScriptState, ScriptStateEnum, SleepData, Value, VariableScope, Vm,
+    VmError, VmStack,
+};
 
 #[cfg(test)]
 mod tests {
@@ -50,6 +45,17 @@ mod tests {
 
     #[test]
     fn script_vm_new() {
-        let _vm = ScriptVm::new();
+        let vm = Vm::new(
+            Bytecode {
+                code: vec![],
+                local_count: 0,
+                instances: 0,
+                span: Span::point(SourcePos { line: 1, column: 1 }),
+            },
+            1000,
+        );
+        assert_eq!(vm.gas(), 1000);
+        assert_eq!(vm.gas_limit(), 1000);
+        assert!(!vm.halted());
     }
 }

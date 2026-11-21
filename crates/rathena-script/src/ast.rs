@@ -10,7 +10,7 @@ use std::collections::HashMap;
 // ============================================================================
 
 /// Position in the source file (line, column) for error reporting.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 pub struct SourcePos {
     /// 1-based line number
     pub line: u32,
@@ -19,7 +19,7 @@ pub struct SourcePos {
 }
 
 /// A span covering a range of source positions.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Span {
     /// Start position (inclusive)
     pub start: SourcePos,
@@ -44,7 +44,7 @@ impl Span {
 // ============================================================================
 
 /// Variable scope prefix (mirrors rAthena variable types).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum VarScope {
     /// Temporary variable (`@temp`) — reset on logout
     Temp,
@@ -59,7 +59,7 @@ pub enum VarScope {
 }
 
 /// A script variable reference.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Variable {
     /// Scope of the variable
     pub scope: VarScope,
