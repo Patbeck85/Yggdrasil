@@ -42,6 +42,7 @@ pub mod regs;
 pub mod sc_data;
 pub mod skill_factory;
 pub mod slot_map;
+pub mod social_systems;
 pub mod spatial_grid;
 pub mod status_change_engine;
 pub mod unit_controller;
@@ -94,6 +95,14 @@ pub use skill_factory::{
     MAX_SKILL_TIMERSKILLS, MOB_SKILL_INTERVAL_MS, SECURITY_CASTTIME_MS,
 };
 pub use slot_map::{EntitySlot, EntitySlotMap, MapActorEntry as SlotMapEntry};
+pub use social_systems::{
+    BattlegroundController, BattlegroundMap, BattlegroundMemberData, BattlegroundQueue, BattlegroundTeam,
+    BattlegroundType, BgApplyAck, BgQueueState, BgResult, ClanController, ClanData, ClanResponse, ClanResult,
+    DuelController, DuelData, DuelResponse, DuelResult, GuildController, GuildData, GuildMember, GuildPosition,
+    GuildResponse, GuildResult, PartyController, PartyData, PartyMemberData, PartyResponse, PartyResult,
+    SocialSystemsController, MAX_BG_MEMBERS, MAX_GUARDIANS, MAX_PARTY, MAX_PARTY_BOOKING_JOBS,
+    MAX_PARTY_BOOKING_RESULTS,
+};
 pub use spatial_grid::{SpatialGrid, DEFAULT_CELL_SIZE};
 pub use status_change_engine::{BonusEffect, ScCategory, StatusChangeEngine};
 pub use world_directory::{MapConfig, WorldDirectory, WorldMap};
