@@ -1,0 +1,27 @@
+# Login Server Configuration (login_athena.conf)
+# Yggdrasil rAthena Server - Login Server
+
+# Network settings
+bind_ip: "0.0.0.0"
+bind_port: 6900
+
+# Database settings
+db_hostname: "db"
+db_port: 3306
+db_username: "ragnarok"
+db_password: "ragnarok"
+db_database: "ragnarok"
+
+# Encryption settings
+encryption_key: ""
+
+# Logging
+log_level: "info"
+log_file: "logs/login.log"
+
+# VIP settings
+vip_enabled: true
+
+# IP ban settings
+ip_ban_enabled: true
+ip_ban_duration: 3600
