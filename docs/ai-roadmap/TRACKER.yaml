@@ -12,7 +12,7 @@ enterprise_policy:
   require_dual_parity_oracle: true
   require_sqlx_offline_sync: true
 
-current_active_wp: "WP-10.1"
+current_active_wp: "WP-10.2"
 
 work_packages:
   # Phase 0
@@ -59,7 +59,7 @@ work_packages:
   - { id: "WP-9.3", phase: 9, title: "Party, Guild, WoE 1.0/SE, Battleground, Duel, Clan", status: "done", blocked_reason: null, commit_sha: "b00c12a" }
   - { id: "WP-9.4", phase: 9, title: "Quest, Achievement, Reputation, Attendance, RODEX & @atcommands", status: "done", blocked_reason: null, commit_sha: "e799752" }
   # Phase 10
-  - { id: "WP-10.1", phase: 10, title: "rAthena Script Lexer & AST-Parser (Switch-Fallthrough, 100% npc/ Corpus)", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-10.1", phase: 10, title: "rAthena Script Lexer & AST-Parser (Switch-Fallthrough, 100% npc/ Corpus)", status: "done", blocked_reason: null, commit_sha: "71489cd" }
   - { id: "WP-10.2", phase: 10, title: "Bytecode Compiler & Coroutine-VM (close2, sleep2, Gas-Limit)", status: "todo", blocked_reason: null, commit_sha: null }
   - { id: "WP-10.3", phase: 10, title: "100% Builtin Script Commands, Events & ScriptSqlBridge", status: "todo", blocked_reason: null, commit_sha: null }
   # Phase 11
