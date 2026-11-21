@@ -30,6 +30,7 @@ pub mod line_of_sight;
 pub mod map_actor;
 pub mod mapflags;
 pub mod mapreg;
+pub mod marketplace;
 pub mod mercenary_ai;
 pub mod mob_ai;
 pub mod navigation;
@@ -68,6 +69,13 @@ pub use line_of_sight::{can_see, has_line_of_sight, LineOfSightResult};
 pub use map_actor::{ActorType, MapActor, MovementState};
 pub use mapflags::MapFlags;
 pub use mapreg::{MapVarEntry, MapVarRegistry, MapVarValue, VarScope};
+pub use marketplace::{
+    AutotradeEntry, Autotrader, BarterResult, BuyingStore, BuyingStoreController, BuyingStoreItem, BuyingStoreResult,
+    CashItem, CashItemTab, CashShopBuyResult, CashShopController, CashShopEntry, CashShopResult, CashShopTab,
+    MarketplaceController, StylistCosts, StylistDatabase, StylistLook, StylistOption, StylistResult, TradeController,
+    TradeResponse, TradeResult, TradeSession, VendingController, VendingItem, VendingResult, VendingShop,
+    MAX_BUYINGSTORE_SLOTS, TRADE_DISTANCE,
+};
 pub use mercenary_ai::{MercGuildType, MercenaryController, MercenaryData, MAX_MER_DISTANCE};
 pub use mob_ai::{
     DamageLogEntry, DamageLogFlag, LootOwnership, MobAiController, MobBossType, MobClass, MobData, MobSize,
