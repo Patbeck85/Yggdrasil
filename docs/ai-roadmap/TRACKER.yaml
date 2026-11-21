@@ -12,7 +12,7 @@ enterprise_policy:
   require_dual_parity_oracle: true
   require_sqlx_offline_sync: true
 
-current_active_wp: "WP-8.3"
+current_active_wp: "WP-8.4"
 
 work_packages:
   # Phase 0
@@ -49,7 +49,7 @@ work_packages:
   # Phase 8
   - { id: "WP-8.1", phase: 8, title: "PlayerEntity (pc, AP, Trait-Stats, VIP, Persistente SC/Regs)", status: "done", blocked_reason: null, commit_sha: "4e87175dc8bb1e4eebacd374d738563bdab0e853" }
   - { id: "WP-8.2", phase: 8, title: "Battle-Formeln (Pre-RE & Renewal Parity) & DelayedDamageQueue", status: "done", blocked_reason: null, commit_sha: "6a38a3fc86e90e8bae4fd1225fe0219bec409ef9" }
-  - { id: "WP-8.3", phase: 8, title: "Status-Change Engine (SC_*) & Item Bonuses", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-8.3", phase: 8, title: "Status-Change Engine (SC_*) & Item Bonuses", status: "done", blocked_reason: null, commit_sha: "95a00f3" }
   - { id: "WP-8.4", phase: 8, title: "Unit Controller (Movement, Attack, Cast)", status: "todo", blocked_reason: null, commit_sha: null }
   - { id: "WP-8.5", phase: 8, title: "Mob-AI, MVP, Pet, Homunculus, Mercenary, Elemental", status: "todo", blocked_reason: null, commit_sha: null }
   - { id: "WP-8.6", phase: 8, title: "Skill-System & Skill-Factory (100% Skill-DB Coverage Gate)", status: "todo", blocked_reason: null, commit_sha: null }
