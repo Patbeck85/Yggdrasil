@@ -25,6 +25,7 @@ pub mod delayed_damage_queue;
 pub mod elemental_ai;
 pub mod homunculus_ai;
 pub mod instances;
+pub mod item_ops;
 pub mod line_of_sight;
 pub mod map_actor;
 pub mod mapflags;
@@ -56,6 +57,13 @@ pub use elemental_ai::{
 };
 pub use homunculus_ai::{HomGrade, HomState, HomType, HomunculusController, HomunculusData};
 pub use instances::{InstanceConfig, InstanceManager, InstanceStatus, InstanceType, MapInstance};
+pub use item_ops::{
+    EnchantGradeCalculator, EnchantGradeChance, EnchantGradeEntry, EnchantGradeGroup, EnchantGradeLevel,
+    EnchantGradeOption, EnchantGradeResult, ItemOpsController, LaphineRequirement, LaphineSynthesisCalculator,
+    LaphineSynthesisEntry, LaphineSynthesisResult, LaphineUpgradeCalculator, LaphineUpgradeEntry, LaphineUpgradeResult,
+    RefineCalculator, RefineChance, RefineGroup, RefineLevel, RefineLevelEntry, RefineResult, ReformBaseItem,
+    ReformCalculator, ReformEntry, ReformMaterial, ReformResult,
+};
 pub use line_of_sight::{can_see, has_line_of_sight, LineOfSightResult};
 pub use map_actor::{ActorType, MapActor, MovementState};
 pub use mapflags::MapFlags;
