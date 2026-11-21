@@ -12,7 +12,7 @@ enterprise_policy:
   require_dual_parity_oracle: true
   require_sqlx_offline_sync: true
 
-current_active_wp: "WP-8.6"
+current_active_wp: "WP-9.1"
 
 work_packages:
   # Phase 0
@@ -52,7 +52,7 @@ work_packages:
   - { id: "WP-8.3", phase: 8, title: "Status-Change Engine (SC_*) & Item Bonuses", status: "done", blocked_reason: null, commit_sha: "95a00f3" }
   - { id: "WP-8.4", phase: 8, title: "Unit Controller (Movement, Attack, Cast)", status: "done", blocked_reason: null, commit_sha: "1888ae3" }
   - { id: "WP-8.5", phase: 8, title: "Mob-AI, MVP, Pet, Homunculus, Mercenary, Elemental", status: "done", blocked_reason: null, commit_sha: "95bf019" }
-  - { id: "WP-8.6", phase: 8, title: "Skill-System & Skill-Factory (100% Skill-DB Coverage Gate)", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-8.6", phase: 8, title: "Skill-System & Skill-Factory (100% Skill-DB Coverage Gate)", status: "done", blocked_reason: null, commit_sha: "028de7e" }
   # Phase 9
   - { id: "WP-9.1", phase: 9, title: "Item Ops, Refine, Grade, Reform, Random Options & Laphine UIs", status: "todo", blocked_reason: null, commit_sha: null }
   - { id: "WP-9.2", phase: 9, title: "Atomarer Trade, Vending, BuyingStore, CashShop, Barter, Stylist (0x0BF7)", status: "todo", blocked_reason: null, commit_sha: null }
