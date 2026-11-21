@@ -27,6 +27,7 @@ pub mod line_of_sight;
 pub mod map_actor;
 pub mod mapflags;
 pub mod mapreg;
+pub mod mob_ai;
 pub mod navigation;
 pub mod pathfinding;
 pub mod player_entity;
@@ -49,6 +50,10 @@ pub use line_of_sight::{can_see, has_line_of_sight, LineOfSightResult};
 pub use map_actor::{ActorType, MapActor, MovementState};
 pub use mapflags::MapFlags;
 pub use mapreg::{MapVarEntry, MapVarRegistry, MapVarValue, VarScope};
+pub use mob_ai::{
+    DamageLogEntry, DamageLogFlag, LootOwnership, MobAiController, MobBossType, MobClass, MobData, MobSize,
+    MobSkillState,
+};
 pub use navigation::{NavMode, NavState, NavigationService};
 pub use pathfinding::{PathResult, Pathfinder};
 pub use player_entity::{AbilityPoints, PlayerEntity, PlayerState, TraitStats, VipStatus};
