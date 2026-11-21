@@ -1,4 +1,4 @@
-//! rAthena database layer: SQLx, YAML-DB loader, mapcache.
+//! rAthena database layer: SQLx, YAML-DB loader, mapcache, repositories.
 //! Zero unsafe_code, strict clippy.
 
 #![forbid(unsafe_code)]
@@ -34,9 +34,19 @@ pub mod static_db;
 /// Mapcache loader: map_index.txt & map_cache.dat.
 pub mod mapcache;
 
+/// SQLx repositories for persistent game data.
+pub mod repositories;
+
 pub use error::{DbError, DbResult};
 pub use mapcache::{GatType, MainHeader, MapCache, MapCell, MapGrid, MapInfo};
 pub use pool::{PoolBuilder, PoolConfig, PoolStats, ResilientPool, RetryConfig};
+pub use repositories::{
+    Account, AccountRepository, Character, CharacterRepository, GlobalRegStr, GlobalRegValue, Guild, GuildMember,
+    GuildRepository, GuildSkill, Hotkey, HotkeyRepository, InventoryItem, InventoryRepository, Mail, MailRepository,
+    Party, PartyMember, PartyRepository, RegsRepository, ScDataRepository, StatusChange, StorageItem,
+    StorageRepository, WebAnnouncement, WebApiKey, WebAuditLog, WebBanLog, WebDashboardWidget, WebItemDb, WebMobDb,
+    WebNotification, WebRepository, WebServerConfig, WebSession, WebSkillDb, WebToolAccess, WebUser,
+};
 pub use schema::{run_migrations, MigrationRecord, SchemaManager, SCHEMA_VERSION};
 pub use static_db::{
     AchievementDb, BarterDb, CastleDb, CombosDb, ElementalDb, EnchantGradeDb, HomunculusDb, InstanceDb, ItemDb, JobDb,

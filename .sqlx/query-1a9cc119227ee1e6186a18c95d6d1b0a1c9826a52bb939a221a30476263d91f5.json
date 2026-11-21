@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `guild` SET `master` = ? WHERE `guild_id` = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "1a9cc119227ee1e6186a18c95d6d1b0a1c9826a52bb939a221a30476263d91f5"
+}

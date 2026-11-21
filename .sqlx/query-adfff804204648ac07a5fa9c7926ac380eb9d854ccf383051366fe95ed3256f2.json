@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `web_ban_log` SET `is_active` = 0, `unban_at` = ?, `unbanned_by` = ? WHERE `id` = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "adfff804204648ac07a5fa9c7926ac380eb9d854ccf383051366fe95ed3256f2"
+}

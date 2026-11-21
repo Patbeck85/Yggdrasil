@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "\n                INSERT INTO `hotkey` (`char_id`, `idx`, `skill_id`, `type`, `item_id`)\n                VALUES (?, ?, ?, ?, ?)\n                ON DUPLICATE KEY UPDATE `skill_id` = VALUES(`skill_id`), `type` = VALUES(`type`), `item_id` = VALUES(`item_id`)\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "74edd2893fe50fd94a112a42e35bb02f74288d8faa6fc72d65c4878f1ccc9856"
+}

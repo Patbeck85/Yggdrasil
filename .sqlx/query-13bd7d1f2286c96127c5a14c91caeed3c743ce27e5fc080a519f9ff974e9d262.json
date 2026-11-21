@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `storage` SET `expire_time` = ? WHERE `id` = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "13bd7d1f2286c96127c5a14c91caeed3c743ce27e5fc080a519f9ff974e9d262"
+}

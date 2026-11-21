@@ -644,7 +644,9 @@ mod tests {
         let path = write_conf_file(&dir, "test.conf", "max_aspd: 196\nbase_exp_rate: 100\n");
 
         let mut loader = ConfigLoader::new(dir.path());
-        loader.load_file(&path).unwrap_or_else(|_| panic!("Laden fehlgeschlagen"));
+        loader
+            .load_file(&path)
+            .unwrap_or_else(|_| panic!("Laden fehlgeschlagen"));
 
         assert_eq!(loader.get_int("max_aspd"), Some(196));
         assert_eq!(loader.get_int("base_exp_rate"), Some(100));
@@ -656,7 +658,9 @@ mod tests {
         let path = write_conf_file(&dir, "test.conf", "pet_rename: 1\n");
 
         let mut loader = ConfigLoader::new(dir.path());
-        loader.load_file(&path).unwrap_or_else(|_| panic!("Laden fehlgeschlagen"));
+        loader
+            .load_file(&path)
+            .unwrap_or_else(|_| panic!("Laden fehlgeschlagen"));
 
         assert_eq!(loader.get_int("pet_rename"), Some(1));
     }

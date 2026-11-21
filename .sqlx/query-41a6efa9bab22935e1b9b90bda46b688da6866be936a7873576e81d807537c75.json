@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "DELETE FROM `storage` WHERE `account_id` = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "41a6efa9bab22935e1b9b90bda46b688da6866be936a7873576e81d807537c75"
+}

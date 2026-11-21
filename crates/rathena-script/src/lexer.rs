@@ -577,6 +577,9 @@ mod tests {
         let mut lexer = Lexer::new(source);
         let tokens = lexer.tokenize();
         assert!(!tokens.is_empty());
-        assert_eq!(tokens.last().unwrap_or_else(|| panic!("operation failed")).kind, TokenKind::Eof);
+        assert_eq!(
+            tokens.last().unwrap_or_else(|| panic!("operation failed")).kind,
+            TokenKind::Eof
+        );
     }
 }

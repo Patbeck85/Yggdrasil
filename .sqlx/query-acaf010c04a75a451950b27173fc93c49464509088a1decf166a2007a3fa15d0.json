@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "DELETE FROM `mail` WHERE `expire_time` > 0 AND `expire_time` < ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "acaf010c04a75a451950b27173fc93c49464509088a1decf166a2007a3fa15d0"
+}

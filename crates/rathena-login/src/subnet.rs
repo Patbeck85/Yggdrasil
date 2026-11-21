@@ -215,11 +215,14 @@ mod tests {
             let mask = "255.255.255.0";
             let char_ip = format!("192.168.{}.1", i + 1);
             let map_ip = format!("192.168.{}.2", i + 1);
-            config.add(SubnetEntry::new(mask, &char_ip, &map_ip).expect("operation failed")).expect("operation failed");
+            config
+                .add(SubnetEntry::new(mask, &char_ip, &map_ip).expect("operation failed"))
+                .expect("operation failed");
         }
 
         // 17th should fail
-        let result = config.add(SubnetEntry::new("255.255.255.0", "192.168.17.1", "192.168.17.2").expect("operation failed"));
+        let result =
+            config.add(SubnetEntry::new("255.255.255.0", "192.168.17.1", "192.168.17.2").expect("operation failed"));
         assert!(matches!(result, Err(SubnetError::TooManySubnets)));
     }
 }

@@ -230,9 +230,7 @@ mod tests {
     fn rnd_chance_always_true_at_max() {
         let rng = RngSource::seeded(123);
         for _ in 0..100 {
-            assert!(rng
-                .rnd_chance(100, 100)
-                .unwrap_or_else(|_| unreachable!()));
+            assert!(rng.rnd_chance(100, 100).unwrap_or_else(|_| unreachable!()));
         }
     }
 
@@ -241,9 +239,7 @@ mod tests {
     fn rnd_chance_never_true_at_zero() {
         let rng = RngSource::seeded(123);
         for _ in 0..100 {
-            assert!(!rng
-                .rnd_chance(0, 100)
-                .unwrap_or_else(|_| unreachable!()));
+            assert!(!rng.rnd_chance(0, 100).unwrap_or_else(|_| unreachable!()));
         }
     }
 
@@ -260,9 +256,7 @@ mod tests {
     fn rnd_chance_official_in_range() {
         let rng = RngSource::seeded(123);
         for _ in 0..1000 {
-            let result = rng
-                .rnd_chance_official(5000, 10000)
-                .unwrap_or_else(|_| unreachable!());
+            let result = rng.rnd_chance_official(5000, 10000).unwrap_or_else(|_| unreachable!());
             assert!(matches!(result, true | false));
         }
     }

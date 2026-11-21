@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "INSERT INTO `web_sessions` (`id`, `user_id`, `ip`, `user_agent`, `created_at`, `expires_at`) VALUES (?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "26be2a6639673c22ae8a41971981b3df8617d5f21c8c9ac3df502ba8bf094e90"
+}

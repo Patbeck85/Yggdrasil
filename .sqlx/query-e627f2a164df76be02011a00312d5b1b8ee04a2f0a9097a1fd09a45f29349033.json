@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `guild` SET `emblem_id` = ?, `emblem_len` = ?, `emblem_data` = ? WHERE `guild_id` = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "e627f2a164df76be02011a00312d5b1b8ee04a2f0a9097a1fd09a45f29349033"
+}

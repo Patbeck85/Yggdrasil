@@ -1,0 +1,64 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT `char_id`, `idx`, `skill_id`, `type` as `type_`, `item_id` FROM `hotkey` WHERE `char_id` = ? ORDER BY `idx` ASC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "char_id",
+        "type_info": {
+          "type": "LongLong",
+          "flags": "NOT_NULL | PRIMARY_KEY | UNSIGNED",
+          "max_size": 20
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "idx",
+        "type_info": {
+          "type": "Tiny",
+          "flags": "NOT_NULL | PRIMARY_KEY | UNSIGNED",
+          "max_size": 3
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "skill_id",
+        "type_info": {
+          "type": "Long",
+          "flags": "NOT_NULL | UNSIGNED",
+          "max_size": 10
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "type_",
+        "type_info": {
+          "type": "Tiny",
+          "flags": "NOT_NULL | UNSIGNED",
+          "max_size": 3
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "item_id",
+        "type_info": {
+          "type": "Long",
+          "flags": "NOT_NULL | UNSIGNED",
+          "max_size": 10
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "02ce4d02904a4e9012a99f6a35de342014ac4e51743858369d5fc29c317c5119"
+}

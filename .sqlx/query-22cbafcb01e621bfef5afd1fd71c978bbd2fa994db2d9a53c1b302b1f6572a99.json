@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "DELETE FROM `global_reg_str` WHERE `char_id` = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "22cbafcb01e621bfef5afd1fd71c978bbd2fa994db2d9a53c1b302b1f6572a99"
+}

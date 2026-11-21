@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "DELETE FROM `mail` WHERE `dest_name` = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "d3d9351f69fc6bc0d7cb9d5aeb4319e4c57a8c7445859c0273812b0397683603"
+}

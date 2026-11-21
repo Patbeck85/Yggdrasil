@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `storage` SET `refine` = ? WHERE `id` = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "592bdbf1968095a1570849784bf0e46cf8eac7d0663d933ae3ec88f6498dcef2"
+}

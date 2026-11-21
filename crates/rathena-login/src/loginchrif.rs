@@ -467,7 +467,10 @@ impl LoginCharHandler {
         buf.put_u32_le(account.pincode_change as u32);
 
         // VIP info
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).expect("operation failed").as_secs();
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("operation failed")
+            .as_secs();
         let is_vip = account.vip_time > 0 && account.vip_time <= now as i64;
         let vip_slots = if is_vip { self.config.vip_sys.char_increase } else { 0 };
         let _char_vip = if is_vip { 1 } else { 0 };
@@ -750,7 +753,10 @@ impl LoginCharHandler {
             }
         };
 
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).expect("operation failed").as_secs();
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("operation failed")
+            .as_secs();
         let mut timestamp = if account.unban_time == 0 || account.unban_time < now as i64 {
             now as i64 // new ban
         } else {
@@ -1079,7 +1085,10 @@ impl LoginCharHandler {
         };
 
         account.pincode = pincode;
-        account.pincode_change = SystemTime::now().duration_since(UNIX_EPOCH).expect("operation failed").as_secs() as i64;
+        account.pincode_change = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("operation failed")
+            .as_secs() as i64;
         self.account_repo.save(&account, false).await.ok();
 
         Ok(vec![])
@@ -1134,7 +1143,10 @@ impl LoginCharHandler {
             Err(_) => return Ok(vec![]),
         };
 
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).expect("operation failed").as_secs();
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("operation failed")
+            .as_secs();
         let mut vip_time = account.vip_time;
         let mut is_vip = false;
 

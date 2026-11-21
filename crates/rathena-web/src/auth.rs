@@ -202,7 +202,10 @@ mod tests {
     #[test]
     fn test_extract_token_none() {
         use http::Request;
-        let req = Request::builder().uri("/").body(axum::body::Body::empty()).expect("operation failed");
+        let req = Request::builder()
+            .uri("/")
+            .body(axum::body::Body::empty())
+            .expect("operation failed");
         let token = extract_token(&req);
         assert_eq!(token, None);
     }

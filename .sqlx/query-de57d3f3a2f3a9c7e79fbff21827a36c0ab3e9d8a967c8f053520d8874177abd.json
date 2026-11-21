@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "DELETE FROM `inventory` WHERE `id` = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "de57d3f3a2f3a9c7e79fbff21827a36c0ab3e9d8a967c8f053520d8874177abd"
+}

@@ -51,9 +51,11 @@ fn main() {
 
     // Parse PacketRegistrations.inc
     let reg_path = rodecomp_root.join("Source/Network/Packets/PacketRegistrations.inc");
-    let reg_content = fs::read_to_string(&reg_path).unwrap_or_else(|_| panic!("Failed to read PacketRegistrations.inc"));
+    let reg_content =
+        fs::read_to_string(&reg_path).unwrap_or_else(|_| panic!("Failed to read PacketRegistrations.inc"));
 
-    let reg_re = regex::Regex::new(r#"\{\s*(\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(\d+)\s*\}"#).expect("operation failed");
+    let reg_re =
+        regex::Regex::new(r#"\{\s*(\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(\d+)\s*\}"#).expect("operation failed");
 
     let mut c2s_entries = Vec::new();
     let mut s2c_entries = Vec::new();
@@ -90,13 +92,16 @@ fn main() {
     all_entries.sort_by_key(|e| e.0);
 
     let c2s_registry = generate_registry("C2sPacketLengthRegistry", &c2s_entries);
-    fs::write(out_dir.join("c2s_registry.rs"), c2s_registry).unwrap_or_else(|_| panic!("Failed to write c2s_registry.rs"));
+    fs::write(out_dir.join("c2s_registry.rs"), c2s_registry)
+        .unwrap_or_else(|_| panic!("Failed to write c2s_registry.rs"));
 
     let s2c_registry = generate_registry("S2cPacketLengthRegistry", &s2c_entries);
-    fs::write(out_dir.join("s2c_registry.rs"), s2c_registry).unwrap_or_else(|_| panic!("Failed to write s2c_registry.rs"));
+    fs::write(out_dir.join("s2c_registry.rs"), s2c_registry)
+        .unwrap_or_else(|_| panic!("Failed to write s2c_registry.rs"));
 
     let combined_registry = generate_registry("PacketLengthRegistry", &all_entries);
-    fs::write(out_dir.join("combined_registry.rs"), combined_registry).unwrap_or_else(|_| panic!("Failed to write combined_registry.rs"));
+    fs::write(out_dir.join("combined_registry.rs"), combined_registry)
+        .unwrap_or_else(|_| panic!("Failed to write combined_registry.rs"));
 
     let c2s_enum = generate_enum("C2sPacketId", &c2s_entries, &id_to_name);
     fs::write(out_dir.join("c2s_enum.rs"), c2s_enum).unwrap_or_else(|_| panic!("Failed to write c2s_enum.rs"));

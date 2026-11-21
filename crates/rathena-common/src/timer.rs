@@ -423,10 +423,14 @@ mod tests {
         let data: *mut std::ffi::c_void = std::ptr::null_mut();
         let func: TimerFunc = Box::new(|_tid, _tick, _id, _data| 0);
 
-        let tid = wheel.add_timer(100, func, 42, data).unwrap_or_else(|_| panic!("add_timer fehlgeschlagen"));
+        let tid = wheel
+            .add_timer(100, func, 42, data)
+            .unwrap_or_else(|_| panic!("add_timer fehlgeschlagen"));
         assert!(tid >= 0);
 
-        let timer = wheel.get_timer(tid).unwrap_or_else(|| panic!("Timer sollte existieren"));
+        let timer = wheel
+            .get_timer(tid)
+            .unwrap_or_else(|| panic!("Timer sollte existieren"));
         assert_eq!(timer.tick, 100);
         assert_eq!(timer.id, 42);
         assert_eq!(timer.r#type & TimerFlags::ONCE_AUTODEL, TimerFlags::ONCE_AUTODEL);
@@ -444,7 +448,9 @@ mod tests {
             .unwrap_or_else(|_| panic!("add_timer_interval fehlgeschlagen"));
         assert!(tid >= 0);
 
-        let timer = wheel.get_timer(tid).unwrap_or_else(|| panic!("Timer sollte existieren"));
+        let timer = wheel
+            .get_timer(tid)
+            .unwrap_or_else(|| panic!("Timer sollte existieren"));
         assert_eq!(timer.tick, 100);
         assert_eq!(timer.interval, 50);
         assert_eq!(timer.r#type & TimerFlags::INTERVAL, TimerFlags::INTERVAL);
@@ -457,10 +463,14 @@ mod tests {
         let data: *mut std::ffi::c_void = std::ptr::null_mut();
         let func: TimerFunc = Box::new(|_tid, _tick, _id, _data| 0);
 
-        let tid = wheel.add_timer(100, func, 1, data).unwrap_or_else(|_| panic!("add_timer fehlgeschlagen"));
+        let tid = wheel
+            .add_timer(100, func, 1, data)
+            .unwrap_or_else(|_| panic!("add_timer fehlgeschlagen"));
         assert!(wheel.get_timer(tid).is_some());
 
-        wheel.delete_timer(tid).unwrap_or_else(|_| panic!("delete_timer fehlgeschlagen"));
+        wheel
+            .delete_timer(tid)
+            .unwrap_or_else(|_| panic!("delete_timer fehlgeschlagen"));
         assert!(wheel.get_timer(tid).is_none());
     }
 
@@ -557,11 +567,17 @@ mod tests {
         let data: *mut std::ffi::c_void = std::ptr::null_mut();
         let func: TimerFunc = Box::new(|_tid, _tick, _id, _data| 0);
 
-        let tid = wheel.add_timer(100, func, 1, data).unwrap_or_else(|_| panic!("add_timer fehlgeschlagen"));
-        let new_tick = wheel.addtick_timer(tid, 250).unwrap_or_else(|_| panic!("addtick_timer fehlgeschlagen"));
+        let tid = wheel
+            .add_timer(100, func, 1, data)
+            .unwrap_or_else(|_| panic!("add_timer fehlgeschlagen"));
+        let new_tick = wheel
+            .addtick_timer(tid, 250)
+            .unwrap_or_else(|_| panic!("addtick_timer fehlgeschlagen"));
         assert_eq!(new_tick, 250);
 
-        let timer = wheel.get_timer(tid).unwrap_or_else(|| panic!("Timer sollte existieren"));
+        let timer = wheel
+            .get_timer(tid)
+            .unwrap_or_else(|| panic!("Timer sollte existieren"));
         assert_eq!(timer.tick, 250);
     }
 
@@ -604,8 +620,12 @@ mod tests {
         let data: *mut std::ffi::c_void = std::ptr::null_mut();
         let func: TimerFunc = Box::new(|_tid, _tick, _id, _data| 0);
 
-        let tid = wheel.add_timer(10, func, 1, data).unwrap_or_else(|_| panic!("add_timer fehlgeschlagen"));
-        wheel.delete_timer(tid).unwrap_or_else(|_| panic!("delete_timer fehlgeschlagen"));
+        let tid = wheel
+            .add_timer(10, func, 1, data)
+            .unwrap_or_else(|_| panic!("add_timer fehlgeschlagen"));
+        wheel
+            .delete_timer(tid)
+            .unwrap_or_else(|_| panic!("delete_timer fehlgeschlagen"));
         assert!(wheel.get_timer(tid).is_none());
         // do_timer darf nicht auf einen gelöschten Timer stoßen
         let executed = match wheel.do_timer(100) {

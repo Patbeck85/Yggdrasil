@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "DELETE FROM `hotkey` WHERE `char_id` = ? AND `idx` = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "0ae2561279baec44084ff464644f8bd79152469c56063f55d9e68ae35a51c9b5"
+}

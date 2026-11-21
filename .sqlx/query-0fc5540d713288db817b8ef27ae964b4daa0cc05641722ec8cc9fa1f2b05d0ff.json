@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `guild` SET `mes` = ?, `mes1` = ?, `mes2` = ?, `mes3` = ?, `mes4` = ? WHERE `guild_id` = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "0fc5540d713288db817b8ef27ae964b4daa0cc05641722ec8cc9fa1f2b05d0ff"
+}

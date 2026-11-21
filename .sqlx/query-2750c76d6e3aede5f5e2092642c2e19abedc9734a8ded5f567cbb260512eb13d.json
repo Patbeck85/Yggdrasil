@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `storage` SET `bound` = ? WHERE `id` = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "2750c76d6e3aede5f5e2092642c2e19abedc9734a8ded5f567cbb260512eb13d"
+}

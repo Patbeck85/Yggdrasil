@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `party` SET `item_share` = ?, `item_split` = ?, `take_turn` = ? WHERE `party_id` = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "1b646c0d5a85b6568ffcebd8ece1e028fd7e6bd6dfdbdba9acacb2e5906b5904"
+}

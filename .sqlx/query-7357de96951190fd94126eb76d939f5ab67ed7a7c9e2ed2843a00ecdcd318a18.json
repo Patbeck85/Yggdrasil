@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `guild` SET `airship` = ? WHERE `guild_id` = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "7357de96951190fd94126eb76d939f5ab67ed7a7c9e2ed2843a00ecdcd318a18"
+}

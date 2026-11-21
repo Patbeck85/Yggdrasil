@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "\n                INSERT INTO `sc_data` (`char_id`, `type`, `tick`, `val1`, `val2`, `val3`, `val4`)\n                VALUES (?, ?, ?, ?, ?, ?, ?)\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "283edad7f4e766b5d74365ca07900406a9b1b61867bcce56dcb9df0d15235c55"
+}

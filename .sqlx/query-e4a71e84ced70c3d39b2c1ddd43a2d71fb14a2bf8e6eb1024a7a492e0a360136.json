@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `party` SET `leader_id` = ? WHERE `party_id` = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "e4a71e84ced70c3d39b2c1ddd43a2d71fb14a2bf8e6eb1024a7a492e0a360136"
+}

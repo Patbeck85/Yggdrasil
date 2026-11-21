@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "\n                INSERT INTO `web_skill_db` (`skill_id`, `name`, `description`, `max_lv`, `range`, `hit`, `inf`, `element`, `splash`, `req`, `state`, `created_at`, `updated_at`, `updated_by`)\n                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)\n                ON DUPLICATE KEY UPDATE\n                    `name` = VALUES(`name`), `description` = VALUES(`description`),\n                    `max_lv` = VALUES(`max_lv`), `range` = VALUES(`range`),\n                    `hit` = VALUES(`hit`), `inf` = VALUES(`inf`),\n                    `element` = VALUES(`element`), `splash` = VALUES(`splash`),\n                    `req` = VALUES(`req`), `state` = VALUES(`state`),\n                    `updated_at` = VALUES(`updated_at`), `updated_by` = VALUES(`updated_by`)\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 14
+    },
+    "nullable": []
+  },
+  "hash": "1aadb92b366af6f757b7d1dd50414319b53921f987f65aae0f1e67779878ade6"
+}

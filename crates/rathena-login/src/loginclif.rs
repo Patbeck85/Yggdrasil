@@ -274,7 +274,10 @@ impl LoginClifHandler {
         use rathena_common::crypto::auth_hash::md5_digest;
         use std::time::{SystemTime, UNIX_EPOCH};
 
-        let timestamp = SystemTime::now().duration_since(UNIX_EPOCH).expect("operation failed").as_secs();
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("operation failed")
+            .as_secs();
         let mut seed = [0u8; 16];
         seed[..8].copy_from_slice(&timestamp.to_le_bytes());
         // Fill rest with random data
@@ -396,7 +399,10 @@ impl LoginClifHandler {
 
         // Check expiration
         if account.expiration_time > 0 {
-            let now = SystemTime::now().duration_since(UNIX_EPOCH).expect("operation failed").as_secs() as i64;
+            let now = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .expect("operation failed")
+                .as_secs() as i64;
             if account.expiration_time <= now {
                 self.log_failed_login(session, AuthResult::IdExpired).await?;
                 return self.send_auth_failed(session, AuthResult::IdExpired).await;
@@ -577,7 +583,11 @@ impl LoginClifHandler {
     /// Add auth node (temporary authentication entry)
     async fn add_auth_node(&self, session: &LoginClientSession, client_ip: u32) {
         let mut auth_db = self.shared_state.auth_db.write();
-        let expiry = SystemTime::now().duration_since(UNIX_EPOCH).expect("operation failed").as_secs() + 30; // 30 second timeout
+        let expiry = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("operation failed")
+            .as_secs()
+            + 30; // 30 second timeout
 
         auth_db.insert(
             session.account_id,
@@ -606,7 +616,13 @@ impl LoginClifHandler {
             OnlineLoginData {
                 account_id,
                 char_server: -1,
-                waiting_disconnect: Some(SystemTime::now().duration_since(UNIX_EPOCH).expect("operation failed").as_secs() + 30),
+                waiting_disconnect: Some(
+                    SystemTime::now()
+                        .duration_since(UNIX_EPOCH)
+                        .expect("operation failed")
+                        .as_secs()
+                        + 30,
+                ),
             },
         );
     }
@@ -691,7 +707,10 @@ mod tests {
 
     #[test]
     fn test_format_time() {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).expect("operation failed").as_secs();
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("operation failed")
+            .as_secs();
         let formatted = format_time(now);
         assert!(!formatted.is_empty());
         assert_ne!(formatted, "Unknown");

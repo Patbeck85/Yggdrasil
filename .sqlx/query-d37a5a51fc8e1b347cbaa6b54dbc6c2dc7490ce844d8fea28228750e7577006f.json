@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `accounts` SET `state` = ?, `unban_time` = ? WHERE `account_id` = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "d37a5a51fc8e1b347cbaa6b54dbc6c2dc7490ce844d8fea28228750e7577006f"
+}

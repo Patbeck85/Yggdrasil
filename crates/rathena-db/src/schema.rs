@@ -9,7 +9,7 @@ use tracing::{debug, info, warn};
 pub const SCHEMA_VERSION: i64 = 3;
 
 /// Migration file names in execution order.
-const MIGRATION_FILES: &[&str] = &["main.sql", "logs.sql", "web.sql"];
+const MIGRATION_FILES: &[&str] = &["01_main.sql", "02_logs.sql", "03_web.sql"];
 
 /// Schema manager for applying and tracking database migrations.
 #[derive(Debug)]

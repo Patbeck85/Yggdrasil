@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `web_api_keys` SET `last_used` = ? WHERE `id` = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "efb7d5b1b6690f46ad58982ac6bff608ffeb8b7a56ca8270a260dccbfecf1325"
+}

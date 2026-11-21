@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "\n                INSERT INTO `web_api_keys` (`user_id`, `key_hash`, `name`, `permissions`, `last_used`, `expires_at`, `created_at`, `is_active`)\n                VALUES (?, ?, ?, ?, ?, ?, ?, ?)\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 8
+    },
+    "nullable": []
+  },
+  "hash": "6f4bd9ee58163a18751f1ee3aae93dbf312b79924f6f0ee4b12b2b277bea8a68"
+}

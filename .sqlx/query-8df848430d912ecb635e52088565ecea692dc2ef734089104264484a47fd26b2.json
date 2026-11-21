@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `guild` SET `connect_member` = ?, `max_member` = ?, `average_lv` = ? WHERE `guild_id` = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "8df848430d912ecb635e52088565ecea692dc2ef734089104264484a47fd26b2"
+}

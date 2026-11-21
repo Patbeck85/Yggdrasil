@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "\n                INSERT INTO `web_ban_log` (`account_id`, `char_id`, `ip`, `mac`, `type`, `reason`, `banned_by`, `banned_at`, `unban_at`, `unbanned_by`, `is_active`)\n                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 11
+    },
+    "nullable": []
+  },
+  "hash": "ab2dabf34f5f99b7bd2b6146a936419e0a6dd6b569e0c972b4d058aea4aa72d5"
+}

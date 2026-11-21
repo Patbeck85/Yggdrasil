@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "INSERT INTO `party_member` (`party_id`, `char_id`, `position`) VALUES (?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "44a2645a651ea3a72f7995d508d175564b8f7b71425c873ed4cf2bf8bb7e092c"
+}

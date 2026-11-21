@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `chars` SET `delete_date` = ? WHERE `char_id` = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "de4aeecd53bf453f930b6aca98ac6f548176df2e6ccebd228d8dba6ad122de43"
+}

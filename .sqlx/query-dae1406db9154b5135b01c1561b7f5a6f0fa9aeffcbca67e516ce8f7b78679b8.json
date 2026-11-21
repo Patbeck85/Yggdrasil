@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "\n                INSERT INTO `web_audit_log` (`user_id`, `action`, `resource`, `resource_id`, `ip`, `details`, `created_at`)\n                VALUES (?, ?, ?, ?, ?, ?, ?)\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "dae1406db9154b5135b01c1561b7f5a6f0fa9aeffcbca67e516ce8f7b78679b8"
+}

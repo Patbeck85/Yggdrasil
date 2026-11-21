@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `accounts` SET `user_pass` = ? WHERE `account_id` = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "e7b0ae70e94706b2e5fcea119d6d2460281938bfab8761cf43d14aacef24688d"
+}

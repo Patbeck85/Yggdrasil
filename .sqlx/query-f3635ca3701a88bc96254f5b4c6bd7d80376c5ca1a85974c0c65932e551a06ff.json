@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "DELETE FROM `global_reg_str` WHERE `char_id` = ? AND `account_id` = ? AND `key` = ? AND `type` = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "f3635ca3701a88bc96254f5b4c6bd7d80376c5ca1a85974c0c65932e551a06ff"
+}

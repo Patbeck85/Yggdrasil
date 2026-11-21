@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `guild_member` SET `contribution` = ? WHERE `guild_id` = ? AND `char_id` = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "0974eacb69ab9b0fff5e5f3d9814b07f08d6fd0b3e9a094d4442e5ad68f3ab73"
+}

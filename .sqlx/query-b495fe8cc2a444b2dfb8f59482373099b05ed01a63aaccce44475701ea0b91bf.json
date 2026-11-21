@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "\n                INSERT INTO `inventory` (\n                    `char_id`, `nameid`, `amount`, `equip`, `identify`, `refine`,\n                    `attribute`, `card0`, `card1`, `card2`, `card3`,\n                    `expire_time`, `bound`, `unique_id`, `favorite`, `enchantgrade`\n                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 16
+    },
+    "nullable": []
+  },
+  "hash": "b495fe8cc2a444b2dfb8f59482373099b05ed01a63aaccce44475701ea0b91bf"
+}

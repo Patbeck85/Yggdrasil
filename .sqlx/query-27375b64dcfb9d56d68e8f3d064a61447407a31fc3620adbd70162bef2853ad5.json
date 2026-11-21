@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "INSERT INTO `guild_skill` (`guild_id`, `skill_id`, `lv`) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE `lv` = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "27375b64dcfb9d56d68e8f3d064a61447407a31fc3620adbd70162bef2853ad5"
+}

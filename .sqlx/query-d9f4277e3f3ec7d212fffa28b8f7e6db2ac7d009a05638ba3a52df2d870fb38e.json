@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `hotkey` SET `skill_id` = ?, `type` = ? WHERE `char_id` = ? AND `idx` = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "d9f4277e3f3ec7d212fffa28b8f7e6db2ac7d009a05638ba3a52df2d870fb38e"
+}

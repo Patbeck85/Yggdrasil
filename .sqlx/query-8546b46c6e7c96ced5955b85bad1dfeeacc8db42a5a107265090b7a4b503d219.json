@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `inventory` SET `refine` = ? WHERE `id` = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "8546b46c6e7c96ced5955b85bad1dfeeacc8db42a5a107265090b7a4b503d219"
+}

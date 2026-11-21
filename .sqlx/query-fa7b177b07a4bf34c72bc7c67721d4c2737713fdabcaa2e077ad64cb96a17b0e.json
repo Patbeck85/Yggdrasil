@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `accounts` SET `pincode` = ?, `pincode_change` = ? WHERE `account_id` = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "fa7b177b07a4bf34c72bc7c67721d4c2737713fdabcaa2e077ad64cb96a17b0e"
+}
