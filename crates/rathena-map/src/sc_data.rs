@@ -9,7 +9,8 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 use tracing::debug;
 
-/// Status change type
+/// Status change type — mirrors rAthena `sc_type` enum (vendor/rathena-ref/src/map/status.hpp).
+/// Only the core SCs used by WP-8.3 are enumerated; rare/event SCs use `Custom(u16)`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ScType {
     /// Stats up
@@ -39,6 +40,7 @@ pub enum ScType {
     AutoBerserk,
     AutoCounter,
     AutoReflect,
+    Regeneration,
     /// Movement
     SpeedUp,
     SpeedDown,
@@ -56,7 +58,39 @@ pub enum ScType {
     SightTracker,
     Autoguard,
     SoulLink,
-    /// Custom
+    /// Common ailments (from C++ sc_type SC_COMMON_MIN..SC_COMMON_MAX)
+    Stone,
+    Freeze,
+    Stun,
+    Sleep,
+    Poison,
+    Curse,
+    Silence,
+    Blind,
+    Bleeding,
+    DPoison,
+    /// Stat modifiers (bonus* / SC_INC*)
+    IncStr,
+    IncAgi,
+    IncVit,
+    IncInt,
+    IncDex,
+    IncLuk,
+    IncHit,
+    IncFlee,
+    IncAtkRate,
+    IncMatkRate,
+    IncDefRate,
+    IncMdefRate,
+    /// ASPD / movement speed
+    AspdPotion,
+    WalkSpeed,
+    /// Max HP / SP modifiers
+    IncMaxHp,
+    IncMaxSp,
+    /// Item bonus / autoscript trigger
+    ItemScript,
+    /// Custom (for SCs not explicitly enumerated above)
     Custom(u16),
 }
 

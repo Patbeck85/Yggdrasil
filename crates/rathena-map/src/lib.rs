@@ -35,6 +35,7 @@ pub mod regs;
 pub mod sc_data;
 pub mod slot_map;
 pub mod spatial_grid;
+pub mod status_change_engine;
 pub mod world_directory;
 pub mod zones;
 
@@ -55,5 +56,6 @@ pub use regs::{RegEntry, RegScope, RegValue, RegsManager};
 pub use sc_data::{ScData, ScDataManager, ScEntry, ScType};
 pub use slot_map::{EntitySlot, EntitySlotMap, MapActorEntry as SlotMapEntry};
 pub use spatial_grid::{SpatialGrid, DEFAULT_CELL_SIZE};
+pub use status_change_engine::{BonusEffect, ScCategory, StatusChangeEngine};
 pub use world_directory::{MapConfig, WorldDirectory, WorldMap};
 pub use zones::{Zone, ZoneManager, ZoneType};
