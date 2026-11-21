@@ -38,6 +38,7 @@ pub mod pathfinding;
 pub mod pet_ai;
 pub mod player_entity;
 pub mod player_manager;
+pub mod quest_system;
 pub mod regs;
 pub mod sc_data;
 pub mod skill_factory;
@@ -87,6 +88,13 @@ pub use pathfinding::{PathResult, Pathfinder};
 pub use pet_ai::{PetCatchFlag, PetController, PetData, PetHungerState, PetIntimacyLevel, PetItemType};
 pub use player_entity::{AbilityPoints, PlayerEntity, PlayerState, TraitStats, VipStatus};
 pub use player_manager::{PlayerManager, PlayerSession};
+pub use quest_system::{
+    AchievementController, AchievementData, AchievementGroup, AchievementLevel, AchievementResult, AchievementReward,
+    AchievementTarget, AtCommandBinding, AtCommandController, AtCommandResponse, AtCommandResult, AtCommandType,
+    AttendanceController, AttendanceEntry, AttendanceResult, AttendanceReward, QuestController, QuestData,
+    QuestDropItem, QuestObjective, QuestResponse, QuestResult, QuestSystemController, ReputationController,
+    ReputationEntry, ReputationGroupEntry, ReputationResult, RodexController, RodexResponse, RodexResult,
+};
 pub use regs::{RegEntry, RegScope, RegValue, RegsManager};
 pub use sc_data::{ScData, ScDataManager, ScEntry, ScType};
 pub use skill_factory::{
