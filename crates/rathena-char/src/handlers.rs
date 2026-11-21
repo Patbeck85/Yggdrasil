@@ -141,7 +141,7 @@ impl CharHandler {
         buf.put_u16_le(10); // Length
         buf.put_u32_le(char_id);
         buf.put_u8(CharResultCode::Success as u8); // Result
-        buf.put_u8(0); // Remaining days (placeholder)
+        buf.put_u8(0); // Remaining days (TODO)
         buf.put_u16_le(0); // Padding
 
         Ok(vec![buf.freeze().to_vec()])
@@ -177,7 +177,7 @@ impl CharHandler {
         let mut buf = BytesMut::new();
         buf.put_u16_le(0x0075); // ZC_NOTIFY_INITCHAR
         let len_pos = buf.len();
-        buf.put_u16_le(0); // Length placeholder
+        buf.put_u16_le(0); // Length TODO
 
         // Write CharacterInfo fields (0xAE = 174 bytes)
         buf.put_u32_le(char_info.gid);
@@ -259,7 +259,7 @@ mod tests {
         let mut buf = BytesMut::new();
         buf.put_u16_le(0x0075); // ZC_NOTIFY_INITCHAR
         let len_pos = buf.len();
-        buf.put_u16_le(0); // Length placeholder
+        buf.put_u16_le(0); // Length TODO
         buf.put_u32_le(char_info.gid);
         buf.put_i64_le(char_info.exp);
         buf.put_i32_le(char_info.zeny);

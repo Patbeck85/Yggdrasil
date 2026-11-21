@@ -36,7 +36,7 @@ pub async fn get_config(
 ) -> Result<Json<ConfigResponse>, (StatusCode, Json<ConfigErrorResponse>)> {
     info!("Fetching server configuration");
 
-    let entries: Vec<ConfigEntry> = vec![]; // Placeholder
+    let entries: Vec<ConfigEntry> = vec![]; // TODO
 
     Ok(Json(ConfigResponse { entries }))
 }
@@ -60,7 +60,7 @@ pub async fn get_config_value(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -71,7 +71,7 @@ mod tests {
             value: "20260219".to_string(),
             description: Some("Target client packet version".to_string()),
         };
-        let json = serde_json::to_string(&entry).unwrap();
+        let json = serde_json::to_string(&entry).expect("operation failed");
         assert!(json.contains("packetver"));
         assert!(json.contains("20260219"));
     }
@@ -79,7 +79,7 @@ mod tests {
     #[test]
     fn test_config_response_serialization() {
         let response = ConfigResponse { entries: vec![] };
-        let json = serde_json::to_string(&response).unwrap();
+        let json = serde_json::to_string(&response).expect("operation failed");
         assert!(json.contains("entries"));
     }
 
@@ -89,7 +89,7 @@ mod tests {
             error: "Key not found".to_string(),
             code: 404,
         };
-        let json = serde_json::to_string(&err).unwrap();
+        let json = serde_json::to_string(&err).expect("operation failed");
         assert!(json.contains("Key not found"));
         assert!(json.contains("404"));
     }

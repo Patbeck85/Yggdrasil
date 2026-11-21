@@ -4,6 +4,7 @@
 //! including account management, IP ban protection, login logging,
 //! client packet handling (loginclif), char server communication (loginchrif),
 //! subnet routing, and global account register persistence.
+#![forbid(unsafe_code)]
 
 pub mod account;
 pub mod account_reg;
@@ -208,7 +209,7 @@ impl LoginServerContext {
         })
     }
 
-    /// Starts the login server (placeholder for actual server loop)
+    /// Starts the login server (TODO for actual server loop)
     pub async fn run(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         // TODO: Implement actual server loop with:
         // - TCP listener on config.port

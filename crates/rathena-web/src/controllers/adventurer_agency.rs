@@ -82,7 +82,7 @@ pub struct AdventurerListResponse {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -95,7 +95,7 @@ mod tests {
             points: 1500,
             status: "active".to_string(),
         };
-        let json = serde_json::to_string(&adv).unwrap();
+        let json = serde_json::to_string(&adv).expect("operation failed");
         assert!(json.contains("TestHero"));
         assert!(json.contains("5"));
         assert!(json.contains("1500"));
@@ -104,14 +104,14 @@ mod tests {
     #[test]
     fn test_adventurer_register_request_deserialization() {
         let input = r#"{"name":"NewHero"}"#;
-        let req: AdventurerRegisterRequest = serde_json::from_str(input).unwrap();
+        let req: AdventurerRegisterRequest = serde_json::from_str(input).expect("operation failed");
         assert_eq!(req.name, "NewHero");
     }
 
     #[test]
     fn test_adventurer_list_response_serialization() {
         let resp = AdventurerListResponse { adventurers: vec![] };
-        let json = serde_json::to_string(&resp).unwrap();
+        let json = serde_json::to_string(&resp).expect("operation failed");
         assert!(json.contains("adventurers"));
     }
 
@@ -121,7 +121,7 @@ mod tests {
             error: "Not found".to_string(),
             code: 404,
         };
-        let json = serde_json::to_string(&err).unwrap();
+        let json = serde_json::to_string(&err).expect("operation failed");
         assert!(json.contains("Not found"));
         assert!(json.contains("404"));
     }

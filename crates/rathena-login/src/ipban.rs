@@ -364,13 +364,14 @@ impl IpBanService {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod tests {
     use super::*;
     use std::net::Ipv4Addr;
 
     #[test]
     fn test_ip_ban_entry_new_subnet_ban() {
-        let ip: Ipv4Addr = "192.168.1.100".parse().unwrap();
+        let ip: Ipv4Addr = "192.168.1.100".parse().expect("operation failed");
         let entry = IpBanEntry::new_subnet_ban(ip, 5, "Test ban");
 
         assert_eq!(entry.list, "192.168.1.*");
@@ -380,21 +381,21 @@ mod tests {
 
     #[test]
     fn test_ip_ban_entry_matches_ip() {
-        let ip: Ipv4Addr = "192.168.1.100".parse().unwrap();
+        let ip: Ipv4Addr = "192.168.1.100".parse().expect("operation failed");
         let entry = IpBanEntry::new_subnet_ban(ip, 5, "Test ban");
 
         // Should match the subnet
-        let test_ip: Ipv4Addr = "192.168.1.50".parse().unwrap();
+        let test_ip: Ipv4Addr = "192.168.1.50".parse().expect("operation failed");
         assert!(entry.matches_ip(test_ip));
 
         // Should not match different subnet
-        let test_ip: Ipv4Addr = "192.168.2.50".parse().unwrap();
+        let test_ip: Ipv4Addr = "192.168.2.50".parse().expect("operation failed");
         assert!(!entry.matches_ip(test_ip));
     }
 
     #[test]
     fn test_ip_ban_entry_is_active() {
-        let ip: Ipv4Addr = "192.168.1.100".parse().unwrap();
+        let ip: Ipv4Addr = "192.168.1.100".parse().expect("operation failed");
         let mut entry = IpBanEntry::new_subnet_ban(ip, 5, "Test ban");
         assert!(entry.is_active());
 
@@ -417,7 +418,7 @@ mod tests {
 
     #[test]
     fn test_octet_patterns() {
-        let ip: Ipv4Addr = "192.168.1.100".parse().unwrap();
+        let ip: Ipv4Addr = "192.168.1.100".parse().expect("operation failed");
         let octets = ip.octets();
 
         let patterns = [

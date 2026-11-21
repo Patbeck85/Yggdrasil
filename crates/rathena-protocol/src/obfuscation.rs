@@ -137,7 +137,7 @@ impl SRPacketR2Engine {
             return Err("packet too short for header");
         }
         self.crypt_recv(packet);
-        let header = PacketHeader::from_le_bytes(packet[0..4].try_into().unwrap());
+        let header = PacketHeader::from_le_bytes(packet[0..4].try_into().map_err(|_| "operation failed")?);
         let body_len = header.packet_length as usize;
         if packet.len() < body_len {
             return Err("packet body truncated");
@@ -162,6 +162,8 @@ impl Default for SRPacketR2Engine {
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
     clippy::indexing_slicing,
     clippy::arithmetic_side_effects,
     clippy::cast_possible_truncation
@@ -235,7 +237,7 @@ mod tests {
         assert!(encrypted.len() >= PacketHeader::size() + body.len());
 
         // Decrypt
-        let (pkt_id, body_len) = engine.decrypt_packet(&mut encrypted).unwrap();
+        let (pkt_id, body_len) = engine.decrypt_packet(&mut encrypted).expect("operation failed");
         assert_eq!(pkt_id, 0x0085);
         assert_eq!(body_len, PacketHeader::size() + body.len());
         assert_eq!(&encrypted[PacketHeader::size()..body_len], body);

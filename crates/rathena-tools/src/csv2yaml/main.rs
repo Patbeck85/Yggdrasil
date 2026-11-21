@@ -137,7 +137,7 @@ pub fn run(args: Args) -> Result<ConversionResult, Csv2YamlError> {
 }
 
 #[cfg(test)]
-#[allow(clippy::all, clippy::unwrap_used)]
+#[allow(clippy::all, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
 
@@ -157,7 +157,7 @@ mod tests {
             .has_headers(true)
             .from_reader(csv_content.as_bytes());
 
-        let headers = reader.headers().unwrap().clone();
+        let headers = reader.headers().expect("operation failed").clone();
         assert_eq!(headers.len(), 3);
         assert_eq!(&headers[0], "id");
         assert_eq!(&headers[1], "name");
@@ -165,7 +165,7 @@ mod tests {
 
         let mut row_count = 0;
         for result in reader.records() {
-            let _record = result.unwrap();
+            let _record = result.expect("operation failed");
             row_count += 1;
         }
         assert_eq!(row_count, 2);
@@ -181,7 +181,7 @@ mod tests {
 
         let mut row_count = 0;
         for result in reader.records() {
-            let record = result.unwrap();
+            let record = result.expect("operation failed");
             assert_eq!(record.len(), 3);
             row_count += 1;
         }
@@ -196,7 +196,7 @@ mod tests {
             .has_headers(true)
             .from_reader(csv_content.as_bytes());
 
-        let headers = reader.headers().unwrap().clone();
+        let headers = reader.headers().expect("operation failed").clone();
         assert_eq!(headers.len(), 3);
         assert_eq!(&headers[0], "id");
     }
@@ -207,7 +207,7 @@ mod tests {
         row.insert("id".to_string(), serde_yaml::Value::Number(1001.into()));
         row.insert("name".to_string(), serde_yaml::Value::String("Apple".to_string()));
 
-        let yaml = serde_yaml::to_string(&vec![row]).unwrap();
+        let yaml = serde_yaml::to_string(&vec![row]).expect("operation failed");
         assert!(yaml.contains("Apple"));
         assert!(yaml.contains("1001"));
     }

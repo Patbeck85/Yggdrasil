@@ -192,7 +192,7 @@ pub fn run(args: Args) -> Result<GenerationResult, MapServerGeneratorError> {
 }
 
 #[cfg(test)]
-#[allow(clippy::all, clippy::unwrap_used)]
+#[allow(clippy::all, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
 
@@ -270,7 +270,7 @@ mod tests {
             char_only: false,
             map_only: false,
         };
-        let result = run(args).unwrap();
+        let result = run(args).expect("operation failed");
         assert!(result.login_config.is_some());
         assert!(result.char_config.is_none());
         assert!(result.map_config.is_none());
@@ -289,7 +289,7 @@ mod tests {
             char_only: false,
             map_only: false,
         };
-        let result = run(args).unwrap();
+        let result = run(args).expect("operation failed");
         assert!(result.login_config.is_some());
         assert!(result.char_config.is_some());
         assert!(result.map_config.is_some());
@@ -308,8 +308,8 @@ mod tests {
             char_only: false,
             map_only: false,
         };
-        let result = run(args).unwrap();
-        assert!(result.login_config.unwrap().contains("192.168.1.100"));
+        let result = run(args).expect("operation failed");
+        assert!(result.login_config.expect("operation failed").contains("192.168.1.100"));
     }
 }
 

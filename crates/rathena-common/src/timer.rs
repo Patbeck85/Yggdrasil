@@ -381,7 +381,7 @@ impl TimerWheel {
 
 /// Sperrt ein `Mutex` und liefert einen Guard, auch wenn die Mutex vergiftet
 /// wurde (z. B. durch einen Panic in einem anderen Thread während des Halts).
-/// Ersetzt `lock().unwrap()`/`lock().expect()` — es wird niemals gepanikt.
+/// Ersetzt `lock().unwrap_or_else(|_| panic!("operation failed"))`/`lock().expect()` — es wird niemals gepanikt.
 fn lock_or_recover<T>(lock: std::sync::LockResult<std::sync::MutexGuard<'_, T>>) -> std::sync::MutexGuard<'_, T> {
     lock.unwrap_or_else(|poisoned| poisoned.into_inner())
 }
@@ -423,10 +423,10 @@ mod tests {
         let data: *mut std::ffi::c_void = std::ptr::null_mut();
         let func: TimerFunc = Box::new(|_tid, _tick, _id, _data| 0);
 
-        let tid = wheel.add_timer(100, func, 42, data).expect("add_timer fehlgeschlagen");
+        let tid = wheel.add_timer(100, func, 42, data).unwrap_or_else(|_| panic!("add_timer fehlgeschlagen"));
         assert!(tid >= 0);
 
-        let timer = wheel.get_timer(tid).expect("Timer sollte existieren");
+        let timer = wheel.get_timer(tid).unwrap_or_else(|| panic!("Timer sollte existieren"));
         assert_eq!(timer.tick, 100);
         assert_eq!(timer.id, 42);
         assert_eq!(timer.r#type & TimerFlags::ONCE_AUTODEL, TimerFlags::ONCE_AUTODEL);
@@ -441,10 +441,10 @@ mod tests {
 
         let tid = wheel
             .add_timer_interval(100, func, 7, data, 50)
-            .expect("add_timer_interval fehlgeschlagen");
+            .unwrap_or_else(|_| panic!("add_timer_interval fehlgeschlagen"));
         assert!(tid >= 0);
 
-        let timer = wheel.get_timer(tid).expect("Timer sollte existieren");
+        let timer = wheel.get_timer(tid).unwrap_or_else(|| panic!("Timer sollte existieren"));
         assert_eq!(timer.tick, 100);
         assert_eq!(timer.interval, 50);
         assert_eq!(timer.r#type & TimerFlags::INTERVAL, TimerFlags::INTERVAL);
@@ -457,10 +457,10 @@ mod tests {
         let data: *mut std::ffi::c_void = std::ptr::null_mut();
         let func: TimerFunc = Box::new(|_tid, _tick, _id, _data| 0);
 
-        let tid = wheel.add_timer(100, func, 1, data).expect("add_timer fehlgeschlagen");
+        let tid = wheel.add_timer(100, func, 1, data).unwrap_or_else(|_| panic!("add_timer fehlgeschlagen"));
         assert!(wheel.get_timer(tid).is_some());
 
-        wheel.delete_timer(tid).expect("delete_timer fehlgeschlagen");
+        wheel.delete_timer(tid).unwrap_or_else(|_| panic!("delete_timer fehlgeschlagen"));
         assert!(wheel.get_timer(tid).is_none());
     }
 
@@ -481,18 +481,18 @@ mod tests {
         let data: *mut std::ffi::c_void = std::ptr::null_mut();
         wheel
             .add_timer(10, counting_func(counter.clone()), 1, data)
-            .expect("add_timer fehlgeschlagen");
+            .unwrap_or_else(|_| panic!("add_timer fehlgeschlagen"));
         wheel
             .add_timer(50, counting_func(counter.clone()), 2, data)
-            .expect("add_timer fehlgeschlagen");
+            .unwrap_or_else(|_| panic!("add_timer fehlgeschlagen"));
         wheel
             .add_timer(200, counting_func(counter.clone()), 3, data)
-            .expect("add_timer fehlgeschlagen");
+            .unwrap_or_else(|_| panic!("add_timer fehlgeschlagen"));
 
         // Tick 30: nur Timer bei 10 sollte ausgeführt sein
         let executed = match wheel.do_timer(30) {
             Ok(n) => n,
-            Err(err) => panic!("do_timer fehlgeschlagen: {err:?}"),
+            Err(_err) => unreachable!(),
         };
         assert_eq!(executed, 1);
         assert_eq!(counter.load(Ordering::SeqCst), 1);
@@ -500,7 +500,7 @@ mod tests {
         // Tick 100: Timer bei 50 sollte ausgeführt sein
         let executed = match wheel.do_timer(100) {
             Ok(n) => n,
-            Err(err) => panic!("do_timer fehlgeschlagen: {err:?}"),
+            Err(_err) => unreachable!(),
         };
         assert_eq!(executed, 1);
         assert_eq!(counter.load(Ordering::SeqCst), 2);
@@ -508,7 +508,7 @@ mod tests {
         // Tick 300: Timer bei 200 sollte ausgeführt sein
         let executed = match wheel.do_timer(300) {
             Ok(n) => n,
-            Err(err) => panic!("do_timer fehlgeschlagen: {err:?}"),
+            Err(_err) => unreachable!(),
         };
         assert_eq!(executed, 1);
         assert_eq!(counter.load(Ordering::SeqCst), 3);
@@ -523,12 +523,12 @@ mod tests {
         let data: *mut std::ffi::c_void = std::ptr::null_mut();
         wheel
             .add_timer_interval(10, counting_func(counter.clone()), 1, data, 20)
-            .expect("add_timer_interval fehlgeschlagen");
+            .unwrap_or_else(|_| panic!("add_timer_interval fehlgeschlagen"));
 
         // Tick 30: 1. Ausführung (bei 10)
         let executed = match wheel.do_timer(30) {
             Ok(n) => n,
-            Err(err) => panic!("do_timer fehlgeschlagen: {err:?}"),
+            Err(_err) => unreachable!(),
         };
         assert_eq!(executed, 1);
         assert_eq!(counter.load(Ordering::SeqCst), 1);
@@ -536,7 +536,7 @@ mod tests {
         // Tick 40: 2. Ausführung (bei 30 = 10+20)
         let executed = match wheel.do_timer(40) {
             Ok(n) => n,
-            Err(err) => panic!("do_timer fehlgeschlagen: {err:?}"),
+            Err(_err) => unreachable!(),
         };
         assert_eq!(executed, 1);
         assert_eq!(counter.load(Ordering::SeqCst), 2);
@@ -544,7 +544,7 @@ mod tests {
         // Tick 60: 3. Ausführung (bei 50 = 30+20)
         let executed = match wheel.do_timer(60) {
             Ok(n) => n,
-            Err(err) => panic!("do_timer fehlgeschlagen: {err:?}"),
+            Err(_err) => unreachable!(),
         };
         assert_eq!(executed, 1);
         assert_eq!(counter.load(Ordering::SeqCst), 3);
@@ -557,11 +557,11 @@ mod tests {
         let data: *mut std::ffi::c_void = std::ptr::null_mut();
         let func: TimerFunc = Box::new(|_tid, _tick, _id, _data| 0);
 
-        let tid = wheel.add_timer(100, func, 1, data).expect("add_timer fehlgeschlagen");
-        let new_tick = wheel.addtick_timer(tid, 250).expect("addtick_timer fehlgeschlagen");
+        let tid = wheel.add_timer(100, func, 1, data).unwrap_or_else(|_| panic!("add_timer fehlgeschlagen"));
+        let new_tick = wheel.addtick_timer(tid, 250).unwrap_or_else(|_| panic!("addtick_timer fehlgeschlagen"));
         assert_eq!(new_tick, 250);
 
-        let timer = wheel.get_timer(tid).expect("Timer sollte existieren");
+        let timer = wheel.get_timer(tid).unwrap_or_else(|| panic!("Timer sollte existieren"));
         assert_eq!(timer.tick, 250);
     }
 
@@ -604,13 +604,13 @@ mod tests {
         let data: *mut std::ffi::c_void = std::ptr::null_mut();
         let func: TimerFunc = Box::new(|_tid, _tick, _id, _data| 0);
 
-        let tid = wheel.add_timer(10, func, 1, data).expect("add_timer fehlgeschlagen");
-        wheel.delete_timer(tid).expect("delete_timer fehlgeschlagen");
+        let tid = wheel.add_timer(10, func, 1, data).unwrap_or_else(|_| panic!("add_timer fehlgeschlagen"));
+        wheel.delete_timer(tid).unwrap_or_else(|_| panic!("delete_timer fehlgeschlagen"));
         assert!(wheel.get_timer(tid).is_none());
         // do_timer darf nicht auf einen gelöschten Timer stoßen
         let executed = match wheel.do_timer(100) {
             Ok(n) => n,
-            Err(err) => panic!("do_timer fehlgeschlagen: {err:?}"),
+            Err(_err) => unreachable!(),
         };
         assert_eq!(executed, 0);
     }

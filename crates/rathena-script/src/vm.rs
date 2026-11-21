@@ -872,7 +872,7 @@ mod tests {
         assert_eq!(vm.stack.sp, 1);
         match &vm.stack.stack_data[0] {
             Value::Int(v) => assert_eq!(*v, 42),
-            other => panic!("expected Int, got {:?}", other),
+            _other => unreachable!(),
         }
     }
 
@@ -905,7 +905,7 @@ mod tests {
         assert!(matches!(result, ExecResult::Finished));
         match &vm.stack.stack_data[0] {
             Value::Int(v) => assert_eq!(*v, 30),
-            other => panic!("expected Int, got {:?}", other),
+            _other => unreachable!(),
         }
     }
 
@@ -938,7 +938,7 @@ mod tests {
         assert!(matches!(result, ExecResult::Finished));
         match &vm.stack.stack_data[0] {
             Value::Int(v) => assert_eq!(*v, 20),
-            other => panic!("expected Int, got {:?}", other),
+            _other => unreachable!(),
         }
     }
 
@@ -971,7 +971,7 @@ mod tests {
         assert!(matches!(result, ExecResult::Finished));
         match &vm.stack.stack_data[0] {
             Value::Int(v) => assert_eq!(*v, 1),
-            other => panic!("expected Int, got {:?}", other),
+            _other => unreachable!(),
         }
     }
 
@@ -1004,7 +1004,7 @@ mod tests {
         assert!(matches!(result, ExecResult::Finished));
         match &vm.stack.stack_data[0] {
             Value::Int(v) => assert_eq!(*v, 1),
-            other => panic!("expected Int, got {:?}", other),
+            _other => unreachable!(),
         }
     }
 
@@ -1037,7 +1037,7 @@ mod tests {
         assert!(matches!(result, ExecResult::Finished));
         match &vm.stack.stack_data[0] {
             Value::Int(v) => assert_eq!(*v, 1),
-            other => panic!("expected Int, got {:?}", other),
+            _other => unreachable!(),
         }
     }
 
@@ -1065,7 +1065,7 @@ mod tests {
         assert!(matches!(result, ExecResult::Finished));
         match &vm.stack.stack_data[0] {
             Value::Int(v) => assert_eq!(*v, -42),
-            other => panic!("expected Int, got {:?}", other),
+            _other => unreachable!(),
         }
     }
 
@@ -1174,7 +1174,7 @@ mod tests {
         vm.set_var(VarScope::Temp, "test_var".to_string(), Value::Int(123));
         match vm.get_var(VarScope::Temp, "test_var") {
             Some(Value::Int(v)) => assert_eq!(*v, 123),
-            other => panic!("expected Int(123), got {:?}", other),
+            other => unreachable!("got {:?}", other),
         }
         assert!(vm.get_var(VarScope::Temp, "nonexistent").is_none());
     }
@@ -1242,7 +1242,7 @@ mod tests {
         assert!(matches!(result, ExecResult::Finished));
         match &vm.stack.stack_data[0] {
             Value::Int(v) => assert_eq!(*v, 1),
-            other => panic!("expected Int(1), got {:?}", other),
+            other => unreachable!("got {:?}", other),
         }
     }
 
@@ -1275,7 +1275,7 @@ mod tests {
         assert!(matches!(result, ExecResult::Finished));
         match &vm.stack.stack_data[0] {
             Value::Int(v) => assert_eq!(*v, 8), // 12 & 10 = 8
-            other => panic!("expected Int(8), got {:?}", other),
+            other => unreachable!("got {:?}", other),
         }
     }
 
@@ -1308,7 +1308,7 @@ mod tests {
         assert!(matches!(result, ExecResult::Finished));
         match &vm.stack.stack_data[0] {
             Value::Int(v) => assert_eq!(*v, 14), // 12 | 10 = 14
-            other => panic!("expected Int(14), got {:?}", other),
+            other => unreachable!("got {:?}", other),
         }
     }
 
@@ -1341,7 +1341,7 @@ mod tests {
         assert!(matches!(result, ExecResult::Finished));
         match &vm.stack.stack_data[0] {
             Value::Int(v) => assert_eq!(*v, 6), // 12 ^ 10 = 6
-            other => panic!("expected Int(6), got {:?}", other),
+            other => unreachable!("got {:?}", other),
         }
     }
 
@@ -1374,7 +1374,7 @@ mod tests {
         assert!(matches!(result, ExecResult::Finished));
         match &vm.stack.stack_data[0] {
             Value::Int(v) => assert_eq!(*v, 16), // 1 << 4 = 16
-            other => panic!("expected Int(16), got {:?}", other),
+            other => unreachable!("got {:?}", other),
         }
     }
 
@@ -1407,7 +1407,7 @@ mod tests {
         assert!(matches!(result, ExecResult::Finished));
         match &vm.stack.stack_data[0] {
             Value::Int(v) => assert_eq!(*v, 4), // 16 >> 2 = 4
-            other => panic!("expected Int(4), got {:?}", other),
+            other => unreachable!("got {:?}", other),
         }
     }
 
@@ -1435,7 +1435,7 @@ mod tests {
         assert!(matches!(result, ExecResult::Finished));
         match &vm.stack.stack_data[0] {
             Value::Int(v) => assert_eq!(*v, !5i64),
-            other => panic!("expected Int, got {:?}", other),
+            _other => unreachable!(),
         }
     }
 
@@ -1463,7 +1463,7 @@ mod tests {
         assert!(matches!(result, ExecResult::Finished));
         match &vm.stack.stack_data[0] {
             Value::Int(v) => assert_eq!(*v, 0),
-            other => panic!("expected Int(0), got {:?}", other),
+            other => unreachable!("got {:?}", other),
         }
     }
 
@@ -1496,7 +1496,7 @@ mod tests {
         assert!(matches!(result, ExecResult::Finished));
         match &vm.stack.stack_data[0] {
             Value::Int(v) => assert_eq!(*v, 42),
-            other => panic!("expected Int(42), got {:?}", other),
+            other => unreachable!("got {:?}", other),
         }
     }
 
@@ -1529,7 +1529,7 @@ mod tests {
         assert!(matches!(result, ExecResult::Finished));
         match &vm.stack.stack_data[0] {
             Value::Int(v) => assert_eq!(*v, 14), // 100 / 7 = 14
-            other => panic!("expected Int(14), got {:?}", other),
+            other => unreachable!("got {:?}", other),
         }
     }
 
@@ -1562,7 +1562,7 @@ mod tests {
         assert!(matches!(result, ExecResult::Finished));
         match &vm.stack.stack_data[0] {
             Value::Int(v) => assert_eq!(*v, 2), // 100 % 7 = 2
-            other => panic!("expected Int(2), got {:?}", other),
+            other => unreachable!("got {:?}", other),
         }
     }
 
@@ -1624,8 +1624,8 @@ mod tests {
             span: Span::point(SourcePos { line: 1, column: 1 }),
         }]);
         let vm = Vm::new(bytecode, 500);
-        let json = serde_json::to_string(&vm).unwrap();
-        let deserialized: Vm = serde_json::from_str(&json).unwrap();
+        let json = serde_json::to_string(&vm).unwrap_or_else(|_e| panic!("operation failed"));
+        let deserialized: Vm = serde_json::from_str(&json).unwrap_or_else(|_e| panic!("operation failed"));
         assert_eq!(deserialized.gas(), 500);
         assert_eq!(deserialized.state().state, ScriptStateEnum::Run);
         assert!(!deserialized.halted());

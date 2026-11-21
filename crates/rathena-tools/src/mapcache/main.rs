@@ -186,7 +186,7 @@ fn parse_map_cache(data: &[u8]) -> Result<MapGrid, MapcacheError> {
 }
 
 #[cfg(test)]
-#[allow(clippy::all, clippy::unwrap_used)]
+#[allow(clippy::all, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
     use std::collections::HashMap;
@@ -214,7 +214,7 @@ mod tests {
     #[test]
     fn test_parse_map_cache_header() {
         let data = make_test_map_cache();
-        let grid = parse_map_cache(&data).unwrap();
+        let grid = parse_map_cache(&data).expect("operation failed");
         assert_eq!(grid.name, "prontera");
         assert_eq!(grid.width, 10);
         assert_eq!(grid.height, 10);
@@ -224,7 +224,7 @@ mod tests {
     #[test]
     fn test_parse_cell_flags() {
         let data = make_test_map_cache();
-        let grid = parse_map_cache(&data).unwrap();
+        let grid = parse_map_cache(&data).expect("operation failed");
         // Cell (0,0) should be walkable
         assert!(grid.cells[0].flags.walkable);
         assert!(grid.cells[0].flags.shootable == false);

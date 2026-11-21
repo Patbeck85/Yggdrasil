@@ -96,7 +96,7 @@ pub struct PartyBookingCancelResponse {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -111,7 +111,7 @@ mod tests {
             status: "open".to_string(),
             created_at: 1234567890,
         };
-        let json = serde_json::to_string(&booking).unwrap();
+        let json = serde_json::to_string(&booking).expect("operation failed");
         assert!(json.contains("100"));
         assert!(json.contains("open"));
         assert!(json.contains("1234567890"));
@@ -120,7 +120,7 @@ mod tests {
     #[test]
     fn test_party_booking_request_deserialization() {
         let input = r#"{"party_id":100,"leader_id":42,"max_members":12}"#;
-        let req: PartyBookingRequest = serde_json::from_str(input).unwrap();
+        let req: PartyBookingRequest = serde_json::from_str(input).expect("operation failed");
         assert_eq!(req.party_id, 100);
         assert_eq!(req.leader_id, 42);
         assert_eq!(req.max_members, 12);
@@ -132,7 +132,7 @@ mod tests {
             success: true,
             booking_id: 1,
         };
-        let json = serde_json::to_string(&resp).unwrap();
+        let json = serde_json::to_string(&resp).expect("operation failed");
         assert!(json.contains("true"));
         assert!(json.contains("1"));
     }
@@ -143,7 +143,7 @@ mod tests {
             error: "Not found".to_string(),
             code: 404,
         };
-        let json = serde_json::to_string(&err).unwrap();
+        let json = serde_json::to_string(&err).expect("operation failed");
         assert!(json.contains("Not found"));
         assert!(json.contains("404"));
     }

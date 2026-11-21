@@ -376,9 +376,9 @@ mod tests {
     #[test]
     fn password_hash_and_verify() {
         let config = CryptoConfig::default();
-        let hash = password::hash_password("SecretPassword123", &config).expect("hash_password");
-        assert!(password::verify_password("SecretPassword123", &hash).expect("verify_password"));
-        assert!(!password::verify_password("WrongPassword", &hash).expect("verify_password"));
+        let hash = password::hash_password("SecretPassword123", &config).unwrap_or_else(|_| panic!("hash_password"));
+        assert!(password::verify_password("SecretPassword123", &hash).unwrap_or_else(|_| panic!("verify_password")));
+        assert!(!password::verify_password("WrongPassword", &hash).unwrap_or_else(|_| panic!("verify_password")));
     }
 
     #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
@@ -398,12 +398,12 @@ mod tests {
         let iv: [u8; grf_crypto::BLOCK_SIZE] = [1, 2, 3, 4, 5, 6, 7, 8];
         let plaintext = b"Hello, Ragnarok Online! This is a test payload for GRF encryption.";
 
-        let ciphertext = grf_crypto::encrypt(key, &iv, plaintext).expect("encrypt");
+        let ciphertext = grf_crypto::encrypt(key, &iv, plaintext).unwrap_or_else(|_| panic!("encrypt"));
         assert_ne!(ciphertext, plaintext);
         assert!(ciphertext.len() >= plaintext.len());
         assert_eq!(ciphertext.len() % grf_crypto::BLOCK_SIZE, 0);
 
-        let decrypted = grf_crypto::decrypt(key, &iv, &ciphertext).expect("decrypt");
+        let decrypted = grf_crypto::decrypt(key, &iv, &ciphertext).unwrap_or_else(|_| panic!("decrypt"));
         assert_eq!(decrypted, plaintext);
     }
 

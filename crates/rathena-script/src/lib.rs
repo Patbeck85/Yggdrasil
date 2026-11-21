@@ -1,7 +1,7 @@
 //! rAthena script compiler & coroutine VM.
 //! Zero unsafe_code, gas-limited execution, no UAF.
 
-#![cfg_attr(not(test), forbid(unsafe_code))]
+#![forbid(unsafe_code)]
 #![cfg_attr(
     not(test),
     deny(

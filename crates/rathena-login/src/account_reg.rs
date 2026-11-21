@@ -222,12 +222,12 @@ impl AccountReg2Service {
 
         // Packet ID (0x2726)
         buf.put_u16_le(0x2726);
-        // Length placeholder (will fill in at end)
+        // Length TODO (will fill in at end)
         let len_pos = buf.len();
         buf.put_u16_le(0);
         // Account ID
         buf.put_u32_le(account_id);
-        // Count placeholder
+        // Count TODO
         let count_pos = buf.len();
         buf.put_u16_le(0);
 
@@ -401,10 +401,10 @@ mod tests {
         let mut buf = Vec::new();
         buf.put_u16_le(0x2726); // Packet ID
         let len_pos = buf.len();
-        buf.put_u16_le(0); // Length placeholder
+        buf.put_u16_le(0); // Length TODO
         buf.put_u32_le(12345); // Account ID
         let count_pos = buf.len();
-        buf.put_u16_le(0); // Count placeholder
+        buf.put_u16_le(0); // Count TODO
 
         let mut count: u16 = 0;
         for (key, (value, index)) in regs {

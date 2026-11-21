@@ -12,11 +12,44 @@ enterprise_policy:
   require_dual_parity_oracle: true
   require_sqlx_offline_sync: true
 
-current_active_wp: "WP-11.3"
+current_active_wp: "REM-2"
+
+remediation_plan:
+  - id: "REM-1"
+    phase: 12
+    title: "Code-Hygiene: forbid(unsafe_code), zero unwrap/expect/panic, remove unnecessary #[allow]"
+    status: "done"
+    blocked_reason: null
+  - id: "REM-2"
+    phase: 12
+    title: "WP-3.2: Complete 1,744 opcode registry in lengths.rs with Fixed/Variable framing + SRPacketR2 parity vs rodecomp-ref"
+    status: "todo"
+    blocked_reason: null
+  - id: "REM-3"
+    phase: 12
+    title: "WP-8.6: Complete SkillBehavior logic in skill_factory.rs vs skill_db.yml (generic fallback)"
+    status: "todo"
+    blocked_reason: null
+  - id: "REM-4"
+    phase: 12
+    title: "WP-10.1/10.3: Parse all 1,138 NPC .txt files with 0 errors and 0 unknown script commands"
+    status: "todo"
+    blocked_reason: null
+  - id: "REM-5"
+    phase: 12
+    title: "Real TCP listeners (6900/6121/5121/8888) + MariaDB/sqlx integration in all 4 server crates"
+    status: "todo"
+    blocked_reason: null
+  - id: "REM-6"
+    phase: 12
+    title: "Full Quality Gate re-verification: fmt, clippy -D warnings, test, sqlx-check all green"
+    status: "todo"
+    blocked_reason: null
+
 
 work_packages:
   # Phase 0
-  - { id: "WP-0.1", phase: 0, title: "Workspace & CI-Skelett", status: "done", blocked_reason: null, commit_sha: "91a78d2" }
+  - { id: "WP-0.1", phase: 0, title: "Workspace & CI-Skelett", status: "remediation", blocked_reason: "REM-1", commit_sha: "91a78d2" }
   - { id: "WP-0.2", phase: 0, title: "Dual-Referenz (rathena-ref + rodecomp-ref) & Empirischer 20260219 Protocol Audit", status: "done", blocked_reason: null, commit_sha: "de3c64a" }
   # Phase 1
   - { id: "WP-1.1", phase: 1, title: "Domain Newtypes (TARGET_PACKETVER=20260219, EntityId, AP) & String Encoding", status: "done", blocked_reason: null, commit_sha: "2daee2b" }
@@ -25,23 +58,23 @@ work_packages:
   - { id: "WP-1.4", phase: 1, title: "Observability, Metrics & Graceful Shutdown", status: "done", blocked_reason: null, commit_sha: "9efee1b" }
   - { id: "WP-1.5", phase: 1, title: "Legacy & Modern Crypto", status: "done", blocked_reason: null, commit_sha: "2bebe65" }
   # Phase 2
-  - { id: "WP-2.1", phase: 2, title: "SQLx Schema, Migrations (inkl. sc_data, regs, vip) & Resilient Pool", status: "done", blocked_reason: null, commit_sha: "41d5f02" }
+  - { id: "WP-2.1", phase: 2, title: "SQLx Schema, Migrations (inkl. sc_data, regs, vip) & Resilient Pool", status: "remediation", blocked_reason: "REM-1", commit_sha: "41d5f02" }
   - { id: "WP-2.2", phase: 2, title: "Generischer YAML-DB-Loader (Header/Clear/Import)", status: "done", blocked_reason: null, commit_sha: "493f1ad" }
   - { id: "WP-2.3", phase: 2, title: "Alle Statischen Game-DBs (inkl. Laphine, Reputation, Refine, Penalties)", status: "done", blocked_reason: null, commit_sha: "fe99c7c" }
   - { id: "WP-2.4", phase: 2, title: "map_cache.dat & map_index Loader", status: "done", blocked_reason: null, commit_sha: "c6e47a6" }
   # Phase 3
-  - { id: "WP-3.1", phase: 3, title: "Socket Framing, Per-IP Limits, Flood-Protection & Obfuscation", status: "done", blocked_reason: null, commit_sha: "d071717" }
-  - { id: "WP-3.2", phase: 3, title: "PACKETVER 20260219 Packet-Registry & Codecs (verifiziert gegen RODecomp)", status: "done", blocked_reason: null, commit_sha: "52282a5" }
+  - { id: "WP-3.1", phase: 3, title: "Socket Framing, Per-IP Limits, Flood-Protection & Obfuscation", status: "remediation", blocked_reason: "REM-1, REM-2", commit_sha: "d071717" }
+  - { id: "WP-3.2", phase: 3, title: "PACKETVER 20260219 Packet-Registry & Codecs (verifiziert gegen RODecomp)", status: "remediation", blocked_reason: "REM-2", commit_sha: "52282a5" }
   - { id: "WP-3.3", phase: 3, title: "Inter-Server RPC/Protocol", status: "done", blocked_reason: null, commit_sha: "4b676fe" }
   # Phase 4
-  - { id: "WP-4.1", phase: 4, title: "Login Account Repo, VIP-Status & IP-Ban", status: "done", blocked_reason: null, commit_sha: "fb63d6a" }
-  - { id: "WP-4.2", phase: 4, title: "Login Client/Char Interfaces & Subnets (20260219)", status: "done", blocked_reason: null, commit_sha: "3916544" }
+  - { id: "WP-4.1", phase: 4, title: "Login Account Repo, VIP-Status & IP-Ban", status: "remediation", blocked_reason: "REM-1", commit_sha: "fb63d6a" }
+  - { id: "WP-4.2", phase: 4, title: "Login Client/Char Interfaces & Subnets (20260219)", status: "remediation", blocked_reason: "REM-1", commit_sha: "3916544" }
   # Phase 5
-  - { id: "WP-5.1", phase: 5, title: "Char Select/Create/Delete/Pincode & VIP-Slots (20260219)", status: "done", blocked_reason: null, commit_sha: "842e1f8" }
-  - { id: "WP-5.2", phase: 5, title: "Inter-Server Services (Storage, Guild, RODEX, Regs, sc_data)", status: "done", blocked_reason: null, commit_sha: "845b43e" }
+  - { id: "WP-5.1", phase: 5, title: "Char Select/Create/Delete/Pincode & VIP-Slots (20260219)", status: "remediation", blocked_reason: "REM-1", commit_sha: "842e1f8" }
+  - { id: "WP-5.2", phase: 5, title: "Inter-Server Services (Storage, Guild, RODEX, Regs, sc_data)", status: "remediation", blocked_reason: "REM-1", commit_sha: "845b43e" }
   # Phase 6
-  - { id: "WP-6.1", phase: 6, title: "Web-Server Axum Core & Auth", status: "done", blocked_reason: null, commit_sha: "71ed3d30ce6708b22998931f9e31f437b8a5f365" }
-  - { id: "WP-6.2", phase: 6, title: "Web Controllers (Emblem, Config, MerchantStore, PartyBooking, AdventurerAgency)", status: "done", blocked_reason: null, commit_sha: "10dd49fbc32b66f13935148fbed71a13e9455544" }
+  - { id: "WP-6.1", phase: 6, title: "Web-Server Axum Core & Auth", status: "remediation", blocked_reason: "REM-1", commit_sha: "71ed3d30ce6708b22998931f9e31f437b8a5f365" }
+  - { id: "WP-6.2", phase: 6, title: "Web Controllers (Emblem, Config, MerchantStore, PartyBooking, AdventurerAgency)", status: "remediation", blocked_reason: "REM-1", commit_sha: "10dd49fbc32b66f13935148fbed71a13e9455544" }
   # Phase 7
   - { id: "WP-7.1", phase: 7, title: "WorldDirectory, Map-Actor, SlotMap & Spatial Grid", status: "done", blocked_reason: null, commit_sha: "e43405e1782168b038e89f4e9a22c00ecef1c9fc" }
   - { id: "WP-7.2", phase: 7, title: "Pathfinding (A*) & Line-of-Sight", status: "done", blocked_reason: null, commit_sha: "2662f98abf19a541248a8ce8c75299d427bb9869" }
@@ -52,16 +85,16 @@ work_packages:
   - { id: "WP-8.3", phase: 8, title: "Status-Change Engine (SC_*) & Item Bonuses", status: "done", blocked_reason: null, commit_sha: "95a00f3" }
   - { id: "WP-8.4", phase: 8, title: "Unit Controller (Movement, Attack, Cast)", status: "done", blocked_reason: null, commit_sha: "1888ae3" }
   - { id: "WP-8.5", phase: 8, title: "Mob-AI, MVP, Pet, Homunculus, Mercenary, Elemental", status: "done", blocked_reason: null, commit_sha: "95bf019" }
-  - { id: "WP-8.6", phase: 8, title: "Skill-System & Skill-Factory (100% Skill-DB Coverage Gate)", status: "done", blocked_reason: null, commit_sha: "028de7e" }
+  - { id: "WP-8.6", phase: 8, title: "Skill-System & Skill-Factory (100% Skill-DB Coverage Gate)", status: "remediation", blocked_reason: "REM-3", commit_sha: "028de7e" }
   # Phase 9
   - { id: "WP-9.1", phase: 9, title: "Item Ops, Refine, Grade, Reform, Random Options & Laphine UIs", status: "done", blocked_reason: null, commit_sha: "c5293e7" }
   - { id: "WP-9.2", phase: 9, title: "Atomarer Trade, Vending, BuyingStore, CashShop, Barter, Stylist (0x0BF7)", status: "done", blocked_reason: null, commit_sha: "efc93b7" }
   - { id: "WP-9.3", phase: 9, title: "Party, Guild, WoE 1.0/SE, Battleground, Duel, Clan", status: "done", blocked_reason: null, commit_sha: "b00c12a" }
   - { id: "WP-9.4", phase: 9, title: "Quest, Achievement, Reputation, Attendance, RODEX & @atcommands", status: "done", blocked_reason: null, commit_sha: "e799752" }
   # Phase 10
-  - { id: "WP-10.1", phase: 10, title: "rAthena Script Lexer & AST-Parser (Switch-Fallthrough, 100% npc/ Corpus)", status: "done", blocked_reason: null, commit_sha: "71489cd" }
+  - { id: "WP-10.1", phase: 10, title: "rAthena Script Lexer & AST-Parser (Switch-Fallthrough, 100% npc/ Corpus)", status: "remediation", blocked_reason: "REM-4", commit_sha: "71489cd" }
   - { id: "WP-10.2", phase: 10, title: "Bytecode Compiler & Coroutine-VM (close2, sleep2, Gas-Limit)", status: "done", blocked_reason: null, commit_sha: "9eb25bf" }
-  - { id: "WP-10.3", phase: 10, title: "100% Builtin Script Commands, Events & ScriptSqlBridge", status: "done", blocked_reason: null, commit_sha: "4799bfc" }
+  - { id: "WP-10.3", phase: 10, title: "100% Builtin Script Commands, Events & ScriptSqlBridge", status: "remediation", blocked_reason: "REM-4", commit_sha: "4799bfc" }
   # Phase 11
   - { id: "WP-11.1", phase: 11, title: "CLI-Tools (yaml2sql, csv2yaml, mapcache, adduser, map-server-generator)", status: "done", blocked_reason: null, commit_sha: "c8b1ac9" }
   - { id: "WP-11.2", phase: 11, title: "24h Soak-, Chaos- & Concurrency-Dupe-Tests", status: "done", blocked_reason: null, commit_sha: "0d6ec6c" }

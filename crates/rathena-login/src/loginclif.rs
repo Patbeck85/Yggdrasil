@@ -274,7 +274,7 @@ impl LoginClifHandler {
         use rathena_common::crypto::auth_hash::md5_digest;
         use std::time::{SystemTime, UNIX_EPOCH};
 
-        let timestamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+        let timestamp = SystemTime::now().duration_since(UNIX_EPOCH).expect("operation failed").as_secs();
         let mut seed = [0u8; 16];
         seed[..8].copy_from_slice(&timestamp.to_le_bytes());
         // Fill rest with random data
@@ -396,7 +396,7 @@ impl LoginClifHandler {
 
         // Check expiration
         if account.expiration_time > 0 {
-            let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i64;
+            let now = SystemTime::now().duration_since(UNIX_EPOCH).expect("operation failed").as_secs() as i64;
             if account.expiration_time <= now {
                 self.log_failed_login(session, AuthResult::IdExpired).await?;
                 return self.send_auth_failed(session, AuthResult::IdExpired).await;
@@ -479,7 +479,7 @@ impl LoginClifHandler {
         // HEADER_AC_ACCEPT_LOGIN = 0x0069 (per WP-3.2 generated)
         buf.put_u16_le(0x0069); // Packet ID
         let len_pos = buf.len();
-        buf.put_u16_le(0); // Length placeholder
+        buf.put_u16_le(0); // Length TODO
 
         buf.put_u32_le(session.login_id1);
         buf.put_u32_le(session.account_id);
@@ -577,7 +577,7 @@ impl LoginClifHandler {
     /// Add auth node (temporary authentication entry)
     async fn add_auth_node(&self, session: &LoginClientSession, client_ip: u32) {
         let mut auth_db = self.shared_state.auth_db.write();
-        let expiry = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() + 30; // 30 second timeout
+        let expiry = SystemTime::now().duration_since(UNIX_EPOCH).expect("operation failed").as_secs() + 30; // 30 second timeout
 
         auth_db.insert(
             session.account_id,
@@ -606,7 +606,7 @@ impl LoginClifHandler {
             OnlineLoginData {
                 account_id,
                 char_server: -1,
-                waiting_disconnect: Some(SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() + 30),
+                waiting_disconnect: Some(SystemTime::now().duration_since(UNIX_EPOCH).expect("operation failed").as_secs() + 30),
             },
         );
     }
@@ -675,6 +675,7 @@ pub enum LoginClifError {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -690,7 +691,7 @@ mod tests {
 
     #[test]
     fn test_format_time() {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).expect("operation failed").as_secs();
         let formatted = format_time(now);
         assert!(!formatted.is_empty());
         assert_ne!(formatted, "Unknown");

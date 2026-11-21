@@ -162,7 +162,7 @@ pub async fn auth_middleware(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -172,7 +172,7 @@ mod tests {
         let req = Request::builder()
             .header("authorization", "Bearer test_token_123")
             .body(axum::body::Body::empty())
-            .unwrap();
+            .expect("operation failed");
         let token = extract_token(&req);
         assert_eq!(token, Some("test_token_123".to_string()));
     }
@@ -183,7 +183,7 @@ mod tests {
         let req = Request::builder()
             .header("authorization", "Basic dXNlcjpwYXNz")
             .body(axum::body::Body::empty())
-            .unwrap();
+            .expect("operation failed");
         let token = extract_token(&req);
         assert_eq!(token, Some("dXNlcjpwYXNz".to_string()));
     }
@@ -194,7 +194,7 @@ mod tests {
         let req = Request::builder()
             .uri("/?token=query_token_456")
             .body(axum::body::Body::empty())
-            .unwrap();
+            .expect("operation failed");
         let token = extract_token(&req);
         assert_eq!(token, Some("query_token_456".to_string()));
     }
@@ -202,7 +202,7 @@ mod tests {
     #[test]
     fn test_extract_token_none() {
         use http::Request;
-        let req = Request::builder().uri("/").body(axum::body::Body::empty()).unwrap();
+        let req = Request::builder().uri("/").body(axum::body::Body::empty()).expect("operation failed");
         let token = extract_token(&req);
         assert_eq!(token, None);
     }
@@ -214,7 +214,7 @@ mod tests {
             account_id: Some(123),
             username: Some("testuser".to_string()),
         };
-        let json = serde_json::to_string(&result).unwrap();
+        let json = serde_json::to_string(&result).expect("operation failed");
         assert!(json.contains("123"));
         assert!(json.contains("testuser"));
     }
@@ -225,7 +225,7 @@ mod tests {
             error: "Invalid token".to_string(),
             code: 401,
         };
-        let json = serde_json::to_string(&err).unwrap();
+        let json = serde_json::to_string(&err).expect("operation failed");
         assert!(json.contains("Invalid token"));
         assert!(json.contains("401"));
     }

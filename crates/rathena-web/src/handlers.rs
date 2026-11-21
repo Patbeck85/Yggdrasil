@@ -132,7 +132,7 @@ pub async fn verify_token(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -143,7 +143,7 @@ mod tests {
             version: "0.1.0".to_string(),
             timestamp: 1234567890,
         };
-        let json = serde_json::to_string(&response).unwrap();
+        let json = serde_json::to_string(&response).expect("operation failed");
         assert!(json.contains("ok"));
         assert!(json.contains("0.1.0"));
         assert!(json.contains("1234567890"));
@@ -155,7 +155,7 @@ mod tests {
             status: "ok".to_string(),
             database: "ok".to_string(),
         };
-        let json = serde_json::to_string(&response).unwrap();
+        let json = serde_json::to_string(&response).expect("operation failed");
         assert!(json.contains("ok"));
         assert!(json.contains("ok"));
     }
@@ -167,7 +167,7 @@ mod tests {
             account_id: Some(42),
             username: Some("testuser".to_string()),
         };
-        let json = serde_json::to_string(&response).unwrap();
+        let json = serde_json::to_string(&response).expect("operation failed");
         assert!(json.contains("true"));
         assert!(json.contains("42"));
         assert!(json.contains("testuser"));
@@ -177,7 +177,7 @@ mod tests {
             account_id: None,
             username: None,
         };
-        let json = serde_json::to_string(&invalid).unwrap();
+        let json = serde_json::to_string(&invalid).expect("operation failed");
         assert!(json.contains("false"));
         assert!(!json.contains("42"));
     }
@@ -189,7 +189,7 @@ mod tests {
             account_id: None,
             username: None,
         };
-        let json = serde_json::to_string(&invalid).unwrap();
+        let json = serde_json::to_string(&invalid).expect("operation failed");
         assert!(json.contains("false"));
         assert!(!json.contains("42"));
     }

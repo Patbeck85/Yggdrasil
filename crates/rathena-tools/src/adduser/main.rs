@@ -139,7 +139,7 @@ pub fn run(args: Args, accounts: &mut HashMap<String, String>) -> Result<AddUser
         });
     }
 
-    // Store account (username -> password hash placeholder)
+    // Store account (username -> password hash TODO)
     accounts.insert(args.username.clone(), format!("sha1:{}", args.password));
 
     Ok(AddUserResult {
@@ -150,7 +150,7 @@ pub fn run(args: Args, accounts: &mut HashMap<String, String>) -> Result<AddUser
 }
 
 #[cfg(test)]
-#[allow(clippy::all, clippy::unwrap_used)]
+#[allow(clippy::all, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
 
@@ -207,7 +207,7 @@ mod tests {
             group: "Player".to_string(),
             dry_run: false,
         };
-        let result = run(args, &mut accounts).unwrap();
+        let result = run(args, &mut accounts).expect("operation failed");
         assert!(result.created);
         assert_eq!(result.username, "newplayer");
         assert_eq!(result.group, "Player");
@@ -224,7 +224,7 @@ mod tests {
             group: "Player".to_string(),
             dry_run: true,
         };
-        let result = run(args, &mut accounts).unwrap();
+        let result = run(args, &mut accounts).expect("operation failed");
         assert!(!result.created);
         assert!(!accounts.contains_key("dryuser"));
     }

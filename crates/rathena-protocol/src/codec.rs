@@ -376,6 +376,8 @@ impl PacketEncoder {
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
     clippy::indexing_slicing,
     clippy::arithmetic_side_effects,
     clippy::cast_possible_truncation
@@ -398,15 +400,15 @@ mod tests {
         // Registry: kind=1 (Fixed), length=19 → wire = [2B ID][17 body bytes]
         let (encoder, mut decoder) = setup_codec();
         let body = [0x42u8; 17]; // 17 body bytes for fixed-19 packet
-        let encoded = encoder.encode(0x0086, &body).unwrap();
+        let encoded = encoder.encode(0x0086, &body).expect("operation failed");
 
         // Wire should be: [2B ID=0x0086] + [17 body bytes] = 19 bytes total, NO length field
         assert_eq!(encoded.len(), 19);
         assert_eq!(&encoded[0..2], &0x0086u16.to_le_bytes());
         assert_eq!(&encoded[2..], &body[..]);
 
-        decoder.feed(&encoded).unwrap();
-        let frames = decoder.decode_all().unwrap();
+        decoder.feed(&encoded).expect("operation failed");
+        let frames = decoder.decode_all().expect("operation failed");
         assert_eq!(frames.len(), 1);
         assert_eq!(frames[0].packet_id, 0x0086);
         assert_eq!(frames[0].body, body);
@@ -417,7 +419,7 @@ mod tests {
         // ZC_NOTIFY_UPDATECHAR (0x0077) - variable length
         let (encoder, mut decoder) = setup_codec();
         let body = vec![0x01, 0x02, 0x03, 0x04, 0x05]; // 5 body bytes
-        let encoded = encoder.encode(0x0077, &body).unwrap();
+        let encoded = encoder.encode(0x0077, &body).expect("operation failed");
 
         // Wire should be: [2B ID=0x0077] + [2B TotalLen=9] + [5 body bytes] = 9 bytes
         assert_eq!(encoded.len(), 9);
@@ -425,8 +427,8 @@ mod tests {
         assert_eq!(&encoded[2..4], &9u16.to_le_bytes()); // TotalLen = 9
         assert_eq!(&encoded[4..], &body[..]);
 
-        decoder.feed(&encoded).unwrap();
-        let frames = decoder.decode_all().unwrap();
+        decoder.feed(&encoded).expect("operation failed");
+        let frames = decoder.decode_all().expect("operation failed");
         assert_eq!(frames.len(), 1);
         assert_eq!(frames[0].packet_id, 0x0077);
         assert_eq!(frames[0].body, body);
@@ -444,16 +446,16 @@ mod tests {
     fn decode_partial_packet_returns_none() {
         let (encoder, mut decoder) = setup_codec();
         let body = [0x42u8; 17];
-        let encoded = encoder.encode(0x0086, &body).unwrap(); // fixed-19
+        let encoded = encoder.encode(0x0086, &body).expect("operation failed"); // fixed-19
 
         // Feed only half the packet
-        decoder.feed(&encoded[..encoded.len() / 2]).unwrap();
-        let frames = decoder.decode_all().unwrap();
+        decoder.feed(&encoded[..encoded.len() / 2]).expect("operation failed");
+        let frames = decoder.decode_all().expect("operation failed");
         assert_eq!(frames.len(), 0);
 
         // Feed the rest
-        decoder.feed(&encoded[encoded.len() / 2..]).unwrap();
-        let frames = decoder.decode_all().unwrap();
+        decoder.feed(&encoded[encoded.len() / 2..]).expect("operation failed");
+        let frames = decoder.decode_all().expect("operation failed");
         assert_eq!(frames.len(), 1);
     }
 
@@ -462,13 +464,13 @@ mod tests {
         let (encoder, mut decoder) = setup_codec();
         let body1 = [0x42u8; 17];
         let body2 = [0x10u8; 17];
-        let pkt1 = encoder.encode(0x0086, &body1).unwrap(); // fixed-19
-        let pkt2 = encoder.encode(0x0086, &body2).unwrap(); // fixed-19
+        let pkt1 = encoder.encode(0x0086, &body1).expect("operation failed"); // fixed-19
+        let pkt2 = encoder.encode(0x0086, &body2).expect("operation failed"); // fixed-19
 
-        decoder.feed(&pkt1).unwrap();
-        decoder.feed(&pkt2).unwrap();
+        decoder.feed(&pkt1).expect("operation failed");
+        decoder.feed(&pkt2).expect("operation failed");
 
-        let frames = decoder.decode_all().unwrap();
+        let frames = decoder.decode_all().expect("operation failed");
         assert_eq!(frames.len(), 2);
         assert_eq!(frames[0].packet_id, 0x0086);
         assert_eq!(frames[1].packet_id, 0x0086);
@@ -482,7 +484,7 @@ mod tests {
 
         let encoder = PacketEncoder::with_obfuscation_send(registry, engine);
         let body = 0xDEADBEEFu32.to_le_bytes(); // Seed for ZC_SRCRYPTOR2_INIT
-        let encoded = encoder.encode_handshake(0x02BD, &body).unwrap();
+        let encoded = encoder.encode_handshake(0x02BD, &body).expect("operation failed");
 
         // Handshake should not be encrypted (plaintext seed)
         assert_eq!(&encoded[4..8], &body);
@@ -501,16 +503,16 @@ mod tests {
     fn buffer_shrinks_after_large_packet() {
         let (encoder, mut decoder) = setup_codec();
         let body = [0x42u8; 17];
-        let encoded = encoder.encode(0x0086, &body).unwrap();
+        let encoded = encoder.encode(0x0086, &body).expect("operation failed");
 
         // Fill buffer with many packets (1000 * 19 = 19000 bytes)
         for _ in 0..1000 {
-            decoder.feed(&encoded).unwrap();
+            decoder.feed(&encoded).expect("operation failed");
         }
         assert!(decoder.buffered() > 0x4000); // 16KB
 
         // Decode all
-        decoder.decode_all().unwrap();
+        decoder.decode_all().expect("operation failed");
 
         // Buffer should be empty after decoding all packets
         assert_eq!(decoder.buffered(), 0);

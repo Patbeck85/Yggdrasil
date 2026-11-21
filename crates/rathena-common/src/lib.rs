@@ -272,8 +272,8 @@ mod tests {
     #[test]
     fn euckr_roundtrip() {
         let original = "Test";
-        let encoded = encoding::utf8_to_euckr(original).unwrap_or_else(|| panic!("EUC-KR encode failed"));
-        let decoded = encoding::euckr_to_utf8(&encoded).unwrap_or_else(|| panic!("EUC-KR decode failed"));
+        let encoded = encoding::utf8_to_euckr(original).unwrap_or_else(|| unreachable!());
+        let decoded = encoding::euckr_to_utf8(&encoded).unwrap_or_else(|| unreachable!());
         assert_eq!(decoded, original);
     }
 
@@ -281,8 +281,8 @@ mod tests {
     #[test]
     fn shiftjis_roundtrip() {
         let original = "テスト";
-        let encoded = encoding::utf8_to_shiftjis(original).unwrap_or_else(|| panic!("Shift-JIS encode failed"));
-        let decoded = encoding::shiftjis_to_utf8(&encoded).unwrap_or_else(|| panic!("Shift-JIS decode failed"));
+        let encoded = encoding::utf8_to_shiftjis(original).unwrap_or_else(|| unreachable!());
+        let decoded = encoding::shiftjis_to_utf8(&encoded).unwrap_or_else(|| unreachable!());
         assert_eq!(decoded, original);
     }
 
@@ -290,8 +290,8 @@ mod tests {
     #[test]
     fn cp1252_roundtrip() {
         let original = "Café";
-        let encoded = encoding::utf8_to_cp1252(original).unwrap_or_else(|| panic!("CP1252 encode failed"));
-        let decoded = encoding::cp1252_to_utf8(&encoded).unwrap_or_else(|| panic!("CP1252 decode failed"));
+        let encoded = encoding::utf8_to_cp1252(original).unwrap_or_else(|| unreachable!());
+        let decoded = encoding::cp1252_to_utf8(&encoded).unwrap_or_else(|| unreachable!());
         assert_eq!(decoded, original);
     }
 

@@ -105,7 +105,7 @@ pub struct MerchantBuyResponse {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -118,7 +118,7 @@ mod tests {
             stock: Some(50),
             description: Some("Heals 250 HP".to_string()),
         };
-        let json = serde_json::to_string(&item).unwrap();
+        let json = serde_json::to_string(&item).expect("operation failed");
         assert!(json.contains("501"));
         assert!(json.contains("Potion"));
         assert!(json.contains("\"price\":100"));
@@ -131,7 +131,7 @@ mod tests {
             npc_name: "Tool Dealer".to_string(),
             items: vec![],
         };
-        let json = serde_json::to_string(&response).unwrap();
+        let json = serde_json::to_string(&response).expect("operation failed");
         assert!(json.contains("1001"));
         assert!(json.contains("Tool Dealer"));
     }
@@ -139,7 +139,7 @@ mod tests {
     #[test]
     fn test_merchant_buy_request_deserialization() {
         let input = r#"{"item_id":501,"quantity":3}"#;
-        let req: MerchantBuyRequest = serde_json::from_str(input).unwrap();
+        let req: MerchantBuyRequest = serde_json::from_str(input).expect("operation failed");
         assert_eq!(req.item_id, 501);
         assert_eq!(req.quantity, 3);
     }
@@ -151,7 +151,7 @@ mod tests {
             total_cost: 300,
             remaining_zenny: 4700,
         };
-        let json = serde_json::to_string(&resp).unwrap();
+        let json = serde_json::to_string(&resp).expect("operation failed");
         assert!(json.contains("true"));
         assert!(json.contains("300"));
     }
@@ -162,7 +162,7 @@ mod tests {
             error: "Not found".to_string(),
             code: 404,
         };
-        let json = serde_json::to_string(&err).unwrap();
+        let json = serde_json::to_string(&err).expect("operation failed");
         assert!(json.contains("Not found"));
         assert!(json.contains("404"));
     }

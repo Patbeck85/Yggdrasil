@@ -163,12 +163,13 @@ impl SubnetConfig {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod tests {
     use super::*;
 
     #[test]
     fn test_subnet_entry_new() {
-        let entry = SubnetEntry::new("255.255.255.0", "192.168.1.10", "192.168.1.20").unwrap();
+        let entry = SubnetEntry::new("255.255.255.0", "192.168.1.10", "192.168.1.20").expect("operation failed");
         assert_eq!(entry.mask, 0xFFFFFF00);
         assert_eq!(entry.char_ip, 0xC0A8010A); // 192.168.1.10
         assert_eq!(entry.map_ip, 0xC0A80114); // 192.168.1.20
@@ -182,7 +183,7 @@ mod tests {
 
     #[test]
     fn test_subnet_contains() {
-        let entry = SubnetEntry::new("255.255.255.0", "192.168.1.10", "192.168.1.20").unwrap();
+        let entry = SubnetEntry::new("255.255.255.0", "192.168.1.10", "192.168.1.20").expect("operation failed");
         assert!(entry.contains(0xC0A80150)); // 192.168.1.80 in same subnet
         assert!(!entry.contains(0x0A000050)); // 10.0.0.80 different subnet
     }
@@ -191,11 +192,11 @@ mod tests {
     fn test_subnet_config() {
         let mut config = SubnetConfig::new();
         config
-            .add(SubnetEntry::new("255.255.255.0", "192.168.1.10", "192.168.1.20").unwrap())
-            .unwrap();
+            .add(SubnetEntry::new("255.255.255.0", "192.168.1.10", "192.168.1.20").expect("operation failed"))
+            .expect("operation failed");
         config
-            .add(SubnetEntry::new("255.255.0.0", "10.0.1.5", "10.0.2.5").unwrap())
-            .unwrap();
+            .add(SubnetEntry::new("255.255.0.0", "10.0.1.5", "10.0.2.5").expect("operation failed"))
+            .expect("operation failed");
 
         // Client in first subnet
         assert_eq!(config.check(0xC0A80150), 0xC0A8010A); // 192.168.1.80 -> 192.168.1.10
@@ -214,11 +215,11 @@ mod tests {
             let mask = "255.255.255.0";
             let char_ip = format!("192.168.{}.1", i + 1);
             let map_ip = format!("192.168.{}.2", i + 1);
-            config.add(SubnetEntry::new(mask, &char_ip, &map_ip).unwrap()).unwrap();
+            config.add(SubnetEntry::new(mask, &char_ip, &map_ip).expect("operation failed")).expect("operation failed");
         }
 
         // 17th should fail
-        let result = config.add(SubnetEntry::new("255.255.255.0", "192.168.17.1", "192.168.17.2").unwrap());
+        let result = config.add(SubnetEntry::new("255.255.255.0", "192.168.17.1", "192.168.17.2").expect("operation failed"));
         assert!(matches!(result, Err(SubnetError::TooManySubnets)));
     }
 }

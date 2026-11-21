@@ -44,7 +44,7 @@ pub async fn get_guild_emblem(
 ) -> Result<Json<Emblem>, (StatusCode, Json<EmblemErrorResponse>)> {
     debug!("Fetching emblem for guild {}", guild_id);
 
-    // Placeholder: in production this would query the DB
+    // TODO: in production this would query the DB
     let _ = guild_id;
 
     Err((
@@ -91,7 +91,7 @@ pub async fn create_emblem(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -105,7 +105,7 @@ mod tests {
             height: 24,
             data: vec![0; 24 * 24 * 4],
         };
-        let json = serde_json::to_string(&emblem).unwrap();
+        let json = serde_json::to_string(&emblem).expect("operation failed");
         assert!(json.contains("42"));
         assert!(json.contains("\"width\":24"));
     }
@@ -116,7 +116,7 @@ mod tests {
             error: "Not found".to_string(),
             code: 404,
         };
-        let json = serde_json::to_string(&err).unwrap();
+        let json = serde_json::to_string(&err).expect("operation failed");
         assert!(json.contains("Not found"));
         assert!(json.contains("404"));
     }

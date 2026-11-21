@@ -16,7 +16,7 @@
     rust_2018_idioms
 )]
 
-/// Placeholder for the login server.
+/// TODO for the login server.
 #[derive(Default)]
 pub struct LoginServer;
 

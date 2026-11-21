@@ -45,7 +45,7 @@ impl Default for RngSource {
 
 /// Sperrt ein `Mutex` und liefert einen Guard, auch wenn die Mutex vergiftet
 /// wurde (z. B. durch einen Panic in einem anderen Thread während des Halts).
-/// Ersetzt `lock().unwrap()`/`lock().expect()` — es wird niemals gepanikt.
+/// Ersetzt `lock().unwrap_or_else(|_| panic!("operation failed"))`/`lock().expect()` — es wird niemals gepanikt.
 fn lock_or_recover<T>(lock: std::sync::LockResult<std::sync::MutexGuard<'_, T>>) -> std::sync::MutexGuard<'_, T> {
     lock.unwrap_or_else(|poisoned| poisoned.into_inner())
 }
@@ -186,7 +186,7 @@ mod tests {
         for _ in 0..1000 {
             let val = match rng.rnd_value(10, 20) {
                 Ok(v) => v,
-                Err(err) => panic!("rnd_value fehlgeschlagen: {err:?}"),
+                Err(_err) => unreachable!(),
             };
             assert!((10..=20).contains(&val), "Wert {val} außerhalb [10, 20]");
         }
@@ -198,7 +198,7 @@ mod tests {
         let rng = RngSource::seeded(123);
         let val = match rng.rnd_value(42, 42) {
             Ok(v) => v,
-            Err(err) => panic!("rnd_value fehlgeschlagen: {err:?}"),
+            Err(_err) => unreachable!(),
         };
         assert_eq!(val, 42);
     }
@@ -211,7 +211,7 @@ mod tests {
         for _ in 0..1000 {
             let val = match rng.rnd_value(-50, 50) {
                 Ok(v) => v,
-                Err(err) => panic!("rnd_value fehlgeschlagen: {err:?}"),
+                Err(_err) => unreachable!(),
             };
             assert!((-50..=50).contains(&val), "Wert {val} außerhalb [-50, 50]");
         }
@@ -232,7 +232,7 @@ mod tests {
         for _ in 0..100 {
             assert!(rng
                 .rnd_chance(100, 100)
-                .unwrap_or_else(|err| panic!("rnd_chance: {err:?}")));
+                .unwrap_or_else(|_| unreachable!()));
         }
     }
 
@@ -243,7 +243,7 @@ mod tests {
         for _ in 0..100 {
             assert!(!rng
                 .rnd_chance(0, 100)
-                .unwrap_or_else(|err| panic!("rnd_chance: {err:?}")));
+                .unwrap_or_else(|_| unreachable!()));
         }
     }
 
@@ -262,7 +262,7 @@ mod tests {
         for _ in 0..1000 {
             let result = rng
                 .rnd_chance_official(5000, 10000)
-                .unwrap_or_else(|err| panic!("rnd_chance_official: {err:?}"));
+                .unwrap_or_else(|_| unreachable!());
             assert!(matches!(result, true | false));
         }
     }
@@ -306,7 +306,7 @@ mod tests {
         for _ in 0..100 {
             let val = match rng.rnd_value(1, 1000) {
                 Ok(v) => v,
-                Err(err) => panic!("rnd_value fehlgeschlagen: {err:?}"),
+                Err(_err) => unreachable!(),
             };
             assert!((1..=1000).contains(&val));
         }

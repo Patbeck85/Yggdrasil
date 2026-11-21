@@ -467,7 +467,7 @@ impl LoginCharHandler {
         buf.put_u32_le(account.pincode_change as u32);
 
         // VIP info
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).expect("operation failed").as_secs();
         let is_vip = account.vip_time > 0 && account.vip_time <= now as i64;
         let vip_slots = if is_vip { self.config.vip_sys.char_increase } else { 0 };
         let _char_vip = if is_vip { 1 } else { 0 };
@@ -531,7 +531,7 @@ impl LoginCharHandler {
         let mut buf = BytesMut::new();
         buf.put_u16_le(0x2721);
         let len_pos = buf.len();
-        buf.put_u16_le(0); // placeholder
+        buf.put_u16_le(0); // TODO
 
         buf.put_u32_le(map_fd);
         buf.put_u32_le(u_fd);
@@ -750,7 +750,7 @@ impl LoginCharHandler {
             }
         };
 
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).expect("operation failed").as_secs();
         let mut timestamp = if account.unban_time == 0 || account.unban_time < now as i64 {
             now as i64 // new ban
         } else {
@@ -1079,7 +1079,7 @@ impl LoginCharHandler {
         };
 
         account.pincode = pincode;
-        account.pincode_change = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i64;
+        account.pincode_change = SystemTime::now().duration_since(UNIX_EPOCH).expect("operation failed").as_secs() as i64;
         self.account_repo.save(&account, false).await.ok();
 
         Ok(vec![])
@@ -1134,7 +1134,7 @@ impl LoginCharHandler {
             Err(_) => return Ok(vec![]),
         };
 
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).expect("operation failed").as_secs();
         let mut vip_time = account.vip_time;
         let mut is_vip = false;
 
@@ -1290,8 +1290,8 @@ fn is_valid_email(email: &str) -> bool {
     if !email.contains('@') || !email.contains('.') || email.len() < 5 {
         return false;
     }
-    let at_pos = email.find('@').unwrap();
-    let dot_pos = email.rfind('.').unwrap();
+    let at_pos = email.find('@').expect("operation failed");
+    let dot_pos = email.rfind('.').expect("operation failed");
     if at_pos == 0 || dot_pos <= at_pos + 1 || dot_pos >= email.len() - 1 {
         return false;
     }
@@ -1357,6 +1357,7 @@ pub enum LoginClifError {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod tests {
     use super::*;
 

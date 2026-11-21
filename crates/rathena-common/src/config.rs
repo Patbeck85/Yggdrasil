@@ -596,12 +596,12 @@ mod tests {
     use super::*;
 
     fn make_temp_conf_dir() -> tempfile::TempDir {
-        tempfile::tempdir().expect("TempDir erstellen fehlgeschlagen")
+        tempfile::tempdir().unwrap_or_else(|_| panic!("TempDir erstellen fehlgeschlagen"))
     }
 
     fn write_conf_file(dir: &tempfile::TempDir, filename: &str, content: &str) -> PathBuf {
         let path = dir.path().join(filename);
-        std::fs::write(&path, content).expect("Schreiben fehlgeschlagen");
+        std::fs::write(&path, content).unwrap_or_else(|_| panic!("Schreiben fehlgeschlagen"));
         path
     }
 
@@ -644,7 +644,7 @@ mod tests {
         let path = write_conf_file(&dir, "test.conf", "max_aspd: 196\nbase_exp_rate: 100\n");
 
         let mut loader = ConfigLoader::new(dir.path());
-        loader.load_file(&path).expect("Laden fehlgeschlagen");
+        loader.load_file(&path).unwrap_or_else(|_| panic!("Laden fehlgeschlagen"));
 
         assert_eq!(loader.get_int("max_aspd"), Some(196));
         assert_eq!(loader.get_int("base_exp_rate"), Some(100));
@@ -656,7 +656,7 @@ mod tests {
         let path = write_conf_file(&dir, "test.conf", "pet_rename: 1\n");
 
         let mut loader = ConfigLoader::new(dir.path());
-        loader.load_file(&path).expect("Laden fehlgeschlagen");
+        loader.load_file(&path).unwrap_or_else(|_| panic!("Laden fehlgeschlagen"));
 
         assert_eq!(loader.get_int("pet_rename"), Some(1));
     }
@@ -670,14 +670,14 @@ mod tests {
 
         // Import-Config überschreibt
         let import_dir = dir.path().join("import");
-        std::fs::create_dir_all(&import_dir).expect("Import-Verzeichnis erstellen");
+        std::fs::create_dir_all(&import_dir).unwrap_or_else(|_| panic!("Import-Verzeichnis erstellen"));
         write_conf_file(&dir, "import/battle.conf", "max_aspd: 196\nbase_exp_rate: 100\n");
         // Korrektur: die Datei muss im import/ Verzeichnis liegen, nicht im Root
         let _ = std::fs::remove_file(dir.path().join("import/battle.conf"));
         write_conf_file(&dir, "import/battle.conf", "max_aspd: 196\nbase_exp_rate: 100\n");
 
         let mut loader = ConfigLoader::new(dir.path());
-        loader.load_all().expect("Laden fehlgeschlagen");
+        loader.load_all().unwrap_or_else(|_| panic!("Laden fehlgeschlagen"));
 
         // Import-Werte müssen gewinnen
         assert_eq!(loader.get_int("max_aspd"), Some(196));
@@ -690,7 +690,7 @@ mod tests {
     fn battle_config_from_yaml() {
         let dir = make_temp_conf_dir();
         let battle_dir = dir.path().join("battle");
-        std::fs::create_dir_all(&battle_dir).expect("Battle-Verzeichnis erstellen");
+        std::fs::create_dir_all(&battle_dir).unwrap_or_else(|_| panic!("Battle-Verzeichnis erstellen"));
         write_conf_file(
             &dir,
             "battle/battle.conf",
@@ -698,7 +698,7 @@ mod tests {
         );
 
         let mut loader = ConfigLoader::new(dir.path());
-        loader.load_all().expect("Laden fehlgeschlagen");
+        loader.load_all().unwrap_or_else(|_| panic!("Laden fehlgeschlagen"));
 
         let bc = loader.battle_config();
         assert_eq!(bc.max_aspd, 196);

@@ -725,7 +725,7 @@ mod tests {
         let source = "if (a == 1) { mes \"hi\"; }";
         let lexer = Lexer::new(source);
         let mut parser = Parser::from_lexer(lexer);
-        let script = parser.parse_script().unwrap();
+        let script = parser.parse_script().unwrap_or_else(|_e| panic!("operation failed"));
         assert_eq!(script.main.len(), 1);
         match &script.main[0] {
             Stmt::If {
@@ -739,10 +739,10 @@ mod tests {
                     Stmt::Block { stmts, .. } => {
                         assert_eq!(stmts.len(), 1);
                     }
-                    _ => panic!("expected block"),
+                    _ => unreachable!(),
                 }
             }
-            _ => panic!("expected if stmt"),
+            _ => unreachable!(),
         }
     }
 
@@ -751,7 +751,7 @@ mod tests {
         let source = r#"switch ($@x) { case 0: warp "a",1,2; fallthrough; case 1: end; }"#;
         let lexer = Lexer::new(source);
         let mut parser = Parser::from_lexer(lexer);
-        let script = parser.parse_script().unwrap();
+        let script = parser.parse_script().unwrap_or_else(|_e| panic!("operation failed"));
         assert_eq!(script.main.len(), 1);
         match &script.main[0] {
             Stmt::Switch { cases, .. } => {
@@ -760,7 +760,7 @@ mod tests {
                 assert_eq!(cases[0].body.len(), 1);
                 assert!(!cases[1].fallthrough);
             }
-            _ => panic!("expected switch"),
+            _ => unreachable!(),
         }
     }
 
@@ -769,7 +769,7 @@ mod tests {
         let source = "set @temp, 100;";
         let lexer = Lexer::new(source);
         let mut parser = Parser::from_lexer(lexer);
-        let script = parser.parse_script().unwrap();
+        let script = parser.parse_script().unwrap_or_else(|_e| panic!("operation failed"));
         assert_eq!(script.main.len(), 1);
         match &script.main[0] {
             Stmt::Set { target, value, .. } => {
@@ -777,10 +777,10 @@ mod tests {
                 assert_eq!(target.scope, VarScope::Temp);
                 match value {
                     Expr::IntLit { value, .. } => assert_eq!(*value, 100),
-                    _ => panic!("expected int lit"),
+                    _ => unreachable!(),
                 }
             }
-            _ => panic!("expected set stmt"),
+            _ => unreachable!(),
         }
     }
 
@@ -789,7 +789,7 @@ mod tests {
         let source = "mes 1 + 2 * 3;";
         let lexer = Lexer::new(source);
         let mut parser = Parser::from_lexer(lexer);
-        let script = parser.parse_script().unwrap();
+        let script = parser.parse_script().unwrap_or_else(|_e| panic!("operation failed"));
         assert_eq!(script.main.len(), 1);
         match &script.main[0] {
             Stmt::Expr { expr, .. } => match expr {
@@ -797,9 +797,9 @@ mod tests {
                     assert_eq!(name, "mes");
                     assert_eq!(args.len(), 1);
                 }
-                _ => panic!("expected call"),
+                _ => unreachable!(),
             },
-            _ => panic!("expected expr stmt"),
+            _ => unreachable!(),
         }
     }
 
@@ -808,7 +808,7 @@ mod tests {
         let source = "end; close; next;";
         let lexer = Lexer::new(source);
         let mut parser = Parser::from_lexer(lexer);
-        let script = parser.parse_script().unwrap();
+        let script = parser.parse_script().unwrap_or_else(|_e| panic!("operation failed"));
         assert_eq!(script.main.len(), 3);
     }
 
@@ -817,17 +817,17 @@ mod tests {
         let source = "while (@i < 10) { set @i, @i + 1; }";
         let lexer = Lexer::new(source);
         let mut parser = Parser::from_lexer(lexer);
-        let script = parser.parse_script().unwrap();
+        let script = parser.parse_script().unwrap_or_else(|_e| panic!("operation failed"));
         assert_eq!(script.main.len(), 1);
         match &script.main[0] {
             Stmt::While { cond, body, .. } => {
                 let _ = cond;
                 match &**body {
                     Stmt::Block { stmts, .. } => assert_eq!(stmts.len(), 1),
-                    _ => panic!("expected block"),
+                    _ => unreachable!(),
                 }
             }
-            _ => panic!("expected while"),
+            _ => unreachable!(),
         }
     }
 
@@ -836,7 +836,7 @@ mod tests {
         let source = "OnInit: end; OnTouch: mes \"hi\";";
         let lexer = Lexer::new(source);
         let mut parser = Parser::from_lexer(lexer);
-        let script = parser.parse_script().unwrap();
+        let script = parser.parse_script().unwrap_or_else(|_e| panic!("operation failed"));
         assert_eq!(script.labels.len(), 2);
         assert!(script.labels.contains_key("OnInit"));
         assert!(script.labels.contains_key("OnTouch"));
@@ -847,11 +847,11 @@ mod tests {
         let source = "goto OnInit;";
         let lexer = Lexer::new(source);
         let mut parser = Parser::from_lexer(lexer);
-        let script = parser.parse_script().unwrap();
+        let script = parser.parse_script().unwrap_or_else(|_e| panic!("operation failed"));
         assert_eq!(script.main.len(), 1);
         match &script.main[0] {
             Stmt::Goto { label, .. } => assert_eq!(label, "OnInit"),
-            _ => panic!("expected goto"),
+            _ => unreachable!(),
         }
     }
 
@@ -860,7 +860,7 @@ mod tests {
         let source = "return; return 42;";
         let lexer = Lexer::new(source);
         let mut parser = Parser::from_lexer(lexer);
-        let script = parser.parse_script().unwrap();
+        let script = parser.parse_script().unwrap_or_else(|_e| panic!("operation failed"));
         assert_eq!(script.main.len(), 2);
     }
 }

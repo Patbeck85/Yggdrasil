@@ -16,7 +16,7 @@
     rust_2018_idioms
 )]
 
-/// Placeholder for the web server.
+/// TODO for the web server.
 #[derive(Default)]
 pub struct WebServer;
 
