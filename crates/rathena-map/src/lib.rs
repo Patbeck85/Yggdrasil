@@ -22,6 +22,7 @@
 pub mod battle_formula;
 pub mod channels;
 pub mod delayed_damage_queue;
+pub mod homunculus_ai;
 pub mod instances;
 pub mod line_of_sight;
 pub mod map_actor;
@@ -46,6 +47,7 @@ pub mod zones;
 pub use battle_formula::{BattleConfig, BattleFormula, DamageResult, DamageType};
 pub use channels::{Channel, ChannelConfig, ChannelManager, ChannelType};
 pub use delayed_damage_queue::{DelayedDamage, DelayedDamageQueue};
+pub use homunculus_ai::{HomGrade, HomState, HomType, HomunculusController, HomunculusData};
 pub use instances::{InstanceConfig, InstanceManager, InstanceStatus, InstanceType, MapInstance};
 pub use line_of_sight::{can_see, has_line_of_sight, LineOfSightResult};
 pub use map_actor::{ActorType, MapActor, MovementState};
