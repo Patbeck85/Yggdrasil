@@ -12,7 +12,7 @@ enterprise_policy:
   require_dual_parity_oracle: true
   require_sqlx_offline_sync: true
 
-current_active_wp: "WP-8.2"
+current_active_wp: "WP-8.3"
 
 work_packages:
   # Phase 0
@@ -48,7 +48,7 @@ work_packages:
   - { id: "WP-7.3", phase: 7, title: "Mapflags, Zones, Instances, Mapreg, Channels, Navigation", status: "done", blocked_reason: null, commit_sha: "a4c78c1c6e4188402f28be31526421acf5f9c2ea" }
   # Phase 8
   - { id: "WP-8.1", phase: 8, title: "PlayerEntity (pc, AP, Trait-Stats, VIP, Persistente SC/Regs)", status: "done", blocked_reason: null, commit_sha: "4e87175dc8bb1e4eebacd374d738563bdab0e853" }
-  - { id: "WP-8.2", phase: 8, title: "Battle-Formeln (Pre-RE & Renewal Parity) & DelayedDamageQueue", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-8.2", phase: 8, title: "Battle-Formeln (Pre-RE & Renewal Parity) & DelayedDamageQueue", status: "done", blocked_reason: null, commit_sha: "6a38a3fc86e90e8bae4fd1225fe0219bec409ef9" }
   - { id: "WP-8.3", phase: 8, title: "Status-Change Engine (SC_*) & Item Bonuses", status: "todo", blocked_reason: null, commit_sha: null }
   - { id: "WP-8.4", phase: 8, title: "Unit Controller (Movement, Attack, Cast)", status: "todo", blocked_reason: null, commit_sha: null }
   - { id: "WP-8.5", phase: 8, title: "Mob-AI, MVP, Pet, Homunculus, Mercenary, Elemental", status: "todo", blocked_reason: null, commit_sha: null }
