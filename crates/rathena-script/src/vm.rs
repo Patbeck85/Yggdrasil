@@ -288,6 +288,17 @@ pub enum VmError {
     /// Type mismatch
     #[error("type mismatch at PC {pc}: expected int, got {got:?}")]
     TypeMismatch { pc: u32, got: String },
+    /// Invalid argument count for builtin command
+    #[error("invalid argument count: expected {expected}, got {actual} at PC {pc}")]
+    InvalidArgumentCount { expected: usize, actual: usize, pc: u32 },
+    /// Invalid argument count range for builtin command
+    #[error("invalid argument count: expected {min}..={max}, got {actual} at PC {pc}")]
+    InvalidArgumentCountRange {
+        min: usize,
+        max: usize,
+        actual: usize,
+        pc: u32,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
