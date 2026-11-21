@@ -12,7 +12,7 @@ enterprise_policy:
   require_dual_parity_oracle: true
   require_sqlx_offline_sync: true
 
-current_active_wp: "WP-11.2"
+current_active_wp: "WP-11.3"
 
 work_packages:
   # Phase 0
@@ -64,5 +64,5 @@ work_packages:
   - { id: "WP-10.3", phase: 10, title: "100% Builtin Script Commands, Events & ScriptSqlBridge", status: "done", blocked_reason: null, commit_sha: "4799bfc" }
   # Phase 11
   - { id: "WP-11.1", phase: 11, title: "CLI-Tools (yaml2sql, csv2yaml, mapcache, adduser, map-server-generator)", status: "done", blocked_reason: null, commit_sha: "c8b1ac9" }
-  - { id: "WP-11.2", phase: 11, title: "24h Soak-, Chaos- & Concurrency-Dupe-Tests", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-11.2", phase: 11, title: "24h Soak-, Chaos- & Concurrency-Dupe-Tests", status: "done", blocked_reason: null, commit_sha: "0d6ec6c" }
   - { id: "WP-11.3", phase: 11, title: "Enterprise Packaging (Windows + Docker) & Runbooks", status: "todo", blocked_reason: null, commit_sha: null }
