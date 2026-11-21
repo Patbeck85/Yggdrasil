@@ -22,6 +22,7 @@
 pub mod battle_formula;
 pub mod channels;
 pub mod delayed_damage_queue;
+pub mod elemental_ai;
 pub mod homunculus_ai;
 pub mod instances;
 pub mod line_of_sight;
@@ -48,6 +49,10 @@ pub mod zones;
 pub use battle_formula::{BattleConfig, BattleFormula, DamageResult, DamageType};
 pub use channels::{Channel, ChannelConfig, ChannelManager, ChannelType};
 pub use delayed_damage_queue::{DelayedDamage, DelayedDamageQueue};
+pub use elemental_ai::{
+    ElementalController, ElementalData, ElementalId, ElementalMode, ElementalSkillMode, MAX_ELE_DISTANCE,
+    MIN_ELE_DISTANCE, MIN_ELE_THINK_TIME,
+};
 pub use homunculus_ai::{HomGrade, HomState, HomType, HomunculusController, HomunculusData};
 pub use instances::{InstanceConfig, InstanceManager, InstanceStatus, InstanceType, MapInstance};
 pub use line_of_sight::{can_see, has_line_of_sight, LineOfSightResult};
