@@ -10,6 +10,7 @@ members = [
     "crates/rathena-map",
     "crates/rathena-web",
     "crates/rathena-tools",
+    "crates/rathena-tests",
 ]
 
 [workspace.package]
