@@ -38,6 +38,7 @@ pub mod player_entity;
 pub mod player_manager;
 pub mod regs;
 pub mod sc_data;
+pub mod skill_factory;
 pub mod slot_map;
 pub mod spatial_grid;
 pub mod status_change_engine;
@@ -71,6 +72,11 @@ pub use player_entity::{AbilityPoints, PlayerEntity, PlayerState, TraitStats, Vi
 pub use player_manager::{PlayerManager, PlayerSession};
 pub use regs::{RegEntry, RegScope, RegValue, RegsManager};
 pub use sc_data::{ScData, ScDataManager, ScEntry, ScType};
+pub use skill_factory::{
+    SkillCastType, SkillCondition, SkillDbEntry, SkillFactory, SkillInf, SkillInf2, SkillNk, SkillRequire,
+    SkillRequireFlag, SkillRequireState, SkillUnit, SkillUnitFlag, SkillUnitGroup, Timerskill, MAX_SKILL_LEVEL,
+    MAX_SKILL_TIMERSKILLS, MOB_SKILL_INTERVAL_MS, SECURITY_CASTTIME_MS,
+};
 pub use slot_map::{EntitySlot, EntitySlotMap, MapActorEntry as SlotMapEntry};
 pub use spatial_grid::{SpatialGrid, DEFAULT_CELL_SIZE};
 pub use status_change_engine::{BonusEffect, ScCategory, StatusChangeEngine};
