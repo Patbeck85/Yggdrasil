@@ -30,6 +30,7 @@ pub mod mapreg;
 pub mod mob_ai;
 pub mod navigation;
 pub mod pathfinding;
+pub mod pet_ai;
 pub mod player_entity;
 pub mod player_manager;
 pub mod regs;
@@ -56,6 +57,7 @@ pub use mob_ai::{
 };
 pub use navigation::{NavMode, NavState, NavigationService};
 pub use pathfinding::{PathResult, Pathfinder};
+pub use pet_ai::{PetCatchFlag, PetController, PetData, PetHungerState, PetIntimacyLevel, PetItemType};
 pub use player_entity::{AbilityPoints, PlayerEntity, PlayerState, TraitStats, VipStatus};
 pub use player_manager::{PlayerManager, PlayerSession};
 pub use regs::{RegEntry, RegScope, RegValue, RegsManager};
