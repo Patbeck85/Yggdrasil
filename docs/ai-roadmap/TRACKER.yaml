@@ -12,7 +12,7 @@ enterprise_policy:
   require_dual_parity_oracle: true
   require_sqlx_offline_sync: true
 
-current_active_wp: "WP-9.3"
+current_active_wp: "WP-9.4"
 
 work_packages:
   # Phase 0
@@ -56,7 +56,7 @@ work_packages:
   # Phase 9
   - { id: "WP-9.1", phase: 9, title: "Item Ops, Refine, Grade, Reform, Random Options & Laphine UIs", status: "done", blocked_reason: null, commit_sha: "c5293e7" }
   - { id: "WP-9.2", phase: 9, title: "Atomarer Trade, Vending, BuyingStore, CashShop, Barter, Stylist (0x0BF7)", status: "done", blocked_reason: null, commit_sha: "efc93b7" }
-  - { id: "WP-9.3", phase: 9, title: "Party, Guild, WoE 1.0/SE, Battleground, Duel, Clan", status: "todo", blocked_reason: null, commit_sha: null }
+  - { id: "WP-9.3", phase: 9, title: "Party, Guild, WoE 1.0/SE, Battleground, Duel, Clan", status: "done", blocked_reason: null, commit_sha: "b00c12a" }
   - { id: "WP-9.4", phase: 9, title: "Quest, Achievement, Reputation, Attendance, RODEX & @atcommands", status: "todo", blocked_reason: null, commit_sha: null }
   # Phase 10
   - { id: "WP-10.1", phase: 10, title: "rAthena Script Lexer & AST-Parser (Switch-Fallthrough, 100% npc/ Corpus)", status: "todo", blocked_reason: null, commit_sha: null }
