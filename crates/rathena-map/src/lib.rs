@@ -36,6 +36,7 @@ pub mod sc_data;
 pub mod slot_map;
 pub mod spatial_grid;
 pub mod status_change_engine;
+pub mod unit_controller;
 pub mod world_directory;
 pub mod zones;
 
