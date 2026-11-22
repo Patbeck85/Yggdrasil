@@ -19,6 +19,7 @@
 pub mod codec;
 pub mod inter_server;
 pub mod lengths;
+pub mod login_char_packets;
 pub mod obfuscation;
 pub mod rate_limit;
 
@@ -49,7 +50,7 @@ pub mod s2c_registry {
     include!(concat!(env!("OUT_DIR"), "/s2c_registry.rs"));
 }
 
-/// Re-exports for convenience
+// Re-exports for convenience
 pub use c2s::C2sPacketId;
 pub use c2s_registry::C2sPacketLengthRegistry;
 pub use inter_server::{
@@ -59,6 +60,7 @@ pub use inter_server::{
     InterServerDirection, InterServerPacketCategory, InterServerPacketRegistry, LoginCharPacketRegistry,
     LoginToCharPacket, MtlsConfig, PlayerCountPacket, ReqAuthPacket, ReqSaveCharPacket, SendMiscPacket,
 };
+pub use login_char_packets::*;
 pub use registry::PacketLengthRegistry;
 pub use s2c::S2cPacketId;
 pub use s2c_registry::S2cPacketLengthRegistry;
