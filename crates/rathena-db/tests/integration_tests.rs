@@ -42,8 +42,10 @@ fn unique_name(prefix: &str) -> String {
     )
 }
 
-fn unique_id() -> u64 {
-    Uuid::new_v4().as_u128() as u64
+static NEXT_ID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(9_000_000);
+
+fn unique_id() -> u32 {
+    NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 fn mk_test_account() -> NewAccount {
@@ -396,7 +398,7 @@ async fn inventory_crud() {
         card3: 0,
         expire_time: 0,
         bound: 0,
-        unique_id: unique_id(),
+        unique_id: unique_id() as u64,
         favorite: 0,
         enchantgrade: 0,
     };
@@ -466,7 +468,7 @@ async fn storage_crud() {
         option_parm4: 0,
         expire_time: 0,
         bound: 0,
-        unique_id: unique_id(),
+        unique_id: unique_id() as u64,
         enchantgrade: 0,
     };
     let item_id = repo.insert(&item).await.expect("insert failed");
@@ -521,7 +523,7 @@ async fn guild_storage_crud() {
         emblem_id: 0,
         emblem_len: 0,
         emblem_data: None,
-        master: unique_id(),
+        master: format!("master_{}", unique_id()),
         castle_id: 0,
         guild_alliance: 0,
         airship: 0,
@@ -561,7 +563,7 @@ async fn guild_storage_crud() {
         option_parm4: 0,
         expire_time: 0,
         bound: 0,
-        unique_id: unique_id(),
+        unique_id: unique_id() as u64,
         enchantgrade: 0,
     };
     let item_id = repo.insert_guild(&item).await.expect("insert guild storage failed");
@@ -602,7 +604,7 @@ async fn guild_crud() {
         emblem_id: 0,
         emblem_len: 0,
         emblem_data: None,
-        master: unique_id(),
+        master: format!("master_{}", unique_id()),
         castle_id: 0,
         guild_alliance: 0,
         airship: 0,
@@ -681,8 +683,8 @@ async fn mail_crud() {
         dest_name: unique_name("receiver"),
         title: unique_name("testmail"),
         message: "Test message body".to_string(),
-        send_id: unique_id() as u32,
-        dest_id: unique_id() as u32,
+        send_id: unique_id(),
+        dest_id: unique_id(),
         time: 1000,
         status: 0,
         zeny: 0,
@@ -721,7 +723,7 @@ async fn mail_crud() {
         option_id4: 0,
         option_val4: 0,
         option_parm4: 0,
-        unique_id: unique_id(),
+        unique_id: unique_id() as u64,
         bound: 0,
         enchantgrade: 0,
     };
@@ -758,8 +760,8 @@ async fn regs_crud() {
     let pool = test_pool().await;
     setup_test_db(&pool).await;
     let repo = RegsRepository::new(pool.clone());
-    let account_id = unique_id() as u32;
-    let char_id = unique_id();
+    let account_id = unique_id();
+    let char_id = unique_id() as u64;
 
     // acc_reg_num
     let result = repo

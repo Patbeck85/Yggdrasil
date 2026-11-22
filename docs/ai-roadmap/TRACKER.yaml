@@ -12,7 +12,7 @@ enterprise_policy:
   require_dual_parity_oracle: true
   require_sqlx_offline_sync: true
 
-current_active_wp: "REM-3"
+current_active_wp: "REM-2"
 
 remediation_plan:
   - id: "REM-1"
@@ -23,27 +23,26 @@ remediation_plan:
   - id: "REM-2"
     phase: 12
     title: "WP-3.2: Complete 1,744 opcode registry in lengths.rs with Fixed/Variable framing + SRPacketR2 parity vs rodecomp-ref"
-    status: "done"
+    status: "in_progress"
     blocked_reason: null
-    commit_sha: "7315ddd"
   - id: "REM-3"
     phase: 12
-    title: "WP-8.6: Complete SkillBehavior logic in skill_factory.rs vs skill_db.yml (generic fallback)"
+    title: "RODecomp-Protokoll (WP-3.1/3.2)"
     status: "todo"
     blocked_reason: null
   - id: "REM-4"
     phase: 12
-    title: "WP-10.1/10.3: Parse all 1,138 NPC .txt files with 0 errors and 0 unknown script commands"
+    title: "4 Server-TCP-Listener"
     status: "todo"
     blocked_reason: null
   - id: "REM-5"
     phase: 12
-    title: "Real TCP listeners (6900/6121/5121/8888) + MariaDB/sqlx integration in all 4 server crates"
+    title: "NPC-Scripts (WP-10)"
     status: "todo"
     blocked_reason: null
   - id: "REM-6"
     phase: 12
-    title: "Full Quality Gate re-verification: fmt, clippy -D warnings, test, sqlx-check all green"
+    title: "Skills (WP-8.6)"
     status: "todo"
     blocked_reason: null
 

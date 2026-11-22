@@ -11,16 +11,16 @@ pub struct Party {
     pub name: String,
     pub exp: u8,
     pub item: u8,
-    pub leader_id: u64,
-    pub leader_char: u64,
+    pub leader_id: u32,
+    pub leader_char: u32,
 }
 
 /// New party data for insertion.
 #[derive(Debug, Clone)]
 pub struct NewParty {
     pub name: String,
-    pub leader_id: u64,
-    pub leader_char: u64,
+    pub leader_id: u32,
+    pub leader_char: u32,
     pub exp: u8,
     pub item: u8,
 }
@@ -51,8 +51,8 @@ impl PartyRepository {
             "#,
         )
         .bind(&party.name)
-        .bind(party.leader_id)
-        .bind(party.leader_char)
+        .bind(party.leader_id.cast_signed())
+        .bind(party.leader_char.cast_signed())
         .bind(party.exp.cast_signed())
         .bind(party.item as i64)
         .execute(&self.pool.inner)
@@ -91,14 +91,11 @@ impl PartyRepository {
     }
 
     /// Finds a party by leader_id.
-    pub async fn find_by_leader(&self, leader_id: u64) -> DbResult<Option<Party>> {
+    pub async fn find_by_leader(&self, leader_id: u32) -> DbResult<Option<Party>> {
         let party = query_as::<_, Party>(
             "SELECT `party_id`, `name`, `exp`, `item`, `leader_id`, `leader_char` FROM `party` WHERE `leader_id` = ?",
         )
-        .bind({
-            let val_2 = i64::try_from(leader_id).map_err(|e| DbError::Query(format!("leader_id overflow: {e}")))?;
-            val_2
-        })
+        .bind(leader_id.cast_signed())
         .fetch_optional(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -120,12 +117,9 @@ impl PartyRepository {
     }
 
     /// Updates party leader.
-    pub async fn update_leader(&self, party_id: u32, leader_id: u64) -> DbResult<bool> {
+    pub async fn update_leader(&self, party_id: u32, leader_id: u32) -> DbResult<bool> {
         let result = query("UPDATE `party` SET `leader_id` = ? WHERE `party_id` = ?")
-            .bind({
-                let val_3 = i64::try_from(leader_id).map_err(|e| DbError::Query(format!("leader_id overflow: {e}")))?;
-                val_3
-            })
+            .bind(leader_id.cast_signed())
             .bind(party_id.cast_signed())
             .execute(&self.pool.inner)
             .await

@@ -24,7 +24,7 @@ pub struct Guild {
     pub emblem_id: u32,
     pub emblem_len: u32,
     pub emblem_data: Option<Vec<u8>>,
-    pub master: u64,
+    pub master: String,
     pub castle_id: u32,
     pub guild_alliance: u32,
     pub airship: u32,
@@ -70,7 +70,7 @@ pub struct NewGuild {
     pub emblem_id: u32,
     pub emblem_len: u32,
     pub emblem_data: Option<Vec<u8>>,
-    pub master: u64,
+    pub master: String,
     pub castle_id: u32,
     pub guild_alliance: u32,
     pub airship: u32,
@@ -123,8 +123,8 @@ impl GuildRepository {
         .bind(&guild.mes4)
         .bind(guild.emblem_id.cast_signed())
         .bind(guild.emblem_len as i64)
-        .bind(&guild.emblem_data)
-        .bind(guild.master.cast_signed())
+        .bind(guild.emblem_data.as_deref())
+        .bind(&guild.master)
         .bind(guild.castle_id.cast_signed())
         .bind(guild.guild_alliance as i64)
         .bind(guild.airship as i64)
@@ -207,9 +207,9 @@ impl GuildRepository {
     }
 
     /// Updates guild master.
-    pub async fn update_master(&self, guild_id: u32, master: u64) -> DbResult<bool> {
+    pub async fn update_master(&self, guild_id: u32, master: &str) -> DbResult<bool> {
         let result = query("UPDATE `guild` SET `master` = ? WHERE `guild_id` = ?")
-            .bind(master.cast_signed())
+            .bind(master)
             .bind(guild_id.cast_signed())
             .execute(&self.pool.inner)
             .await
