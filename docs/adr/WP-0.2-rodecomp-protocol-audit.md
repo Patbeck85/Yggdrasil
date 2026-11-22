@@ -270,4 +270,31 @@ CMD ["./athena-start"]
 
 ---
 
-**Nächster Schritt:** Mit WP-1.1 (Domain Newtypes & String Encoding) fortfahren, nachdem der Extraktions-Report und der Docker-Stack validiert sind.
+## 9. Verbindungs- & Handshake-Befunde (RODecomp)
+
+Die folgenden Befunde wurden direkt im Rodecomp-Client-Referenzcode verifiziert (Commit `a15918052c07067f9e80748eaa19e65af059396f`, PACKETVER 20260219):
+
+### Check A — Char-Server 4-Byte-Echo (ID_CH_ENTER = 0x0065)
+
+| Prüfung | Befund | Datei:Zeile |
+|---------|--------|-------------|
+| Opcod-Start | RODecomp sendet zur Char-Server-Verbindung **sofort mit einem 2B-Opcode** (`packet.id = ID_CH_ENTER = 0x0065` als erstes Feld des Pakets). | `LoginMode.cpp:3674` |
+| AccountId-Position | Die 4-Byte-AccountId (`aid`) ist **kein** vorangestelltes rohes Feld ohne Opcode, sondern ein `struct`-Feld **nach** dem 2B-Opcode (Offset 0x0002). | `LoginMode.cpp:3292–3293, 3676` |
+| Opcode-Definition | `ID_CH_ENTER = 0x65` | `PacketId.h:1033` |
+
+**Ergebnis Check A:** Es wird **nicht** vor den Paketen ein rohes 4-Byte-AccountId (ohne 2B-Opcode) eingelesen. RODecomp startet sofort mit dem 2B-Opcode `0x0065`; die AccountId folgt als Mitglied des `CharServerEnterPacket` (`std::int16_t id` @ 0x0000, `std::uint32_t aid` @ 0x0002).
+
+### Check B — SRPacketR2 & Standard-Login
+
+| Prüfung | Befund | Datei:Zeile |
+|---------|--------|-------------|
+| SRPacketR2 am Connect-Start | **AUS** (nicht aktiviert). `CRagConnection::GetPacketSize` behandelt `ID_ZC_SRPACKETR2_INIT (0x02BF)`→12 und `ID_CZ_SRPACKETR2_START (0x02C0)`→4, aktiviert SR aber nicht von sich aus. `CConnection::ReadPacket` liest immer zuerst den 2B-Opcode (`PeekData(2, &id)`). | `Connection.cpp:19–29, 316–320` |
+| Erwartung von 0x02BD | **Nicht zwingend**. `ID_ZC_SRCRYPTOR2_INIT = 0x2bd` und `ID_CZ_SRCRYPTOR2_START = 0x2be` sind registriert, aber der Verbindungsstart hängt nicht vom Empfang von `0x02BD` ab. | `PacketId.h:1186–1187, 626` |
+| Standard-Login-Paket | **`ID_CA_LOGIN = 0x0064` (Plaintext)**. Beim normalen Client-Start (Dienste != Korea/Frankreich/Brasilien) wird `packet.id = ID_CA_LOGIN` gesendet und das Passwort als Klartext kopiert (`std::memcpy(packet.password, this->m_password, ...)`). | `LoginMode.cpp:3592–3607` |
+| 0x01DD / 0x0825 | Werden **nicht** beim normalen Start genutzt. `ID_CA_LOGIN2 = 0x1dd` (Login2) und `ID_CA_SSO_LOGIN_REQ = 0x825` (SSO) sind Sonderfälle (Stove/SSO-Login, `LoginMode.cpp:3608–3648`). | `PacketId.h:1086, 1258` |
+
+**Ergebnis Check B:** SRPacketR2 ist am Verbindungsstart inaktiv und `0x02BD` nicht zwingend erwartet. Der normale Client-Login nutzt **`0x0064` (CA_LOGIN, Klartext-Passwort)**, nicht `0x01DD`/`0x0825`.
+
+---
+
+**Nächster Schritt:** Check A & B dokumentiert (Section 9), Längen-Registry regeneriert und Proptest hinzugefügt (REM-3.2 abgeschlossen). Mit WP-1.1 (Domain Newtypes & String Encoding) fortfahren, nachdem der Extraktions-Report und der Docker-Stack validiert sind.
