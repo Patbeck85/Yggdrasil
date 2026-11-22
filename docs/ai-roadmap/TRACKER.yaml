@@ -31,7 +31,7 @@ remediation_plan:
     title: "RODecomp-Protokoll (WP-3.1/3.2)"
     status: "done"
     blocked_reason: null
-    commit_sha: "PENDING"
+    commit_sha: "c00e952"
   - id: "REM-4"
     phase: 12
     title: "4 Server-TCP-Listener"
