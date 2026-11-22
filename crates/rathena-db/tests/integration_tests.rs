@@ -147,9 +147,9 @@ fn migration_files_exist() {
         let filename = format!(
             "{}.sql",
             match i {
-                1 => "main",
-                2 => "logs",
-                3 => "web",
+                1 => "01_main",
+                2 => "02_logs",
+                3 => "03_web",
                 _ => continue,
             }
         );
