@@ -135,10 +135,11 @@ impl ResilientPool {
     /// Executes a read-only operation with automatic reconnection retry.
     ///
     /// Suitable for SELECT queries.
-    pub async fn query_with_retry<F, Fut, T>(&self, f: F) -> Result<T, DbError>
+    pub async fn query_with_retry<F, Fut, T>(&self, mut f: F) -> Result<T, DbError>
     where
-        F: Fn(&MySqlPool) -> Fut,
-        Fut: Future<Output = Result<T, DbError>>,
+        F: FnMut() -> Fut,
+        Fut: Future<Output = Result<T, DbError>> + Send,
+        T: Send,
     {
         let mut attempt = 0;
 
@@ -147,7 +148,7 @@ impl ResilientPool {
                 return Err(DbError::PoolShuttingDown);
             }
 
-            match f(&self.inner).await {
+            match f().await {
                 Ok(result) => return Ok(result),
                 Err(e) => {
                     let is_retryable = Self::is_retryable_error(&e);
