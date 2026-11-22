@@ -135,7 +135,9 @@ impl GuildRepository {
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
 
-        Ok(result.last_insert_id() as u32)
+        let id = u32::try_from(result.last_insert_id())
+            .map_err(|e| DbError::Query(format!("last_insert_id overflow: {e}")))?;
+        Ok(id)
     }
 
     /// Finds a guild by ID.

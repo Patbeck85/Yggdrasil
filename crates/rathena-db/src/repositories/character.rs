@@ -3,7 +3,7 @@
 use crate::error::{DbError, DbResult};
 use crate::pool::ResilientPool;
 use chrono::NaiveDateTime;
-use sqlx::{query, query_as, MySql, Row};
+use sqlx::{query, query_as, Row};
 
 /// Character entity matching the `char` table.
 #[derive(Debug, Clone, sqlx::FromRow)]

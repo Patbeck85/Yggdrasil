@@ -41,10 +41,11 @@ pub use error::{DbError, DbResult};
 pub use mapcache::{GatType, MainHeader, MapCache, MapCell, MapGrid, MapInfo};
 pub use pool::{PoolBuilder, PoolConfig, PoolStats, ResilientPool, RetryConfig};
 pub use repositories::{
-    Account, AccountRepository, Character, CharacterRepository, GlobalRegStr, GlobalRegValue, Guild, GuildMember,
-    GuildRepository, GuildSkill, Hotkey, HotkeyRepository, InventoryItem, InventoryRepository, Mail, MailRepository,
-    Party, PartyMember, PartyRepository, RegsRepository, ScDataRepository, StatusChange, StorageItem,
-    StorageRepository, GuildEmblem, UserConfig, CharConfig, MerchantConfig, WebRepository,
+    Account, AccountRepository, AccRegNum, AccRegStr, Character, CharacterRepository, CharRegNum, CharRegStr,
+    GlobalAccRegNum, GlobalAccRegStr, Guild, GuildMember, GuildRepository, GuildSkill, Hotkey, HotkeyRepository,
+    InventoryItem, InventoryRepository, Mail, MailRepository, MapReg, Party, PartyRepository, RegsRepository,
+    ScDataRepository, StatusChange, StorageItem, StorageRepository, GuildEmblem, UserConfig, CharConfig,
+    MerchantConfig, WebRepository,
 };
 pub use schema::{run_migrations, MigrationRecord, SchemaManager, SCHEMA_VERSION};
 pub use static_db::{

@@ -3,7 +3,7 @@
 use crate::error::{DbError, DbResult};
 use crate::pool::ResilientPool;
 use chrono::{NaiveDateTime, Utc};
-use sqlx::{query, query_as, MySql, Row};
+use sqlx::{query, query_as, Row};
 
 /// Account entity matching the `login` table.
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -84,7 +84,9 @@ impl AccountRepository {
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
 
-        Ok(result.last_insert_id() as u32)
+        let id = u32::try_from(result.last_insert_id())
+            .map_err(|e| DbError::Query(format!("last_insert_id overflow: {e}")))?;
+        Ok(id)
     }
 
     pub async fn find_by_id(&self, account_id: u32) -> DbResult<Option<Account>> {
@@ -152,7 +154,7 @@ impl AccountRepository {
         Ok(result.rows_affected() > 0)
     }
 
-    pub async fn update_last_login(&self, account_id: u32, ip: &str, mac: &str) -> DbResult<bool> {
+    pub async fn update_last_login(&self, account_id: u32, ip: &str, _mac: &str) -> DbResult<bool> {
         let now = Utc::now().naive_utc();
         let result = query(
             r#"
