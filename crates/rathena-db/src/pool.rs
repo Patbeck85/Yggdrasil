@@ -77,7 +77,7 @@ impl Default for RetryConfig {
 /// - Graceful shutdown coordination
 #[derive(Debug, Clone)]
 pub struct ResilientPool {
-    inner: MySqlPool,
+    pub inner: MySqlPool,
     config: PoolConfig,
     shutdown: Arc<AtomicBool>,
 }
@@ -275,6 +275,40 @@ impl ResilientPool {
         PoolStats {
             size: self.inner.size(),
             idle: self.inner.num_idle(),
+        }
+    }
+
+    /// Retries a fallible async operation with exponential backoff for transient MySQL errors.
+    ///
+    /// This is a generic retry helper that can be used with any async operation,
+    /// including `sqlx::query` with explicit binds.
+    pub async fn retry<F, Fut, T>(&self, mut f: F) -> Result<T, DbError>
+    where
+        F: FnMut() -> Fut,
+        Fut: Future<Output = Result<T, DbError>>,
+    {
+        let mut attempt = 0;
+
+        loop {
+            if self.is_shutting_down() {
+                return Err(DbError::PoolShuttingDown);
+            }
+
+            match f().await {
+                Ok(result) => return Ok(result),
+                Err(e) => {
+                    let is_retryable = Self::is_retryable_error(&e);
+
+                    if is_retryable && attempt < self.config.retry.max_attempts {
+                        attempt = attempt.wrapping_add(1);
+                        let delay = self.calculate_backoff(attempt);
+                        sleep(delay).await;
+                        continue;
+                    }
+
+                    return Err(e);
+                }
+            }
         }
     }
 }

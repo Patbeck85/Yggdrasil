@@ -5,7 +5,7 @@ use crate::pool::ResilientPool;
 use chrono::NaiveDateTime;
 use sqlx::{query, query_as, MySql, Row};
 
-/// Character entity matching the `chars` table.
+/// Character entity matching the `char` table.
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Character {
     pub char_id: u64,
@@ -167,528 +167,430 @@ pub struct CharacterRepository {
 }
 
 impl CharacterRepository {
-    /// Creates a new `CharacterRepository`.
     pub fn new(pool: ResilientPool) -> Self {
         Self { pool }
     }
 
-    /// Returns the inner pool reference.
     pub fn pool(&self) -> &ResilientPool {
         &self.pool
     }
 
-    /// Inserts a new character.
-    /// Returns the auto-generated `char_id`.
     pub async fn insert(&self, character: &NewCharacter) -> DbResult<u64> {
-        let result = self.pool.query_with_retry(|p| async move {
-            query!(
-                r#"
-                INSERT INTO `chars` (
-                    `account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`,
-                    `base_exp`, `job_exp`, `zeny`, `str`, `agi`, `vit`, `int`, `dex`, `luk`,
-                    `max_hp`, `hp`, `max_sp`, `sp`, `status_point`, `skill_point`, `option`,
-                    `karma`, `manner`, `party_id`, `guild_id`, `pet_id`, `homun_id`,
-                    `mercenary_id`, `elemental_id`, `hair`, `hair_color`, `clothes_color`,
-                    `weapon`, `shield`, `head_top`, `head_mid`, `head_bottom`, `robe`,
-                    `last_map`, `last_x`, `last_y`, `save_map`, `save_x`, `save_y`,
-                    `partner_id`, `online`, `father`, `mother`, `child`, `fame`, `rename`,
-                    `delete_date`, `font`, `uniqueitem_counter`, `hotkeys`, `mercenary_class`,
-                    `mercenary_kill_count`, `mercenary_faith`, `mercenary_calls`, `evolution_id`,
-                    `inventory_slots`, `cart_slots`, `skill_slots`, `item_favorite`, `equip_favorite`,
-                    `costume_head_top`, `costume_head_mid`, `costume_head_bottom`, `costume_robe`,
-                    `costume_weapon`, `costume_shield`
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                "#,
-                character.account_id as i64,
-                character.char_num as i64,
-                character.name,
-                character.class as i64,
-                character.base_level as i64,
-                character.job_level as i64,
-                character.base_exp as i64,
-                character.job_exp as i64,
-                character.zeny as i64,
-                character.str as i64,
-                character.agi as i64,
-                character.vit as i64,
-                character.int as i64,
-                character.dex as i64,
-                character.luk as i64,
-                character.max_hp as i64,
-                character.hp as i64,
-                character.max_sp as i64,
-                character.sp as i64,
-                character.status_point as i64,
-                character.skill_point as i64,
-                character.option as i64,
-                character.karma as i64,
-                character.manner as i64,
-                character.party_id as i64,
-                character.guild_id as i64,
-                character.pet_id as i64,
-                character.homun_id as i64,
-                character.mercenary_id as i64,
-                character.elemental_id as i64,
-                character.hair as i64,
-                character.hair_color as i64,
-                character.clothes_color as i64,
-                character.weapon as i64,
-                character.shield as i64,
-                character.head_top as i64,
-                character.head_mid as i64,
-                character.head_bottom as i64,
-                character.robe as i64,
-                character.last_map,
-                character.last_x as i64,
-                character.last_y as i64,
-                character.save_map,
-                character.save_x as i64,
-                character.save_y as i64,
-                character.partner_id as i64,
-                character.online as i64,
-                character.father as i64,
-                character.mother as i64,
-                character.child as i64,
-                character.fame as i64,
-                character.rename as i64,
-                character.delete_date,
-                character.font as i64,
-                character.uniqueitem_counter as i64,
-                character.hotkeys,
-                character.mercenary_class as i64,
-                character.mercenary_kill_count as i64,
-                character.mercenary_faith as i64,
-                character.mercenary_calls as i64,
-                character.evolution_id as i64,
-                character.inventory_slots as i64,
-                character.cart_slots as i64,
-                character.skill_slots as i64,
-                character.item_favorite,
-                character.equip_favorite,
-                character.costume_head_top as i64,
-                character.costume_head_mid as i64,
-                character.costume_head_bottom as i64,
-                character.costume_robe as i64,
-                character.costume_weapon as i64,
-                character.costume_shield as i64,
-            )
-            .execute(p)
-            .await
-            .map_err(|e| DbError::Query(e.to_string()))
-        }).await?;
+        let result = query(
+            r#"
+            INSERT INTO `char` (
+                `account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`,
+                `base_exp`, `job_exp`, `zeny`, `str`, `agi`, `vit`, `int`, `dex`, `luk`,
+                `max_hp`, `hp`, `max_sp`, `sp`, `status_point`, `skill_point`, `option`,
+                `karma`, `manner`, `party_id`, `guild_id`, `pet_id`, `homun_id`,
+                `mercenary_id`, `elemental_id`, `hair`, `hair_color`, `clothes_color`,
+                `weapon`, `shield`, `head_top`, `head_mid`, `head_bottom`, `robe`,
+                `last_map`, `last_x`, `last_y`, `save_map`, `save_x`, `save_y`,
+                `partner_id`, `online`, `father`, `mother`, `child`, `fame`, `rename`,
+                `delete_date`, `font`, `uniqueitem_counter`, `hotkeys`, `mercenary_class`,
+                `mercenary_kill_count`, `mercenary_faith`, `mercenary_calls`, `evolution_id`,
+                `inventory_slots`, `cart_slots`, `skill_slots`, `item_favorite`, `equip_favorite`,
+                `costume_head_top`, `costume_head_mid`, `costume_head_bottom`, `costume_robe`,
+                `costume_weapon`, `costume_shield`
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            "#,
+        )
+        .bind(character.account_id as i64)
+        .bind(character.char_num as i64)
+        .bind(&character.name)
+        .bind(character.class as i64)
+        .bind(character.base_level as i64)
+        .bind(character.job_level as i64)
+        .bind(character.base_exp as i64)
+        .bind(character.job_exp as i64)
+        .bind(character.zeny as i64)
+        .bind(character.str as i64)
+        .bind(character.agi as i64)
+        .bind(character.vit as i64)
+        .bind(character.int as i64)
+        .bind(character.dex as i64)
+        .bind(character.luk as i64)
+        .bind(character.max_hp as i64)
+        .bind(character.hp as i64)
+        .bind(character.max_sp as i64)
+        .bind(character.sp as i64)
+        .bind(character.status_point as i64)
+        .bind(character.skill_point as i64)
+        .bind(character.option as i64)
+        .bind(character.karma as i64)
+        .bind(character.manner as i64)
+        .bind(character.party_id as i64)
+        .bind(character.guild_id as i64)
+        .bind(character.pet_id as i64)
+        .bind(character.homun_id as i64)
+        .bind(character.mercenary_id as i64)
+        .bind(character.elemental_id as i64)
+        .bind(character.hair as i64)
+        .bind(character.hair_color as i64)
+        .bind(character.clothes_color as i64)
+        .bind(character.weapon as i64)
+        .bind(character.shield as i64)
+        .bind(character.head_top as i64)
+        .bind(character.head_mid as i64)
+        .bind(character.head_bottom as i64)
+        .bind(character.robe as i64)
+        .bind(&character.last_map)
+        .bind(character.last_x as i64)
+        .bind(character.last_y as i64)
+        .bind(&character.save_map)
+        .bind(character.save_x as i64)
+        .bind(character.save_y as i64)
+        .bind(character.partner_id as i64)
+        .bind(character.online as i64)
+        .bind(character.father as i64)
+        .bind(character.mother as i64)
+        .bind(character.child as i64)
+        .bind(character.fame as i64)
+        .bind(character.rename as i64)
+        .bind(character.delete_date)
+        .bind(character.font as i64)
+        .bind(character.uniqueitem_counter as i64)
+        .bind(&character.hotkeys)
+        .bind(character.mercenary_class as i64)
+        .bind(character.mercenary_kill_count as i64)
+        .bind(character.mercenary_faith as i64)
+        .bind(character.mercenary_calls as i64)
+        .bind(character.evolution_id as i64)
+        .bind(character.inventory_slots as i64)
+        .bind(character.cart_slots as i64)
+        .bind(character.skill_slots as i64)
+        .bind(&character.item_favorite)
+        .bind(&character.equip_favorite)
+        .bind(character.costume_head_top as i64)
+        .bind(character.costume_head_mid as i64)
+        .bind(character.costume_head_bottom as i64)
+        .bind(character.costume_robe as i64)
+        .bind(character.costume_weapon as i64)
+        .bind(character.costume_shield as i64)
+        .execute(&self.pool.inner)
+        .await
+        .map_err(|e| DbError::Query(e.to_string()))?;
 
-        Ok(result.last_insert_id())
+        Ok(result.last_insert_id() as u64)
     }
 
-    /// Finds a character by char_id.
     pub async fn find_by_id(&self, char_id: u64) -> DbResult<Option<Character>> {
-        let character = self
-            .pool
-            .query_with_retry(|p| async move {
-                query_as!(
-                    Character,
-                    r#"
-                SELECT `char_id`, `account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`,
-                       `base_exp`, `job_exp`, `zeny`, `str`, `agi`, `vit`, `int`, `dex`, `luk`,
-                       `max_hp`, `hp`, `max_sp`, `sp`, `status_point`, `skill_point`, `option`,
-                       `karma`, `manner`, `party_id`, `guild_id`, `pet_id`, `homun_id`,
-                       `mercenary_id`, `elemental_id`, `hair`, `hair_color`, `clothes_color`,
-                       `weapon`, `shield`, `head_top`, `head_mid`, `head_bottom`, `robe`,
-                       `last_map`, `last_x`, `last_y`, `save_map`, `save_x`, `save_y`,
-                       `partner_id`, `online`, `father`, `mother`, `child`, `fame`, `rename`,
-                       `delete_date`, `font`, `uniqueitem_counter`, `hotkeys`, `mercenary_class`,
-                       `mercenary_kill_count`, `mercenary_faith`, `mercenary_calls`, `evolution_id`,
-                       `inventory_slots`, `cart_slots`, `skill_slots`, `item_favorite`, `equip_favorite`,
-                       `costume_head_top`, `costume_head_mid`, `costume_head_bottom`, `costume_robe`,
-                       `costume_weapon`, `costume_shield`
-                FROM `chars`
-                WHERE `char_id` = ?
-                "#,
-                    char_id as i64
-                )
-                .fetch_optional(p)
-                .await
-                .map_err(|e| DbError::Query(e.to_string()))
-            })
-            .await?;
+        let character = query_as::<_, Character>(
+            r#"
+            SELECT `char_id`, `account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`,
+                   `base_exp`, `job_exp`, `zeny`, `str`, `agi`, `vit`, `int`, `dex`, `luk`,
+                   `max_hp`, `hp`, `max_sp`, `sp`, `status_point`, `skill_point`, `option`,
+                   `karma`, `manner`, `party_id`, `guild_id`, `pet_id`, `homun_id`,
+                   `mercenary_id`, `elemental_id`, `hair`, `hair_color`, `clothes_color`,
+                   `weapon`, `shield`, `head_top`, `head_mid`, `head_bottom`, `robe`,
+                   `last_map`, `last_x`, `last_y`, `save_map`, `save_x`, `save_y`,
+                   `partner_id`, `online`, `father`, `mother`, `child`, `fame`, `rename`,
+                   `delete_date`, `font`, `uniqueitem_counter`, `hotkeys`, `mercenary_class`,
+                   `mercenary_kill_count`, `mercenary_faith`, `mercenary_calls`, `evolution_id`,
+                   `inventory_slots`, `cart_slots`, `skill_slots`, `item_favorite`, `equip_favorite`,
+                   `costume_head_top`, `costume_head_mid`, `costume_head_bottom`, `costume_robe`,
+                   `costume_weapon`, `costume_shield`
+            FROM `char`
+            WHERE `char_id` = ?
+            "#,
+        )
+        .bind(char_id as i64)
+        .fetch_optional(&self.pool.inner)
+        .await
+        .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(character)
     }
 
-    /// Finds characters by account_id.
     pub async fn find_by_account(&self, account_id: u32) -> DbResult<Vec<Character>> {
-        let characters = self
-            .pool
-            .query_with_retry(|p| async move {
-                query_as!(
-                    Character,
-                    r#"
-                SELECT `char_id`, `account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`,
-                       `base_exp`, `job_exp`, `zeny`, `str`, `agi`, `vit`, `int`, `dex`, `luk`,
-                       `max_hp`, `hp`, `max_sp`, `sp`, `status_point`, `skill_point`, `option`,
-                       `karma`, `manner`, `party_id`, `guild_id`, `pet_id`, `homun_id`,
-                       `mercenary_id`, `elemental_id`, `hair`, `hair_color`, `clothes_color`,
-                       `weapon`, `shield`, `head_top`, `head_mid`, `head_bottom`, `robe`,
-                       `last_map`, `last_x`, `last_y`, `save_map`, `save_x`, `save_y`,
-                       `partner_id`, `online`, `father`, `mother`, `child`, `fame`, `rename`,
-                       `delete_date`, `font`, `uniqueitem_counter`, `hotkeys`, `mercenary_class`,
-                       `mercenary_kill_count`, `mercenary_faith`, `mercenary_calls`, `evolution_id`,
-                       `inventory_slots`, `cart_slots`, `skill_slots`, `item_favorite`, `equip_favorite`,
-                       `costume_head_top`, `costume_head_mid`, `costume_head_bottom`, `costume_robe`,
-                       `costume_weapon`, `costume_shield`
-                FROM `chars`
-                WHERE `account_id` = ?
-                ORDER BY `char_num` ASC
-                "#,
-                    account_id as i64
-                )
-                .fetch_all(p)
-                .await
-                .map_err(|e| DbError::Query(e.to_string()))
-            })
-            .await?;
+        let characters = query_as::<_, Character>(
+            r#"
+            SELECT `char_id`, `account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`,
+                   `base_exp`, `job_exp`, `zeny`, `str`, `agi`, `vit`, `int`, `dex`, `luk`,
+                   `max_hp`, `hp`, `max_sp`, `sp`, `status_point`, `skill_point`, `option`,
+                   `karma`, `manner`, `party_id`, `guild_id`, `pet_id`, `homun_id`,
+                   `mercenary_id`, `elemental_id`, `hair`, `hair_color`, `clothes_color`,
+                   `weapon`, `shield`, `head_top`, `head_mid`, `head_bottom`, `robe`,
+                   `last_map`, `last_x`, `last_y`, `save_map`, `save_x`, `save_y`,
+                   `partner_id`, `online`, `father`, `mother`, `child`, `fame`, `rename`,
+                   `delete_date`, `font`, `uniqueitem_counter`, `hotkeys`, `mercenary_class`,
+                   `mercenary_kill_count`, `mercenary_faith`, `mercenary_calls`, `evolution_id`,
+                   `inventory_slots`, `cart_slots`, `skill_slots`, `item_favorite`, `equip_favorite`,
+                   `costume_head_top`, `costume_head_mid`, `costume_head_bottom`, `costume_robe`,
+                   `costume_weapon`, `costume_shield`
+            FROM `char`
+            WHERE `account_id` = ?
+            ORDER BY `char_num` ASC
+            "#,
+        )
+        .bind(account_id as i64)
+        .fetch_all(&self.pool.inner)
+        .await
+        .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(characters)
     }
 
-    /// Finds a character by name (unique).
     pub async fn find_by_name(&self, name: &str) -> DbResult<Option<Character>> {
-        let character = self
-            .pool
-            .query_with_retry(|p| async move {
-                query_as!(
-                    Character,
-                    r#"
-                SELECT `char_id`, `account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`,
-                       `base_exp`, `job_exp`, `zeny`, `str`, `agi`, `vit`, `int`, `dex`, `luk`,
-                       `max_hp`, `hp`, `max_sp`, `sp`, `status_point`, `skill_point`, `option`,
-                       `karma`, `manner`, `party_id`, `guild_id`, `pet_id`, `homun_id`,
-                       `mercenary_id`, `elemental_id`, `hair`, `hair_color`, `clothes_color`,
-                       `weapon`, `shield`, `head_top`, `head_mid`, `head_bottom`, `robe`,
-                       `last_map`, `last_x`, `last_y`, `save_map`, `save_x`, `save_y`,
-                       `partner_id`, `online`, `father`, `mother`, `child`, `fame`, `rename`,
-                       `delete_date`, `font`, `uniqueitem_counter`, `hotkeys`, `mercenary_class`,
-                       `mercenary_kill_count`, `mercenary_faith`, `mercenary_calls`, `evolution_id`,
-                       `inventory_slots`, `cart_slots`, `skill_slots`, `item_favorite`, `equip_favorite`,
-                       `costume_head_top`, `costume_head_mid`, `costume_head_bottom`, `costume_robe`,
-                       `costume_weapon`, `costume_shield`
-                FROM `chars`
-                WHERE `name` = ?
-                "#,
-                    name
-                )
-                .fetch_optional(p)
-                .await
-                .map_err(|e| DbError::Query(e.to_string()))
-            })
-            .await?;
+        let character = query_as::<_, Character>(
+            r#"
+            SELECT `char_id`, `account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`,
+                   `base_exp`, `job_exp`, `zeny`, `str`, `agi`, `vit`, `int`, `dex`, `luk`,
+                   `max_hp`, `hp`, `max_sp`, `sp`, `status_point`, `skill_point`, `option`,
+                   `karma`, `manner`, `party_id`, `guild_id`, `pet_id`, `homun_id`,
+                   `mercenary_id`, `elemental_id`, `hair`, `hair_color`, `clothes_color`,
+                   `weapon`, `shield`, `head_top`, `head_mid`, `head_bottom`, `robe`,
+                   `last_map`, `last_x`, `last_y`, `save_map`, `save_x`, `save_y`,
+                   `partner_id`, `online`, `father`, `mother`, `child`, `fame`, `rename`,
+                   `delete_date`, `font`, `uniqueitem_counter`, `hotkeys`, `mercenary_class`,
+                   `mercenary_kill_count`, `mercenary_faith`, `mercenary_calls`, `evolution_id`,
+                   `inventory_slots`, `cart_slots`, `skill_slots`, `item_favorite`, `equip_favorite`,
+                   `costume_head_top`, `costume_head_mid`, `costume_head_bottom`, `costume_robe`,
+                   `costume_weapon`, `costume_shield`
+            FROM `char`
+            WHERE `name` = ?
+            "#,
+        )
+        .bind(name)
+        .fetch_optional(&self.pool.inner)
+        .await
+        .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(character)
     }
 
-    /// Updates a character's basic stats.
     pub async fn update_stats(&self, char_id: u64, stats: &CharacterStats) -> DbResult<bool> {
-        let result = self
-            .pool
-            .query_with_retry(|p| async move {
-                query!(
-                    r#"
-                UPDATE `chars` SET
-                    `base_level` = ?, `job_level` = ?, `base_exp` = ?, `job_exp` = ?,
-                    `zeny` = ?, `str` = ?, `agi` = ?, `vit` = ?, `int` = ?, `dex` = ?, `luk` = ?,
-                    `max_hp` = ?, `hp` = ?, `max_sp` = ?, `sp` = ?,
-                    `status_point` = ?, `skill_point` = ?, `option` = ?,
-                    `karma` = ?, `manner` = ?, `party_id` = ?, `guild_id` = ?,
-                    `pet_id` = ?, `homun_id` = ?, `mercenary_id` = ?, `elemental_id` = ?,
-                    `hair` = ?, `hair_color` = ?, `clothes_color` = ?,
-                    `weapon` = ?, `shield` = ?, `head_top` = ?, `head_mid` = ?, `head_bottom` = ?, `robe` = ?,
-                    `last_map` = ?, `last_x` = ?, `last_y` = ?, `save_map` = ?, `save_x` = ?, `save_y` = ?,
-                    `partner_id` = ?, `online` = ?, `fame` = ?, `rename` = ?, `font` = ?,
-                    `uniqueitem_counter` = ?, `hotkeys` = ?, `mercenary_class` = ?,
-                    `mercenary_kill_count` = ?, `mercenary_faith` = ?, `mercenary_calls` = ?,
-                    `evolution_id` = ?, `inventory_slots` = ?, `cart_slots` = ?, `skill_slots` = ?,
-                    `item_favorite` = ?, `equip_favorite` = ?,
-                    `costume_head_top` = ?, `costume_head_mid` = ?, `costume_head_bottom` = ?,
-                    `costume_robe` = ?, `costume_weapon` = ?, `costume_shield` = ?
-                WHERE `char_id` = ?
-                "#,
-                    stats.base_level as i64,
-                    stats.job_level as i64,
-                    stats.base_exp as i64,
-                    stats.job_exp as i64,
-                    stats.zeny as i64,
-                    stats.str as i64,
-                    stats.agi as i64,
-                    stats.vit as i64,
-                    stats.int as i64,
-                    stats.dex as i64,
-                    stats.luk as i64,
-                    stats.max_hp as i64,
-                    stats.hp as i64,
-                    stats.max_sp as i64,
-                    stats.sp as i64,
-                    stats.status_point as i64,
-                    stats.skill_point as i64,
-                    stats.option as i64,
-                    stats.karma as i64,
-                    stats.manner as i64,
-                    stats.party_id as i64,
-                    stats.guild_id as i64,
-                    stats.pet_id as i64,
-                    stats.homun_id as i64,
-                    stats.mercenary_id as i64,
-                    stats.elemental_id as i64,
-                    stats.hair as i64,
-                    stats.hair_color as i64,
-                    stats.clothes_color as i64,
-                    stats.weapon as i64,
-                    stats.shield as i64,
-                    stats.head_top as i64,
-                    stats.head_mid as i64,
-                    stats.head_bottom as i64,
-                    stats.robe as i64,
-                    stats.last_map,
-                    stats.last_x as i64,
-                    stats.last_y as i64,
-                    stats.save_map,
-                    stats.save_x as i64,
-                    stats.save_y as i64,
-                    stats.partner_id as i64,
-                    stats.online as i64,
-                    stats.fame as i64,
-                    stats.rename as i64,
-                    stats.font as i64,
-                    stats.uniqueitem_counter as i64,
-                    stats.hotkeys,
-                    stats.mercenary_class as i64,
-                    stats.mercenary_kill_count as i64,
-                    stats.mercenary_faith as i64,
-                    stats.mercenary_calls as i64,
-                    stats.evolution_id as i64,
-                    stats.inventory_slots as i64,
-                    stats.cart_slots as i64,
-                    stats.skill_slots as i64,
-                    stats.item_favorite,
-                    stats.equip_favorite,
-                    stats.costume_head_top as i64,
-                    stats.costume_head_mid as i64,
-                    stats.costume_head_bottom as i64,
-                    stats.costume_robe as i64,
-                    stats.costume_weapon as i64,
-                    stats.costume_shield as i64,
-                    char_id as i64,
-                )
-                .execute(p)
-                .await
-                .map_err(|e| DbError::Query(e.to_string()))
-            })
-            .await?;
+        let result = query(
+            r#"
+            UPDATE `char` SET
+                `base_level` = ?, `job_level` = ?, `base_exp` = ?, `job_exp` = ?,
+                `zeny` = ?, `str` = ?, `agi` = ?, `vit` = ?, `int` = ?, `dex` = ?, `luk` = ?,
+                `max_hp` = ?, `hp` = ?, `max_sp` = ?, `sp` = ?,
+                `status_point` = ?, `skill_point` = ?, `option` = ?,
+                `karma` = ?, `manner` = ?, `party_id` = ?, `guild_id` = ?,
+                `pet_id` = ?, `homun_id` = ?, `mercenary_id` = ?, `elemental_id` = ?,
+                `hair` = ?, `hair_color` = ?, `clothes_color` = ?,
+                `weapon` = ?, `shield` = ?, `head_top` = ?, `head_mid` = ?, `head_bottom` = ?, `robe` = ?,
+                `last_map` = ?, `last_x` = ?, `last_y` = ?, `save_map` = ?, `save_x` = ?, `save_y` = ?,
+                `partner_id` = ?, `online` = ?, `fame` = ?, `rename` = ?, `font` = ?,
+                `uniqueitem_counter` = ?, `hotkeys` = ?, `mercenary_class` = ?,
+                `mercenary_kill_count` = ?, `mercenary_faith` = ?, `mercenary_calls` = ?,
+                `evolution_id` = ?, `inventory_slots` = ?, `cart_slots` = ?, `skill_slots` = ?,
+                `item_favorite` = ?, `equip_favorite` = ?,
+                `costume_head_top` = ?, `costume_head_mid` = ?, `costume_head_bottom` = ?,
+                `costume_robe` = ?, `costume_weapon` = ?, `costume_shield` = ?
+            WHERE `char_id` = ?
+            "#,
+        )
+        .bind(stats.base_level as i64)
+        .bind(stats.job_level as i64)
+        .bind(stats.base_exp as i64)
+        .bind(stats.job_exp as i64)
+        .bind(stats.zeny as i64)
+        .bind(stats.str as i64)
+        .bind(stats.agi as i64)
+        .bind(stats.vit as i64)
+        .bind(stats.int as i64)
+        .bind(stats.dex as i64)
+        .bind(stats.luk as i64)
+        .bind(stats.max_hp as i64)
+        .bind(stats.hp as i64)
+        .bind(stats.max_sp as i64)
+        .bind(stats.sp as i64)
+        .bind(stats.status_point as i64)
+        .bind(stats.skill_point as i64)
+        .bind(stats.option as i64)
+        .bind(stats.karma as i64)
+        .bind(stats.manner as i64)
+        .bind(stats.party_id as i64)
+        .bind(stats.guild_id as i64)
+        .bind(stats.pet_id as i64)
+        .bind(stats.homun_id as i64)
+        .bind(stats.mercenary_id as i64)
+        .bind(stats.elemental_id as i64)
+        .bind(stats.hair as i64)
+        .bind(stats.hair_color as i64)
+        .bind(stats.clothes_color as i64)
+        .bind(stats.weapon as i64)
+        .bind(stats.shield as i64)
+        .bind(stats.head_top as i64)
+        .bind(stats.head_mid as i64)
+        .bind(stats.head_bottom as i64)
+        .bind(stats.robe as i64)
+        .bind(&stats.last_map)
+        .bind(stats.last_x as i64)
+        .bind(stats.last_y as i64)
+        .bind(&stats.save_map)
+        .bind(stats.save_x as i64)
+        .bind(stats.save_y as i64)
+        .bind(stats.partner_id as i64)
+        .bind(stats.online as i64)
+        .bind(stats.fame as i64)
+        .bind(stats.rename as i64)
+        .bind(stats.font as i64)
+        .bind(stats.uniqueitem_counter as i64)
+        .bind(&stats.hotkeys)
+        .bind(stats.mercenary_class as i64)
+        .bind(stats.mercenary_kill_count as i64)
+        .bind(stats.mercenary_faith as i64)
+        .bind(stats.mercenary_calls as i64)
+        .bind(stats.evolution_id as i64)
+        .bind(stats.inventory_slots as i64)
+        .bind(stats.cart_slots as i64)
+        .bind(stats.skill_slots as i64)
+        .bind(&stats.item_favorite)
+        .bind(&stats.equip_favorite)
+        .bind(stats.costume_head_top as i64)
+        .bind(stats.costume_head_mid as i64)
+        .bind(stats.costume_head_bottom as i64)
+        .bind(stats.costume_robe as i64)
+        .bind(stats.costume_weapon as i64)
+        .bind(stats.costume_shield as i64)
+        .bind(char_id as i64)
+        .execute(&self.pool.inner)
+        .await
+        .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(result.rows_affected() > 0)
     }
 
-    /// Updates only the online status and last map position.
     pub async fn update_position(&self, char_id: u64, map: &str, x: u16, y: u16, online: u8) -> DbResult<bool> {
-        let result = self
-            .pool
-            .query_with_retry(|p| async move {
-                query!(
-                    "UPDATE `chars` SET `last_map` = ?, `last_x` = ?, `last_y` = ?, `online` = ? WHERE `char_id` = ?",
-                    map,
-                    x as i64,
-                    y as i64,
-                    online as i64,
-                    char_id as i64
-                )
-                .execute(p)
-                .await
-                .map_err(|e| DbError::Query(e.to_string()))
-            })
-            .await?;
+        let result = query("UPDATE `char` SET `last_map` = ?, `last_x` = ?, `last_y` = ?, `online` = ? WHERE `char_id` = ?")
+            .bind(map)
+            .bind(x as i64)
+            .bind(y as i64)
+            .bind(online as i64)
+            .bind(char_id as i64)
+            .execute(&self.pool.inner)
+            .await
+            .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(result.rows_affected() > 0)
     }
 
-    /// Updates save map position.
     pub async fn update_save_position(&self, char_id: u64, map: &str, x: u16, y: u16) -> DbResult<bool> {
-        let result = self
-            .pool
-            .query_with_retry(|p| async move {
-                query!(
-                    "UPDATE `chars` SET `save_map` = ?, `save_x` = ?, `save_y` = ? WHERE `char_id` = ?",
-                    map,
-                    x as i64,
-                    y as i64,
-                    char_id as i64
-                )
-                .execute(p)
-                .await
-                .map_err(|e| DbError::Query(e.to_string()))
-            })
-            .await?;
+        let result = query("UPDATE `char` SET `save_map` = ?, `save_x` = ?, `save_y` = ? WHERE `char_id` = ?")
+            .bind(map)
+            .bind(x as i64)
+            .bind(y as i64)
+            .bind(char_id as i64)
+            .execute(&self.pool.inner)
+            .await
+            .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(result.rows_affected() > 0)
     }
 
-    /// Updates party_id.
     pub async fn update_party(&self, char_id: u64, party_id: u32) -> DbResult<bool> {
-        let result = self
-            .pool
-            .query_with_retry(|p| async move {
-                query!(
-                    "UPDATE `chars` SET `party_id` = ? WHERE `char_id` = ?",
-                    party_id as i64,
-                    char_id as i64
-                )
-                .execute(p)
-                .await
-                .map_err(|e| DbError::Query(e.to_string()))
-            })
-            .await?;
+        let result = query("UPDATE `char` SET `party_id` = ? WHERE `char_id` = ?")
+            .bind(party_id as i64)
+            .bind(char_id as i64)
+            .execute(&self.pool.inner)
+            .await
+            .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(result.rows_affected() > 0)
     }
 
-    /// Updates guild_id.
     pub async fn update_guild(&self, char_id: u64, guild_id: u32) -> DbResult<bool> {
-        let result = self
-            .pool
-            .query_with_retry(|p| async move {
-                query!(
-                    "UPDATE `chars` SET `guild_id` = ? WHERE `char_id` = ?",
-                    guild_id as i64,
-                    char_id as i64
-                )
-                .execute(p)
-                .await
-                .map_err(|e| DbError::Query(e.to_string()))
-            })
-            .await?;
+        let result = query("UPDATE `char` SET `guild_id` = ? WHERE `char_id` = ?")
+            .bind(guild_id as i64)
+            .bind(char_id as i64)
+            .execute(&self.pool.inner)
+            .await
+            .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(result.rows_affected() > 0)
     }
 
-    /// Sets delete_date (soft delete).
     pub async fn set_delete_date(&self, char_id: u64, delete_date: Option<NaiveDateTime>) -> DbResult<bool> {
-        let result = self
-            .pool
-            .query_with_retry(|p| async move {
-                query!(
-                    "UPDATE `chars` SET `delete_date` = ? WHERE `char_id` = ?",
-                    delete_date,
-                    char_id as i64
-                )
-                .execute(p)
-                .await
-                .map_err(|e| DbError::Query(e.to_string()))
-            })
-            .await?;
+        let result = query("UPDATE `char` SET `delete_date` = ? WHERE `char_id` = ?")
+            .bind(delete_date)
+            .bind(char_id as i64)
+            .execute(&self.pool.inner)
+            .await
+            .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(result.rows_affected() > 0)
     }
 
-    /// Deletes a character permanently.
     pub async fn delete(&self, char_id: u64) -> DbResult<bool> {
-        let result = self
-            .pool
-            .query_with_retry(|p| async move {
-                query!("DELETE FROM `chars` WHERE `char_id` = ?", char_id as i64)
-                    .execute(p)
-                    .await
-                    .map_err(|e| DbError::Query(e.to_string()))
-            })
-            .await?;
+        let result = query("DELETE FROM `char` WHERE `char_id` = ?")
+            .bind(char_id as i64)
+            .execute(&self.pool.inner)
+            .await
+            .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(result.rows_affected() > 0)
     }
 
-    /// Lists characters with pagination.
     pub async fn list(&self, limit: u32, offset: u32) -> DbResult<Vec<Character>> {
-        let characters = self
-            .pool
-            .query_with_retry(|p| async move {
-                query_as!(
-                    Character,
-                    r#"
-                SELECT `char_id`, `account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`,
-                       `base_exp`, `job_exp`, `zeny`, `str`, `agi`, `vit`, `int`, `dex`, `luk`,
-                       `max_hp`, `hp`, `max_sp`, `sp`, `status_point`, `skill_point`, `option`,
-                       `karma`, `manner`, `party_id`, `guild_id`, `pet_id`, `homun_id`,
-                       `mercenary_id`, `elemental_id`, `hair`, `hair_color`, `clothes_color`,
-                       `weapon`, `shield`, `head_top`, `head_mid`, `head_bottom`, `robe`,
-                       `last_map`, `last_x`, `last_y`, `save_map`, `save_x`, `save_y`,
-                       `partner_id`, `online`, `father`, `mother`, `child`, `fame`, `rename`,
-                       `delete_date`, `font`, `uniqueitem_counter`, `hotkeys`, `mercenary_class`,
-                       `mercenary_kill_count`, `mercenary_faith`, `mercenary_calls`, `evolution_id`,
-                       `inventory_slots`, `cart_slots`, `skill_slots`, `item_favorite`, `equip_favorite`,
-                       `costume_head_top`, `costume_head_mid`, `costume_head_bottom`, `costume_robe`,
-                       `costume_weapon`, `costume_shield`
-                FROM `chars`
-                ORDER BY `char_id` DESC
-                LIMIT ? OFFSET ?
-                "#,
-                    limit as i64,
-                    offset as i64
-                )
-                .fetch_all(p)
-                .await
-                .map_err(|e| DbError::Query(e.to_string()))
-            })
-            .await?;
+        let characters = query_as::<_, Character>(
+            r#"
+            SELECT `char_id`, `account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`,
+                   `base_exp`, `job_exp`, `zeny`, `str`, `agi`, `vit`, `int`, `dex`, `luk`,
+                   `max_hp`, `hp`, `max_sp`, `sp`, `status_point`, `skill_point`, `option`,
+                   `karma`, `manner`, `party_id`, `guild_id`, `pet_id`, `homun_id`,
+                   `mercenary_id`, `elemental_id`, `hair`, `hair_color`, `clothes_color`,
+                   `weapon`, `shield`, `head_top`, `head_mid`, `head_bottom`, `robe`,
+                   `last_map`, `last_x`, `last_y`, `save_map`, `save_x`, `save_y`,
+                   `partner_id`, `online`, `father`, `mother`, `child`, `fame`, `rename`,
+                   `delete_date`, `font`, `uniqueitem_counter`, `hotkeys`, `mercenary_class`,
+                   `mercenary_kill_count`, `mercenary_faith`, `mercenary_calls`, `evolution_id`,
+                   `inventory_slots`, `cart_slots`, `skill_slots`, `item_favorite`, `equip_favorite`,
+                   `costume_head_top`, `costume_head_mid`, `costume_head_bottom`, `costume_robe`,
+                   `costume_weapon`, `costume_shield`
+            FROM `char`
+            ORDER BY `char_id` DESC
+            LIMIT ? OFFSET ?
+            "#,
+        )
+        .bind(limit as i64)
+        .bind(offset as i64)
+        .fetch_all(&self.pool.inner)
+        .await
+        .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(characters)
     }
 
-    /// Counts total characters.
     pub async fn count(&self) -> DbResult<u64> {
-        let row = self
-            .pool
-            .query_with_retry(|p| async move {
-                query!("SELECT COUNT(*) as count FROM `chars`")
-                    .fetch_one(p)
-                    .await
-                    .map_err(|e| DbError::Query(e.to_string()))
-            })
-            .await?;
+        let row = query("SELECT COUNT(*) as count FROM `char`")
+            .fetch_one(&self.pool.inner)
+            .await
+            .map_err(|e| DbError::Query(e.to_string()))?;
 
-        let count = row.get::<i64, _>("count");
+        let count: i64 = row.get::<i64, _>("count");
         Ok(count as u64)
     }
 
-    /// Gets online characters.
     pub async fn get_online(&self, limit: u32, offset: u32) -> DbResult<Vec<Character>> {
-        let characters = self
-            .pool
-            .query_with_retry(|p| async move {
-                query_as!(
-                    Character,
-                    r#"
-                SELECT `char_id`, `account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`,
-                       `base_exp`, `job_exp`, `zeny`, `str`, `agi`, `vit`, `int`, `dex`, `luk`,
-                       `max_hp`, `hp`, `max_sp`, `sp`, `status_point`, `skill_point`, `option`,
-                       `karma`, `manner`, `party_id`, `guild_id`, `pet_id`, `homun_id`,
-                       `mercenary_id`, `elemental_id`, `hair`, `hair_color`, `clothes_color`,
-                       `weapon`, `shield`, `head_top`, `head_mid`, `head_bottom`, `robe`,
-                       `last_map`, `last_x`, `last_y`, `save_map`, `save_x`, `save_y`,
-                       `partner_id`, `online`, `father`, `mother`, `child`, `fame`, `rename`,
-                       `delete_date`, `font`, `uniqueitem_counter`, `hotkeys`, `mercenary_class`,
-                       `mercenary_kill_count`, `mercenary_faith`, `mercenary_calls`, `evolution_id`,
-                       `inventory_slots`, `cart_slots`, `skill_slots`, `item_favorite`, `equip_favorite`,
-                       `costume_head_top`, `costume_head_mid`, `costume_head_bottom`, `costume_robe`,
-                       `costume_weapon`, `costume_shield`
-                FROM `chars`
-                WHERE `online` = 1
-                ORDER BY `char_id` DESC
-                LIMIT ? OFFSET ?
-                "#,
-                    limit as i64,
-                    offset as i64
-                )
-                .fetch_all(p)
-                .await
-                .map_err(|e| DbError::Query(e.to_string()))
-            })
-            .await?;
+        let characters = query_as::<_, Character>(
+            r#"
+            SELECT `char_id`, `account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`,
+                   `base_exp`, `job_exp`, `zeny`, `str`, `agi`, `vit`, `int`, `dex`, `luk`,
+                   `max_hp`, `hp`, `max_sp`, `sp`, `status_point`, `skill_point`, `option`,
+                   `karma`, `manner`, `party_id`, `guild_id`, `pet_id`, `homun_id`,
+                   `mercenary_id`, `elemental_id`, `hair`, `hair_color`, `clothes_color`,
+                   `weapon`, `shield`, `head_top`, `head_mid`, `head_bottom`, `robe`,
+                   `last_map`, `last_x`, `last_y`, `save_map`, `save_x`, `save_y`,
+                   `partner_id`, `online`, `father`, `mother`, `child`, `fame`, `rename`,
+                   `delete_date`, `font`, `uniqueitem_counter`, `hotkeys`, `mercenary_class`,
+                   `mercenary_kill_count`, `mercenary_faith`, `mercenary_calls`, `evolution_id`,
+                   `inventory_slots`, `cart_slots`, `skill_slots`, `item_favorite`, `equip_favorite`,
+                   `costume_head_top`, `costume_head_mid`, `costume_head_bottom`, `costume_robe`,
+                   `costume_weapon`, `costume_shield`
+            FROM `char`
+            WHERE `online` = 1
+            ORDER BY `char_id` DESC
+            LIMIT ? OFFSET ?
+            "#,
+        )
+        .bind(limit as i64)
+        .bind(offset as i64)
+        .fetch_all(&self.pool.inner)
+        .await
+        .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(characters)
     }
