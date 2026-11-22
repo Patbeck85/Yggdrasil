@@ -44,8 +44,7 @@ pub use repositories::{
     Account, AccountRepository, Character, CharacterRepository, GlobalRegStr, GlobalRegValue, Guild, GuildMember,
     GuildRepository, GuildSkill, Hotkey, HotkeyRepository, InventoryItem, InventoryRepository, Mail, MailRepository,
     Party, PartyMember, PartyRepository, RegsRepository, ScDataRepository, StatusChange, StorageItem,
-    StorageRepository, WebAnnouncement, WebApiKey, WebAuditLog, WebBanLog, WebDashboardWidget, WebItemDb, WebMobDb,
-    WebNotification, WebRepository, WebServerConfig, WebSession, WebSkillDb, WebToolAccess, WebUser,
+    StorageRepository, GuildEmblem, UserConfig, CharConfig, MerchantConfig, WebRepository,
 };
 pub use schema::{run_migrations, MigrationRecord, SchemaManager, SCHEMA_VERSION};
 pub use static_db::{

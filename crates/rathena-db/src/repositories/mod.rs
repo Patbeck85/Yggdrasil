@@ -18,10 +18,7 @@ pub use self::regs::{GlobalRegStr, GlobalRegValue, RegsRepository};
 pub use self::rodex::{Mail, MailRepository};
 pub use self::sc_data::{ScDataRepository, StatusChange};
 pub use self::storage::{StorageItem, StorageRepository};
-pub use self::web::{
-    WebAnnouncement, WebApiKey, WebAuditLog, WebBanLog, WebDashboardWidget, WebItemDb, WebMobDb, WebNotification,
-    WebRepository, WebServerConfig, WebSession, WebSkillDb, WebToolAccess, WebUser,
-};
+pub use self::web::{GuildEmblem, UserConfig, CharConfig, MerchantConfig, WebRepository};
 
 mod account;
 mod character;
@@ -33,7 +30,7 @@ mod regs;
 mod rodex;
 mod sc_data;
 mod storage;
-// mod web; // TODO: fix compilation errors
+mod web;
 
 /// Trait for repositories that need a pool
 pub trait Repository {
