@@ -13,7 +13,7 @@ use sqlx::{query, query_as, Row};
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct AccRegNum {
     pub account_id: u32,
-    pub key: String,
+    pub key: Vec<u8>,
     pub index: u32,
     pub value: i64,
 }
@@ -22,7 +22,7 @@ pub struct AccRegNum {
 #[derive(Debug, Clone)]
 pub struct NewAccRegNum {
     pub account_id: u32,
-    pub key: String,
+    pub key: Vec<u8>,
     pub index: u32,
     pub value: i64,
 }
@@ -126,7 +126,7 @@ pub struct NewGlobalAccRegStr {
 /// Map register (`mapreg`).
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct MapReg {
-    pub varname: String,
+    pub varname: Vec<u8>,
     pub index: u32,
     pub value: String,
 }
@@ -134,7 +134,7 @@ pub struct MapReg {
 /// New map register for insertion.
 #[derive(Debug, Clone)]
 pub struct NewMapReg {
-    pub varname: String,
+    pub varname: Vec<u8>,
     pub index: u32,
     pub value: String,
 }

@@ -2,6 +2,7 @@
 
 use crate::error::{DbError, DbResult};
 use crate::pool::ResilientPool;
+use chrono::NaiveDateTime;
 use sqlx::{query, query_as};
 
 /// Guild entity matching the `guild` table.
@@ -9,6 +10,8 @@ use sqlx::{query, query_as};
 pub struct Guild {
     pub guild_id: u32,
     pub name: String,
+    pub char_id: u32,
+    pub master: String,
     pub guild_lv: u16,
     pub connect_member: u16,
     pub max_member: u16,
@@ -16,21 +19,12 @@ pub struct Guild {
     pub exp: u64,
     pub next_exp: u64,
     pub skill_point: u16,
-    pub mes: String,
     pub mes1: String,
     pub mes2: String,
-    pub mes3: String,
-    pub mes4: String,
     pub emblem_id: u32,
     pub emblem_len: u32,
     pub emblem_data: Option<Vec<u8>>,
-    pub master: String,
-    pub castle_id: u32,
-    pub guild_alliance: u32,
-    pub airship: u32,
-    pub insignia: u32,
-    pub insignia_len: u32,
-    pub insignia_data: Option<Vec<u8>>,
+    pub last_master_change: Option<NaiveDateTime>,
 }
 
 /// Guild member entity matching the `guild_member` table.
@@ -55,6 +49,8 @@ pub struct GuildSkill {
 #[derive(Debug, Clone)]
 pub struct NewGuild {
     pub name: String,
+    pub char_id: u32,
+    pub master: String,
     pub guild_lv: u16,
     pub connect_member: u16,
     pub max_member: u16,
@@ -62,21 +58,12 @@ pub struct NewGuild {
     pub exp: u64,
     pub next_exp: u64,
     pub skill_point: u16,
-    pub mes: String,
     pub mes1: String,
     pub mes2: String,
-    pub mes3: String,
-    pub mes4: String,
     pub emblem_id: u32,
     pub emblem_len: u32,
     pub emblem_data: Option<Vec<u8>>,
-    pub master: String,
-    pub castle_id: u32,
-    pub guild_alliance: u32,
-    pub airship: u32,
-    pub insignia: u32,
-    pub insignia_len: u32,
-    pub insignia_data: Option<Vec<u8>>,
+    pub last_master_change: Option<NaiveDateTime>,
 }
 
 /// Guild repository using ResilientPool.
@@ -101,14 +88,15 @@ impl GuildRepository {
         let result = query(
             r#"
             INSERT INTO `guild` (
-                `name`, `guild_lv`, `connect_member`, `max_member`, `average_lv`,
-                `exp`, `next_exp`, `skill_point`, `mes`, `mes1`, `mes2`, `mes3`, `mes4`,
-                `emblem_id`, `emblem_len`, `emblem_data`, `master`, `castle_id`,
-                `guild_alliance`, `airship`, `insignia`, `insignia_len`, `insignia_data`
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                `name`, `char_id`, `master`, `guild_lv`, `connect_member`, `max_member`,
+                `average_lv`, `exp`, `next_exp`, `skill_point`, `mes1`, `mes2`,
+                `emblem_len`, `emblem_id`, `emblem_data`, `last_master_change`
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
         )
         .bind(&guild.name)
+        .bind(guild.char_id.cast_signed())
+        .bind(&guild.master)
         .bind(guild.guild_lv as i64)
         .bind(guild.connect_member as i64)
         .bind(guild.max_member as i64)
@@ -116,21 +104,12 @@ impl GuildRepository {
         .bind(guild.exp.cast_signed())
         .bind(guild.next_exp.cast_signed())
         .bind(guild.skill_point as i64)
-        .bind(&guild.mes)
         .bind(&guild.mes1)
         .bind(&guild.mes2)
-        .bind(&guild.mes3)
-        .bind(&guild.mes4)
+        .bind(guild.emblem_len.cast_signed())
         .bind(guild.emblem_id.cast_signed())
-        .bind(guild.emblem_len as i64)
-        .bind(guild.emblem_data.as_deref())
-        .bind(&guild.master)
-        .bind(guild.castle_id.cast_signed())
-        .bind(guild.guild_alliance as i64)
-        .bind(guild.airship as i64)
-        .bind(guild.insignia as i64)
-        .bind(guild.insignia_len as i64)
-        .bind(&guild.insignia_data)
+        .bind(&guild.emblem_data)
+        .bind(guild.last_master_change)
         .execute(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -144,11 +123,9 @@ impl GuildRepository {
     pub async fn find_by_id(&self, guild_id: u32) -> DbResult<Option<Guild>> {
         let guild = query_as::<_, Guild>(
             r#"
-            SELECT `guild_id`, `name`, `guild_lv`, `connect_member`, `max_member`,
-                   `average_lv`, `exp`, `next_exp`, `skill_point`, `mes`, `mes1`, `mes2`,
-                   `mes3`, `mes4`, `emblem_id`, `emblem_len`, `emblem_data`, `master`,
-                   `castle_id`, `guild_alliance`, `airship`, `insignia`, `insignia_len`,
-                   `insignia_data`
+            SELECT `guild_id`, `name`, `char_id`, `master`, `guild_lv`, `connect_member`, `max_member`,
+                   `average_lv`, `exp`, `next_exp`, `skill_point`, `mes1`, `mes2`,
+                   `emblem_len`, `emblem_id`, `emblem_data`, `last_master_change`
             FROM `guild`
             WHERE `guild_id` = ?
             "#,
@@ -165,11 +142,9 @@ impl GuildRepository {
     pub async fn find_by_name(&self, name: &str) -> DbResult<Option<Guild>> {
         let guild = query_as::<_, Guild>(
             r#"
-            SELECT `guild_id`, `name`, `guild_lv`, `connect_member`, `max_member`,
-                   `average_lv`, `exp`, `next_exp`, `skill_point`, `mes`, `mes1`, `mes2`,
-                   `mes3`, `mes4`, `emblem_id`, `emblem_len`, `emblem_data`, `master`,
-                   `castle_id`, `guild_alliance`, `airship`, `insignia`, `insignia_len`,
-                   `insignia_data`
+            SELECT `guild_id`, `name`, `char_id`, `master`, `guild_lv`, `connect_member`, `max_member`,
+                   `average_lv`, `exp`, `next_exp`, `skill_point`, `mes1`, `mes2`,
+                   `emblem_len`, `emblem_id`, `emblem_data`, `last_master_change`
             FROM `guild`
             WHERE `name` = ?
             "#,
@@ -234,19 +209,13 @@ impl GuildRepository {
     pub async fn update_mes(
         &self,
         guild_id: u32,
-        mes: &str,
         mes1: &str,
         mes2: &str,
-        mes3: &str,
-        mes4: &str,
     ) -> DbResult<bool> {
         let result =
-            query("UPDATE `guild` SET `mes` = ?, `mes1` = ?, `mes2` = ?, `mes3` = ?, `mes4` = ? WHERE `guild_id` = ?")
-                .bind(mes)
+            query("UPDATE `guild` SET `mes1` = ?, `mes2` = ? WHERE `guild_id` = ?")
                 .bind(mes1)
                 .bind(mes2)
-                .bind(mes3)
-                .bind(mes4)
                 .bind(guild_id.cast_signed())
                 .execute(&self.pool.inner)
                 .await

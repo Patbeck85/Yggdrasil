@@ -12,75 +12,82 @@ pub struct Character {
     pub account_id: u32,
     pub char_num: u8,
     pub name: String,
-    pub class: u32,
+    pub class: u16,
     pub base_level: u16,
     pub job_level: u16,
     pub base_exp: u64,
     pub job_exp: u64,
-    pub zeny: u64,
+    pub zeny: u32,
     pub str: u16,
     pub agi: u16,
     pub vit: u16,
     pub int: u16,
     pub dex: u16,
     pub luk: u16,
+    pub pow: u16,
+    pub sta: u16,
+    pub wis: u16,
+    pub spl: u16,
+    pub con: u16,
+    pub crt: u16,
     pub max_hp: u32,
     pub hp: u32,
     pub max_sp: u32,
     pub sp: u32,
-    pub status_point: u16,
-    pub skill_point: u16,
-    pub option: u32,
-    pub karma: i32,
+    pub max_ap: u32,
+    pub ap: u32,
+    pub status_point: u32,
+    pub skill_point: u32,
+    pub trait_point: u32,
+    pub option: i32,
+    pub karma: i8,
     pub manner: i16,
     pub party_id: u32,
     pub guild_id: u32,
     pub pet_id: u32,
     pub homun_id: u32,
-    pub mercenary_id: u32,
     pub elemental_id: u32,
     pub hair: u16,
     pub hair_color: u16,
     pub clothes_color: u16,
-    pub weapon: u32,
-    pub shield: u32,
+    pub body: u16,
+    pub weapon: u16,
+    pub shield: u16,
     pub head_top: u16,
     pub head_mid: u16,
     pub head_bottom: u16,
-    pub robe: u32,
+    pub robe: u16,
     pub last_map: String,
     pub last_x: u16,
     pub last_y: u16,
+    pub last_instanceid: u32,
     pub save_map: String,
     pub save_x: u16,
     pub save_y: u16,
-    pub partner_id: u64,
+    pub partner_id: u32,
     pub online: u8,
-    pub father: u64,
-    pub mother: u64,
-    pub child: u64,
-    pub fame: i32,
-    pub rename: u8,
-    pub delete_date: Option<NaiveDateTime>,
-    pub font: u8,
-    pub uniqueitem_counter: u16,
-    pub hotkeys: String,
-    pub mercenary_class: u16,
-    pub mercenary_kill_count: u32,
-    pub mercenary_faith: i32,
-    pub mercenary_calls: u32,
-    pub evolution_id: u32,
-    pub inventory_slots: u8,
-    pub cart_slots: u8,
-    pub skill_slots: u8,
-    pub item_favorite: String,
-    pub equip_favorite: String,
-    pub costume_head_top: u16,
-    pub costume_head_mid: u16,
-    pub costume_head_bottom: u16,
-    pub costume_robe: u32,
-    pub costume_weapon: u32,
-    pub costume_shield: u32,
+    pub father: u32,
+    pub mother: u32,
+    pub child: u32,
+    pub fame: u32,
+    pub rename: u16,
+    pub delete_date: u32,
+    pub moves: u32,
+    pub unban_time: u32,
+    pub font: u16,
+    pub uniqueitem_counter: u32,
+    pub sex: String,
+    pub hotkey_rowshift: u16,
+    pub hotkey_rowshift2: u16,
+    pub clan_id: u32,
+    pub last_login: Option<NaiveDateTime>,
+    pub title_id: u32,
+    pub show_equip: u16,
+    pub inventory_slots: u16,
+    pub body_direction: u8,
+    pub disable_call: u16,
+    pub disable_partyinvite: u8,
+    pub disable_showcostumes: u8,
 }
 
 /// New character data for insertion.
@@ -89,75 +96,82 @@ pub struct NewCharacter {
     pub account_id: u32,
     pub char_num: u8,
     pub name: String,
-    pub class: u32,
+    pub class: u16,
     pub base_level: u16,
     pub job_level: u16,
     pub base_exp: u64,
     pub job_exp: u64,
-    pub zeny: u64,
+    pub zeny: u32,
     pub str: u16,
     pub agi: u16,
     pub vit: u16,
     pub int: u16,
     pub dex: u16,
     pub luk: u16,
+    pub pow: u16,
+    pub sta: u16,
+    pub wis: u16,
+    pub spl: u16,
+    pub con: u16,
+    pub crt: u16,
     pub max_hp: u32,
     pub hp: u32,
     pub max_sp: u32,
     pub sp: u32,
-    pub status_point: u16,
-    pub skill_point: u16,
-    pub option: u32,
-    pub karma: i32,
+    pub max_ap: u32,
+    pub ap: u32,
+    pub status_point: u32,
+    pub skill_point: u32,
+    pub trait_point: u32,
+    pub option: i32,
+    pub karma: i8,
     pub manner: i16,
     pub party_id: u32,
     pub guild_id: u32,
     pub pet_id: u32,
     pub homun_id: u32,
-    pub mercenary_id: u32,
     pub elemental_id: u32,
     pub hair: u16,
     pub hair_color: u16,
     pub clothes_color: u16,
-    pub weapon: u32,
-    pub shield: u32,
+    pub body: u16,
+    pub weapon: u16,
+    pub shield: u16,
     pub head_top: u16,
     pub head_mid: u16,
     pub head_bottom: u16,
-    pub robe: u32,
+    pub robe: u16,
     pub last_map: String,
     pub last_x: u16,
     pub last_y: u16,
+    pub last_instanceid: u32,
     pub save_map: String,
     pub save_x: u16,
     pub save_y: u16,
-    pub partner_id: u64,
+    pub partner_id: u32,
     pub online: u8,
-    pub father: u64,
-    pub mother: u64,
-    pub child: u64,
-    pub fame: i32,
-    pub rename: u8,
-    pub delete_date: Option<NaiveDateTime>,
-    pub font: u8,
-    pub uniqueitem_counter: u16,
-    pub hotkeys: String,
-    pub mercenary_class: u16,
-    pub mercenary_kill_count: u32,
-    pub mercenary_faith: i32,
-    pub mercenary_calls: u32,
-    pub evolution_id: u32,
-    pub inventory_slots: u8,
-    pub cart_slots: u8,
-    pub skill_slots: u8,
-    pub item_favorite: String,
-    pub equip_favorite: String,
-    pub costume_head_top: u16,
-    pub costume_head_mid: u16,
-    pub costume_head_bottom: u16,
-    pub costume_robe: u32,
-    pub costume_weapon: u32,
-    pub costume_shield: u32,
+    pub father: u32,
+    pub mother: u32,
+    pub child: u32,
+    pub fame: u32,
+    pub rename: u16,
+    pub delete_date: u32,
+    pub moves: u32,
+    pub unban_time: u32,
+    pub font: u16,
+    pub uniqueitem_counter: u32,
+    pub sex: String,
+    pub hotkey_rowshift: u16,
+    pub hotkey_rowshift2: u16,
+    pub clan_id: u32,
+    pub last_login: Option<NaiveDateTime>,
+    pub title_id: u32,
+    pub show_equip: u16,
+    pub inventory_slots: u16,
+    pub body_direction: u8,
+    pub disable_call: u16,
+    pub disable_partyinvite: u8,
+    pub disable_showcostumes: u8,
 }
 
 /// Character repository using ResilientPool.
@@ -181,18 +195,20 @@ impl CharacterRepository {
             INSERT INTO `char` (
                 `account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`,
                 `base_exp`, `job_exp`, `zeny`, `str`, `agi`, `vit`, `int`, `dex`, `luk`,
-                `max_hp`, `hp`, `max_sp`, `sp`, `status_point`, `skill_point`, `option`,
+                `pow`, `sta`, `wis`, `spl`, `con`, `crt`,
+                `max_hp`, `hp`, `max_sp`, `sp`, `max_ap`, `ap`,
+                `status_point`, `skill_point`, `trait_point`, `option`,
                 `karma`, `manner`, `party_id`, `guild_id`, `pet_id`, `homun_id`,
-                `mercenary_id`, `elemental_id`, `hair`, `hair_color`, `clothes_color`,
+                `elemental_id`, `hair`, `hair_color`, `clothes_color`, `body`,
                 `weapon`, `shield`, `head_top`, `head_mid`, `head_bottom`, `robe`,
-                `last_map`, `last_x`, `last_y`, `save_map`, `save_x`, `save_y`,
-                `partner_id`, `online`, `father`, `mother`, `child`, `fame`, `rename`,
-                `delete_date`, `font`, `uniqueitem_counter`, `hotkeys`, `mercenary_class`,
-                `mercenary_kill_count`, `mercenary_faith`, `mercenary_calls`, `evolution_id`,
-                `inventory_slots`, `cart_slots`, `skill_slots`, `item_favorite`, `equip_favorite`,
-                `costume_head_top`, `costume_head_mid`, `costume_head_bottom`, `costume_robe`,
-                `costume_weapon`, `costume_shield`
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                `last_map`, `last_x`, `last_y`, `last_instanceid`,
+                `save_map`, `save_x`, `save_y`,
+                `partner_id`, `online`, `father`, `mother`, `child`, `fame`,
+                `rename`, `delete_date`, `moves`, `unban_time`, `font`, `uniqueitem_counter`,
+                `sex`, `hotkey_rowshift`, `hotkey_rowshift2`, `clan_id`,
+                `last_login`, `title_id`, `show_equip`,
+                `inventory_slots`, `body_direction`, `disable_call`, `disable_partyinvite`, `disable_showcostumes`
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
         )
         .bind(character.account_id.cast_signed())
@@ -210,12 +226,21 @@ impl CharacterRepository {
         .bind(character.int as i64)
         .bind(character.dex as i64)
         .bind(character.luk as i64)
+        .bind(character.pow as i64)
+        .bind(character.sta as i64)
+        .bind(character.wis as i64)
+        .bind(character.spl as i64)
+        .bind(character.con as i64)
+        .bind(character.crt as i64)
         .bind(character.max_hp as i64)
         .bind(character.hp as i64)
         .bind(character.max_sp as i64)
         .bind(character.sp as i64)
-        .bind(character.status_point as i64)
-        .bind(character.skill_point as i64)
+        .bind(character.max_ap as i64)
+        .bind(character.ap as i64)
+        .bind(character.status_point.cast_signed())
+        .bind(character.skill_point.cast_signed())
+        .bind(character.trait_point.cast_signed())
         .bind(character.option as i64)
         .bind(character.karma as i64)
         .bind(character.manner as i64)
@@ -223,20 +248,21 @@ impl CharacterRepository {
         .bind(character.guild_id.cast_signed())
         .bind(character.pet_id.cast_signed())
         .bind(character.homun_id.cast_signed())
-        .bind(character.mercenary_id.cast_signed())
         .bind(character.elemental_id.cast_signed())
         .bind(character.hair as i64)
         .bind(character.hair_color as i64)
         .bind(character.clothes_color as i64)
+        .bind(character.body as i64)
         .bind(character.weapon as i64)
         .bind(character.shield as i64)
         .bind(character.head_top as i64)
-        .bind(character.head_mid.cast_signed())
+        .bind(character.head_mid as i64)
         .bind(character.head_bottom as i64)
         .bind(character.robe as i64)
         .bind(&character.last_map)
         .bind(character.last_x as i64)
         .bind(character.last_y as i64)
+        .bind(character.last_instanceid.cast_signed())
         .bind(&character.save_map)
         .bind(character.save_x as i64)
         .bind(character.save_y as i64)
@@ -245,28 +271,25 @@ impl CharacterRepository {
         .bind(character.father.cast_signed())
         .bind(character.mother.cast_signed())
         .bind(character.child.cast_signed())
-        .bind(character.fame as i64)
+        .bind(character.fame.cast_signed())
         .bind(character.rename as i64)
-        .bind(character.delete_date)
+        .bind(character.delete_date.cast_signed())
+        .bind(character.moves.cast_signed())
+        .bind(character.unban_time.cast_signed())
         .bind(character.font as i64)
-        .bind(character.uniqueitem_counter as i64)
-        .bind(&character.hotkeys)
-        .bind(character.mercenary_class as i64)
-        .bind(character.mercenary_kill_count as i64)
-        .bind(character.mercenary_faith as i64)
-        .bind(character.mercenary_calls as i64)
-        .bind(character.evolution_id.cast_signed())
+        .bind(character.uniqueitem_counter.cast_signed())
+        .bind(&character.sex)
+        .bind(character.hotkey_rowshift as i64)
+        .bind(character.hotkey_rowshift2 as i64)
+        .bind(character.clan_id.cast_signed())
+        .bind(character.last_login)
+        .bind(character.title_id.cast_signed())
+        .bind(character.show_equip as i64)
         .bind(character.inventory_slots as i64)
-        .bind(character.cart_slots as i64)
-        .bind(character.skill_slots as i64)
-        .bind(&character.item_favorite)
-        .bind(&character.equip_favorite)
-        .bind(character.costume_head_top as i64)
-        .bind(character.costume_head_mid.cast_signed())
-        .bind(character.costume_head_bottom as i64)
-        .bind(character.costume_robe as i64)
-        .bind(character.costume_weapon as i64)
-        .bind(character.costume_shield as i64)
+        .bind(character.body_direction as i64)
+        .bind(character.disable_call as i64)
+        .bind(character.disable_partyinvite as i64)
+        .bind(character.disable_showcostumes as i64)
         .execute(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -279,17 +302,19 @@ impl CharacterRepository {
             r#"
             SELECT `char_id`, `account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`,
                    `base_exp`, `job_exp`, `zeny`, `str`, `agi`, `vit`, `int`, `dex`, `luk`,
-                   `max_hp`, `hp`, `max_sp`, `sp`, `status_point`, `skill_point`, `option`,
+                   `pow`, `sta`, `wis`, `spl`, `con`, `crt`,
+                   `max_hp`, `hp`, `max_sp`, `sp`, `max_ap`, `ap`,
+                   `status_point`, `skill_point`, `trait_point`, `option`,
                    `karma`, `manner`, `party_id`, `guild_id`, `pet_id`, `homun_id`,
-                   `mercenary_id`, `elemental_id`, `hair`, `hair_color`, `clothes_color`,
+                   `elemental_id`, `hair`, `hair_color`, `clothes_color`, `body`,
                    `weapon`, `shield`, `head_top`, `head_mid`, `head_bottom`, `robe`,
-                   `last_map`, `last_x`, `last_y`, `save_map`, `save_x`, `save_y`,
-                   `partner_id`, `online`, `father`, `mother`, `child`, `fame`, `rename`,
-                   `delete_date`, `font`, `uniqueitem_counter`, `hotkeys`, `mercenary_class`,
-                   `mercenary_kill_count`, `mercenary_faith`, `mercenary_calls`, `evolution_id`,
-                   `inventory_slots`, `cart_slots`, `skill_slots`, `item_favorite`, `equip_favorite`,
-                   `costume_head_top`, `costume_head_mid`, `costume_head_bottom`, `costume_robe`,
-                   `costume_weapon`, `costume_shield`
+                   `last_map`, `last_x`, `last_y`, `last_instanceid`,
+                   `save_map`, `save_x`, `save_y`,
+                   `partner_id`, `online`, `father`, `mother`, `child`, `fame`,
+                   `rename`, `delete_date`, `moves`, `unban_time`, `font`, `uniqueitem_counter`,
+                   `sex`, `hotkey_rowshift`, `hotkey_rowshift2`, `clan_id`,
+                   `last_login`, `title_id`, `show_equip`,
+                   `inventory_slots`, `body_direction`, `disable_call`, `disable_partyinvite`, `disable_showcostumes`
             FROM `char`
             WHERE `char_id` = ?
             "#,
@@ -307,17 +332,19 @@ impl CharacterRepository {
             r#"
             SELECT `char_id`, `account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`,
                    `base_exp`, `job_exp`, `zeny`, `str`, `agi`, `vit`, `int`, `dex`, `luk`,
-                   `max_hp`, `hp`, `max_sp`, `sp`, `status_point`, `skill_point`, `option`,
+                   `pow`, `sta`, `wis`, `spl`, `con`, `crt`,
+                   `max_hp`, `hp`, `max_sp`, `sp`, `max_ap`, `ap`,
+                   `status_point`, `skill_point`, `trait_point`, `option`,
                    `karma`, `manner`, `party_id`, `guild_id`, `pet_id`, `homun_id`,
-                   `mercenary_id`, `elemental_id`, `hair`, `hair_color`, `clothes_color`,
+                   `elemental_id`, `hair`, `hair_color`, `clothes_color`, `body`,
                    `weapon`, `shield`, `head_top`, `head_mid`, `head_bottom`, `robe`,
-                   `last_map`, `last_x`, `last_y`, `save_map`, `save_x`, `save_y`,
-                   `partner_id`, `online`, `father`, `mother`, `child`, `fame`, `rename`,
-                   `delete_date`, `font`, `uniqueitem_counter`, `hotkeys`, `mercenary_class`,
-                   `mercenary_kill_count`, `mercenary_faith`, `mercenary_calls`, `evolution_id`,
-                   `inventory_slots`, `cart_slots`, `skill_slots`, `item_favorite`, `equip_favorite`,
-                   `costume_head_top`, `costume_head_mid`, `costume_head_bottom`, `costume_robe`,
-                   `costume_weapon`, `costume_shield`
+                   `last_map`, `last_x`, `last_y`, `last_instanceid`,
+                   `save_map`, `save_x`, `save_y`,
+                   `partner_id`, `online`, `father`, `mother`, `child`, `fame`,
+                   `rename`, `delete_date`, `moves`, `unban_time`, `font`, `uniqueitem_counter`,
+                   `sex`, `hotkey_rowshift`, `hotkey_rowshift2`, `clan_id`,
+                   `last_login`, `title_id`, `show_equip`,
+                   `inventory_slots`, `body_direction`, `disable_call`, `disable_partyinvite`, `disable_showcostumes`
             FROM `char`
             WHERE `account_id` = ?
             ORDER BY `char_num` ASC
@@ -336,17 +363,19 @@ impl CharacterRepository {
             r#"
             SELECT `char_id`, `account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`,
                    `base_exp`, `job_exp`, `zeny`, `str`, `agi`, `vit`, `int`, `dex`, `luk`,
-                   `max_hp`, `hp`, `max_sp`, `sp`, `status_point`, `skill_point`, `option`,
+                   `pow`, `sta`, `wis`, `spl`, `con`, `crt`,
+                   `max_hp`, `hp`, `max_sp`, `sp`, `max_ap`, `ap`,
+                   `status_point`, `skill_point`, `trait_point`, `option`,
                    `karma`, `manner`, `party_id`, `guild_id`, `pet_id`, `homun_id`,
-                   `mercenary_id`, `elemental_id`, `hair`, `hair_color`, `clothes_color`,
+                   `elemental_id`, `hair`, `hair_color`, `clothes_color`, `body`,
                    `weapon`, `shield`, `head_top`, `head_mid`, `head_bottom`, `robe`,
-                   `last_map`, `last_x`, `last_y`, `save_map`, `save_x`, `save_y`,
-                   `partner_id`, `online`, `father`, `mother`, `child`, `fame`, `rename`,
-                   `delete_date`, `font`, `uniqueitem_counter`, `hotkeys`, `mercenary_class`,
-                   `mercenary_kill_count`, `mercenary_faith`, `mercenary_calls`, `evolution_id`,
-                   `inventory_slots`, `cart_slots`, `skill_slots`, `item_favorite`, `equip_favorite`,
-                   `costume_head_top`, `costume_head_mid`, `costume_head_bottom`, `costume_robe`,
-                   `costume_weapon`, `costume_shield`
+                   `last_map`, `last_x`, `last_y`, `last_instanceid`,
+                   `save_map`, `save_x`, `save_y`,
+                   `partner_id`, `online`, `father`, `mother`, `child`, `fame`,
+                   `rename`, `delete_date`, `moves`, `unban_time`, `font`, `uniqueitem_counter`,
+                   `sex`, `hotkey_rowshift`, `hotkey_rowshift2`, `clan_id`,
+                   `last_login`, `title_id`, `show_equip`,
+                   `inventory_slots`, `body_direction`, `disable_call`, `disable_partyinvite`, `disable_showcostumes`
             FROM `char`
             WHERE `name` = ?
             "#,
@@ -530,17 +559,19 @@ impl CharacterRepository {
             r#"
             SELECT `char_id`, `account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`,
                    `base_exp`, `job_exp`, `zeny`, `str`, `agi`, `vit`, `int`, `dex`, `luk`,
-                   `max_hp`, `hp`, `max_sp`, `sp`, `status_point`, `skill_point`, `option`,
+                   `pow`, `sta`, `wis`, `spl`, `con`, `crt`,
+                   `max_hp`, `hp`, `max_sp`, `sp`, `max_ap`, `ap`,
+                   `status_point`, `skill_point`, `trait_point`, `option`,
                    `karma`, `manner`, `party_id`, `guild_id`, `pet_id`, `homun_id`,
-                   `mercenary_id`, `elemental_id`, `hair`, `hair_color`, `clothes_color`,
+                   `elemental_id`, `hair`, `hair_color`, `clothes_color`, `body`,
                    `weapon`, `shield`, `head_top`, `head_mid`, `head_bottom`, `robe`,
-                   `last_map`, `last_x`, `last_y`, `save_map`, `save_x`, `save_y`,
-                   `partner_id`, `online`, `father`, `mother`, `child`, `fame`, `rename`,
-                   `delete_date`, `font`, `uniqueitem_counter`, `hotkeys`, `mercenary_class`,
-                   `mercenary_kill_count`, `mercenary_faith`, `mercenary_calls`, `evolution_id`,
-                   `inventory_slots`, `cart_slots`, `skill_slots`, `item_favorite`, `equip_favorite`,
-                   `costume_head_top`, `costume_head_mid`, `costume_head_bottom`, `costume_robe`,
-                   `costume_weapon`, `costume_shield`
+                   `last_map`, `last_x`, `last_y`, `last_instanceid`,
+                   `save_map`, `save_x`, `save_y`,
+                   `partner_id`, `online`, `father`, `mother`, `child`, `fame`,
+                   `rename`, `delete_date`, `moves`, `unban_time`, `font`, `uniqueitem_counter`,
+                   `sex`, `hotkey_rowshift`, `hotkey_rowshift2`, `clan_id`,
+                   `last_login`, `title_id`, `show_equip`,
+                   `inventory_slots`, `body_direction`, `disable_call`, `disable_partyinvite`, `disable_showcostumes`
             FROM `char`
             ORDER BY `char_id` DESC
             LIMIT ? OFFSET ?
@@ -570,17 +601,19 @@ impl CharacterRepository {
             r#"
             SELECT `char_id`, `account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`,
                    `base_exp`, `job_exp`, `zeny`, `str`, `agi`, `vit`, `int`, `dex`, `luk`,
-                   `max_hp`, `hp`, `max_sp`, `sp`, `status_point`, `skill_point`, `option`,
+                   `pow`, `sta`, `wis`, `spl`, `con`, `crt`,
+                   `max_hp`, `hp`, `max_sp`, `sp`, `max_ap`, `ap`,
+                   `status_point`, `skill_point`, `trait_point`, `option`,
                    `karma`, `manner`, `party_id`, `guild_id`, `pet_id`, `homun_id`,
-                   `mercenary_id`, `elemental_id`, `hair`, `hair_color`, `clothes_color`,
+                   `elemental_id`, `hair`, `hair_color`, `clothes_color`, `body`,
                    `weapon`, `shield`, `head_top`, `head_mid`, `head_bottom`, `robe`,
-                   `last_map`, `last_x`, `last_y`, `save_map`, `save_x`, `save_y`,
-                   `partner_id`, `online`, `father`, `mother`, `child`, `fame`, `rename`,
-                   `delete_date`, `font`, `uniqueitem_counter`, `hotkeys`, `mercenary_class`,
-                   `mercenary_kill_count`, `mercenary_faith`, `mercenary_calls`, `evolution_id`,
-                   `inventory_slots`, `cart_slots`, `skill_slots`, `item_favorite`, `equip_favorite`,
-                   `costume_head_top`, `costume_head_mid`, `costume_head_bottom`, `costume_robe`,
-                   `costume_weapon`, `costume_shield`
+                   `last_map`, `last_x`, `last_y`, `last_instanceid`,
+                   `save_map`, `save_x`, `save_y`,
+                   `partner_id`, `online`, `father`, `mother`, `child`, `fame`,
+                   `rename`, `delete_date`, `moves`, `unban_time`, `font`, `uniqueitem_counter`,
+                   `sex`, `hotkey_rowshift`, `hotkey_rowshift2`, `clan_id`,
+                   `last_login`, `title_id`, `show_equip`,
+                   `inventory_slots`, `body_direction`, `disable_call`, `disable_partyinvite`, `disable_showcostumes`
             FROM `char`
             WHERE `online` = 1
             ORDER BY `char_id` DESC

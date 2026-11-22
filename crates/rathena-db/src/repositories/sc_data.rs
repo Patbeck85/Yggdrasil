@@ -27,6 +27,7 @@ pub struct StatusChange {
 /// New status change for insertion.
 #[derive(Debug, Clone)]
 pub struct NewStatusChange {
+    pub account_id: u32,
     pub char_id: u32,
     pub r#type: u16,
     pub tick: i64,
@@ -63,12 +64,13 @@ impl ScDataRepository {
                 async move {
                     query(
                         r#"
-                INSERT INTO `sc_data` (`char_id`, `type`, `tick`, `val1`, `val2`, `val3`, `val4`)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO `sc_data` (`account_id`, `char_id`, `type`, `tick`, `val1`, `val2`, `val3`, `val4`)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 "#,
                     )
-                    .bind(sc.char_id)
-                    .bind(sc.r#type)
+                    .bind(sc.account_id.cast_signed())
+                    .bind(sc.char_id.cast_signed())
+                    .bind(sc.r#type.cast_signed())
                     .bind(sc.tick)
                     .bind(sc.val1)
                     .bind(sc.val2)

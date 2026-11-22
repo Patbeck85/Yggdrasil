@@ -8,7 +8,24 @@
 $ErrorActionPreference = "Stop"
 $ProjectRoot = (Get-Location).Path
 
-Write-Host "=== YGGDRASIL QUALITY GATES ===" -ForegroundColor Cyan
+# ============================================================
+# Lade .env-Umgebungsvariablen (DATABASE_URL etc.)
+# ============================================================
+$EnvFile = Join-Path $ProjectRoot ".env"
+if (Test-Path $EnvFile) {
+    Get-Content -Path $EnvFile | ForEach-Object {
+        if ($_ -match '^([^=]+)=(.*)$') {
+            $key = $matches[1]
+            $val = $matches[2]
+            Set-Item -Path "Env:$key" -Value $val
+        }
+    }
+    Write-Host "[ENV] .env geladen: DATABASE_URL=$env:DATABASE_URL" -ForegroundColor Gray
+} else {
+    Write-Host "[WARN] .env nicht gefunden, DATABASE_URL möglicherweise nicht gesetzt." -ForegroundColor Yellow
+}
+
+Write-Host "`n=== YGGDRASIL QUALITY GATES ===" -ForegroundColor Cyan
 Write-Host "Project: $ProjectRoot" -ForegroundColor Gray
 
 # ============================================================

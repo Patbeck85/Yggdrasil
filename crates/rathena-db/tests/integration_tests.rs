@@ -83,12 +83,21 @@ fn mk_test_character(account_id: u32) -> NewCharacter {
         int: 10,
         dex: 10,
         luk: 10,
+        pow: 10,
+        sta: 10,
+        wis: 10,
+        spl: 10,
+        con: 10,
+        crt: 10,
         max_hp: 500,
         hp: 500,
         max_sp: 100,
         sp: 100,
+        max_ap: 0,
+        ap: 0,
         status_point: 0,
         skill_point: 0,
+        trait_point: 0,
         option: 0,
         karma: 0,
         manner: 0,
@@ -96,11 +105,11 @@ fn mk_test_character(account_id: u32) -> NewCharacter {
         guild_id: 0,
         pet_id: 0,
         homun_id: 0,
-        mercenary_id: 0,
         elemental_id: 0,
         hair: 1,
         hair_color: 0,
         clothes_color: 0,
+        body: 0,
         weapon: 0,
         shield: 0,
         head_top: 0,
@@ -110,6 +119,7 @@ fn mk_test_character(account_id: u32) -> NewCharacter {
         last_map: "prontera".to_string(),
         last_x: 150,
         last_y: 100,
+        last_instanceid: 0,
         save_map: "prontera".to_string(),
         save_x: 150,
         save_y: 100,
@@ -120,26 +130,23 @@ fn mk_test_character(account_id: u32) -> NewCharacter {
         child: 0,
         fame: 0,
         rename: 0,
-        delete_date: None,
+        delete_date: 0,
+        moves: 0,
+        unban_time: 0,
         font: 0,
         uniqueitem_counter: 0,
-        hotkeys: "".to_string(),
-        mercenary_class: 0,
-        mercenary_kill_count: 0,
-        mercenary_faith: 0,
-        mercenary_calls: 0,
-        evolution_id: 0,
+        sex: "M".to_string(),
+        hotkey_rowshift: 0,
+        hotkey_rowshift2: 0,
+        clan_id: 0,
+        last_login: None,
+        title_id: 0,
+        show_equip: 0,
         inventory_slots: 100,
-        cart_slots: 0,
-        skill_slots: 0,
-        item_favorite: "".to_string(),
-        equip_favorite: "".to_string(),
-        costume_head_top: 0,
-        costume_head_mid: 0,
-        costume_head_bottom: 0,
-        costume_robe: 0,
-        costume_weapon: 0,
-        costume_shield: 0,
+        body_direction: 0,
+        disable_call: 0,
+        disable_partyinvite: 0,
+        disable_showcostumes: 0,
     }
 }
 
@@ -396,10 +403,26 @@ async fn inventory_crud() {
         card1: 0,
         card2: 0,
         card3: 0,
+        option_id0: 0,
+        option_val0: 0,
+        option_parm0: 0,
+        option_id1: 0,
+        option_val1: 0,
+        option_parm1: 0,
+        option_id2: 0,
+        option_val2: 0,
+        option_parm2: 0,
+        option_id3: 0,
+        option_val3: 0,
+        option_parm3: 0,
+        option_id4: 0,
+        option_val4: 0,
+        option_parm4: 0,
         expire_time: 0,
         bound: 0,
         unique_id: unique_id() as u64,
         favorite: 0,
+        equip_switch: 0,
         enchantgrade: 0,
     };
     let item_id = inv_repo.insert(&item).await.expect("insert item failed");
@@ -508,6 +531,8 @@ async fn guild_storage_crud() {
 
     let guild = NewGuild {
         name: unique_name("testguild"),
+        char_id: 1,
+        master: format!("master_{}", unique_id()),
         guild_lv: 1,
         connect_member: 1,
         max_member: 20,
@@ -515,21 +540,12 @@ async fn guild_storage_crud() {
         exp: 0,
         next_exp: 100,
         skill_point: 0,
-        mes: "".to_string(),
         mes1: "".to_string(),
         mes2: "".to_string(),
-        mes3: "".to_string(),
-        mes4: "".to_string(),
         emblem_id: 0,
         emblem_len: 0,
         emblem_data: None,
-        master: format!("master_{}", unique_id()),
-        castle_id: 0,
-        guild_alliance: 0,
-        airship: 0,
-        insignia: 0,
-        insignia_len: 0,
-        insignia_data: None,
+        last_master_change: None,
     };
     let guild_id = guild_repo.insert(&guild).await.expect("insert guild failed");
     assert!(guild_id > 0);
@@ -589,6 +605,8 @@ async fn guild_crud() {
 
     let guild = NewGuild {
         name: unique_name("testguild"),
+        char_id: 1,
+        master: format!("master_{}", unique_id()),
         guild_lv: 1,
         connect_member: 1,
         max_member: 20,
@@ -596,21 +614,12 @@ async fn guild_crud() {
         exp: 0,
         next_exp: 100,
         skill_point: 0,
-        mes: "Hello".to_string(),
-        mes1: "".to_string(),
+        mes1: "Hello".to_string(),
         mes2: "".to_string(),
-        mes3: "".to_string(),
-        mes4: "".to_string(),
         emblem_id: 0,
         emblem_len: 0,
         emblem_data: None,
-        master: format!("master_{}", unique_id()),
-        castle_id: 0,
-        guild_alliance: 0,
-        airship: 0,
-        insignia: 0,
-        insignia_len: 0,
-        insignia_data: None,
+        last_master_change: None,
     };
     let guild_id = repo.insert(&guild).await.expect("insert failed");
     assert!(guild_id > 0);
@@ -698,6 +707,7 @@ async fn mail_crud() {
     assert_eq!(found.unwrap().title, mail.title);
 
     let attachment = NewMailAttachment {
+        id: mail_id,
         attachment_index: 0,
         nameid: 4001,
         amount: 1,
@@ -767,7 +777,7 @@ async fn regs_crud() {
     let result = repo
         .set_acc_reg_num(&NewAccRegNum {
             account_id,
-            key: "test_key".to_string(),
+            key: b"test_key".to_vec(),
             index: 0,
             value: 42,
         })
@@ -874,7 +884,7 @@ async fn regs_crud() {
     // mapreg
     let result = repo
         .set_map_var(&NewMapReg {
-            varname: "test_map_var".to_string(),
+            varname: b"test_map_var".to_vec(),
             index: 0,
             value: "map_value".to_string(),
         })
@@ -905,6 +915,7 @@ async fn sc_data_crud() {
     let char_id = char_repo.insert(&character).await.expect("insert char failed") as u32;
 
     let sc = NewStatusChange {
+        account_id,
         char_id,
         r#type: 10,
         tick: 5000,
@@ -927,6 +938,7 @@ async fn sc_data_crud() {
 
     let updated = repo
         .update(&NewStatusChange {
+            account_id,
             char_id,
             r#type: 10,
             tick: 10000,
@@ -944,6 +956,7 @@ async fn sc_data_crud() {
 
     // Test upsert
     let sc2 = NewStatusChange {
+        account_id,
         char_id,
         r#type: 10,
         tick: 20000,

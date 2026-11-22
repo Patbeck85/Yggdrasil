@@ -13,15 +13,15 @@ pub struct Account {
     pub user_pass: String,
     pub sex: String, // 'M' or 'F'
     pub email: String,
-    pub group_id: u32,
-    pub state: i32,
-    pub unban_time: u64,
-    pub expiration_time: u64,
+    pub group_id: i8,
+    pub state: u32,
+    pub unban_time: u32,
+    pub expiration_time: u32,
     pub logincount: u32,
     pub lastlogin: Option<NaiveDateTime>,
     pub last_ip: String,
-    pub vip_time: u64,
-    pub old_group: u32,
+    pub vip_time: u32,
+    pub old_group: i8,
 }
 
 /// New account data for insertion (without auto-increment ID).
@@ -31,15 +31,15 @@ pub struct NewAccount {
     pub user_pass: String,
     pub sex: String,
     pub email: String,
-    pub group_id: u32,
-    pub state: i32,
-    pub unban_time: u64,
-    pub expiration_time: u64,
+    pub group_id: i8,
+    pub state: u32,
+    pub unban_time: u32,
+    pub expiration_time: u32,
     pub logincount: u32,
     pub lastlogin: Option<NaiveDateTime>,
     pub last_ip: String,
-    pub vip_time: u64,
-    pub old_group: u32,
+    pub vip_time: u32,
+    pub old_group: i8,
 }
 
 /// Account repository using ResilientPool.
@@ -71,15 +71,15 @@ impl AccountRepository {
         .bind(&account.user_pass)
         .bind(&account.sex)
         .bind(&account.email)
-        .bind(account.group_id.cast_signed())
-        .bind(account.state as i64)
-        .bind(account.unban_time.cast_signed())
-        .bind(account.expiration_time.cast_signed())
-        .bind(account.logincount as i64)
-        .bind(account.lastlogin)
-        .bind(&account.last_ip)
-        .bind(account.vip_time.cast_signed())
-        .bind(account.old_group as i64)
+        .bind(account.group_id as i64)
+                .bind(account.state.cast_signed())
+                .bind(account.unban_time.cast_signed())
+                .bind(account.expiration_time.cast_signed())
+                .bind(account.logincount as i64)
+                .bind(account.lastlogin)
+                .bind(&account.last_ip)
+                .bind(account.vip_time.cast_signed())
+                .bind(account.old_group as i64)
         .execute(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -173,9 +173,9 @@ impl AccountRepository {
         Ok(result.rows_affected() > 0)
     }
 
-    pub async fn update_state(&self, account_id: u32, state: i32, unban_time: u64) -> DbResult<bool> {
+    pub async fn update_state(&self, account_id: u32, state: u32, unban_time: u32) -> DbResult<bool> {
         let result = query("UPDATE `login` SET `state` = ?, `unban_time` = ? WHERE `account_id` = ?")
-            .bind(state as i64)
+            .bind(state.cast_signed())
             .bind(unban_time.cast_signed())
             .bind(account_id.cast_signed())
             .execute(&self.pool.inner)
@@ -185,7 +185,7 @@ impl AccountRepository {
         Ok(result.rows_affected() > 0)
     }
 
-    pub async fn update_vip_time(&self, account_id: u32, vip_time: u64) -> DbResult<bool> {
+    pub async fn update_vip_time(&self, account_id: u32, vip_time: u32) -> DbResult<bool> {
         let result = query("UPDATE `login` SET `vip_time` = ? WHERE `account_id` = ?")
             .bind(vip_time.cast_signed())
             .bind(account_id.cast_signed())

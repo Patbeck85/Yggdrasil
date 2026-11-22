@@ -15,9 +15,9 @@ pub struct Mail {
     pub title: String,
     pub message: String,
     pub time: u32,
-    pub status: u8,
+    pub status: i8,
     pub zeny: u32,
-    pub r#type: u16,
+    pub r#type: i16,
 }
 
 /// New mail data for insertion.
@@ -30,9 +30,9 @@ pub struct NewMail {
     pub send_id: u32,
     pub dest_id: u32,
     pub time: u32,
-    pub status: u8,
+    pub status: i8,
     pub zeny: u32,
-    pub r#type: u16,
+    pub r#type: i16,
 }
 
 /// Mail attachment entity matching the `mail_attachments` table.
@@ -72,6 +72,7 @@ pub struct MailAttachment {
 /// New mail attachment for insertion.
 #[derive(Debug, Clone)]
 pub struct NewMailAttachment {
+    pub id: u64,
     pub attachment_index: u16,
     pub nameid: u32,
     pub amount: u32,
@@ -173,7 +174,7 @@ impl MailRepository {
                     query(
                         r#"
                 INSERT INTO `mail_attachments` (
-                    `index`, `nameid`, `amount`, `refine`, `attribute`, `identify`,
+                    `id`, `index`, `nameid`, `amount`, `refine`, `attribute`, `identify`,
                     `card0`, `card1`, `card2`, `card3`,
                     `option_id0`, `option_val0`, `option_parm0`,
                     `option_id1`, `option_val1`, `option_parm1`,
@@ -181,9 +182,10 @@ impl MailRepository {
                     `option_id3`, `option_val3`, `option_parm3`,
                     `option_id4`, `option_val4`, `option_parm4`,
                     `unique_id`, `bound`, `enchantgrade`
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 "#,
                     )
+                    .bind(attachment.id.cast_signed())
                     .bind(attachment.attachment_index)
                     .bind(attachment.nameid)
                     .bind(attachment.amount)

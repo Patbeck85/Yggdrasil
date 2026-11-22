@@ -19,10 +19,26 @@ pub struct InventoryItem {
     pub card1: i16,
     pub card2: i16,
     pub card3: i16,
+    pub option_id0: i16,
+    pub option_val0: i16,
+    pub option_parm0: i8,
+    pub option_id1: i16,
+    pub option_val1: i16,
+    pub option_parm1: i8,
+    pub option_id2: i16,
+    pub option_val2: i16,
+    pub option_parm2: i8,
+    pub option_id3: i16,
+    pub option_val3: i16,
+    pub option_parm3: i8,
+    pub option_id4: i16,
+    pub option_val4: i16,
+    pub option_parm4: i8,
     pub expire_time: u64,
     pub bound: u8,
     pub unique_id: u64,
     pub favorite: u8,
+    pub equip_switch: u32,
     pub enchantgrade: u8,
 }
 
@@ -40,10 +56,26 @@ pub struct NewInventoryItem {
     pub card1: i16,
     pub card2: i16,
     pub card3: i16,
+    pub option_id0: i16,
+    pub option_val0: i16,
+    pub option_parm0: i8,
+    pub option_id1: i16,
+    pub option_val1: i16,
+    pub option_parm1: i8,
+    pub option_id2: i16,
+    pub option_val2: i16,
+    pub option_parm2: i8,
+    pub option_id3: i16,
+    pub option_val3: i16,
+    pub option_parm3: i8,
+    pub option_id4: i16,
+    pub option_val4: i16,
+    pub option_parm4: i8,
     pub expire_time: u64,
     pub bound: u8,
     pub unique_id: u64,
     pub favorite: u8,
+    pub equip_switch: u32,
     pub enchantgrade: u8,
 }
 
@@ -71,8 +103,13 @@ impl InventoryRepository {
             INSERT INTO `inventory` (
                 `char_id`, `nameid`, `amount`, `equip`, `identify`, `refine`,
                 `attribute`, `card0`, `card1`, `card2`, `card3`,
-                `expire_time`, `bound`, `unique_id`, `favorite`, `enchantgrade`
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                `option_id0`, `option_val0`, `option_parm0`,
+                `option_id1`, `option_val1`, `option_parm1`,
+                `option_id2`, `option_val2`, `option_parm2`,
+                `option_id3`, `option_val3`, `option_parm3`,
+                `option_id4`, `option_val4`, `option_parm4`,
+                `expire_time`, `bound`, `unique_id`, `favorite`, `equip_switch`, `enchantgrade`
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
         )
         .bind(item.char_id.cast_signed())
@@ -86,10 +123,26 @@ impl InventoryRepository {
         .bind(item.card1 as i64)
         .bind(item.card2 as i64)
         .bind(item.card3 as i64)
+        .bind(item.option_id0 as i64)
+        .bind(item.option_val0 as i64)
+        .bind(item.option_parm0 as i64)
+        .bind(item.option_id1 as i64)
+        .bind(item.option_val1 as i64)
+        .bind(item.option_parm1 as i64)
+        .bind(item.option_id2 as i64)
+        .bind(item.option_val2 as i64)
+        .bind(item.option_parm2 as i64)
+        .bind(item.option_id3 as i64)
+        .bind(item.option_val3 as i64)
+        .bind(item.option_parm3 as i64)
+        .bind(item.option_id4 as i64)
+        .bind(item.option_val4 as i64)
+        .bind(item.option_parm4 as i64)
         .bind(item.expire_time.cast_signed())
         .bind(item.bound as i64)
         .bind(item.unique_id.cast_signed())
         .bind(item.favorite as i64)
+        .bind(item.equip_switch as i64)
         .bind(item.enchantgrade as i64)
         .execute(&self.pool.inner)
         .await
@@ -104,7 +157,12 @@ impl InventoryRepository {
             r#"
             SELECT `id`, `char_id`, `nameid`, `amount`, `equip`, `identify`, `refine`,
                    `attribute`, `card0`, `card1`, `card2`, `card3`,
-                   `expire_time`, `bound`, `unique_id`, `favorite`, `enchantgrade`
+                   `option_id0`, `option_val0`, `option_parm0`,
+                   `option_id1`, `option_val1`, `option_parm1`,
+                   `option_id2`, `option_val2`, `option_parm2`,
+                   `option_id3`, `option_val3`, `option_parm3`,
+                   `option_id4`, `option_val4`, `option_parm4`,
+                   `expire_time`, `bound`, `unique_id`, `favorite`, `equip_switch`, `enchantgrade`
             FROM `inventory`
             WHERE `id` = ?
             "#,
@@ -123,7 +181,12 @@ impl InventoryRepository {
             r#"
             SELECT `id`, `char_id`, `nameid`, `amount`, `equip`, `identify`, `refine`,
                    `attribute`, `card0`, `card1`, `card2`, `card3`,
-                   `expire_time`, `bound`, `unique_id`, `favorite`, `enchantgrade`
+                   `option_id0`, `option_val0`, `option_parm0`,
+                   `option_id1`, `option_val1`, `option_parm1`,
+                   `option_id2`, `option_val2`, `option_parm2`,
+                   `option_id3`, `option_val3`, `option_parm3`,
+                   `option_id4`, `option_val4`, `option_parm4`,
+                   `expire_time`, `bound`, `unique_id`, `favorite`, `equip_switch`, `enchantgrade`
             FROM `inventory`
             WHERE `char_id` = ?
             ORDER BY `id` ASC
@@ -143,7 +206,12 @@ impl InventoryRepository {
             r#"
             SELECT `id`, `char_id`, `nameid`, `amount`, `equip`, `identify`, `refine`,
                    `attribute`, `card0`, `card1`, `card2`, `card3`,
-                   `expire_time`, `bound`, `unique_id`, `favorite`, `enchantgrade`
+                   `option_id0`, `option_val0`, `option_parm0`,
+                   `option_id1`, `option_val1`, `option_parm1`,
+                   `option_id2`, `option_val2`, `option_parm2`,
+                   `option_id3`, `option_val3`, `option_parm3`,
+                   `option_id4`, `option_val4`, `option_parm4`,
+                   `expire_time`, `bound`, `unique_id`, `favorite`, `equip_switch`, `enchantgrade`
             FROM `inventory`
             WHERE `char_id` = ? AND `nameid` = ?
             ORDER BY `id` ASC
