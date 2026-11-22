@@ -1,6 +1,5 @@
 //! rAthena protocol layer: PACKETVER 20260219 packet registry & codecs.
 //! Zero unsafe_code, strict clippy.
-
 #![forbid(unsafe_code)]
 #![deny(
     clippy::all,
@@ -61,6 +60,18 @@ pub use inter_server::{
     LoginToCharPacket, MtlsConfig, PlayerCountPacket, ReqAuthPacket, ReqSaveCharPacket, SendMiscPacket,
 };
 pub use login_char_packets::*;
+
+// Game Mode Packet Modules (REM-3.3b)
+pub mod gameplay_packets;
+pub mod item_trade_packets;
+pub mod map_packets;
+pub mod stylist_packets;
+
+pub use gameplay_packets::*;
+pub use item_trade_packets::*;
+pub use map_packets::*;
+pub use stylist_packets::*;
+
 pub use registry::PacketLengthRegistry;
 pub use s2c::S2cPacketId;
 pub use s2c_registry::S2cPacketLengthRegistry;

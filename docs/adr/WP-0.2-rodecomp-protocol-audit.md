@@ -297,4 +297,25 @@ Die folgenden Befunde wurden direkt im Rodecomp-Client-Referenzcode verifiziert 
 
 ---
 
-**Nächster Schritt:** Check A & B dokumentiert (Section 9), Längen-Registry regeneriert und Proptest hinzugefügt (REM-3.2 abgeschlossen). Mit WP-1.1 (Domain Newtypes & String Encoding) fortfahren, nachdem der Extraktions-Report und der Docker-Stack validiert sind.
+## 10. Stylist Packet 0x0BF7 (CZ_REQ_STYLE_CHANGE_V3) — LOOK_BODY2 Support
+
+### Check C — CZ_REQ_STYLE_CHANGE_V3 (0x0BF7) Variable Packet Structure
+
+| Prüfung | Befund | Datei:Zeile |
+|---------|--------|-------------|
+| Opcode | `ID_CZ_REQ_STYLE_CHANGE_V3 = 0x0BF7` (C2S) | `PacketId.h:1718` |
+| Richtung | **Client → Map Server** (C2S) | `UIStylingShopWnd.cpp:1841` |
+| Framing | **Variable** (Header: 2B ID + 2B TotalLen + 2B count + N×Item) | `UIStylingShopWnd.cpp:1844-1845` |
+| Header-Struktur | `StyleChangeHeader { packetType(2) + packetLength(2) + count(2) }` = 6 Bytes | `UIStylingShopWnd.cpp:1489-1493` |
+| Item-Struktur | `StyleChangeItem { kind(4) + value(4) }` = 8 Bytes | `UIStylingShopWnd.cpp:1495-1498` |
+| Kind-Werte | 1=head_style, 2=head_color, 3=body_style, 4=body_color, **5=body2_style (LOOK_BODY2)**, **6=body2_color (LOOK_BODY2)** | `UIStylingShopWnd.cpp:1857-1888` |
+| LOOK_BODY2 Enum | `LOOK_BODY2 = 13` in `NoticeEnums.h` | `NoticeEnums.h:148` |
+| Handler | `UIShowInfoWnd::SendStyleChange()` baut Paket dynamisch | `UIStylingShopWnd.cpp:1839-1900` |
+
+**Rust-Implementation (crates/rathena-protocol/src/stylist_packets.rs):**
+- `CzReqStyleChangeV3Packet` — Variable C2S Packet mit `PacketHeader + count + items[StyleChangeItem]`
+- `StyleChangeItem` — `kind: i32, value: i32` (8 Bytes, packed)
+- Registry in `lengths.rs`: `0x0BF7 → PacketLengthKind::Variable` (C2S)
+- Tests: `cz_req_style_change_v3_header_size` (6 Bytes Header), `style_change_item_size` (8 Bytes)
+
+**Ergebnis Check C:** 0x0BF7 ist **C2S Variable** (nicht S2C Fixed), Struktur exakt byte-für-byte kompatibel zu RODecomp `SendStyleChange()`. LOOK_BODY2 Support über Kind 5/6 implementiert.
