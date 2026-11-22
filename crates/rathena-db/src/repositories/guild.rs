@@ -113,19 +113,19 @@ impl GuildRepository {
         .bind(guild.connect_member as i64)
         .bind(guild.max_member as i64)
         .bind(guild.average_lv as i64)
-        .bind(guild.exp as i64)
-        .bind(guild.next_exp as i64)
+        .bind(guild.exp.cast_signed())
+        .bind(guild.next_exp.cast_signed())
         .bind(guild.skill_point as i64)
         .bind(&guild.mes)
         .bind(&guild.mes1)
         .bind(&guild.mes2)
         .bind(&guild.mes3)
         .bind(&guild.mes4)
-        .bind(guild.emblem_id as i64)
+        .bind(guild.emblem_id.cast_signed())
         .bind(guild.emblem_len as i64)
         .bind(&guild.emblem_data)
-        .bind(guild.master as i64)
-        .bind(guild.castle_id as i64)
+        .bind(guild.master.cast_signed())
+        .bind(guild.castle_id.cast_signed())
         .bind(guild.guild_alliance as i64)
         .bind(guild.airship as i64)
         .bind(guild.insignia as i64)
@@ -153,7 +153,7 @@ impl GuildRepository {
             WHERE `guild_id` = ?
             "#,
         )
-        .bind(guild_id as i64)
+        .bind(guild_id.cast_signed())
         .fetch_optional(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -195,10 +195,10 @@ impl GuildRepository {
             "UPDATE `guild` SET `guild_lv` = ?, `exp` = ?, `next_exp` = ?, `skill_point` = ? WHERE `guild_id` = ?",
         )
         .bind(guild_lv as i64)
-        .bind(exp as i64)
-        .bind(next_exp as i64)
+        .bind(exp.cast_signed())
+        .bind(next_exp.cast_signed())
         .bind(skill_point as i64)
-        .bind(guild_id as i64)
+        .bind(guild_id.cast_signed())
         .execute(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -208,28 +208,24 @@ impl GuildRepository {
 
     /// Updates guild master.
     pub async fn update_master(&self, guild_id: u32, master: u64) -> DbResult<bool> {
-        let result = query(
-            "UPDATE `guild` SET `master` = ? WHERE `guild_id` = ?",
-        )
-        .bind(master as i64)
-        .bind(guild_id as i64)
-        .execute(&self.pool.inner)
-        .await
-        .map_err(|e| DbError::Query(e.to_string()))?;
+        let result = query("UPDATE `guild` SET `master` = ? WHERE `guild_id` = ?")
+            .bind(master.cast_signed())
+            .bind(guild_id.cast_signed())
+            .execute(&self.pool.inner)
+            .await
+            .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(result.rows_affected() > 0)
     }
 
     /// Updates castle ownership.
     pub async fn update_castle(&self, guild_id: u32, castle_id: u32) -> DbResult<bool> {
-        let result = query(
-            "UPDATE `guild` SET `castle_id` = ? WHERE `guild_id` = ?",
-        )
-        .bind(castle_id as i64)
-        .bind(guild_id as i64)
-        .execute(&self.pool.inner)
-        .await
-        .map_err(|e| DbError::Query(e.to_string()))?;
+        let result = query("UPDATE `guild` SET `castle_id` = ? WHERE `guild_id` = ?")
+            .bind(castle_id.cast_signed())
+            .bind(guild_id.cast_signed())
+            .execute(&self.pool.inner)
+            .await
+            .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(result.rows_affected() > 0)
     }
@@ -244,18 +240,17 @@ impl GuildRepository {
         mes3: &str,
         mes4: &str,
     ) -> DbResult<bool> {
-        let result = query(
-            "UPDATE `guild` SET `mes` = ?, `mes1` = ?, `mes2` = ?, `mes3` = ?, `mes4` = ? WHERE `guild_id` = ?",
-        )
-        .bind(mes)
-        .bind(mes1)
-        .bind(mes2)
-        .bind(mes3)
-        .bind(mes4)
-        .bind(guild_id as i64)
-        .execute(&self.pool.inner)
-        .await
-        .map_err(|e| DbError::Query(e.to_string()))?;
+        let result =
+            query("UPDATE `guild` SET `mes` = ?, `mes1` = ?, `mes2` = ?, `mes3` = ?, `mes4` = ? WHERE `guild_id` = ?")
+                .bind(mes)
+                .bind(mes1)
+                .bind(mes2)
+                .bind(mes3)
+                .bind(mes4)
+                .bind(guild_id.cast_signed())
+                .execute(&self.pool.inner)
+                .await
+                .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(result.rows_affected() > 0)
     }
@@ -268,44 +263,39 @@ impl GuildRepository {
         emblem_len: u32,
         emblem_data: Option<Vec<u8>>,
     ) -> DbResult<bool> {
-        let result = query(
-            "UPDATE `guild` SET `emblem_id` = ?, `emblem_len` = ?, `emblem_data` = ? WHERE `guild_id` = ?",
-        )
-        .bind(emblem_id as i64)
-        .bind(emblem_len as i64)
-        .bind(&emblem_data)
-        .bind(guild_id as i64)
-        .execute(&self.pool.inner)
-        .await
-        .map_err(|e| DbError::Query(e.to_string()))?;
+        let result =
+            query("UPDATE `guild` SET `emblem_id` = ?, `emblem_len` = ?, `emblem_data` = ? WHERE `guild_id` = ?")
+                .bind(emblem_id.cast_signed())
+                .bind(emblem_len as i64)
+                .bind(&emblem_data)
+                .bind(guild_id.cast_signed())
+                .execute(&self.pool.inner)
+                .await
+                .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(result.rows_affected() > 0)
     }
 
     /// Updates guild alliance.
     pub async fn update_alliance(&self, guild_id: u32, alliance_id: u32) -> DbResult<bool> {
-        let result = query(
-            "UPDATE `guild` SET `guild_alliance` = ? WHERE `guild_id` = ?",
-        )
-        .bind(alliance_id as i64)
-        .bind(guild_id as i64)
-        .execute(&self.pool.inner)
-        .await
-        .map_err(|e| DbError::Query(e.to_string()))?;
+        let result = query("UPDATE `guild` SET `guild_alliance` = ? WHERE `guild_id` = ?")
+            .bind(alliance_id.cast_signed())
+            .bind(guild_id.cast_signed())
+            .execute(&self.pool.inner)
+            .await
+            .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(result.rows_affected() > 0)
     }
 
     /// Updates airship.
     pub async fn update_airship(&self, guild_id: u32, airship: u32) -> DbResult<bool> {
-        let result = query(
-            "UPDATE `guild` SET `airship` = ? WHERE `guild_id` = ?",
-        )
-        .bind(airship as i64)
-        .bind(guild_id as i64)
-        .execute(&self.pool.inner)
-        .await
-        .map_err(|e| DbError::Query(e.to_string()))?;
+        let result = query("UPDATE `guild` SET `airship` = ? WHERE `guild_id` = ?")
+            .bind(airship as i64)
+            .bind(guild_id.cast_signed())
+            .execute(&self.pool.inner)
+            .await
+            .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(result.rows_affected() > 0)
     }
@@ -318,16 +308,15 @@ impl GuildRepository {
         insignia_len: u32,
         insignia_data: Option<Vec<u8>>,
     ) -> DbResult<bool> {
-        let result = query(
-            "UPDATE `guild` SET `insignia` = ?, `insignia_len` = ?, `insignia_data` = ? WHERE `guild_id` = ?",
-        )
-        .bind(insignia as i64)
-        .bind(insignia_len as i64)
-        .bind(&insignia_data)
-        .bind(guild_id as i64)
-        .execute(&self.pool.inner)
-        .await
-        .map_err(|e| DbError::Query(e.to_string()))?;
+        let result =
+            query("UPDATE `guild` SET `insignia` = ?, `insignia_len` = ?, `insignia_data` = ? WHERE `guild_id` = ?")
+                .bind(insignia as i64)
+                .bind(insignia_len as i64)
+                .bind(&insignia_data)
+                .bind(guild_id.cast_signed())
+                .execute(&self.pool.inner)
+                .await
+                .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(result.rows_affected() > 0)
     }
@@ -340,24 +329,23 @@ impl GuildRepository {
         max_member: u16,
         average_lv: u16,
     ) -> DbResult<bool> {
-        let result = query(
-            "UPDATE `guild` SET `connect_member` = ?, `max_member` = ?, `average_lv` = ? WHERE `guild_id` = ?",
-        )
-        .bind(connect_member as i64)
-        .bind(max_member as i64)
-        .bind(average_lv as i64)
-        .bind(guild_id as i64)
-        .execute(&self.pool.inner)
-        .await
-        .map_err(|e| DbError::Query(e.to_string()))?;
+        let result =
+            query("UPDATE `guild` SET `connect_member` = ?, `max_member` = ?, `average_lv` = ? WHERE `guild_id` = ?")
+                .bind(connect_member as i64)
+                .bind(max_member as i64)
+                .bind(average_lv as i64)
+                .bind(guild_id.cast_signed())
+                .execute(&self.pool.inner)
+                .await
+                .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(result.rows_affected() > 0)
     }
 
     /// Deletes a guild.
     pub async fn delete(&self, guild_id: u32) -> DbResult<bool> {
-        let result = query("DELETE FROM `guild` WHERE `guild_id` = ?",)
-            .bind(guild_id as i64)
+        let result = query("DELETE FROM `guild` WHERE `guild_id` = ?")
+            .bind(guild_id.cast_signed())
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -398,7 +386,7 @@ impl GuildRepository {
             ORDER BY `position` ASC
             "#,
         )
-        .bind(guild_id as i64)
+        .bind(guild_id.cast_signed())
         .fetch_all(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -418,11 +406,11 @@ impl GuildRepository {
         let result = query(
             "INSERT INTO `guild_member` (`guild_id`, `char_id`, `position`, `contribution`, `join_time`) VALUES (?, ?, ?, ?, ?)",
         )
-        .bind(guild_id as i64)
-        .bind(char_id as i64)
+        .bind(guild_id.cast_signed())
+        .bind(char_id.cast_signed())
         .bind(position as i64)
         .bind(contribution as i64)
-        .bind(join_time as i64)
+        .bind(join_time.cast_signed())
         .execute(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -432,57 +420,50 @@ impl GuildRepository {
 
     /// Removes a member from guild.
     pub async fn remove_member(&self, guild_id: u32, char_id: u64) -> DbResult<bool> {
-        let result = query(
-            "DELETE FROM `guild_member` WHERE `guild_id` = ? AND `char_id` = ?",
-        )
-        .bind(guild_id as i64)
-        .bind(char_id as i64)
-        .execute(&self.pool.inner)
-        .await
-        .map_err(|e| DbError::Query(e.to_string()))?;
+        let result = query("DELETE FROM `guild_member` WHERE `guild_id` = ? AND `char_id` = ?")
+            .bind(guild_id.cast_signed())
+            .bind(char_id.cast_signed())
+            .execute(&self.pool.inner)
+            .await
+            .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(result.rows_affected() > 0)
     }
 
     /// Updates member position.
     pub async fn update_member_position(&self, guild_id: u32, char_id: u64, position: u8) -> DbResult<bool> {
-        let result = query(
-            "UPDATE `guild_member` SET `position` = ? WHERE `guild_id` = ? AND `char_id` = ?",
-        )
-        .bind(position as i64)
-        .bind(guild_id as i64)
-        .bind(char_id as i64)
-        .execute(&self.pool.inner)
-        .await
-        .map_err(|e| DbError::Query(e.to_string()))?;
+        let result = query("UPDATE `guild_member` SET `position` = ? WHERE `guild_id` = ? AND `char_id` = ?")
+            .bind(position as i64)
+            .bind(guild_id.cast_signed())
+            .bind(char_id.cast_signed())
+            .execute(&self.pool.inner)
+            .await
+            .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(result.rows_affected() > 0)
     }
 
     /// Updates member contribution.
     pub async fn update_member_contribution(&self, guild_id: u32, char_id: u64, contribution: u32) -> DbResult<bool> {
-        let result = query(
-            "UPDATE `guild_member` SET `contribution` = ? WHERE `guild_id` = ? AND `char_id` = ?",
-        )
-        .bind(contribution as i64)
-        .bind(guild_id as i64)
-        .bind(char_id as i64)
-        .execute(&self.pool.inner)
-        .await
-        .map_err(|e| DbError::Query(e.to_string()))?;
+        let result = query("UPDATE `guild_member` SET `contribution` = ? WHERE `guild_id` = ? AND `char_id` = ?")
+            .bind(contribution as i64)
+            .bind(guild_id.cast_signed())
+            .bind(char_id.cast_signed())
+            .execute(&self.pool.inner)
+            .await
+            .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(result.rows_affected() > 0)
     }
 
     /// Gets guild skills.
     pub async fn get_skills(&self, guild_id: u32) -> DbResult<Vec<GuildSkill>> {
-        let skills = query_as::<_, GuildSkill>(
-            "SELECT `guild_id`, `skill_id`, `lv` FROM `guild_skill` WHERE `guild_id` = ?",
-        )
-        .bind(guild_id as i64)
-        .fetch_all(&self.pool.inner)
-        .await
-        .map_err(|e| DbError::Query(e.to_string()))?;
+        let skills =
+            query_as::<_, GuildSkill>("SELECT `guild_id`, `skill_id`, `lv` FROM `guild_skill` WHERE `guild_id` = ?")
+                .bind(guild_id.cast_signed())
+                .fetch_all(&self.pool.inner)
+                .await
+                .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(skills)
     }
@@ -492,8 +473,8 @@ impl GuildRepository {
         let result = query(
             "INSERT INTO `guild_skill` (`guild_id`, `skill_id`, `lv`) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE `lv` = ?",
         )
-        .bind(guild_id as i64)
-        .bind(skill_id as i64)
+        .bind(guild_id.cast_signed())
+        .bind(skill_id.cast_signed())
         .bind(lv as i64)
         .bind(lv as i64)
         .execute(&self.pool.inner)
@@ -505,22 +486,20 @@ impl GuildRepository {
 
     /// Removes a guild skill.
     pub async fn remove_skill(&self, guild_id: u32, skill_id: u32) -> DbResult<bool> {
-        let result = query(
-            "DELETE FROM `guild_skill` WHERE `guild_id` = ? AND `skill_id` = ?",
-        )
-        .bind(guild_id as i64)
-        .bind(skill_id as i64)
-        .execute(&self.pool.inner)
-        .await
-        .map_err(|e| DbError::Query(e.to_string()))?;
+        let result = query("DELETE FROM `guild_skill` WHERE `guild_id` = ? AND `skill_id` = ?")
+            .bind(guild_id.cast_signed())
+            .bind(skill_id.cast_signed())
+            .execute(&self.pool.inner)
+            .await
+            .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(result.rows_affected() > 0)
     }
 
     /// Deletes a guild and all related data.
     pub async fn delete_guild(&self, guild_id: u32) -> DbResult<bool> {
-        let result = query("DELETE FROM `guild` WHERE `guild_id` = ?",)
-            .bind(guild_id as i64)
+        let result = query("DELETE FROM `guild` WHERE `guild_id` = ?")
+            .bind(guild_id.cast_signed())
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;

@@ -10,7 +10,7 @@ USE `rathena`;
 -- ============================================================
 CREATE TABLE IF NOT EXISTS `acc_reg_num` (
   `account_id` int(11) unsigned NOT NULL default '0',
-  `key` varchar(32) binary NOT NULL default '',
+  `key` varchar(32) NOT NULL default '',
   `index` int(11) unsigned NOT NULL default '0',
   `value` bigint(11) NOT NULL default '0',
   PRIMARY KEY (`account_id`,`key`,`index`),
@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS `acc_reg_num` (
 -- ============================================================
 CREATE TABLE IF NOT EXISTS `acc_reg_str` (
   `account_id` int(11) unsigned NOT NULL default '0',
-  `key` varchar(32) binary NOT NULL default '',
+  `key` varchar(32) NOT NULL default '',
   `index` int(11) unsigned NOT NULL default '0',
   `value` varchar(254) NOT NULL default '0',
   PRIMARY KEY (`account_id`,`key`,`index`),
@@ -296,7 +296,7 @@ CREATE TABLE IF NOT EXISTS `char` (
 -- ============================================================
 CREATE TABLE IF NOT EXISTS `char_reg_num` (
   `char_id` int(11) unsigned NOT NULL default '0',
-  `key` varchar(32) binary NOT NULL default '',
+  `key` varchar(32) NOT NULL default '',
   `index` int(11) unsigned NOT NULL default '0',
   `value` bigint(11) NOT NULL default '0',
   PRIMARY KEY (`char_id`,`key`,`index`),
@@ -308,7 +308,7 @@ CREATE TABLE IF NOT EXISTS `char_reg_num` (
 -- ============================================================
 CREATE TABLE IF NOT EXISTS `char_reg_str` (
   `char_id` int(11) unsigned NOT NULL default '0',
-  `key` varchar(32) binary NOT NULL default '',
+  `key` varchar(32) NOT NULL default '',
   `index` int(11) unsigned NOT NULL default '0',
   `value` varchar(254) NOT NULL default '0',
   PRIMARY KEY (`char_id`,`key`,`index`),
@@ -399,7 +399,7 @@ CREATE TABLE IF NOT EXISTS `friends` (
 -- ============================================================
 CREATE TABLE IF NOT EXISTS `global_acc_reg_num` (
   `account_id` int(11) unsigned NOT NULL default '0',
-  `key` varchar(32) binary NOT NULL default '',
+  `key` varchar(32) NOT NULL default '',
   `index` int(11) unsigned NOT NULL default '0',
   `value` bigint(11) NOT NULL default '0',
   PRIMARY KEY (`account_id`,`key`,`index`),
@@ -411,7 +411,7 @@ CREATE TABLE IF NOT EXISTS `global_acc_reg_num` (
 -- ============================================================
 CREATE TABLE IF NOT EXISTS `global_acc_reg_str` (
   `account_id` int(11) unsigned NOT NULL default '0',
-  `key` varchar(32) binary NOT NULL default '',
+  `key` varchar(32) NOT NULL default '',
   `index` int(11) unsigned NOT NULL default '0',
   `value` varchar(254) NOT NULL default '0',
   PRIMARY KEY (`account_id`,`key`,`index`),
@@ -723,7 +723,7 @@ CREATE TABLE IF NOT EXISTS `login` (
   `user_pass` varchar(32) NOT NULL default '',
   `sex` enum('M','F','S') NOT NULL default 'M',
   `email` varchar(39) NOT NULL default '',
-  `group_id` tinyint(3) NOT NULL default '0',
+  `group_id` int(11) unsigned NOT NULL default '0',
   `state` int(11) unsigned NOT NULL default '0',
   `unban_time` int(11) unsigned NOT NULL default '0',
   `expiration_time` int(11) unsigned NOT NULL default '0',
@@ -756,7 +756,7 @@ CREATE TABLE IF NOT EXISTS `mail` (
   `title` varchar(45) NOT NULL default '',
   `message` varchar(500) NOT NULL default '',
   `time` int(11) unsigned NOT NULL default '0',
-  `status` tinyint(2) NOT NULL default '0',
+  `status` tinyint(2) unsigned NOT NULL default '0',
   `zeny` int(11) unsigned NOT NULL default '0',
   `type` smallint(5) NOT NULL default '0',
   PRIMARY KEY  (`id`)
@@ -806,7 +806,7 @@ CREATE TABLE IF NOT EXISTS `mail_attachments` (
 -- mapreg
 -- ============================================================
 CREATE TABLE IF NOT EXISTS `mapreg` (
-  `varname` varchar(32) binary NOT NULL,
+  `varname` varchar(32) NOT NULL,
   `index` int(11) unsigned NOT NULL default '0',
   `value` varchar(255) NOT NULL,
   PRIMARY KEY (`varname`,`index`)

@@ -1,22 +1,21 @@
 //! SQLx-based repositories for persistent game data.
 //! All queries use parametrized statements, auto-reconnect, and deadlock retry via ResilientPool.
 
-
 /// Re-export all repository types
-pub use self::account::{Account, AccountRepository};
-pub use self::character::{Character, CharacterRepository};
-pub use self::guild::{Guild, GuildMember, GuildRepository, GuildSkill};
-pub use self::hotkey::{Hotkey, HotkeyRepository};
-pub use self::inventory::{InventoryItem, InventoryRepository};
-pub use self::party::{Party, PartyRepository};
+pub use self::account::{Account, AccountRepository, NewAccount};
+pub use self::character::{Character, CharacterRepository, NewCharacter};
+pub use self::guild::{Guild, GuildMember, GuildRepository, GuildSkill, NewGuild};
+pub use self::hotkey::{Hotkey, HotkeyRepository, NewHotkey};
+pub use self::inventory::{InventoryItem, InventoryRepository, NewInventoryItem};
+pub use self::party::{NewParty, Party, PartyRepository};
 pub use self::regs::{
-    AccRegNum, AccRegStr, CharRegNum, CharRegStr, GlobalAccRegNum, GlobalAccRegStr, MapReg,
-    RegsRepository,
+    AccRegNum, AccRegStr, CharRegNum, CharRegStr, GlobalAccRegNum, GlobalAccRegStr, MapReg, NewAccRegNum, NewAccRegStr,
+    NewCharRegNum, NewCharRegStr, NewGlobalAccRegNum, NewGlobalAccRegStr, NewMapReg, RegsRepository,
 };
-pub use self::rodex::{Mail, MailRepository};
-pub use self::sc_data::{ScDataRepository, StatusChange};
-pub use self::storage::{StorageItem, StorageRepository};
-pub use self::web::{GuildEmblem, UserConfig, CharConfig, MerchantConfig, WebRepository};
+pub use self::rodex::{Mail, MailRepository, NewMail, NewMailAttachment};
+pub use self::sc_data::{NewStatusChange, ScDataRepository, StatusChange};
+pub use self::storage::{NewGuildStorageItem, NewStorageItem, StorageItem, StorageRepository};
+pub use self::web::{CharConfig, GuildEmblem, MerchantConfig, UserConfig, WebRepository};
 
 mod account;
 mod character;
@@ -40,7 +39,7 @@ pub trait Repository {
 #[macro_export]
 macro_rules! impl_repository {
     ($name:ident, $pool_type:ty) => {
-        impl crate::repositories::Repository for $name {
+        impl $crate::repositories::Repository for $name {
             type Pool = $pool_type;
             fn new(pool: Self::Pool) -> Self {
                 Self { pool }

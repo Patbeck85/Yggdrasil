@@ -425,17 +425,15 @@ impl StorageRepository {
             .query_with_retry(|| {
                 let p = self.pool.pool();
                 async move {
-                    query(
-                        "UPDATE `storage` SET `card0` = ?, `card1` = ?, `card2` = ?, `card3` = ? WHERE `id` = ?",
-                    )
-                    .bind(card0)
-                    .bind(card1)
-                    .bind(card2)
-                    .bind(card3)
-                    .bind(id)
-                    .execute(p)
-                    .await
-                    .map_err(|e| DbError::Query(e.to_string()))
+                    query("UPDATE `storage` SET `card0` = ?, `card1` = ?, `card2` = ?, `card3` = ? WHERE `id` = ?")
+                        .bind(card0)
+                        .bind(card1)
+                        .bind(card2)
+                        .bind(card3)
+                        .bind(id)
+                        .execute(p)
+                        .await
+                        .map_err(|e| DbError::Query(e.to_string()))
                 }
             })
             .await?;
@@ -557,8 +555,7 @@ impl StorageRepository {
             })
             .await?;
 
-        u64::try_from(row.count)
-            .map_err(|e| DbError::Query(format!("Count conversion failed: {e}")))
+        u64::try_from(row.count).map_err(|e| DbError::Query(format!("Count conversion failed: {e}")))
     }
 
     /// Counts guild storage items for a guild.
@@ -577,7 +574,6 @@ impl StorageRepository {
             })
             .await?;
 
-        u64::try_from(row.count)
-            .map_err(|e| DbError::Query(format!("Count conversion failed: {e}")))
+        u64::try_from(row.count).map_err(|e| DbError::Query(format!("Count conversion failed: {e}")))
     }
 }

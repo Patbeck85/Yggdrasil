@@ -1,4 +1,4 @@
-use crate::error::DbError;
+use crate::error::{DbError, DbResult};
 use sqlx::mysql::{MySqlPool, MySqlPoolOptions};
 use sqlx::MySql;
 use std::future::Future;
@@ -308,6 +308,45 @@ impl ResilientPool {
                     }
 
                     return Err(e);
+                }
+            }
+        }
+    }
+
+    /// Runs a fallible async operation with automatic deadlock/transient error retry.
+    ///
+    /// This is a lifetime-free helper: the closure captures `&self.pool.inner`
+    /// directly and does not receive the pool as a parameter.
+    ///
+    /// # Errors
+    /// Returns `DbError::Query` wrapping the final `sqlx::Error` if all retries
+    /// are exhausted, or `DbError::PoolShuttingDown` if the pool is shutting down.
+    pub async fn run_with_retry<F, Fut, T>(&self, mut op: F) -> DbResult<T>
+    where
+        F: FnMut() -> Fut,
+        Fut: std::future::Future<Output = Result<T, sqlx::Error>>,
+    {
+        let mut attempt = 0;
+
+        loop {
+            if self.is_shutting_down() {
+                return Err(DbError::PoolShuttingDown);
+            }
+
+            match op().await {
+                Ok(result) => return Ok(result),
+                Err(e) => {
+                    let db_err = DbError::Query(e.to_string());
+                    let is_retryable = Self::is_retryable_error(&db_err);
+
+                    if is_retryable && attempt < self.config.retry.max_attempts {
+                        attempt = attempt.wrapping_add(1);
+                        let delay = self.calculate_backoff(attempt);
+                        sleep(delay).await;
+                        continue;
+                    }
+
+                    return Err(db_err);
                 }
             }
         }

@@ -195,15 +195,15 @@ impl CharacterRepository {
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
         )
-        .bind(character.account_id as i64)
+        .bind(character.account_id.cast_signed())
         .bind(character.char_num as i64)
         .bind(&character.name)
         .bind(character.class as i64)
         .bind(character.base_level as i64)
         .bind(character.job_level as i64)
-        .bind(character.base_exp as i64)
-        .bind(character.job_exp as i64)
-        .bind(character.zeny as i64)
+        .bind(character.base_exp.cast_signed())
+        .bind(character.job_exp.cast_signed())
+        .bind(character.zeny.cast_signed())
         .bind(character.str as i64)
         .bind(character.agi as i64)
         .bind(character.vit as i64)
@@ -219,19 +219,19 @@ impl CharacterRepository {
         .bind(character.option as i64)
         .bind(character.karma as i64)
         .bind(character.manner as i64)
-        .bind(character.party_id as i64)
-        .bind(character.guild_id as i64)
-        .bind(character.pet_id as i64)
-        .bind(character.homun_id as i64)
-        .bind(character.mercenary_id as i64)
-        .bind(character.elemental_id as i64)
+        .bind(character.party_id.cast_signed())
+        .bind(character.guild_id.cast_signed())
+        .bind(character.pet_id.cast_signed())
+        .bind(character.homun_id.cast_signed())
+        .bind(character.mercenary_id.cast_signed())
+        .bind(character.elemental_id.cast_signed())
         .bind(character.hair as i64)
         .bind(character.hair_color as i64)
         .bind(character.clothes_color as i64)
         .bind(character.weapon as i64)
         .bind(character.shield as i64)
         .bind(character.head_top as i64)
-        .bind(character.head_mid as i64)
+        .bind(character.head_mid.cast_signed())
         .bind(character.head_bottom as i64)
         .bind(character.robe as i64)
         .bind(&character.last_map)
@@ -240,11 +240,11 @@ impl CharacterRepository {
         .bind(&character.save_map)
         .bind(character.save_x as i64)
         .bind(character.save_y as i64)
-        .bind(character.partner_id as i64)
+        .bind(character.partner_id.cast_signed())
         .bind(character.online as i64)
-        .bind(character.father as i64)
-        .bind(character.mother as i64)
-        .bind(character.child as i64)
+        .bind(character.father.cast_signed())
+        .bind(character.mother.cast_signed())
+        .bind(character.child.cast_signed())
         .bind(character.fame as i64)
         .bind(character.rename as i64)
         .bind(character.delete_date)
@@ -255,14 +255,14 @@ impl CharacterRepository {
         .bind(character.mercenary_kill_count as i64)
         .bind(character.mercenary_faith as i64)
         .bind(character.mercenary_calls as i64)
-        .bind(character.evolution_id as i64)
+        .bind(character.evolution_id.cast_signed())
         .bind(character.inventory_slots as i64)
         .bind(character.cart_slots as i64)
         .bind(character.skill_slots as i64)
         .bind(&character.item_favorite)
         .bind(&character.equip_favorite)
         .bind(character.costume_head_top as i64)
-        .bind(character.costume_head_mid as i64)
+        .bind(character.costume_head_mid.cast_signed())
         .bind(character.costume_head_bottom as i64)
         .bind(character.costume_robe as i64)
         .bind(character.costume_weapon as i64)
@@ -294,7 +294,7 @@ impl CharacterRepository {
             WHERE `char_id` = ?
             "#,
         )
-        .bind(char_id as i64)
+        .bind(char_id.cast_signed())
         .fetch_optional(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -323,7 +323,7 @@ impl CharacterRepository {
             ORDER BY `char_num` ASC
             "#,
         )
-        .bind(account_id as i64)
+        .bind(account_id.cast_signed())
         .fetch_all(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -384,9 +384,9 @@ impl CharacterRepository {
         )
         .bind(stats.base_level as i64)
         .bind(stats.job_level as i64)
-        .bind(stats.base_exp as i64)
-        .bind(stats.job_exp as i64)
-        .bind(stats.zeny as i64)
+        .bind(stats.base_exp.cast_signed())
+        .bind(stats.job_exp.cast_signed())
+        .bind(stats.zeny.cast_signed())
         .bind(stats.str as i64)
         .bind(stats.agi as i64)
         .bind(stats.vit as i64)
@@ -402,19 +402,19 @@ impl CharacterRepository {
         .bind(stats.option as i64)
         .bind(stats.karma as i64)
         .bind(stats.manner as i64)
-        .bind(stats.party_id as i64)
-        .bind(stats.guild_id as i64)
-        .bind(stats.pet_id as i64)
-        .bind(stats.homun_id as i64)
-        .bind(stats.mercenary_id as i64)
-        .bind(stats.elemental_id as i64)
+        .bind(stats.party_id.cast_signed())
+        .bind(stats.guild_id.cast_signed())
+        .bind(stats.pet_id.cast_signed())
+        .bind(stats.homun_id.cast_signed())
+        .bind(stats.mercenary_id.cast_signed())
+        .bind(stats.elemental_id.cast_signed())
         .bind(stats.hair as i64)
         .bind(stats.hair_color as i64)
         .bind(stats.clothes_color as i64)
         .bind(stats.weapon as i64)
         .bind(stats.shield as i64)
         .bind(stats.head_top as i64)
-        .bind(stats.head_mid as i64)
+        .bind(stats.head_mid.cast_signed())
         .bind(stats.head_bottom as i64)
         .bind(stats.robe as i64)
         .bind(&stats.last_map)
@@ -423,7 +423,7 @@ impl CharacterRepository {
         .bind(&stats.save_map)
         .bind(stats.save_x as i64)
         .bind(stats.save_y as i64)
-        .bind(stats.partner_id as i64)
+        .bind(stats.partner_id.cast_signed())
         .bind(stats.online as i64)
         .bind(stats.fame as i64)
         .bind(stats.rename as i64)
@@ -434,19 +434,19 @@ impl CharacterRepository {
         .bind(stats.mercenary_kill_count as i64)
         .bind(stats.mercenary_faith as i64)
         .bind(stats.mercenary_calls as i64)
-        .bind(stats.evolution_id as i64)
+        .bind(stats.evolution_id.cast_signed())
         .bind(stats.inventory_slots as i64)
         .bind(stats.cart_slots as i64)
         .bind(stats.skill_slots as i64)
         .bind(&stats.item_favorite)
         .bind(&stats.equip_favorite)
         .bind(stats.costume_head_top as i64)
-        .bind(stats.costume_head_mid as i64)
+        .bind(stats.costume_head_mid.cast_signed())
         .bind(stats.costume_head_bottom as i64)
         .bind(stats.costume_robe as i64)
         .bind(stats.costume_weapon as i64)
         .bind(stats.costume_shield as i64)
-        .bind(char_id as i64)
+        .bind(char_id.cast_signed())
         .execute(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -455,15 +455,16 @@ impl CharacterRepository {
     }
 
     pub async fn update_position(&self, char_id: u64, map: &str, x: u16, y: u16, online: u8) -> DbResult<bool> {
-        let result = query("UPDATE `char` SET `last_map` = ?, `last_x` = ?, `last_y` = ?, `online` = ? WHERE `char_id` = ?")
-            .bind(map)
-            .bind(x as i64)
-            .bind(y as i64)
-            .bind(online as i64)
-            .bind(char_id as i64)
-            .execute(&self.pool.inner)
-            .await
-            .map_err(|e| DbError::Query(e.to_string()))?;
+        let result =
+            query("UPDATE `char` SET `last_map` = ?, `last_x` = ?, `last_y` = ?, `online` = ? WHERE `char_id` = ?")
+                .bind(map)
+                .bind(x as i64)
+                .bind(y as i64)
+                .bind(online as i64)
+                .bind(char_id.cast_signed())
+                .execute(&self.pool.inner)
+                .await
+                .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(result.rows_affected() > 0)
     }
@@ -473,7 +474,7 @@ impl CharacterRepository {
             .bind(map)
             .bind(x as i64)
             .bind(y as i64)
-            .bind(char_id as i64)
+            .bind(char_id.cast_signed())
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -483,8 +484,8 @@ impl CharacterRepository {
 
     pub async fn update_party(&self, char_id: u64, party_id: u32) -> DbResult<bool> {
         let result = query("UPDATE `char` SET `party_id` = ? WHERE `char_id` = ?")
-            .bind(party_id as i64)
-            .bind(char_id as i64)
+            .bind(party_id.cast_signed())
+            .bind(char_id.cast_signed())
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -494,8 +495,8 @@ impl CharacterRepository {
 
     pub async fn update_guild(&self, char_id: u64, guild_id: u32) -> DbResult<bool> {
         let result = query("UPDATE `char` SET `guild_id` = ? WHERE `char_id` = ?")
-            .bind(guild_id as i64)
-            .bind(char_id as i64)
+            .bind(guild_id.cast_signed())
+            .bind(char_id.cast_signed())
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -506,7 +507,7 @@ impl CharacterRepository {
     pub async fn set_delete_date(&self, char_id: u64, delete_date: Option<NaiveDateTime>) -> DbResult<bool> {
         let result = query("UPDATE `char` SET `delete_date` = ? WHERE `char_id` = ?")
             .bind(delete_date)
-            .bind(char_id as i64)
+            .bind(char_id.cast_signed())
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -516,7 +517,7 @@ impl CharacterRepository {
 
     pub async fn delete(&self, char_id: u64) -> DbResult<bool> {
         let result = query("DELETE FROM `char` WHERE `char_id` = ?")
-            .bind(char_id as i64)
+            .bind(char_id.cast_signed())
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -561,7 +562,7 @@ impl CharacterRepository {
             .map_err(|e| DbError::Query(e.to_string()))?;
 
         let count: i64 = row.get::<i64, _>("count");
-        Ok(count as u64)
+        Ok(count.cast_unsigned())
     }
 
     pub async fn get_online(&self, limit: u32, offset: u32) -> DbResult<Vec<Character>> {

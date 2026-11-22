@@ -50,11 +50,11 @@ impl HotkeyRepository {
             ON DUPLICATE KEY UPDATE `skill_id` = VALUES(`skill_id`), `type` = VALUES(`type`), `item_id` = VALUES(`item_id`)
             "#,
         )
-        .bind(hotkey.char_id as i64)
+        .bind(hotkey.char_id.cast_signed())
         .bind(hotkey.idx as i64)
-        .bind(hotkey.skill_id as i64)
+        .bind(hotkey.skill_id.cast_signed())
         .bind(hotkey.type_ as i64)
-        .bind(hotkey.item_id as i64)
+        .bind(hotkey.item_id.cast_signed())
         .execute(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -67,7 +67,7 @@ impl HotkeyRepository {
         let hotkey = query_as::<_, Hotkey>(
             "SELECT `char_id`, `idx`, `skill_id`, `type` as `type_`, `item_id` FROM `hotkey` WHERE `char_id` = ? AND `idx` = ?",
         )
-        .bind(char_id as i64)
+        .bind(char_id.cast_signed())
         .bind(idx as i64)
         .fetch_optional(&self.pool.inner)
         .await
@@ -81,7 +81,7 @@ impl HotkeyRepository {
         let hotkeys = query_as::<_, Hotkey>(
             "SELECT `char_id`, `idx`, `skill_id`, `type` as `type_`, `item_id` FROM `hotkey` WHERE `char_id` = ? ORDER BY `idx` ASC",
         )
-        .bind(char_id as i64)
+        .bind(char_id.cast_signed())
         .fetch_all(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -91,22 +91,20 @@ impl HotkeyRepository {
 
     /// Deletes a hotkey.
     pub async fn delete(&self, char_id: u64, idx: u8) -> DbResult<bool> {
-        let result = query(
-            "DELETE FROM `hotkey` WHERE `char_id` = ? AND `idx` = ?",
-        )
-        .bind(char_id as i64)
-        .bind(idx as i64)
-        .execute(&self.pool.inner)
-        .await
-        .map_err(|e| DbError::Query(e.to_string()))?;
+        let result = query("DELETE FROM `hotkey` WHERE `char_id` = ? AND `idx` = ?")
+            .bind(char_id.cast_signed())
+            .bind(idx as i64)
+            .execute(&self.pool.inner)
+            .await
+            .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(result.rows_affected() > 0)
     }
 
     /// Deletes all hotkeys for a character.
     pub async fn delete_all(&self, char_id: u64) -> DbResult<u64> {
-        let result = query("DELETE FROM `hotkey` WHERE `char_id` = ?",)
-            .bind(char_id as i64)
+        let result = query("DELETE FROM `hotkey` WHERE `char_id` = ?")
+            .bind(char_id.cast_signed())
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -116,31 +114,27 @@ impl HotkeyRepository {
 
     /// Updates a hotkey's skill_id and type.
     pub async fn update_skill(&self, char_id: u64, idx: u8, skill_id: u32, type_: u8) -> DbResult<bool> {
-        let result = query(
-            "UPDATE `hotkey` SET `skill_id` = ?, `type` = ? WHERE `char_id` = ? AND `idx` = ?",
-        )
-        .bind(skill_id as i64)
-        .bind(type_ as i64)
-        .bind(char_id as i64)
-        .bind(idx as i64)
-        .execute(&self.pool.inner)
-        .await
-        .map_err(|e| DbError::Query(e.to_string()))?;
+        let result = query("UPDATE `hotkey` SET `skill_id` = ?, `type` = ? WHERE `char_id` = ? AND `idx` = ?")
+            .bind(skill_id.cast_signed())
+            .bind(type_ as i64)
+            .bind(char_id.cast_signed())
+            .bind(idx as i64)
+            .execute(&self.pool.inner)
+            .await
+            .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(result.rows_affected() > 0)
     }
 
     /// Updates a hotkey's item_id.
     pub async fn update_item(&self, char_id: u64, idx: u8, item_id: u32) -> DbResult<bool> {
-        let result = query(
-            "UPDATE `hotkey` SET `item_id` = ? WHERE `char_id` = ? AND `idx` = ?",
-        )
-        .bind(item_id as i64)
-        .bind(char_id as i64)
-        .bind(idx as i64)
-        .execute(&self.pool.inner)
-        .await
-        .map_err(|e| DbError::Query(e.to_string()))?;
+        let result = query("UPDATE `hotkey` SET `item_id` = ? WHERE `char_id` = ? AND `idx` = ?")
+            .bind(item_id.cast_signed())
+            .bind(char_id.cast_signed())
+            .bind(idx as i64)
+            .execute(&self.pool.inner)
+            .await
+            .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(result.rows_affected() > 0)
     }
@@ -150,7 +144,7 @@ impl HotkeyRepository {
         let mut affected = 0u64;
         for hotkey in hotkeys {
             if self.upsert(hotkey).await? {
-                affected += 1;
+                affected = affected.saturating_add(1);
             }
         }
         Ok(affected)

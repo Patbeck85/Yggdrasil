@@ -71,14 +71,14 @@ impl AccountRepository {
         .bind(&account.user_pass)
         .bind(&account.sex)
         .bind(&account.email)
-        .bind(account.group_id as i64)
+        .bind(account.group_id.cast_signed())
         .bind(account.state as i64)
-        .bind(account.unban_time as i64)
-        .bind(account.expiration_time as i64)
+        .bind(account.unban_time.cast_signed())
+        .bind(account.expiration_time.cast_signed())
         .bind(account.logincount as i64)
         .bind(account.lastlogin)
         .bind(&account.last_ip)
-        .bind(account.vip_time as i64)
+        .bind(account.vip_time.cast_signed())
         .bind(account.old_group as i64)
         .execute(&self.pool.inner)
         .await
@@ -99,7 +99,7 @@ impl AccountRepository {
             WHERE `account_id` = ?
             "#,
         )
-        .bind(account_id as i64)
+        .bind(account_id.cast_signed())
         .fetch_optional(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -146,7 +146,7 @@ impl AccountRepository {
     pub async fn update_password(&self, account_id: u32, new_password_hash: &str) -> DbResult<bool> {
         let result = query("UPDATE `login` SET `user_pass` = ? WHERE `account_id` = ?")
             .bind(new_password_hash)
-            .bind(account_id as i64)
+            .bind(account_id.cast_signed())
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -165,7 +165,7 @@ impl AccountRepository {
         )
         .bind(now)
         .bind(ip)
-        .bind(account_id as i64)
+        .bind(account_id.cast_signed())
         .execute(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -176,8 +176,8 @@ impl AccountRepository {
     pub async fn update_state(&self, account_id: u32, state: i32, unban_time: u64) -> DbResult<bool> {
         let result = query("UPDATE `login` SET `state` = ?, `unban_time` = ? WHERE `account_id` = ?")
             .bind(state as i64)
-            .bind(unban_time as i64)
-            .bind(account_id as i64)
+            .bind(unban_time.cast_signed())
+            .bind(account_id.cast_signed())
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -187,8 +187,8 @@ impl AccountRepository {
 
     pub async fn update_vip_time(&self, account_id: u32, vip_time: u64) -> DbResult<bool> {
         let result = query("UPDATE `login` SET `vip_time` = ? WHERE `account_id` = ?")
-            .bind(vip_time as i64)
-            .bind(account_id as i64)
+            .bind(vip_time.cast_signed())
+            .bind(account_id.cast_signed())
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -199,8 +199,8 @@ impl AccountRepository {
     pub async fn update_pincode(&self, account_id: u32, pincode: &str, pincode_change: u64) -> DbResult<bool> {
         let result = query("UPDATE `login` SET `pincode` = ?, `pincode_change` = ? WHERE `account_id` = ?")
             .bind(pincode)
-            .bind(pincode_change as i64)
-            .bind(account_id as i64)
+            .bind(pincode_change.cast_signed())
+            .bind(account_id.cast_signed())
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -211,7 +211,7 @@ impl AccountRepository {
     pub async fn update_character_slots(&self, account_id: u32, slots: u8) -> DbResult<bool> {
         let result = query("UPDATE `login` SET `character_slots` = ? WHERE `account_id` = ?")
             .bind(slots as i64)
-            .bind(account_id as i64)
+            .bind(account_id.cast_signed())
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -221,7 +221,7 @@ impl AccountRepository {
 
     pub async fn delete(&self, account_id: u32) -> DbResult<bool> {
         let result = query("DELETE FROM `login` WHERE `account_id` = ?")
-            .bind(account_id as i64)
+            .bind(account_id.cast_signed())
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -256,7 +256,7 @@ impl AccountRepository {
             .map_err(|e| DbError::Query(e.to_string()))?;
 
         let count: i64 = row.get::<i64, _>("count");
-        Ok(count as u64)
+        Ok(count.cast_unsigned())
     }
 
     pub async fn find_by_group(&self, group_id: u32, limit: u32, offset: u32) -> DbResult<Vec<Account>> {
@@ -271,7 +271,7 @@ impl AccountRepository {
             LIMIT ? OFFSET ?
             "#,
         )
-        .bind(group_id as i64)
+        .bind(group_id.cast_signed())
         .bind(limit as i64)
         .bind(offset as i64)
         .fetch_all(&self.pool.inner)

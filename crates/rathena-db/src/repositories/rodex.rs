@@ -421,8 +421,7 @@ impl MailRepository {
             })
             .await?;
 
-        u64::try_from(row.count)
-            .map_err(|e| DbError::Query(format!("Count conversion failed: {e}")))
+        u64::try_from(row.count).map_err(|e| DbError::Query(format!("Count conversion failed: {e}")))
     }
 
     /// Counts unread mail for a destination.
@@ -445,7 +444,6 @@ impl MailRepository {
             })
             .await?;
 
-        u64::try_from(row.count)
-            .map_err(|e| DbError::Query(format!("Count conversion failed: {e}")))
+        u64::try_from(row.count).map_err(|e| DbError::Query(format!("Count conversion failed: {e}")))
     }
 }

@@ -89,11 +89,7 @@ impl WebRepository {
     }
 
     /// Gets a guild emblem by world name and guild ID.
-    pub async fn get_guild_emblem(
-        &self,
-        world_name: &str,
-        guild_id: u32,
-    ) -> DbResult<Option<GuildEmblem>> {
+    pub async fn get_guild_emblem(&self, world_name: &str, guild_id: u32) -> DbResult<Option<GuildEmblem>> {
         let emblem = query_as::<_, GuildEmblem>(
             "SELECT `world_name`, `guild_id`, `file_type`, `file_data`, `version` FROM `guild_emblems` WHERE `world_name` = ? AND `guild_id` = ?",
         )
@@ -129,11 +125,7 @@ impl WebRepository {
     }
 
     /// Gets a user config by world name and account ID.
-    pub async fn get_user_config(
-        &self,
-        world_name: &str,
-        account_id: u32,
-    ) -> DbResult<Option<UserConfig>> {
+    pub async fn get_user_config(&self, world_name: &str, account_id: u32) -> DbResult<Option<UserConfig>> {
         let config = query_as::<_, UserConfig>(
             "SELECT `world_name`, `account_id`, `data` FROM `user_configs` WHERE `world_name` = ? AND `account_id` = ?",
         )

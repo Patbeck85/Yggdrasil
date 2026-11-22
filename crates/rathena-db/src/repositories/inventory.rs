@@ -75,8 +75,8 @@ impl InventoryRepository {
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
         )
-        .bind(item.char_id as i64)
-        .bind(item.nameid as i64)
+        .bind(item.char_id.cast_signed())
+        .bind(item.nameid.cast_signed())
         .bind(item.amount as i64)
         .bind(item.equip as i64)
         .bind(item.identify as i64)
@@ -86,9 +86,9 @@ impl InventoryRepository {
         .bind(item.card1 as i64)
         .bind(item.card2 as i64)
         .bind(item.card3 as i64)
-        .bind(item.expire_time as i64)
+        .bind(item.expire_time.cast_signed())
         .bind(item.bound as i64)
-        .bind(item.unique_id as i64)
+        .bind(item.unique_id.cast_signed())
         .bind(item.favorite as i64)
         .bind(item.enchantgrade as i64)
         .execute(&self.pool.inner)
@@ -109,7 +109,7 @@ impl InventoryRepository {
             WHERE `id` = ?
             "#,
         )
-        .bind(id as i64)
+        .bind(id.cast_signed())
         .fetch_optional(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -129,7 +129,7 @@ impl InventoryRepository {
             ORDER BY `id` ASC
             "#,
         )
-        .bind(char_id as i64)
+        .bind(char_id.cast_signed())
         .fetch_all(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -138,11 +138,7 @@ impl InventoryRepository {
     }
 
     /// Finds inventory items by nameid for a character.
-    pub async fn find_by_char_and_nameid(
-        &self,
-        char_id: u64,
-        nameid: u32,
-    ) -> DbResult<Vec<InventoryItem>> {
+    pub async fn find_by_char_and_nameid(&self, char_id: u64, nameid: u32) -> DbResult<Vec<InventoryItem>> {
         let items = query_as::<_, InventoryItem>(
             r#"
             SELECT `id`, `char_id`, `nameid`, `amount`, `equip`, `identify`, `refine`,
@@ -153,8 +149,8 @@ impl InventoryRepository {
             ORDER BY `id` ASC
             "#,
         )
-        .bind(char_id as i64)
-        .bind(nameid as i64)
+        .bind(char_id.cast_signed())
+        .bind(nameid.cast_signed())
         .fetch_all(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -164,9 +160,9 @@ impl InventoryRepository {
 
     /// Updates item amount.
     pub async fn update_amount(&self, id: u64, amount: i32) -> DbResult<bool> {
-        let result = query("UPDATE `inventory` SET `amount` = ? WHERE `id` = ?",)
+        let result = query("UPDATE `inventory` SET `amount` = ? WHERE `id` = ?")
             .bind(amount as i64)
-            .bind(id as i64)
+            .bind(id.cast_signed())
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -176,9 +172,9 @@ impl InventoryRepository {
 
     /// Updates item equip status.
     pub async fn update_equip(&self, id: u64, equip: u8) -> DbResult<bool> {
-        let result = query("UPDATE `inventory` SET `equip` = ? WHERE `id` = ?",)
+        let result = query("UPDATE `inventory` SET `equip` = ? WHERE `id` = ?")
             .bind(equip as i64)
-            .bind(id as i64)
+            .bind(id.cast_signed())
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -188,9 +184,9 @@ impl InventoryRepository {
 
     /// Updates item refine level.
     pub async fn update_refine(&self, id: u64, refine: u8) -> DbResult<bool> {
-        let result = query("UPDATE `inventory` SET `refine` = ? WHERE `id` = ?",)
+        let result = query("UPDATE `inventory` SET `refine` = ? WHERE `id` = ?")
             .bind(refine as i64)
-            .bind(id as i64)
+            .bind(id.cast_signed())
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -199,34 +195,25 @@ impl InventoryRepository {
     }
 
     /// Updates item cards.
-    pub async fn update_cards(
-        &self,
-        id: u64,
-        card0: i16,
-        card1: i16,
-        card2: i16,
-        card3: i16,
-    ) -> DbResult<bool> {
-        let result = query(
-            "UPDATE `inventory` SET `card0` = ?, `card1` = ?, `card2` = ?, `card3` = ? WHERE `id` = ?",
-        )
-        .bind(card0 as i64)
-        .bind(card1 as i64)
-        .bind(card2 as i64)
-        .bind(card3 as i64)
-        .bind(id as i64)
-        .execute(&self.pool.inner)
-        .await
-        .map_err(|e| DbError::Query(e.to_string()))?;
+    pub async fn update_cards(&self, id: u64, card0: i16, card1: i16, card2: i16, card3: i16) -> DbResult<bool> {
+        let result = query("UPDATE `inventory` SET `card0` = ?, `card1` = ?, `card2` = ?, `card3` = ? WHERE `id` = ?")
+            .bind(card0 as i64)
+            .bind(card1 as i64)
+            .bind(card2 as i64)
+            .bind(card3 as i64)
+            .bind(id.cast_signed())
+            .execute(&self.pool.inner)
+            .await
+            .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(result.rows_affected() > 0)
     }
 
     /// Updates item expire time.
     pub async fn update_expire_time(&self, id: u64, expire_time: u64) -> DbResult<bool> {
-        let result = query("UPDATE `inventory` SET `expire_time` = ? WHERE `id` = ?",)
-            .bind(expire_time as i64)
-            .bind(id as i64)
+        let result = query("UPDATE `inventory` SET `expire_time` = ? WHERE `id` = ?")
+            .bind(expire_time.cast_signed())
+            .bind(id.cast_signed())
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -236,9 +223,9 @@ impl InventoryRepository {
 
     /// Updates item bound status.
     pub async fn update_bound(&self, id: u64, bound: u8) -> DbResult<bool> {
-        let result = query("UPDATE `inventory` SET `bound` = ? WHERE `id` = ?",)
+        let result = query("UPDATE `inventory` SET `bound` = ? WHERE `id` = ?")
             .bind(bound as i64)
-            .bind(id as i64)
+            .bind(id.cast_signed())
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -248,9 +235,9 @@ impl InventoryRepository {
 
     /// Updates item favorite status.
     pub async fn update_favorite(&self, id: u64, favorite: u8) -> DbResult<bool> {
-        let result = query("UPDATE `inventory` SET `favorite` = ? WHERE `id` = ?",)
+        let result = query("UPDATE `inventory` SET `favorite` = ? WHERE `id` = ?")
             .bind(favorite as i64)
-            .bind(id as i64)
+            .bind(id.cast_signed())
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -260,9 +247,9 @@ impl InventoryRepository {
 
     /// Updates item enchant grade.
     pub async fn update_enchantgrade(&self, id: u64, enchantgrade: u8) -> DbResult<bool> {
-        let result = query("UPDATE `inventory` SET `enchantgrade` = ? WHERE `id` = ?",)
+        let result = query("UPDATE `inventory` SET `enchantgrade` = ? WHERE `id` = ?")
             .bind(enchantgrade as i64)
-            .bind(id as i64)
+            .bind(id.cast_signed())
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -272,8 +259,8 @@ impl InventoryRepository {
 
     /// Deletes an inventory item.
     pub async fn delete(&self, id: u64) -> DbResult<bool> {
-        let result = query("DELETE FROM `inventory` WHERE `id` = ?",)
-            .bind(id as i64)
+        let result = query("DELETE FROM `inventory` WHERE `id` = ?")
+            .bind(id.cast_signed())
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -283,8 +270,8 @@ impl InventoryRepository {
 
     /// Deletes all inventory items for a character.
     pub async fn delete_by_char(&self, char_id: u64) -> DbResult<u64> {
-        let result = query("DELETE FROM `inventory` WHERE `char_id` = ?",)
-            .bind(char_id as i64)
+        let result = query("DELETE FROM `inventory` WHERE `char_id` = ?")
+            .bind(char_id.cast_signed())
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -294,8 +281,8 @@ impl InventoryRepository {
 
     /// Counts inventory items for a character.
     pub async fn count_by_char(&self, char_id: u64) -> DbResult<u64> {
-        let row = query("SELECT COUNT(*) as count FROM `inventory` WHERE `char_id` = ?",)
-            .bind(char_id as i64)
+        let row = query("SELECT COUNT(*) as count FROM `inventory` WHERE `char_id` = ?")
+            .bind(char_id.cast_signed())
             .fetch_one(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;

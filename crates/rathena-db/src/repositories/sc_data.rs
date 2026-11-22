@@ -150,7 +150,7 @@ impl ScDataRepository {
     }
 
     /// Updates a status change's tick and values by char_id + type.
-    pub async fn update(&self, char_id: u32, type_: u16, tick: i64, val1: i32, val2: i32, val3: i32, val4: i32) -> DbResult<bool> {
+    pub async fn update(&self, sc: &NewStatusChange) -> DbResult<bool> {
         let result = self
             .pool
             .query_with_retry(|| {
@@ -159,13 +159,13 @@ impl ScDataRepository {
                     query(
                         "UPDATE `sc_data` SET `tick` = ?, `val1` = ?, `val2` = ?, `val3` = ?, `val4` = ? WHERE `char_id` = ? AND `type` = ?",
                     )
-                    .bind(tick)
-                    .bind(val1)
-                    .bind(val2)
-                    .bind(val3)
-                    .bind(val4)
-                    .bind(char_id)
-                    .bind(type_)
+                    .bind(sc.tick)
+                    .bind(sc.val1)
+                    .bind(sc.val2)
+                    .bind(sc.val3)
+                    .bind(sc.val4)
+                    .bind(sc.char_id)
+                    .bind(sc.r#type)
                     .execute(p)
                     .await
                     .map_err(|e| DbError::Query(e.to_string()))
@@ -222,14 +222,12 @@ impl ScDataRepository {
             .query_with_retry(|| {
                 let p = self.pool.pool();
                 async move {
-                    query(
-                        "DELETE FROM `sc_data` WHERE `char_id` = ? AND `type` = ?",
-                    )
-                    .bind(char_id)
-                    .bind(type_)
-                    .execute(p)
-                    .await
-                    .map_err(|e| DbError::Query(e.to_string()))
+                    query("DELETE FROM `sc_data` WHERE `char_id` = ? AND `type` = ?")
+                        .bind(char_id)
+                        .bind(type_)
+                        .execute(p)
+                        .await
+                        .map_err(|e| DbError::Query(e.to_string()))
                 }
             })
             .await?;
@@ -272,8 +270,7 @@ impl ScDataRepository {
             })
             .await?;
 
-        u64::try_from(row.count)
-            .map_err(|e| DbError::Query(format!("Count conversion failed: {e}")))
+        u64::try_from(row.count).map_err(|e| DbError::Query(format!("Count conversion failed: {e}")))
     }
 
     /// Inserts or updates a status change (upsert by char_id + type).
@@ -281,16 +278,7 @@ impl ScDataRepository {
         let existing = self.find_by_char_and_type(sc.char_id, sc.r#type).await?;
 
         if let Some(existing_sc) = existing {
-            self.update(
-                existing_sc.char_id,
-                existing_sc.r#type,
-                sc.tick,
-                sc.val1,
-                sc.val2,
-                sc.val3,
-                sc.val4,
-            )
-            .await?;
+            self.update(sc).await?;
             Ok(existing_sc.char_id as u64)
         } else {
             self.insert(sc).await

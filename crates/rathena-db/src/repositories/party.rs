@@ -51,16 +51,16 @@ impl PartyRepository {
             "#,
         )
         .bind(&party.name)
-        .bind(party.leader_id as i64)
-        .bind(party.leader_char as i64)
-        .bind(party.exp as i64)
+        .bind(party.leader_id)
+        .bind(party.leader_char)
+        .bind(party.exp.cast_signed())
         .bind(party.item as i64)
         .execute(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
 
-        let id = u32::try_from(result.last_insert_id())
-            .map_err(|e| DbError::Query(format!("party_id overflow: {e}")))?;
+        let id =
+            u32::try_from(result.last_insert_id()).map_err(|e| DbError::Query(format!("party_id overflow: {e}")))?;
         Ok(id)
     }
 
@@ -69,7 +69,7 @@ impl PartyRepository {
         let party = query_as::<_, Party>(
             "SELECT `party_id`, `name`, `exp`, `item`, `leader_id`, `leader_char` FROM `party` WHERE `party_id` = ?",
         )
-        .bind(party_id as i64)
+        .bind(party_id.cast_signed())
         .fetch_optional(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -95,7 +95,10 @@ impl PartyRepository {
         let party = query_as::<_, Party>(
             "SELECT `party_id`, `name`, `exp`, `item`, `leader_id`, `leader_char` FROM `party` WHERE `leader_id` = ?",
         )
-        .bind(leader_id as i64)
+        .bind({
+            let val_2 = i64::try_from(leader_id).map_err(|e| DbError::Query(format!("leader_id overflow: {e}")))?;
+            val_2
+        })
         .fetch_optional(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -105,24 +108,25 @@ impl PartyRepository {
 
     /// Updates party exp and item flags.
     pub async fn update_exp_item(&self, party_id: u32, exp: u8, item: u8) -> DbResult<bool> {
-        let result = query(
-            "UPDATE `party` SET `exp` = ?, `item` = ? WHERE `party_id` = ?",
-        )
-        .bind(exp as i64)
-        .bind(item as i64)
-        .bind(party_id as i64)
-        .execute(&self.pool.inner)
-        .await
-        .map_err(|e| DbError::Query(e.to_string()))?;
+        let result = query("UPDATE `party` SET `exp` = ?, `item` = ? WHERE `party_id` = ?")
+            .bind(exp.cast_signed())
+            .bind(item as i64)
+            .bind(party_id.cast_signed())
+            .execute(&self.pool.inner)
+            .await
+            .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(result.rows_affected() > 0)
     }
 
     /// Updates party leader.
     pub async fn update_leader(&self, party_id: u32, leader_id: u64) -> DbResult<bool> {
-        let result = query("UPDATE `party` SET `leader_id` = ? WHERE `party_id` = ?",)
-            .bind(leader_id as i64)
-            .bind(party_id as i64)
+        let result = query("UPDATE `party` SET `leader_id` = ? WHERE `party_id` = ?")
+            .bind({
+                let val_3 = i64::try_from(leader_id).map_err(|e| DbError::Query(format!("leader_id overflow: {e}")))?;
+                val_3
+            })
+            .bind(party_id.cast_signed())
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -132,8 +136,8 @@ impl PartyRepository {
 
     /// Deletes a party.
     pub async fn delete(&self, party_id: u32) -> DbResult<bool> {
-        let result = query("DELETE FROM `party` WHERE `party_id` = ?",)
-            .bind(party_id as i64)
+        let result = query("DELETE FROM `party` WHERE `party_id` = ?")
+            .bind(party_id.cast_signed())
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
