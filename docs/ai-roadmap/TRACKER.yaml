@@ -23,8 +23,9 @@ remediation_plan:
   - id: "REM-2"
     phase: 12
     title: "WP-3.2: Complete 1,744 opcode registry in lengths.rs with Fixed/Variable framing + SRPacketR2 parity vs rodecomp-ref"
-    status: "in_progress"
-    blocked_reason: "query! macro compile-time checking issues with ON DUPLICATE KEY UPDATE; count functions need fix; web module commented out"
+    status: "done"
+    blocked_reason: null
+    commit_sha: "7315ddd"
   - id: "REM-3"
     phase: 12
     title: "WP-8.6: Complete SkillBehavior logic in skill_factory.rs vs skill_db.yml (generic fallback)"
