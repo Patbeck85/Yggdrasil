@@ -10,15 +10,15 @@ pub struct InventoryItem {
     pub id: u64,
     pub char_id: u64,
     pub nameid: u32,
-    pub amount: i32,
+    pub amount: u32,
     pub equip: u8,
-    pub identify: u8,
+    pub identify: i16,
     pub refine: u8,
     pub attribute: u8,
-    pub card0: i16,
-    pub card1: i16,
-    pub card2: i16,
-    pub card3: i16,
+    pub card0: u32,
+    pub card1: u32,
+    pub card2: u32,
+    pub card3: u32,
     pub option_id0: i16,
     pub option_val0: i16,
     pub option_parm0: i8,
@@ -47,15 +47,15 @@ pub struct InventoryItem {
 pub struct NewInventoryItem {
     pub char_id: u64,
     pub nameid: u32,
-    pub amount: i32,
+    pub amount: u32,
     pub equip: u8,
-    pub identify: u8,
+    pub identify: i16,
     pub refine: u8,
     pub attribute: u8,
-    pub card0: i16,
-    pub card1: i16,
-    pub card2: i16,
-    pub card3: i16,
+    pub card0: u32,
+    pub card1: u32,
+    pub card2: u32,
+    pub card3: u32,
     pub option_id0: i16,
     pub option_val0: i16,
     pub option_parm0: i8,
@@ -109,12 +109,12 @@ impl InventoryRepository {
                 `option_id3`, `option_val3`, `option_parm3`,
                 `option_id4`, `option_val4`, `option_parm4`,
                 `expire_time`, `bound`, `unique_id`, `favorite`, `equip_switch`, `enchantgrade`
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
         )
         .bind(item.char_id.cast_signed())
         .bind(item.nameid.cast_signed())
-        .bind(item.amount as i64)
+        .bind(item.amount.cast_signed())
         .bind(item.equip as i64)
         .bind(item.identify as i64)
         .bind(item.refine as i64)
@@ -227,9 +227,9 @@ impl InventoryRepository {
     }
 
     /// Updates item amount.
-    pub async fn update_amount(&self, id: u64, amount: i32) -> DbResult<bool> {
+    pub async fn update_amount(&self, id: u64, amount: u32) -> DbResult<bool> {
         let result = query("UPDATE `inventory` SET `amount` = ? WHERE `id` = ?")
-            .bind(amount as i64)
+            .bind(amount.cast_signed())
             .bind(id.cast_signed())
             .execute(&self.pool.inner)
             .await

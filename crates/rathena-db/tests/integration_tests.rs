@@ -999,17 +999,17 @@ async fn hotkey_crud() {
 
     let hotkey = NewHotkey {
         char_id,
-        idx: 0,
-        skill_id: 1,
+        hotkey: 0,
+        itemskill_id: 1,
         type_: 0,
-        item_id: 0,
+        skill_lvl: 0,
     };
     let result = repo.upsert(&hotkey).await.expect("upsert failed");
     assert!(result);
 
     let found = repo.find(char_id, 0).await.expect("find failed");
     assert!(found.is_some());
-    assert_eq!(found.unwrap().skill_id, 1);
+    assert_eq!(found.unwrap().itemskill_id, 1);
 
     let all = repo.find_all(char_id).await.expect("find_all failed");
     assert_eq!(all.len(), 1);
@@ -1018,7 +1018,7 @@ async fn hotkey_crud() {
     assert!(updated);
 
     let found2 = repo.find(char_id, 0).await.expect("find 2 failed");
-    assert_eq!(found2.unwrap().skill_id, 5);
+    assert_eq!(found2.unwrap().itemskill_id, 5);
 
     let deleted = repo.delete(char_id, 0).await.expect("delete failed");
     assert!(deleted);

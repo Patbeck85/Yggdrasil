@@ -206,20 +206,14 @@ impl GuildRepository {
     }
 
     /// Updates guild messages.
-    pub async fn update_mes(
-        &self,
-        guild_id: u32,
-        mes1: &str,
-        mes2: &str,
-    ) -> DbResult<bool> {
-        let result =
-            query("UPDATE `guild` SET `mes1` = ?, `mes2` = ? WHERE `guild_id` = ?")
-                .bind(mes1)
-                .bind(mes2)
-                .bind(guild_id.cast_signed())
-                .execute(&self.pool.inner)
-                .await
-                .map_err(|e| DbError::Query(e.to_string()))?;
+    pub async fn update_mes(&self, guild_id: u32, mes1: &str, mes2: &str) -> DbResult<bool> {
+        let result = query("UPDATE `guild` SET `mes1` = ?, `mes2` = ? WHERE `guild_id` = ?")
+            .bind(mes1)
+            .bind(mes2)
+            .bind(guild_id.cast_signed())
+            .execute(&self.pool.inner)
+            .await
+            .map_err(|e| DbError::Query(e.to_string()))?;
 
         Ok(result.rows_affected() > 0)
     }
@@ -326,11 +320,9 @@ impl GuildRepository {
     pub async fn list(&self, limit: u32, offset: u32) -> DbResult<Vec<Guild>> {
         let guilds = query_as::<_, Guild>(
             r#"
-            SELECT `guild_id`, `name`, `guild_lv`, `connect_member`, `max_member`,
-                   `average_lv`, `exp`, `next_exp`, `skill_point`, `mes`, `mes1`, `mes2`,
-                   `mes3`, `mes4`, `emblem_id`, `emblem_len`, `emblem_data`, `master`,
-                   `castle_id`, `guild_alliance`, `airship`, `insignia`, `insignia_len`,
-                   `insignia_data`
+            SELECT `guild_id`, `name`, `char_id`, `master`, `guild_lv`, `connect_member`, `max_member`,
+                   `average_lv`, `exp`, `next_exp`, `skill_point`, `mes1`, `mes2`,
+                   `emblem_len`, `emblem_id`, `emblem_data`, `last_master_change`
             FROM `guild`
             ORDER BY `guild_id` DESC
             LIMIT ? OFFSET ?

@@ -65,7 +65,7 @@ pub struct Character {
     pub save_x: u16,
     pub save_y: u16,
     pub partner_id: u32,
-    pub online: u8,
+    pub online: i8,
     pub father: u32,
     pub mother: u32,
     pub child: u32,
@@ -83,7 +83,7 @@ pub struct Character {
     pub last_login: Option<NaiveDateTime>,
     pub title_id: u32,
     pub show_equip: u16,
-    pub inventory_slots: u16,
+    pub inventory_slots: i16,
     pub body_direction: u8,
     pub disable_call: u16,
     pub disable_partyinvite: u8,
@@ -149,7 +149,7 @@ pub struct NewCharacter {
     pub save_x: u16,
     pub save_y: u16,
     pub partner_id: u32,
-    pub online: u8,
+    pub online: i8,
     pub father: u32,
     pub mother: u32,
     pub child: u32,
@@ -167,7 +167,7 @@ pub struct NewCharacter {
     pub last_login: Option<NaiveDateTime>,
     pub title_id: u32,
     pub show_equip: u16,
-    pub inventory_slots: u16,
+    pub inventory_slots: i16,
     pub body_direction: u8,
     pub disable_call: u16,
     pub disable_partyinvite: u8,
@@ -208,7 +208,7 @@ impl CharacterRepository {
                 `sex`, `hotkey_rowshift`, `hotkey_rowshift2`, `clan_id`,
                 `last_login`, `title_id`, `show_equip`,
                 `inventory_slots`, `body_direction`, `disable_call`, `disable_partyinvite`, `disable_showcostumes`
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
         )
         .bind(character.account_id.cast_signed())
@@ -300,7 +300,7 @@ impl CharacterRepository {
     pub async fn find_by_id(&self, char_id: u64) -> DbResult<Option<Character>> {
         let character = query_as::<_, Character>(
             r#"
-            SELECT `char_id`, `account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`,
+            SELECT `char_id`, `account_id`, CAST(`char_num` AS UNSIGNED) AS `char_num`, `name`, `class`, `base_level`, `job_level`,
                    `base_exp`, `job_exp`, `zeny`, `str`, `agi`, `vit`, `int`, `dex`, `luk`,
                    `pow`, `sta`, `wis`, `spl`, `con`, `crt`,
                    `max_hp`, `hp`, `max_sp`, `sp`, `max_ap`, `ap`,
@@ -314,7 +314,7 @@ impl CharacterRepository {
                    `rename`, `delete_date`, `moves`, `unban_time`, `font`, `uniqueitem_counter`,
                    `sex`, `hotkey_rowshift`, `hotkey_rowshift2`, `clan_id`,
                    `last_login`, `title_id`, `show_equip`,
-                   `inventory_slots`, `body_direction`, `disable_call`, `disable_partyinvite`, `disable_showcostumes`
+                   `inventory_slots`, CAST(`body_direction` AS UNSIGNED) AS `body_direction`, `disable_call`, CAST(`disable_partyinvite` AS UNSIGNED) AS `disable_partyinvite`, CAST(`disable_showcostumes` AS UNSIGNED) AS `disable_showcostumes`
             FROM `char`
             WHERE `char_id` = ?
             "#,
@@ -330,7 +330,7 @@ impl CharacterRepository {
     pub async fn find_by_account(&self, account_id: u32) -> DbResult<Vec<Character>> {
         let characters = query_as::<_, Character>(
             r#"
-            SELECT `char_id`, `account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`,
+            SELECT `char_id`, `account_id`, CAST(`char_num` AS UNSIGNED) AS `char_num`, `name`, `class`, `base_level`, `job_level`,
                    `base_exp`, `job_exp`, `zeny`, `str`, `agi`, `vit`, `int`, `dex`, `luk`,
                    `pow`, `sta`, `wis`, `spl`, `con`, `crt`,
                    `max_hp`, `hp`, `max_sp`, `sp`, `max_ap`, `ap`,
@@ -344,7 +344,7 @@ impl CharacterRepository {
                    `rename`, `delete_date`, `moves`, `unban_time`, `font`, `uniqueitem_counter`,
                    `sex`, `hotkey_rowshift`, `hotkey_rowshift2`, `clan_id`,
                    `last_login`, `title_id`, `show_equip`,
-                   `inventory_slots`, `body_direction`, `disable_call`, `disable_partyinvite`, `disable_showcostumes`
+                   `inventory_slots`, CAST(`body_direction` AS UNSIGNED) AS `body_direction`, `disable_call`, CAST(`disable_partyinvite` AS UNSIGNED) AS `disable_partyinvite`, CAST(`disable_showcostumes` AS UNSIGNED) AS `disable_showcostumes`
             FROM `char`
             WHERE `account_id` = ?
             ORDER BY `char_num` ASC
@@ -361,7 +361,7 @@ impl CharacterRepository {
     pub async fn find_by_name(&self, name: &str) -> DbResult<Option<Character>> {
         let character = query_as::<_, Character>(
             r#"
-            SELECT `char_id`, `account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`,
+            SELECT `char_id`, `account_id`, CAST(`char_num` AS UNSIGNED) AS `char_num`, `name`, `class`, `base_level`, `job_level`,
                    `base_exp`, `job_exp`, `zeny`, `str`, `agi`, `vit`, `int`, `dex`, `luk`,
                    `pow`, `sta`, `wis`, `spl`, `con`, `crt`,
                    `max_hp`, `hp`, `max_sp`, `sp`, `max_ap`, `ap`,
@@ -375,7 +375,7 @@ impl CharacterRepository {
                    `rename`, `delete_date`, `moves`, `unban_time`, `font`, `uniqueitem_counter`,
                    `sex`, `hotkey_rowshift`, `hotkey_rowshift2`, `clan_id`,
                    `last_login`, `title_id`, `show_equip`,
-                   `inventory_slots`, `body_direction`, `disable_call`, `disable_partyinvite`, `disable_showcostumes`
+                   `inventory_slots`, CAST(`body_direction` AS UNSIGNED) AS `body_direction`, `disable_call`, CAST(`disable_partyinvite` AS UNSIGNED) AS `disable_partyinvite`, CAST(`disable_showcostumes` AS UNSIGNED) AS `disable_showcostumes`
             FROM `char`
             WHERE `name` = ?
             "#,
@@ -557,7 +557,7 @@ impl CharacterRepository {
     pub async fn list(&self, limit: u32, offset: u32) -> DbResult<Vec<Character>> {
         let characters = query_as::<_, Character>(
             r#"
-            SELECT `char_id`, `account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`,
+            SELECT `char_id`, `account_id`, CAST(`char_num` AS UNSIGNED) AS `char_num`, `name`, `class`, `base_level`, `job_level`,
                    `base_exp`, `job_exp`, `zeny`, `str`, `agi`, `vit`, `int`, `dex`, `luk`,
                    `pow`, `sta`, `wis`, `spl`, `con`, `crt`,
                    `max_hp`, `hp`, `max_sp`, `sp`, `max_ap`, `ap`,
@@ -571,7 +571,7 @@ impl CharacterRepository {
                    `rename`, `delete_date`, `moves`, `unban_time`, `font`, `uniqueitem_counter`,
                    `sex`, `hotkey_rowshift`, `hotkey_rowshift2`, `clan_id`,
                    `last_login`, `title_id`, `show_equip`,
-                   `inventory_slots`, `body_direction`, `disable_call`, `disable_partyinvite`, `disable_showcostumes`
+                   `inventory_slots`, CAST(`body_direction` AS UNSIGNED) AS `body_direction`, `disable_call`, CAST(`disable_partyinvite` AS UNSIGNED) AS `disable_partyinvite`, CAST(`disable_showcostumes` AS UNSIGNED) AS `disable_showcostumes`
             FROM `char`
             ORDER BY `char_id` DESC
             LIMIT ? OFFSET ?
@@ -599,7 +599,7 @@ impl CharacterRepository {
     pub async fn get_online(&self, limit: u32, offset: u32) -> DbResult<Vec<Character>> {
         let characters = query_as::<_, Character>(
             r#"
-            SELECT `char_id`, `account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`,
+            SELECT `char_id`, `account_id`, CAST(`char_num` AS UNSIGNED) AS `char_num`, `name`, `class`, `base_level`, `job_level`,
                    `base_exp`, `job_exp`, `zeny`, `str`, `agi`, `vit`, `int`, `dex`, `luk`,
                    `pow`, `sta`, `wis`, `spl`, `con`, `crt`,
                    `max_hp`, `hp`, `max_sp`, `sp`, `max_ap`, `ap`,
@@ -613,7 +613,7 @@ impl CharacterRepository {
                    `rename`, `delete_date`, `moves`, `unban_time`, `font`, `uniqueitem_counter`,
                    `sex`, `hotkey_rowshift`, `hotkey_rowshift2`, `clan_id`,
                    `last_login`, `title_id`, `show_equip`,
-                   `inventory_slots`, `body_direction`, `disable_call`, `disable_partyinvite`, `disable_showcostumes`
+                   `inventory_slots`, CAST(`body_direction` AS UNSIGNED) AS `body_direction`, `disable_call`, CAST(`disable_partyinvite` AS UNSIGNED) AS `disable_partyinvite`, CAST(`disable_showcostumes` AS UNSIGNED) AS `disable_showcostumes`
             FROM `char`
             WHERE `online` = 1
             ORDER BY `char_id` DESC
@@ -675,7 +675,7 @@ pub struct CharacterStats {
     pub save_x: u16,
     pub save_y: u16,
     pub partner_id: u64,
-    pub online: u8,
+    pub online: i8,
     pub fame: i32,
     pub rename: u8,
     pub font: u8,
