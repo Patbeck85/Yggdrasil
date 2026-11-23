@@ -46,20 +46,22 @@ fn build_ca_login_body(userid: &str, password: &str) -> Vec<u8> {
 }
 
 async fn send_ca_login(addr: SocketAddr, userid: &str, password: &str) -> Vec<u8> {
-    // std::net::TcpStream mit TCP_NODELAY verwenden, dann zu tokio konvertieren
-    let std_stream =
-        std::net::TcpStream::connect(addr).expect(&format!("Timeout: Verbindung zu {addr} fehlgeschlagen"));
-    std_stream.set_nodelay(true).expect("set_nodelay fehlgeschlagen");
-    let mut stream =
-        tokio::net::TcpStream::from_std(std_stream).expect("Konvertierung zu tokio::net::TcpStream fehlgeschlagen");
+    eprintln!("[char-test] send_ca_login connect -> {addr}");
+    let connect_future = TokioTcpStream::connect(addr);
+    let mut stream = timeout(Duration::from_secs(TIMEOUT_SECS), connect_future)
+        .await
+        .expect(&format!("Timeout: Verbindung zu {addr} fehlgeschlagen"))
+        .expect(&format!("Verbindung zu {addr} fehlgeschlagen"));
+    eprintln!("[char-test] send_ca_login connected -> {addr}");
 
     let body = build_ca_login_body(userid, password);
     let mut wire = BytesMut::new();
     wire.put_slice(&CA_LOGIN.to_le_bytes());
     wire.extend_from_slice(&body);
 
+    eprintln!("[char-test] send_ca_login write_all CA_LOGIN(0x0064) -> {addr}");
     stream.write_all(&wire).await.expect("CA_LOGIN senden fehlgeschlagen");
-    // Antwort: AC_ACCEPT_LOGIN (0x0069, Variable) → [2B ID][2B TotalLen][Body]
+    eprintln!("[char-test] send_ca_login read response <- {addr}");
     let id_bytes = timeout_read_exact(&mut stream, 2).await;
     let len_bytes = timeout_read_exact(&mut stream, 2).await;
     let total_len = u16::from_le_bytes([len_bytes[0], len_bytes[1]]) as usize;
@@ -111,10 +113,12 @@ async fn register_via_hmac(addr: SocketAddr, hmac_key: &[u8]) {
 }
 
 async fn send_ch_enter(addr: SocketAddr, account_id: u32, auth_code: u32) -> Vec<u8> {
+    eprintln!("[char-test] send_ch_enter connect -> {addr} (account_id={account_id}, auth_code={auth_code})");
     let mut stream = timeout(Duration::from_secs(TIMEOUT_SECS), TokioTcpStream::connect(addr))
         .await
         .expect(&format!("Timeout: Verbindung zu Char-Server {addr} fehlgeschlagen"))
         .expect(&format!("Verbindung zu Char-Server {addr} fehlgeschlagen"));
+    eprintln!("[char-test] send_ch_enter connected -> {addr}");
     let mut body = BytesMut::new();
     body.put_u8(0);
     body.put_slice(&account_id.to_le_bytes());
@@ -128,10 +132,12 @@ async fn send_ch_enter(addr: SocketAddr, account_id: u32, auth_code: u32) -> Vec
     wire.put_slice(&CH_ENTER.to_le_bytes());
     wire.extend_from_slice(&body);
 
+    eprintln!("[char-test] send_ch_enter write_all CH_ENTER(0x0065) -> {addr}");
     timeout(Duration::from_secs(TIMEOUT_SECS), stream.write_all(&wire.freeze()))
         .await
         .expect("Timeout: CH_ENTER senden fehlgeschlagen")
         .expect("CH_ENTER senden fehlgeschlagen");
+    eprintln!("[char-test] send_ch_enter read response <- {addr}");
     // Antwort: HC_ACCEPT_ENTER (0x006B, Variable) → [2B ID][2B TotalLen][Body]
     let id_bytes = timeout_read_exact(&mut stream, 2).await;
     let len_bytes = timeout_read_exact(&mut stream, 2).await;
@@ -160,6 +166,9 @@ async fn send_ch_make_char(addr: SocketAddr) -> Vec<u8> {
     body.put_u8(10);
     body.put_u8(10);
     body.put_u8(10);
+    // Fixed(37) verlangt 37 Wire-Byte = [2B ID][35B Body]. Der Struct-Body hat 33 Byte,
+    // also 2 Padding-Byte anhängen (handle_char_make liest nur Body[0..27]).
+    body.extend_from_slice(&[0u8; 2]);
     let mut wire = BytesMut::new();
     wire.put_slice(&CH_MAKE_CHAR.to_le_bytes());
     wire.extend_from_slice(&body);
@@ -189,18 +198,15 @@ async fn send_ch_select_char(addr: SocketAddr, slot: u8) -> Vec<u8> {
         .await
         .expect("Timeout: CH_SELECT_CHAR senden fehlgeschlagen")
         .expect("CH_SELECT_CHAR senden fehlgeschlagen");
-    // Antwort: HC_NOTIFY_ZONESVR (0x0071, Variable) → [2B ID][2B TotalLen][Body]
+    // Antwort: HC_NOTIFY_ZONESVR (0x0071, Fixed(28)) → [2B ID][26B Body], KEIN Längsfeld!
     let id_bytes = timeout_read_exact(&mut stream, 2).await;
-    let len_bytes = timeout_read_exact(&mut stream, 2).await;
-    let total_len = u16::from_le_bytes([len_bytes[0], len_bytes[1]]) as usize;
-    let body = timeout_read_exact(&mut stream, total_len.saturating_sub(4)).await;
+    let body = timeout_read_exact(&mut stream, 28 - 2).await;
     let mut result = id_bytes.to_vec();
-    result.extend_from_slice(&len_bytes);
     result.extend_from_slice(&body);
     result
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn test_login_char_tcp_mariadb_integration() {
     let _ = rathena_common::observability::init_tracing(rathena_common::observability::TracingConfig::default());
     let database_url =
@@ -410,12 +416,13 @@ async fn test_login_char_tcp_mariadb_integration() {
             expiry: ln.expiry,
         }
     };
+    let auth_code = auth_node.login_id1;
     {
         let mut nodes = char_state.auth_nodes.write();
         nodes.insert(account_id, auth_node);
     }
 
-    let response = send_ch_enter(c_c_addr, account_id, 0).await;
+    let response = send_ch_enter(c_c_addr, account_id, auth_code).await;
     let response_id = u16::from_le_bytes([response[0], response[1]]);
     assert_eq!(
         response_id, HC_ACCEPT_ENTER,

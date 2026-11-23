@@ -110,16 +110,21 @@ impl ChEnterPacket {
 }
 
 /// HC_ACCEPT_ENTER (0x006B) - Char Server -> Client: Enter accepted (char list)
+/// RODecomp `AcceptEnterPacket` (LoginMode.cpp:142-148):
+///   [2B id][2B length][CharacterSlotExtension(20B)][3B padding][CharacterInfo[]]
+/// Es gibt KEIN `char_count: u8`-Feld; die Anzahl ergibt sich aus
+/// (length - 27) / sizeof(CharacterInfo).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(C, packed)]
 pub struct HcAcceptEnterPacket {
     pub header: PacketHeader,
-    pub char_count: u8,
 }
 
 impl HcAcceptEnterPacket {
     pub const PACKET_ID: u16 = 0x006B;
-    pub const HEADER_LEN: u16 = 5;
+    /// Wire-Header besteht nur aus id + length = 4 Byte. Danach folgen 20B Extension
+    /// + 3B Padding, erst dann das CharacterInfo-Array.
+    pub const HEADER_LEN: u16 = 4;
 }
 
 /// HC_ACCEPT_ENTER2 (0x082D) - Char Server -> Client: Enter accepted (extended)
@@ -169,16 +174,20 @@ impl HcRefuseEnterPacket {
 }
 
 /// HC_NOTIFY_ZONESVR (0x0071) - Char Server -> Client: Notify zone servers
+/// RODecomp `NotifyZoneServerPacket` (LoginMode.cpp:1461-1467):
+///   [2B id=0x0071][4B gid][16B mapName][4B ip][2B port] = 28 Byte, FIXED, KEIN Längenfeld.
+/// Es gibt KEIN `count`-Feld; genau ein Zone-Server-Eintrag wird gesendet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(C, packed)]
 pub struct HcNotifyZonesvrPacket {
     pub header: PacketHeader,
-    pub count: u16,
 }
 
 impl HcNotifyZonesvrPacket {
     pub const PACKET_ID: u16 = 0x0071;
-    pub const HEADER_LEN: u16 = 6;
+    /// Wire-Header ist nur die 2B-ID (Fixed-Paket hat kein Längenfeld auf dem Wire);
+    /// Body = 26 Byte (gid+mapName+ip+port), Gesamtpaket 28 Byte.
+    pub const HEADER_LEN: u16 = 4;
 }
 
 /// CH_SELECT_CHAR (0x0066) - Client -> Char Server: Select character
@@ -538,7 +547,7 @@ mod tests {
 
     #[test]
     fn hc_accept_enter_header_size() {
-        assert_eq!(std::mem::size_of::<HcAcceptEnterPacket>(), 5);
+        assert_eq!(std::mem::size_of::<HcAcceptEnterPacket>(), 4);
     }
 
     #[test]

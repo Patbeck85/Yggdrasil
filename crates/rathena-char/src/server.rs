@@ -337,13 +337,17 @@ fn serialize_character_info(info: &CharacterInfo, body: &mut bytes::BytesMut) {
     body.put_slice(&info._padding);
 }
 
-/// HC_ACCEPT_ENTER (0x006B, Variable) — echte Wire-Format:
-/// Body = [char_count: u8][CharacterInfo × char_count].
-/// `encode_s2c` fügt [2B ID][2B TotalLen] hinzu — kein doppelter Header.
+/// HC_ACCEPT_ENTER (0x006B, Variable) — RODecomp `AcceptEnterPacket`
+/// (vendor/rodecomp-ref/Source/Client/Mode/LoginMode.cpp:142-148, Dispatcher :2339):
+///   [2B id][2B length][CharacterSlotExtension: 20B][Padding: 3B][CharacterInfo × N]
+/// Der Client leitet die Charakter-Anzahl als (length - 27) / sizeof(CharacterInfo) ab.
+/// Es gibt KEIN `char_count: u8`-Byte. `encode_s2c` fügt [2B ID][2B TotalLen] hinzu.
 fn encode_hc_accept_enter(characters: &[CharacterInfo]) -> Vec<u8> {
-    let char_count = characters.len() as u8;
     let mut body = bytes::BytesMut::new();
-    body.put_u8(char_count);
+    // CharacterSlotExtension (20 Byte, RODecomp: padding_0000, code, time1, time2, padding_000D)
+    body.put_slice(&[0u8; 20]);
+    // padding_0018[3]
+    body.put_slice(&[0u8; 3]);
     for char_info in characters {
         serialize_character_info(char_info, &mut body);
     }
@@ -423,21 +427,25 @@ fn character_to_char_info(c: &rathena_db::repositories::Character) -> CharacterI
     }
 }
 
+/// HC_NOTIFY_ZONESVR (0x0071, Fixed(28)) — RODecomp `NotifyZoneServerPacket`
+/// (LoginMode.cpp:1461-1467):
+///   [2B id=0x0071][4B gid][16B mapName][4B ip][2B port] = 28 Byte, KEIN Längenfeld, ein Eintrag.
+/// `encode_s2c` fügt bei Fixed nur [2B ID] hinzu — Body = [gid][mapName][ip][port] = 26 Byte.
 fn encode_hc_notify_zonesvr(servers: &[(String, u16)]) -> Vec<u8> {
+    // RODecomp sendet exakt einen Zone-Server-Eintrag als Fixed-28-Paket.
+    let (map_name, port) = servers
+        .first()
+        .cloned()
+        .unwrap_or_else(|| ("prontera.gat".to_string(), 5121));
     let mut body = bytes::BytesMut::new();
-    body.put_u16_le(servers.len() as u16);
-    for (map_name, port) in servers {
-        let mut map_bytes = [0u8; 16];
-        let mb = map_name.as_bytes();
-        let len = mb.len().min(15);
-        map_bytes[..len].copy_from_slice(&mb[..len]);
-        body.put_u16_le(1);
-        body.put_slice(&[0u8; 4]);
-        body.put_u16_le(*port);
-        body.put_slice(&map_bytes);
-        body.put_u16_le(0);
-        body.put_u16_le(100);
-    }
+    body.put_u32_le(1); // gid
+    let mut map_bytes = [0u8; 16];
+    let mb = map_name.as_bytes();
+    let m = mb.len().min(15);
+    map_bytes[..m].copy_from_slice(&mb[..m]);
+    body.put_slice(&map_bytes);
+    body.put_u32_le(0); // ip (Client verbindet sich über mapName, nicht über Roh-IP)
+    body.put_u16_le(port);
     let encoder = PacketEncoder::new();
     encoder
         .encode_s2c(HcNotifyZonesvrPacket::PACKET_ID, &body.freeze())
