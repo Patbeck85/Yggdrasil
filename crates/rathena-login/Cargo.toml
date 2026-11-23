@@ -26,5 +26,6 @@ md5 = "0.7"
 hmac = "0.12"
 sha2 = "0.10"
 byteorder = "1.5"
+tokio-util = { version = "0.7" }
 axum = { version = "0.7", features = ["macros"] }
 serde_json = "1"

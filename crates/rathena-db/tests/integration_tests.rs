@@ -13,7 +13,7 @@ use std::time::Duration;
 use uuid::Uuid;
 
 fn test_db_url() -> String {
-    std::env::var("DATABASE_URL").unwrap_or_else(|_| "mysql://root:***@localhost:3306/rathena_test".to_string())
+    std::env::var("DATABASE_URL").expect("DATABASE_URL must be set")
 }
 
 async fn test_pool() -> rathena_db::ResilientPool {

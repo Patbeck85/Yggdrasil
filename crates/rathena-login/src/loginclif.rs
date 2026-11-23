@@ -459,7 +459,7 @@ impl LoginClifHandler {
 
         // Success!
         session.account_id = account.account_id;
-        session.sex = char::from(account.sex);
+        session.sex = account.sex.chars().next().unwrap_or('M');
         session.login_id1 = rand::random();
         session.login_id2 = rand::random();
         session.web_auth_token = account.web_auth_token.clone();

@@ -5,7 +5,7 @@
 
 use crate::{
     shared::{CharServerSession, OnlineLoginData, SharedLoginState},
-    AccountReg2Service, AccountRepository, AuthResult, LoginLogService, LoginServerConfig, Sex, SqlAccountRepository,
+    AccountReg2Service, AccountRepository, AuthResult, LoginLogService, LoginServerConfig, SqlAccountRepository,
 };
 use bytes::{Buf, BufMut, BytesMut};
 use rathena_common::crypto::auth_hash::{md5_digest, verify_md5_hex};
@@ -278,7 +278,7 @@ impl LoginCharHandler {
         }
 
         // Must be server account (sex = 'S')
-        if account.sex != Sex::Server {
+        if account.sex != "S" {
             return Ok(false);
         }
 
@@ -814,7 +814,7 @@ impl LoginCharHandler {
             }
         };
 
-        if account.sex == Sex::Server {
+        if account.sex == "S" {
             warn!(
                 "Char server {}: cannot change sex of server account {}",
                 server_id, account_id
@@ -822,17 +822,13 @@ impl LoginCharHandler {
             return Ok(vec![]);
         }
 
-        let new_sex = if account.sex == Sex::Male {
-            Sex::Female
-        } else {
-            Sex::Male
-        };
+        let new_sex = if account.sex == "M" { "F" } else { "M" };
         info!(
             "Char server {}: account {} sex change: {} -> {}",
             server_id, account_id, account.sex, new_sex
         );
 
-        account.sex = new_sex;
+        account.sex = new_sex.to_string();
         self.account_repo.save(&account, false).await.ok();
 
         // Broadcast sex change (0x2723)
@@ -840,7 +836,7 @@ impl LoginCharHandler {
         buf.put_u16_le(0x2723);
         buf.put_u16_le(7);
         buf.put_u32_le(account_id);
-        buf.put_u8(new_sex as u8);
+        buf.put_u8(new_sex.as_bytes()[0]);
         self.broadcast_to_char_servers(buf.freeze().to_vec()).await.ok();
 
         Ok(vec![])

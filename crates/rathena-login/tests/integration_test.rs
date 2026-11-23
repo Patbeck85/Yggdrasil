@@ -1,25 +1,38 @@
-//! Integrationstest für rathena-login (REM-4.1).
+//! Integrationstest für rathena-login (realer TCP + MariaDB Flow).
 //!
-//! Testet:
-//! - MariaDB-Verbindung auf Port 3306 (DATABASE_URL)
-//! - CA_LOGIN (0x0064) Paket-Kodierung -> AC_ACCEPT_LOGIN (0x0069) / AC_REFUSE_LOGIN (0x006A)
-//! - HMAC-Char-Server-Registrierung auf Inter-Server-Port
-//! - Ephemere Ports
+//! Flow:
+//! A: DATABASE_URL laden -> ResilientPool + SqlAccountRepository
+//! B: Test-Account in MariaDB anlegen (sex="M", state=0, bekanntes Passwort)
+//! C: start_login_listeners(...) -> (c_addr, i_addr)
+//! D: Char-Server per HMAC auf Inter-Server-Port registrieren
+//! E: CA_LOGIN mit korrektem Passwort -> AC_ACCEPT_LOGIN (0x0069)
+//! F: CA_LOGIN mit falschem Passwort -> AC_REFUSE_LOGIN (0x006A)
+//! G: cancel.cancel() + Test-Account loeschen
 //!
-//! Wird ohne #[ignore] übersprungen, wenn keine DATABASE_URL gesetzt oder MariaDB nicht erreichbar ist.
+//! Erfordert DATABASE_URL Umgebungsvariable (MariaDB auf Port 3306).
+//! Scheitert hart, wenn keine DB verfügbar ist (kein #[ignore], kein stiller Return!).
+
+#![allow(clippy::expect_fun_call, clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 
 use bytes::{BufMut, BytesMut};
-use rathena_common::crypto::auth_hash::md5_hex;
-use rathena_protocol::codec::PacketEncoder;
-use rathena_protocol::login_char_packets::{AcAcceptLoginPacket, AcRefuseLoginPacket, CaLoginPacket};
-use std::net::TcpListener;
+use hmac::{Hmac, Mac};
+use rathena_db::PoolBuilder;
+use rathena_login::server::{build_login_state, start_login_listeners, LoginConfigYaml};
+use sha2::Sha256;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream as TokioTcpStream;
+use tokio::time::timeout;
+use tokio_util::sync::CancellationToken;
 
-#[allow(dead_code)]
+type HmacSha256 = Hmac<Sha256>;
+
 const CA_LOGIN: u16 = 0x0064;
-#[allow(dead_code)]
 const AC_ACCEPT_LOGIN: u16 = 0x0069;
-#[allow(dead_code)]
 const AC_REFUSE_LOGIN: u16 = 0x006A;
+const TIMEOUT_SECS: u64 = 10;
 
 /// Baut ein CA_LOGIN (0x0064) Paket Body: version(4) + client_type(1) + account_name[23] + password[23]
 fn build_ca_login_body(userid: &str, password: &str) -> Vec<u8> {
@@ -32,161 +45,231 @@ fn build_ca_login_body(userid: &str, password: &str) -> Vec<u8> {
     let mut pass = [0u8; 23];
     pass[..password.len().min(23)].copy_from_slice(password.as_bytes());
     body.put_slice(&pass);
+    body.extend_from_slice(&[0u8; 2]); // Pad to 53 body bytes (Fixed(55) in C2S registry expects 53 body bytes for [2B ID][Body] wire format)
     body.freeze().to_vec()
+}
+
+/// Sendet CA_LOGIN über Tokio-TcpStream mit Timeout und liest die Antwortpakete zurück
+async fn send_ca_login(addr: SocketAddr, userid: &str, password: &str) -> Vec<u8> {
+    let connect_future = TokioTcpStream::connect(addr);
+    let mut stream = timeout(Duration::from_secs(TIMEOUT_SECS), connect_future)
+        .await
+        .expect(&format!("Timeout: Verbindung zu {addr} fehlgeschlagen"))
+        .expect(&format!("Verbindung zu {addr} fehlgeschlagen"));
+
+    let body = build_ca_login_body(userid, password);
+    let mut wire = BytesMut::new();
+    wire.put_slice(&CA_LOGIN.to_le_bytes());
+    wire.extend_from_slice(&body);
+    timeout(Duration::from_secs(TIMEOUT_SECS), stream.write_all(&wire.freeze()))
+        .await
+        .expect("Timeout: CA_LOGIN senden fehlgeschlagen")
+        .expect("CA_LOGIN senden fehlgeschlagen");
+
+    // Antwort lesen: [2B ID][2B TotalLen][Body] (variable Länge für S2C)
+    let id_bytes = timeout_read_exact(&mut stream, 2).await;
+    let _id = u16::from_le_bytes([id_bytes[0], id_bytes[1]]);
+    let len_bytes = timeout_read_exact(&mut stream, 2).await;
+    let total_len = u16::from_le_bytes([len_bytes[0], len_bytes[1]]) as usize;
+    let body_len = total_len.saturating_sub(4);
+    let body = timeout_read_exact(&mut stream, body_len).await;
+
+    let mut result = id_bytes.to_vec();
+    result.extend_from_slice(&len_bytes);
+    result.extend_from_slice(&body);
+    result
+}
+
+async fn timeout_read_exact(stream: &mut TokioTcpStream, len: usize) -> Vec<u8> {
+    let mut buf = vec![0u8; len];
+    timeout(Duration::from_secs(TIMEOUT_SECS), stream.read_exact(&mut buf))
+        .await
+        .expect(&format!("Timeout: read_exact({len}) fehlgeschlagen"))
+        .expect(&format!("read_exact({len}) fehlgeschlagen"));
+    buf
+}
+
+/// Baut den Inter-Server-Auth-Wire für 0x2712 (HMAC).
+/// 0x2712 ist nicht im C2S-Registry => Unknown/Variable:
+/// Wire = [2B ID][2B TotalLen][Payload(30)][HMAC(32)]
+fn build_inter_server_auth_wire(hmac_key: &[u8]) -> Vec<u8> {
+    let mut payload = BytesMut::new();
+    payload.put_slice(&0x2712u16.to_le_bytes()); // Paket-ID im Payload
+    payload.put_slice(&[0u8; 28]); // Padding auf 30 Bytes
+    let payload_vec = payload.freeze().to_vec();
+
+    let mut mac = HmacSha256::new_from_slice(hmac_key).expect("HMAC-Key ungültig");
+    mac.update(&payload_vec);
+    let mac_bytes = mac.finalize().into_bytes();
+
+    let total_len: u16 = 4 + payload_vec.len() as u16 + mac_bytes.len() as u16;
+
+    let mut wire = BytesMut::new();
+    wire.put_slice(&0x2712u16.to_le_bytes()); // Paket-ID auf dem Wire
+    wire.put_slice(&total_len.to_le_bytes()); // Gesamtlaenge
+    wire.extend_from_slice(&payload_vec);
+    wire.extend_from_slice(&mac_bytes);
+    wire.freeze().to_vec()
+}
+
+/// Registriert einen Char-Server per HMAC auf dem Inter-Server-Port
+async fn register_char_server_via_hmac(addr: SocketAddr, hmac_key: &[u8]) {
+    let connect_future = TokioTcpStream::connect(addr);
+    let mut stream = timeout(Duration::from_secs(TIMEOUT_SECS), connect_future)
+        .await
+        .expect(&format!("Timeout: Verbindung zu {addr} fehlgeschlagen"))
+        .expect(&format!("Verbindung zu {addr} fehlgeschlagen"));
+
+    let wire = build_inter_server_auth_wire(hmac_key);
+
+    timeout(Duration::from_secs(TIMEOUT_SECS), stream.write_all(&wire))
+        .await
+        .expect("Timeout: Inter-Server Auth senden fehlgeschlagen")
+        .expect("Inter-Server Auth senden fehlgeschlagen");
+
+    // Ack erwarten: [0x12, 0x27, 0x00, 0x00]
+    let ack = timeout_read_exact(&mut stream, 4).await;
+    assert_eq!(
+        &ack[0..2],
+        &[0x12, 0x27],
+        "Inter-Server-Ack hat falsche Paket-ID, erwartete 0x2712"
+    );
 }
 
 #[tokio::test]
 async fn test_login_tcp_mariadb_integration() {
-    let database_url = match std::env::var("DATABASE_URL") {
-        Ok(url) => url,
-        Err(_) => {
-            eprintln!("SKIP: DATABASE_URL nicht gesetzt, Integrationstest übersprungen");
-            return;
-        }
-    };
+    // --- A: DATABASE_URL ist Pflicht (kein stiller Skip!) ---
+    let database_url =
+        std::env::var("DATABASE_URL").expect("DATABASE_URL Umgebungsvariable ist erforderlich für Integrationstest");
 
-    // Prüfe ob MariaDB erreichbar ist
-    let pool = match sqlx::MySqlPool::connect(&database_url).await {
-        Ok(p) => p,
-        Err(e) => {
-            eprintln!("SKIP: MariaDB nicht erreichbar ({}), Integrationstest übersprungen", e);
-            return;
-        }
-    };
+    // ResilientPool + SqlAccountRepository für Test-DB-Operationen
+    let pool = PoolBuilder::new()
+        .database_url(&database_url)
+        .max_connections(5)
+        .max_retry_attempts(3)
+        .retry_base_delay(Duration::from_millis(10))
+        .sqlx_offline(false)
+        .build()
+        .await
+        .expect("Failed to create test pool");
 
-    // Test-Account anlegen (falls nicht vorhanden)
-    let test_userid = "integration_test_user";
-    let test_password = "test_password_123";
-    let md5_hash = md5_hex(test_password.as_bytes());
+    // --- B: Test-Account in MariaDB anlegen (sex="M", state=0, bekanntes Passwort) ---
+    let test_userid = "tcp_integration_user";
+    let test_password = "tcp_test_password_456";
 
-    let _ = sqlx::query(
+    let _ = sqlx::query("DROP TABLE IF EXISTS `accounts`")
+        .execute(&pool.inner)
+        .await;
+
+    sqlx::query(
+        r#"CREATE TABLE IF NOT EXISTS `accounts` (
+            `account_id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            `userid` VARCHAR(24) NOT NULL,
+            `user_pass` VARCHAR(255) NOT NULL,
+            `sex` VARCHAR(1) NOT NULL DEFAULT 'M',
+            `email` VARCHAR(255) NOT NULL DEFAULT '',
+            `group_id` INT UNSIGNED NOT NULL DEFAULT 0,
+            `state` INT NOT NULL DEFAULT 0,
+            `unban_time` BIGINT NOT NULL DEFAULT 0,
+            `expiration_time` BIGINT NOT NULL DEFAULT 0,
+            `logincount` INT UNSIGNED NOT NULL DEFAULT 0,
+            `lastlogin` DATETIME DEFAULT NULL,
+            `last_ip` VARCHAR(46) NOT NULL DEFAULT '',
+            `vip_time` BIGINT NOT NULL DEFAULT 0,
+            `old_group` INT UNSIGNED NOT NULL DEFAULT 0,
+            `character_slots` TINYINT UNSIGNED NOT NULL DEFAULT 0,
+            `pincode` VARCHAR(13) NOT NULL DEFAULT '',
+            `pincode_change` BIGINT NOT NULL DEFAULT 0,
+            `last_mac` VARCHAR(17) NOT NULL DEFAULT '',
+            `last_ip2` VARCHAR(46) NOT NULL DEFAULT '',
+            `web_auth_token` VARCHAR(32) NOT NULL DEFAULT '',
+            PRIMARY KEY (`account_id`),
+            UNIQUE KEY `userid` (`userid`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"#,
+    )
+    .execute(&pool.inner)
+    .await
+    .expect("accounts-Tabelle erstellen fehlgeschlagen");
+
+    sqlx::query(
         r#"INSERT INTO `accounts` (`userid`, `user_pass`, `sex`, `email`, `group_id`, `state`)
-           VALUES (?, ?, 'M', 'test@test.com', 0, 0)
+           VALUES (?, ?, 'M', 'tcp@test.com', 0, 0)
            ON DUPLICATE KEY UPDATE `user_pass` = VALUES(`user_pass`)"#,
     )
     .bind(test_userid)
-    .bind(&md5_hash)
-    .execute(&pool)
-    .await;
+    .bind(test_password) // Klartext, da use_md5_passwords = false
+    .execute(&pool.inner)
+    .await
+    .expect("Test-Account in DB anlegen fehlgeschlagen");
 
-    // Ephemeralen Port finden (Client + Inter-Server)
-    let client_listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let client_port = client_listener.local_addr().unwrap().port();
-    drop(client_listener);
+    // --- C: Server starten via start_login_listeners ---
+    let yaml = LoginConfigYaml {
+        bind_ip: Some("127.0.0.1".to_string()),
+        bind_port: Some(6900),
+        db_hostname: Some("127.0.0.1".to_string()),
+        db_port: Some(3306),
+        db_username: Some("root".to_string()),
+        db_password: Some("".to_string()),
+        db_database: Some("rathena".to_string()),
+        char_server_port: Some(6901),
+        char_server_ip: Some("127.0.0.1".to_string()),
+        inter_server_user: Some("server".to_string()),
+        inter_server_pass: None,
+        hmac_key: Some("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff".to_string()),
+        hmac_required: Some(false),
+        http_bind_ip: Some("127.0.0.1".to_string()),
+        http_bind_port: Some(6902),
+        log_level: Some("info".to_string()),
+        vip_enabled: Some(false),
+        ip_ban_enabled: Some(true),
+        ip_ban_duration: Some(3600),
+        auth_timeout: Some(30),
+        server_name: Some("test-login".to_string()),
+        server_id: Some(1),
+    };
 
-    let inter_listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let inter_port = inter_listener.local_addr().unwrap().port();
-    drop(inter_listener);
+    let state = build_login_state(yaml).await.expect("LoginState Aufbau fehlgeschlagen");
+    let cancel = CancellationToken::new();
 
-    eprintln!("Ephemerale Ports: Client={}, Inter-Server={}", client_port, inter_port);
+    let (c_addr, i_addr) = start_login_listeners(
+        Arc::clone(&state),
+        "127.0.0.1:0".parse().unwrap(),
+        "127.0.0.1:0".parse().unwrap(),
+        cancel.clone(),
+    )
+    .await
+    .expect("start_login_listeners fehlgeschlagen");
 
-    // 1. DB-Abfrage: Account existiert mit korrektem MD5-Hash?
-    let account =
-        sqlx::query_as::<_, (String, String)>("SELECT `userid`, `user_pass` FROM `accounts` WHERE `userid` = ?")
-            .bind(test_userid)
-            .fetch_optional(&pool)
-            .await
-            .unwrap();
+    // HMAC-Key des Servers fuer Inter-Server-Registrierung
+    let hmac_key = state.hmac_key.clone();
 
-    assert!(account.is_some(), "Test-Account sollte in der DB existieren");
-    let (db_userid, db_pass) = account.unwrap();
-    assert_eq!(db_userid, test_userid);
-    assert_eq!(db_pass, md5_hash);
+    // --- D: Char-Server per HMAC registrieren ---
+    let inter_connect_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), i_addr.port());
+    register_char_server_via_hmac(inter_connect_addr, &hmac_key).await;
 
-    // 2. Paket-Kodierung: CA_LOGIN Body bauen (51 bytes)
-    let login_body = build_ca_login_body(test_userid, test_password);
-    assert_eq!(login_body.len(), 51);
-    assert_eq!(login_body[4], 0); // client_type = 0
+    // --- E: Korrektes Passwort -> AC_ACCEPT_LOGIN (0x0069) ---
+    let response = send_ca_login(c_addr, test_userid, test_password).await;
+    let response_id = u16::from_le_bytes([response[0], response[1]]);
+    assert_eq!(
+        response_id, AC_ACCEPT_LOGIN,
+        "Erwartetes AC_ACCEPT_LOGIN (0x0069) bei korrektem Passwort, erhielt 0x{:04X}",
+        response_id
+    );
 
-    // 3. AC_ACCEPT_LOGIN (0x0069) kodieren - erfolgreiches Login
-    let mut accept_body = BytesMut::new();
-    accept_body.put_slice(&12345u32.to_le_bytes()); // auth_code
-    accept_body.put_slice(&67890u32.to_le_bytes()); // login_id1
-    accept_body.put_slice(&54321u32.to_le_bytes()); // login_id2
-    accept_body.put_slice(&1000u32.to_le_bytes()); // account_id
-    accept_body.put_slice(&0u32.to_le_bytes()); // last_login_ip
-    accept_body.put_slice(&[0u8; 24]); // last_login_time
-    accept_body.put_u8(0); // sex (M)
-    let encoder = PacketEncoder::new();
-    let accept_wire = encoder.encode_s2c(AC_ACCEPT_LOGIN, &accept_body.freeze()).unwrap();
-    assert_eq!(&accept_wire[0..2], &[0x69, 0x00]); // Packet ID 0x0069
+    // --- F: Falsches Passwort -> AC_REFUSE_LOGIN (0x006A) ---
+    let response = send_ca_login(c_addr, test_userid, "wrong_password").await;
+    let response_id = u16::from_le_bytes([response[0], response[1]]);
+    assert_eq!(
+        response_id, AC_REFUSE_LOGIN,
+        "Erwartetes AC_REFUSE_LOGIN (0x006A) bei falschem Passwort, erhielt 0x{:04X}",
+        response_id
+    );
 
-    // 4. AC_REFUSE_LOGIN (0x006A) kodieren - fehlgeschlagenes Login
-    let mut refuse_body = BytesMut::new();
-    refuse_body.put_slice(&[0x6A, 0x00]); // packet_id
-    refuse_body.put_u8(1); // result = 1 (Incorrect Password)
-    refuse_body.put_slice(&[0u8; 20]); // block_date
-    let encoder2 = PacketEncoder::new();
-    let refuse_wire = encoder2.encode_s2c(AC_REFUSE_LOGIN, &refuse_body.freeze()).unwrap();
-    assert_eq!(&refuse_wire[0..2], &[0x6A, 0x00]); // Packet ID 0x006A
-
-    // 5. Prüfen: Falsches Passwort erzeugt anderen MD5-Hash -> Login verweigert
-    let wrong_hash = md5_hex("wrong_password".as_bytes());
-    assert_ne!(wrong_hash, md5_hash, "Falsches Passwort darf nicht zum Hash matchen");
-
-    // 6. CA_LOGIN Packet ID und Längen prüfen
-    assert_eq!(CaLoginPacket::PACKET_ID, 0x0064);
-    assert_eq!(AcAcceptLoginPacket::PACKET_ID, 0x0069);
-    assert_eq!(AcRefuseLoginPacket::PACKET_ID, 0x006A);
-
-    // Cleanup: Test-Account entfernen
+    // --- G: Cleanup ---
+    cancel.cancel();
     let _ = sqlx::query("DELETE FROM `accounts` WHERE `userid` = ?")
         .bind(test_userid)
-        .execute(&pool)
+        .execute(&pool.inner)
         .await;
-
-    pool.close().await;
-
-    eprintln!("Integrationstest erfolgreich: DB-Abfrage + Paket-Kodierung (0x0064 -> 0x0069 / 0x006A) verifiziert");
-}
-
-#[tokio::test]
-async fn test_inter_server_hmac_registration() {
-    // Testet HMAC-SHA256 Validierung für Char-Server-Inter-Server-Registrierung
-    use hmac::{Hmac, Mac};
-    use sha2::Sha256;
-    type HmacSha256 = Hmac<Sha256>;
-
-    let hmac_key: &[u8] = b"test_hmac_key_32_bytes_long!!123"; // 32 Bytes
-    assert_eq!(hmac_key.len(), 32, "HMAC-Key muss 32 Bytes sein");
-
-    // ReqAuth Paket Body (0x2712)
-    let body: Vec<u8> = vec![0x12, 0x27, 0x00, 0x00];
-
-    // HMAC berechnen
-    let mut mac = HmacSha256::new_from_slice(hmac_key).unwrap();
-    mac.update(&body);
-    let expected_mac = mac.finalize().into_bytes();
-
-    // Verifikation mit gleichem Key muss erfolgreich sein
-    let mut mac2 = HmacSha256::new_from_slice(hmac_key).unwrap();
-    mac2.update(&body);
-    assert!(
-        mac2.verify_slice(&expected_mac).is_ok(),
-        "HMAC mit korrektem Key muss verifizierbar sein"
-    );
-
-    // Falscher Key muss fehlschlagen
-    let mut mac3 = HmacSha256::new_from_slice(b"wrong_key_wrong_key_wrong_").unwrap();
-    mac3.update(&body);
-    assert!(
-        mac3.verify_slice(&expected_mac).is_err(),
-        "HMAC mit falschem Key muss fehlschlagen"
-    );
-
-    eprintln!("HMAC-Inter-Server-Registrierungstest erfolgreich");
-}
-
-#[tokio::test]
-async fn test_health_endpoints_structure() {
-    // Prüft dass die JSON-Antworten für /healthz, /readyz, /metrics korrekt strukturiert sind
-    let healthy: serde_json::Value = serde_json::json!({"status": "healthy"});
-    let ready: serde_json::Value = serde_json::json!({"status": "ready"});
-    let metrics_text = "# HELP login_up Login server is up\n# TYPE login_up gauge\nlogin_up 1\n";
-
-    assert_eq!(healthy["status"], "healthy");
-    assert_eq!(ready["status"], "ready");
-    assert!(metrics_text.contains("login_up 1"));
-
-    eprintln!("Health-Endpoint-Strukturstest erfolgreich");
+    pool.shutdown().await;
 }

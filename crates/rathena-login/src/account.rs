@@ -90,7 +90,7 @@ pub struct Account {
     pub account_id: u32,
     pub userid: String,
     pub user_pass: String,
-    pub sex: Sex,
+    pub sex: String,
     pub email: String,
     pub group_id: u32,
     pub state: i32,
@@ -115,7 +115,7 @@ impl Default for Account {
             account_id: 0,
             userid: String::new(),
             user_pass: String::new(),
-            sex: Sex::Male,
+            sex: "M".to_string(),
             email: "a@a.com".to_string(),
             group_id: 0,
             state: 0,
@@ -138,12 +138,17 @@ impl Default for Account {
 
 impl Account {
     /// Creates a new account with default values
-    pub fn new(userid: impl Into<String>, pass: impl Into<String>, sex: Sex, last_ip: impl Into<String>) -> Self {
+    pub fn new(
+        userid: impl Into<String>,
+        pass: impl Into<String>,
+        sex: impl Into<String>,
+        last_ip: impl Into<String>,
+    ) -> Self {
         let now = Utc::now().timestamp();
         Self {
             userid: userid.into(),
             user_pass: pass.into(),
-            sex,
+            sex: sex.into(),
             last_ip: last_ip.into(),
             expiration_time: now + 2592000, // 30 days default
             character_slots: 9,             // MIN_CHARS
@@ -528,17 +533,17 @@ mod tests {
     fn test_account_default() {
         let acc = Account::default();
         assert_eq!(acc.account_id, 0);
-        assert_eq!(acc.sex, Sex::Male);
+        assert_eq!(acc.sex, "M");
         assert_eq!(acc.email, "a@a.com");
         assert_eq!(acc.character_slots, 0);
     }
 
     #[test]
     fn test_account_new() {
-        let acc = Account::new("testuser", "testpass", Sex::Male, "127.0.0.1");
+        let acc = Account::new("testuser", "testpass", "M", "127.0.0.1");
         assert_eq!(acc.userid, "testuser");
         assert_eq!(acc.user_pass, "testpass");
-        assert_eq!(acc.sex, Sex::Male);
+        assert_eq!(acc.sex, "M");
         assert_eq!(acc.last_ip, "127.0.0.1");
         assert_eq!(acc.character_slots, 9);
         assert_eq!(acc.web_auth_token.len(), WEB_AUTH_TOKEN_LENGTH);
