@@ -16,12 +16,11 @@
     clippy::cast_possible_wrap,
     rust_2018_idioms
 )]
+#![allow(clippy::result_large_err)]
 
-pub mod auth;
-pub mod controllers;
-pub mod handlers;
-pub mod rate_limit;
 pub mod server;
+
+pub use server::{start_web_server, CancellationToken, WebState};
 
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
@@ -33,10 +32,12 @@ pub struct WebServerConfig {
     pub bind_addr: SocketAddr,
     /// Web server port
     pub port: u16,
-    /// TLS certificate path (None = disable TLS)
-    pub tls_cert_path: Option<String>,
-    /// TLS private key path (None = disable TLS)
-    pub tls_key_path: Option<String>,
+    /// Max emblem size in bytes (RO default: 50000)
+    pub max_emblem_size: usize,
+    /// Emblem transparency limit (100 = check disabled)
+    pub emblem_transparency_limit: u8,
+    /// Allow GIF emblems
+    pub allow_gifs: bool,
     /// Rate limit: max requests per minute per IP
     pub rate_limit_per_min: u32,
     /// Rate limit: burst size
@@ -50,8 +51,9 @@ impl Default for WebServerConfig {
         Self {
             bind_addr: SocketAddr::from(([0, 0, 0, 0], 8888)),
             port: 8888,
-            tls_cert_path: None,
-            tls_key_path: None,
+            max_emblem_size: 50_000,
+            emblem_transparency_limit: 100,
+            allow_gifs: true,
             rate_limit_per_min: 60,
             rate_limit_burst: 10,
             require_auth: true,
@@ -71,8 +73,9 @@ mod tests {
         assert_eq!(config.rate_limit_per_min, 60);
         assert_eq!(config.rate_limit_burst, 10);
         assert!(config.require_auth);
-        assert!(config.tls_cert_path.is_none());
-        assert!(config.tls_key_path.is_none());
+        assert_eq!(config.max_emblem_size, 50_000);
+        assert_eq!(config.emblem_transparency_limit, 100);
+        assert!(config.allow_gifs);
     }
 
     #[test]
