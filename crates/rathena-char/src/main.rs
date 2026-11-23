@@ -1,5 +1,6 @@
 //! rAthena char server (port 6121).
 //! Zero unsafe_code, strict clippy.
+//! Ruft direkt rathena_char::server::start_char_listeners() auf.
 
 #![forbid(unsafe_code)]
 #![deny(
@@ -16,58 +17,38 @@
     rust_2018_idioms
 )]
 
-use rathena_char::{CharHandler, CharResult};
-use rathena_db::{PoolConfig, ResilientPool};
-use tracing::{error, info};
-
-/// Char server application state
-pub struct CharServer {
-    handler: CharHandler,
-}
-
-impl CharServer {
-    /// Create a new CharServer
-    pub async fn new(pool: ResilientPool, pincode_enabled: bool) -> CharResult<Self> {
-        let handler = CharHandler::new(pool, pincode_enabled);
-        Ok(Self { handler })
-    }
-
-    /// Get the char handler
-    pub fn handler(&self) -> &CharHandler {
-        &self.handler
-    }
-}
+use rathena_char::server::{build_char_state, load_config, start_char_listeners};
+use rathena_common::observability::{init_tracing, TracingConfig};
+use std::net::SocketAddr;
+use std::sync::Arc;
+use tokio_util::sync::CancellationToken;
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    tracing_subscriber::fmt::init();
-    info!("rathena-char starting (WP-5.1, port 6121, PACKETVER=20260219)");
+async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let _ = init_tracing(TracingConfig::default());
+    tracing::info!("Starting rathena-char server...");
 
-    // Create database pool
-    let pool_config = PoolConfig::default();
-    match ResilientPool::new(pool_config).await {
-        Ok(pool) => {
-            info!("Database pool connected");
+    let config_path = std::env::var("CHAR_CONFIG_PATH").unwrap_or_else(|_| "conf/char_athena.conf".to_string());
+    let yaml_config = load_config(&config_path)?;
+    tracing::info!("Configuration loaded from {}", config_path);
 
-            let _server = CharServer::new(pool, false).await.map_err(|e| {
-                error!("Failed to create char server: {}", e);
-                e.to_string()
-            })?;
+    let state = build_char_state(yaml_config).await?;
+    let shutdown = CancellationToken::new();
 
-            info!("Char server initialized successfully");
-            info!("Listening on port 6121");
+    let client_addr: SocketAddr = "127.0.0.1:6121".parse()?;
+    let inter_addr: SocketAddr = "127.0.0.1:6122".parse()?;
 
-            // TODO: Start TCP listener on port 6121
-            // For now, just keep the server alive
-            tokio::signal::ctrl_c().await?;
-            info!("Char server shutting down");
-        }
-        Err(e) => {
-            error!("Failed to connect to database: {}", e);
-            return Err(e.to_string().into());
-        }
-    }
+    let (c_addr, i_addr) = start_char_listeners(Arc::clone(&state), client_addr, inter_addr, shutdown.clone()).await?;
 
+    tracing::info!("rathena-char server started: client={}, inter={}", c_addr, i_addr);
+    tracing::info!("Press Ctrl+C to stop.");
+
+    tokio::signal::ctrl_c().await.ok();
+    tracing::info!("Shutdown signal received, initiating graceful shutdown...");
+
+    shutdown.cancel();
+
+    tracing::info!("rathena-char server stopped gracefully.");
     Ok(())
 }
 

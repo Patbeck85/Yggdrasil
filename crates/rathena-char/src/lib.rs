@@ -30,6 +30,7 @@ use thiserror::Error;
 
 pub mod character;
 pub mod handlers;
+pub mod server;
 pub mod services;
 pub mod slots;
 
@@ -295,6 +296,12 @@ pub enum CharError {
     InvalidPincode,
     #[error("Account not found: {0}")]
     AccountNotFound(u32),
+    #[error("I/O error: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("Konnte Client-Listener nicht binden: {0}")]
+    ClientBind(String),
+    #[error("Konnte Inter-Server-Listener nicht binden: {0}")]
+    InterBind(String),
 }
 
 pub type CharResult<T> = Result<T, CharError>;

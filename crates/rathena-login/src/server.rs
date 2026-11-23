@@ -550,7 +550,6 @@ async fn handle_client_connection(
                         if n > 0 {
                             let data = buffer.split_to(n).freeze();
                             let _ = decoder.feed(&data);
-                            buffer.extend_from_slice(&data);
 
                             loop {
                                 match decoder.decode_next_c2s() {
@@ -636,7 +635,6 @@ async fn handle_inter_server_connection(
                         if n > 0 {
                             let data = buffer.split_to(n).freeze();
                             let _ = decoder.feed(&data);
-                            buffer.extend_from_slice(&data);
 
                             loop {
                                 match decoder.decode_next_c2s() {
