@@ -4,12 +4,7 @@
 //!
 //! Uses rathena_login library crate - does NOT re-declare modules.
 
-use axum::{
-    extract::State,
-    response::Json,
-    routing::get,
-    Router,
-};
+use axum::{extract::State, response::Json, routing::get, Router};
 use bytes::BufMut;
 use rathena_common::crypto::auth_hash::{md5_hex, verify_md5_hex};
 use rathena_common::graceful_shutdown::ShutdownCoordinator;
@@ -18,16 +13,14 @@ use rathena_db::{PoolConfig, ResilientPool};
 use rathena_login::{
     account::{AccountRepository, SqlAccountRepository},
     ipban::IpBanService,
-    loginclif::LoginClifHandler,
     loginchrif::LoginCharHandler,
+    loginclif::LoginClifHandler,
     loginlog::LoginLogService,
     shared::{AuthNode, CharServerSession, SharedLoginState},
     LoginServerConfig,
 };
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder};
-use rathena_protocol::login_char_packets::{
-    AcAcceptLoginPacket, AcRefuseLoginPacket, CaLoginPacket,
-};
+use rathena_protocol::login_char_packets::{AcAcceptLoginPacket, AcRefuseLoginPacket, CaLoginPacket};
 use serde::Deserialize;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
@@ -98,8 +91,7 @@ impl Default for LoginConfigYaml {
 }
 
 fn load_config(path: &str) -> Result<LoginConfigYaml, Box<dyn std::error::Error + Send + Sync>> {
-    let content = std::fs::read_to_string(path)
-        .map_err(|e| format!("Failed to read config {path}: {e}"))?;
+    let content = std::fs::read_to_string(path).map_err(|e| format!("Failed to read config {path}: {e}"))?;
     let yaml_content: String = content
         .lines()
         .filter(|line| {
@@ -108,22 +100,24 @@ fn load_config(path: &str) -> Result<LoginConfigYaml, Box<dyn std::error::Error 
         })
         .collect::<Vec<&str>>()
         .join("\n");
-    let config: LoginConfigYaml = serde_yaml::from_str(&yaml_content)
-        .map_err(|e| format!("Failed to parse config: {e}"))?;
+    let config: LoginConfigYaml =
+        serde_yaml::from_str(&yaml_content).map_err(|e| format!("Failed to parse config: {e}"))?;
     Ok(config)
 }
 
-fn build_login_config(yaml: &LoginConfigYaml) -> LoginServerConfig {
-    let db_url = format!(
-        "mysql://{}:{}@{}:{}/{}",
-        yaml.db_username.as_deref().unwrap_or("ragnarok"),
-        yaml.db_password.as_deref().unwrap_or("ragnarok"),
-        yaml.db_hostname.as_deref().unwrap_or("localhost"),
-        yaml.db_port.unwrap_or(3306),
-        yaml.db_database.as_deref().unwrap_or("ragnarok")
-    );
+fn build_login_config(yaml: &LoginConfigYaml) -> Result<LoginServerConfig, Box<dyn std::error::Error + Send + Sync>> {
+    let db_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
+        format!(
+            "mysql://{}:{}@{}:{}/{}",
+            yaml.db_username.as_deref().unwrap_or("ragnarok"),
+            std::env::var("DB_PASSWORD").unwrap_or_else(|_| "ragnarok".to_string()),
+            yaml.db_hostname.as_deref().unwrap_or("localhost"),
+            yaml.db_port.unwrap_or(3306),
+            yaml.db_database.as_deref().unwrap_or("ragnarok")
+        )
+    });
 
-    LoginServerConfig {
+    Ok(LoginServerConfig {
         bind_ip: yaml.bind_ip.clone().unwrap_or_default(),
         port: yaml.bind_port.unwrap_or(6900),
         pool_config: PoolConfig {
@@ -157,7 +151,7 @@ fn build_login_config(yaml: &LoginConfigYaml) -> LoginServerConfig {
         sro_enabled: false,
         sro_keys: [0, 0, 0],
         max_char_servers: 32,
-    }
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -261,10 +255,7 @@ async fn handle_client_login(
         match state.ipban_service.check(client_ip).await {
             Ok(is_banned) => {
                 if is_banned {
-                    let _ = state
-                        .loginlog_service
-                        .log(client_ip, "", 0, "IP banned")
-                        .await;
+                    let _ = state.loginlog_service.log(client_ip, "", 0, "IP banned").await;
                     return Ok(encode_refuse_login(1));
                 }
             }
@@ -308,10 +299,7 @@ async fn handle_client_login(
 
             if !password_valid {
                 let _ = state.ipban_service.log_failure(client_ip).await;
-                let _ = state
-                    .loginlog_service
-                    .log_failed_password(client_ip, &userid)
-                    .await;
+                let _ = state.loginlog_service.log_failed_password(client_ip, &userid).await;
                 return Ok(encode_refuse_login(1));
             }
 
@@ -374,10 +362,7 @@ async fn handle_client_login(
             ))
         }
         Err(rathena_login::account::AccountRepoError::NotFound) => {
-            let _ = state
-                .loginlog_service
-                .log_failed_account(client_ip, &userid)
-                .await;
+            let _ = state.loginlog_service.log_failed_account(client_ip, &userid).await;
             Ok(encode_refuse_login(0))
         }
         Err(e) => {
@@ -615,16 +600,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let _ = init_tracing(TracingConfig::default());
     info!("Starting rathena-login server...");
 
-    let config_path = std::env::var("LOGIN_CONFIG_PATH")
-        .unwrap_or_else(|_| "conf/login_athena.conf".to_string());
+    let config_path = std::env::var("LOGIN_CONFIG_PATH").unwrap_or_else(|_| "conf/login_athena.conf".to_string());
     let yaml_config = load_config(&config_path)?;
     info!("Configuration loaded from {}", config_path);
 
-    let login_config = build_login_config(&yaml_config);
+    let login_config = build_login_config(&yaml_config)?;
     info!(
         "Login server config: bind={}:{}, db={}",
-        login_config.bind_ip, login_config.port,
-        login_config.pool_config.database_url
+        login_config.bind_ip, login_config.port, login_config.pool_config.database_url
     );
 
     let pool = Arc::new(ResilientPool::new(login_config.pool_config.clone()).await?);
@@ -638,17 +621,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     account_repo.init().await?;
     info!("Account repository initialized");
 
-    let ipban_service = Arc::new(IpBanService::new(
-        pool.clone(),
-        Default::default(),
-    ));
+    let ipban_service = Arc::new(IpBanService::new(pool.clone(), Default::default()));
     ipban_service.init().await?;
     info!("IP ban service initialized");
 
-    let loginlog_service = Arc::new(LoginLogService::new(
-        pool.clone(),
-        Default::default(),
-    ));
+    let loginlog_service = Arc::new(LoginLogService::new(pool.clone(), Default::default()));
     loginlog_service.init().await?;
     info!("Login log service initialized");
 

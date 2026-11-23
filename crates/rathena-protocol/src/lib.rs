@@ -52,6 +52,7 @@ pub mod s2c_registry {
 // Re-exports for convenience
 pub use c2s::C2sPacketId;
 pub use c2s_registry::C2sPacketLengthRegistry;
+pub use codec::{CodecError, PacketDecoder, PacketEncoder, PacketFrame};
 pub use inter_server::{
     AuthFailedPacket, AuthOkPacket, AuthReqAckPacket, AuthResponsePacket, BanNotificationPacket, CharConnectPacket,
     CharMapPacketRegistry, CharSelResPacket, CharToLoginPacket, CharToMapPacket, ConnectAckPacket, GetMapNamePacket,
@@ -60,6 +61,7 @@ pub use inter_server::{
     LoginToCharPacket, MtlsConfig, PlayerCountPacket, ReqAuthPacket, ReqSaveCharPacket, SendMiscPacket,
 };
 pub use login_char_packets::*;
+pub use rate_limit::{RateLimitConfig, RateLimitStats, RateLimiter};
 
 // Game Mode Packet Modules (REM-3.3b)
 pub mod gameplay_packets;

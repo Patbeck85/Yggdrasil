@@ -1,7 +1,7 @@
 //! Login & Char Server packet structs for PACKETVER 20260219.
 //! Byte-for-byte compatible with RODecomp reference client.
 
-use super::PacketHeader;
+pub use super::PacketHeader;
 
 /// CA_LOGIN (0x0064) - Client -> Login Server: Login request
 /// Wire format: PacketHeader(4) + version(4) + client_type(1) + account_name[23] + password[23] = 36?

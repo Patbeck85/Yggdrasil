@@ -45,7 +45,7 @@ impl Default for RateLimitConfig {
 
 /// Per-IP rate limiter using token bucket algorithm.
 #[derive(Debug)]
-struct IpRateLimiter {
+pub struct IpRateLimiter {
     tokens: AtomicU32,
     last_refill: Mutex<Instant>,
     capacity: u32,
