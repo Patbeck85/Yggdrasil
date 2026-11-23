@@ -29,9 +29,41 @@ Write-Host "`n=== YGGDRASIL QUALITY GATES ===" -ForegroundColor Cyan
 Write-Host "Project: $ProjectRoot" -ForegroundColor Gray
 
 # ============================================================
-# GATE 1: Forbidden patterns in production code (crates/*/src/)
+# GATE 1A: #[ignore] forbidden ANYWHERE under crates/ (incl. crates/*/tests/)
 # ============================================================
-Write-Host "`n[GATE 1] Scanning for forbidden patterns in crates/*/src/..." -ForegroundColor Yellow
+Write-Host "`n[GATE 1A] Scanning ALL crates/**.rs for #[ignore] (tests included)..." -ForegroundColor Yellow
+
+$IgnoreViolations = @()
+$AllRsFiles = Get-ChildItem -Path "$ProjectRoot/crates" -Recurse -Filter "*.rs" -File
+
+foreach ($File in $AllRsFiles) {
+    $Content = Get-Content -Path $File.FullName -Raw
+    $Matches = [System.Text.RegularExpressions.Regex]::Matches($Content, "(?m)^[ \t]*#\[ignore", [System.Text.RegularExpressions.RegexOptions]::Multiline)
+    if ($Matches.Count -gt 0) {
+        foreach ($Match in $Matches) {
+            $LineNum = $Content.Substring(0, $Match.Index).Split("`n").Count
+            $IgnoreViolations += [PSCustomObject]@{
+                File = $File.FullName.Replace($ProjectRoot + "\", "")
+                Line = $LineNum
+                Pattern = "#\[ignore"
+                Context = $Content.Split("`n")[$LineNum - 1].Trim()
+            }
+        }
+    }
+}
+
+if ($IgnoreViolations.Count -gt 0) {
+    Write-Host "`n[GATE 1A] FAILED - #[ignore] found (no disabled tests allowed):" -ForegroundColor Red
+    $IgnoreViolations | Format-Table File, Line, Pattern, Context -AutoSize | Out-Host
+    exit 1
+} else {
+    Write-Host "[GATE 1A] PASSED - No #[ignore] anywhere under crates/" -ForegroundColor Green
+}
+
+# ============================================================
+# GATE 1B: Forbidden patterns in production code (crates/*/src/)
+# ============================================================
+Write-Host "`n[GATE 1B] Scanning for forbidden patterns in crates/*/src/..." -ForegroundColor Yellow
 
 $ForbiddenPatterns = @(
     "unsafe",
@@ -40,8 +72,7 @@ $ForbiddenPatterns = @(
     "\.unwrap\(",
     "\.expect\(",
     "panic!",
-    "#\[allow\(",
-    "#\[ignore"
+    "#\[allow\("
 )
 
 $AllViolations = @()
@@ -53,7 +84,6 @@ foreach ($SrcDir in $SrcFiles) {
         $Content = Get-Content -Path $File.FullName -Raw
         
         # Skip test modules - only check production code BEFORE #[cfg(test)]
-        # Simple heuristic: if file contains #[cfg(test)] only check code before it
         $TestMarkerIndex = $Content.IndexOf("#[cfg(test)]")
         $CheckContent = if ($TestMarkerIndex -ge 0) { $Content.Substring(0, $TestMarkerIndex) } else { $Content }
         
@@ -75,11 +105,11 @@ foreach ($SrcDir in $SrcFiles) {
 }
 
 if ($AllViolations.Count -gt 0) {
-    Write-Host "`n[GATE 1] FAILED - Forbidden patterns found:" -ForegroundColor Red
+    Write-Host "`n[GATE 1B] FAILED - Forbidden patterns found:" -ForegroundColor Red
     $AllViolations | Format-Table File, Line, Pattern, Context -AutoSize | Out-Host
     exit 1
 } else {
-    Write-Host "[GATE 1] PASSED - No forbidden patterns in production code" -ForegroundColor Green
+    Write-Host "[GATE 1B] PASSED - No forbidden patterns in production code" -ForegroundColor Green
 }
 
 # ============================================================

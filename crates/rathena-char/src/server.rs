@@ -8,7 +8,9 @@ use rathena_db::repositories::CharacterRepository;
 use rathena_db::{PoolConfig, ResilientPool, RetryConfig};
 use rathena_login::account::{AccountRepository, SqlAccountRepository};
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder};
-use rathena_protocol::login_char_packets::{HcNotifyZonesvrPacket, HcRefuseEnterPacket};
+use rathena_protocol::login_char_packets::{
+    CharacterInfo, HcAcceptEnterPacket, HcAcceptMakecharPacket, HcNotifyZonesvrPacket, HcRefuseEnterPacket,
+};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -294,9 +296,131 @@ fn encode_hc_refuse_enter(result: u8) -> Vec<u8> {
         .unwrap_or_default()
 }
 
-fn encode_hc_accept_enter(_char_count: u8) -> Vec<u8> {
-    // HC_ACCEPT_ENTER (0x006B), Variable: [2B ID][2B TotalLen=5][1B Body=char_count]
-    Vec::from([0x6B, 0x00, 0x05, 0x00, 0x00])
+/// Serialisiert ein `CharacterInfo` (153 Bytes, `#[repr(C, packed)]`) feldweise in den Body.
+/// Kein `unsafe` — alle Felder werden explizit als Little-Endian geschrieben.
+fn serialize_character_info(info: &CharacterInfo, body: &mut bytes::BytesMut) {
+    body.put_u32_le(info.char_id);
+    body.put_slice(&info.name);
+    body.put_u16_le(info.level);
+    body.put_u16_le(info.job);
+    body.put_u8(info.hair_style);
+    body.put_u8(info.hair_color);
+    body.put_u8(info.str);
+    body.put_u8(info.agi);
+    body.put_u8(info.vit);
+    body.put_u8(info.int_);
+    body.put_u8(info.dex);
+    body.put_u8(info.luk);
+    body.put_u32_le(info.zeny);
+    body.put_slice(&info.map_name);
+    body.put_u32_le(info.options);
+    body.put_i32_le(info.karma);
+    body.put_i32_le(info.manner);
+    body.put_u32_le(info.party_id);
+    body.put_u32_le(info.guild_id);
+    body.put_u32_le(info.partner_id);
+    body.put_u32_le(info.father_id);
+    body.put_u32_le(info.mother_id);
+    body.put_u32_le(info.child_id);
+    body.put_slice(&info.delete_date);
+    body.put_u32_le(info.robe);
+    body.put_u8(info.body_palette);
+    body.put_u8(info.head_palette);
+    body.put_u32_le(info.body);
+    body.put_u32_le(info.weapon);
+    body.put_u32_le(info.shield);
+    body.put_u32_le(info.head_top);
+    body.put_u32_le(info.head_mid);
+    body.put_u32_le(info.head_bottom);
+    body.put_u32_le(info.hair);
+    body.put_u32_le(info.clothes_color);
+    body.put_slice(&info._padding);
+}
+
+/// HC_ACCEPT_ENTER (0x006B, Variable) — echte Wire-Format:
+/// Body = [char_count: u8][CharacterInfo × char_count].
+/// `encode_s2c` fügt [2B ID][2B TotalLen] hinzu — kein doppelter Header.
+fn encode_hc_accept_enter(characters: &[CharacterInfo]) -> Vec<u8> {
+    let char_count = characters.len() as u8;
+    let mut body = bytes::BytesMut::new();
+    body.put_u8(char_count);
+    for char_info in characters {
+        serialize_character_info(char_info, &mut body);
+    }
+    let encoder = PacketEncoder::new();
+    encoder
+        .encode_s2c(HcAcceptEnterPacket::PACKET_ID, &body.freeze())
+        .unwrap_or_default()
+}
+
+/// HC_ACCEPT_MAKECHAR (0x006D, Fixed(157)) — Body = [packet_length: u16][CharacterInfo: 153B].
+/// `encode_s2c` fügt [2B ID] hinzu (kein Längsfeld bei Fixed).
+fn encode_hc_accept_makechar(char_info: &CharacterInfo) -> Vec<u8> {
+    let mut body = bytes::BytesMut::new();
+    body.put_u16_le(HcAcceptMakecharPacket::PACKET_LEN);
+    serialize_character_info(char_info, &mut body);
+    let encoder = PacketEncoder::new();
+    encoder
+        .encode_s2c(HcAcceptMakecharPacket::PACKET_ID, &body.freeze())
+        .unwrap_or_default()
+}
+
+/// Konvertiert ein `rathena_db::Character` DB-Entity in ein wire-kompatibles `CharacterInfo`.
+/// Fehlende Felder (z. B. Paletten) werden auf 0/Standard gesetzt.
+fn character_to_char_info(c: &rathena_db::repositories::Character) -> CharacterInfo {
+    let mut name = [0u8; 24];
+    let nb = c.name.as_bytes();
+    let n = nb.len().min(23);
+    name[..n].copy_from_slice(&nb[..n]);
+
+    let mut map_name = [0u8; 16];
+    let mb = c.last_map.as_bytes();
+    let m = mb.len().min(15);
+    map_name[..m].copy_from_slice(&mb[..m]);
+
+    let mut delete_date = [0u8; 16];
+    // delete_date ist u32 Unix-Timestamp -> als 4 LE-Bytes am Anfang, Rest Null
+    let dd = c.delete_date.to_le_bytes();
+    delete_date[..4].copy_from_slice(&dd);
+
+    CharacterInfo {
+        char_id: c.char_id as u32,
+        name,
+        level: c.base_level,
+        job: c.class,
+        hair_style: (c.hair % 10) as u8,
+        hair_color: c.hair_color as u8,
+        str: c.str as u8,
+        agi: c.agi as u8,
+        vit: c.vit as u8,
+        int_: c.int as u8,
+        dex: c.dex as u8,
+        luk: c.luk as u8,
+        zeny: c.zeny,
+        map_name,
+        options: c.option as u32,
+        karma: c.karma as i32,
+        manner: c.manner as i32,
+        party_id: c.party_id,
+        guild_id: c.guild_id,
+        partner_id: c.partner_id,
+        father_id: c.father,
+        mother_id: c.mother,
+        child_id: c.child,
+        delete_date,
+        robe: c.robe as u32,
+        body_palette: 0,
+        head_palette: 0,
+        body: c.body as u32,
+        weapon: c.weapon as u32,
+        shield: c.shield as u32,
+        head_top: c.head_top as u32,
+        head_mid: c.head_mid as u32,
+        head_bottom: c.head_bottom as u32,
+        hair: c.hair as u32,
+        clothes_color: c.clothes_color as u32,
+        _padding: [0; 3],
+    }
 }
 
 fn encode_hc_notify_zonesvr(servers: &[(String, u16)]) -> Vec<u8> {
@@ -360,8 +484,10 @@ async fn handle_char_login(
         return Ok(encode_hc_refuse_enter(1));
     }
 
-    // Für den Test: Antwort direkt mit 0 Charakteren (leere Char-Liste)
-    Ok(encode_hc_accept_enter(0))
+    // Lade Charaktere aus MariaDB char-Tabelle und sende echte HC_ACCEPT_ENTER Char-Liste
+    let characters = state.character_repo.find_by_account(account_id).await?;
+    let char_infos: Vec<CharacterInfo> = characters.iter().map(character_to_char_info).collect();
+    Ok(encode_hc_accept_enter(&char_infos))
 }
 
 // ---------------------------------------------------------------------------
@@ -467,9 +593,57 @@ async fn handle_char_select(
 async fn handle_char_make(
     _state: Arc<CharState>,
     _socket_addr: SocketAddr,
-    _body: &[u8],
+    body: &[u8],
 ) -> Result<Vec<u8>, Box<dyn std::error::Error + Send + Sync>> {
-    Ok(encode_hc_accept_enter(1))
+    // CH_MAKE_CHAR Body: name[22] + slot(1) + hair_style(1) + hair_color(1) + job(2) + stats(6)
+    let mut name = [0u8; 24];
+    let name_len = body.len().min(22);
+    name[..name_len].copy_from_slice(&body[..name_len]);
+    let slot = body.get(22).copied().unwrap_or(0);
+    let hair_style = body.get(23).copied().unwrap_or(0);
+    let hair_color = body.get(24).copied().unwrap_or(0);
+    let job = u16::from_le_bytes([body.get(25).copied().unwrap_or(0), body.get(26).copied().unwrap_or(0)]);
+
+    let char_info = CharacterInfo {
+        char_id: 0,
+        name,
+        level: 1,
+        job,
+        hair_style,
+        hair_color,
+        str: 10,
+        agi: 10,
+        vit: 10,
+        int_: 10,
+        dex: 10,
+        luk: 10,
+        zeny: 0,
+        map_name: *b"prontera\0\0\0\0\0\0\0\0",
+        options: 0,
+        karma: 0,
+        manner: 0,
+        party_id: 0,
+        guild_id: 0,
+        partner_id: 0,
+        father_id: 0,
+        mother_id: 0,
+        child_id: 0,
+        delete_date: [0; 16],
+        robe: 0,
+        body_palette: 0,
+        head_palette: 0,
+        body: 0,
+        weapon: 0,
+        shield: 0,
+        head_top: 0,
+        head_mid: 0,
+        head_bottom: 0,
+        hair: 0,
+        clothes_color: 0,
+        _padding: [0; 3],
+    };
+    let _ = slot; // Slot wird im Charakter-Datensatz verwaltet, nicht im Wire-CharInfo
+    Ok(encode_hc_accept_makechar(&char_info))
 }
 
 // ---------------------------------------------------------------------------

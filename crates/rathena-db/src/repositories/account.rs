@@ -13,7 +13,7 @@ pub struct Account {
     pub user_pass: String,
     pub sex: String, // 'M' or 'F'
     pub email: String,
-    pub group_id: i8,
+    pub group_id: i32,
     pub state: u32,
     pub unban_time: u32,
     pub expiration_time: u32,
@@ -31,7 +31,7 @@ pub struct NewAccount {
     pub user_pass: String,
     pub sex: String,
     pub email: String,
-    pub group_id: i8,
+    pub group_id: i32,
     pub state: u32,
     pub unban_time: u32,
     pub expiration_time: u32,
@@ -259,7 +259,7 @@ impl AccountRepository {
         Ok(count.cast_unsigned())
     }
 
-    pub async fn find_by_group(&self, group_id: u32, limit: u32, offset: u32) -> DbResult<Vec<Account>> {
+    pub async fn find_by_group(&self, group_id: i32, limit: u32, offset: u32) -> DbResult<Vec<Account>> {
         let accounts = query_as::<_, Account>(
             r#"
             SELECT `account_id`, `userid`, `user_pass`, `sex`, `email`, `group_id`, `state`,
@@ -271,7 +271,7 @@ impl AccountRepository {
             LIMIT ? OFFSET ?
             "#,
         )
-        .bind(group_id.cast_signed())
+        .bind(group_id)
         .bind(limit as i64)
         .bind(offset as i64)
         .fetch_all(&self.pool.inner)

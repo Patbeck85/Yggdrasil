@@ -317,7 +317,7 @@ impl MailRepository {
     }
 
     /// Updates mail status (read/unread/deleted).
-    pub async fn update_status(&self, id: u64, status: u8) -> DbResult<bool> {
+    pub async fn update_status(&self, id: u64, status: i8) -> DbResult<bool> {
         let result = self
             .pool
             .query_with_retry(|| {

@@ -532,76 +532,65 @@ async fn handle_client_connection(
     let peer_addr = stream.peer_addr()?;
     info!("Client connected from {}", peer_addr);
 
+    // TCP_NODELAY setzen, um Nagle-Verzögerung auf kleinen Paketen zu vermeiden
+    let std_stream = stream.into_std()?;
+    std_stream.set_nodelay(true)?;
+    let mut stream = tokio::net::TcpStream::from_std(std_stream)?;
+
     let mut decoder = PacketDecoder::new();
-    let (mut read_half, mut write_half) = stream.into_split();
     let mut buffer = bytes::BytesMut::new();
 
-    let mut shutdown_rx = state.shutdown.subscribe();
-
     loop {
-        tokio::select! {
-            result = read_half.read_buf(&mut buffer) => {
-                match result {
-                    Ok(0) => {
-                        info!("Client disconnected: {}", peer_addr);
-                        break;
-                    }
-                    Ok(n) => {
-                        if n > 0 {
-                            let data = buffer.split_to(n).freeze();
-                            let _ = decoder.feed(&data);
+        match stream.read_buf(&mut buffer).await {
+            Ok(0) => {
+                info!("Client disconnected: {}", peer_addr);
+                break;
+            }
+            Ok(n) => {
+                if n > 0 {
+                    let data = buffer.split_to(n).freeze();
+                    let _ = decoder.feed(&data);
 
-                            loop {
-                                match decoder.decode_next_c2s() {
-                                    Ok(Some(frame)) => {
-                                        let response = match frame.packet_id {
-                                            CaLoginPacket::PACKET_ID => {
-                                                handle_client_login(Arc::clone(&state), peer_addr, &frame.body).await
-                                            }
-                                            _ => {
-                                                warn!("Unhandled client packet 0x{:04X} from {}", frame.packet_id, peer_addr);
-                                                Ok(Vec::new())
-                                            }
-                                        };
-
-                                        match response {
-                                            Ok(resp) if !resp.is_empty() => {
-                                                if let Err(e) = write_half.write_all(&resp).await {
-                                                    error!("Failed to write response to {}: {}", peer_addr, e);
-                                                    break;
-                                                }
-                                            }
-                                            Err(e) => {
-                                                error!("Login handler error for {}: {}", peer_addr, e);
-                                                break;
-                                            }
-                                            _ => {}
-                                        }
+                    loop {
+                        match decoder.decode_next_c2s() {
+                            Ok(Some(frame)) => {
+                                let response = match frame.packet_id {
+                                    CaLoginPacket::PACKET_ID => {
+                                        handle_client_login(Arc::clone(&state), peer_addr, &frame.body).await
                                     }
-                                    Ok(None) => break,
+                                    _ => {
+                                        warn!("Unhandled client packet 0x{:04X} from {}", frame.packet_id, peer_addr);
+                                        Ok(Vec::new())
+                                    }
+                                };
+
+                                match response {
+                                    Ok(resp) if !resp.is_empty() => {
+                                        stream.write_all(&resp).await?;
+                                        stream.flush().await?;
+                                    }
                                     Err(e) => {
-                                        error!("Packet decode error from {}: {}", peer_addr, e);
-                                        break;
+                                        error!("Login handler error for {}: {}", peer_addr, e);
+                                        return Err(e);
                                     }
+                                    _ => {}
                                 }
+                            }
+                            Ok(None) => break,
+                            Err(e) => {
+                                error!("Packet decode error from {}: {}", peer_addr, e);
+                                break;
                             }
                         }
                     }
-                    Err(e) => {
-                        error!("Read error from {}: {}", peer_addr, e);
-                        break;
-                    }
                 }
             }
-            _ = async {
-                let _ = shutdown_rx.recv().await;
-            } => {
-                info!("Shutdown signal received, closing client connection {}", peer_addr);
+            Err(e) => {
+                error!("Read error from {}: {}", peer_addr, e);
                 break;
             }
         }
     }
-
     Ok(())
 }
 

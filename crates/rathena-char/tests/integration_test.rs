@@ -46,20 +46,19 @@ fn build_ca_login_body(userid: &str, password: &str) -> Vec<u8> {
 }
 
 async fn send_ca_login(addr: SocketAddr, userid: &str, password: &str) -> Vec<u8> {
-    let mut stream = timeout(Duration::from_secs(TIMEOUT_SECS), TokioTcpStream::connect(addr))
-        .await
-        .expect(&format!("Timeout: Verbindung zu {addr} fehlgeschlagen"))
-        .expect(&format!("Verbindung zu {addr} fehlgeschlagen"));
+    // std::net::TcpStream mit TCP_NODELAY verwenden, dann zu tokio konvertieren
+    let std_stream =
+        std::net::TcpStream::connect(addr).expect(&format!("Timeout: Verbindung zu {addr} fehlgeschlagen"));
+    std_stream.set_nodelay(true).expect("set_nodelay fehlgeschlagen");
+    let mut stream =
+        tokio::net::TcpStream::from_std(std_stream).expect("Konvertierung zu tokio::net::TcpStream fehlgeschlagen");
 
     let body = build_ca_login_body(userid, password);
     let mut wire = BytesMut::new();
     wire.put_slice(&CA_LOGIN.to_le_bytes());
     wire.extend_from_slice(&body);
 
-    timeout(Duration::from_secs(TIMEOUT_SECS), stream.write_all(&wire.freeze()))
-        .await
-        .expect("Timeout: CA_LOGIN senden fehlgeschlagen")
-        .expect("CA_LOGIN senden fehlgeschlagen");
+    stream.write_all(&wire).await.expect("CA_LOGIN senden fehlgeschlagen");
     // Antwort: AC_ACCEPT_LOGIN (0x0069, Variable) → [2B ID][2B TotalLen][Body]
     let id_bytes = timeout_read_exact(&mut stream, 2).await;
     let len_bytes = timeout_read_exact(&mut stream, 2).await;
@@ -201,7 +200,6 @@ async fn send_ch_select_char(addr: SocketAddr, slot: u8) -> Vec<u8> {
     result
 }
 
-#[ignore]
 #[tokio::test]
 async fn test_login_char_tcp_mariadb_integration() {
     let _ = rathena_common::observability::init_tracing(rathena_common::observability::TracingConfig::default());
