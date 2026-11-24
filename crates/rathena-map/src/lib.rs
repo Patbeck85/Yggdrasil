@@ -41,6 +41,7 @@ pub mod player_manager;
 pub mod quest_system;
 pub mod regs;
 pub mod sc_data;
+pub mod server;
 pub mod skill_factory;
 pub mod slot_map;
 pub mod social_systems;

@@ -1,22 +1,136 @@
-//! rAthena map server (port 5121).
-//! Binary entry point — library code lives in lib.rs.
-use rathena_map::world_directory::{MapConfig, WorldDirectory};
-use tracing_subscriber::fmt::init;
+//! rAthena map server (port 5121) — binary entry point.
+//! Binds on 127.0.0.1 only. Zero unsafe_code, strict clippy.
+
+use axum::{routing::get, Router};
+use rathena_common::observability::{init_tracing, TracingConfig};
+use rathena_db::repositories::CharacterRepository;
+use rathena_db::PoolBuilder;
+use rathena_map::server::{start_map_server, MapConfigYaml, MapState, ShutdownCoordinator};
+use rathena_map::{MapConfig, WorldDirectory};
+use std::collections::HashMap;
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::net::TcpListener;
+use tokio::sync::RwLock;
+use tokio_util::sync::CancellationToken;
+use tracing::info;
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    init();
-    tracing::info!("rathena-map starting (WP-7.1, port 5121)");
+async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let _ = dotenvy::dotenv();
+    let _ = init_tracing(TracingConfig::default());
+    info!("Starting rathena-map server (port 5121)...");
 
-    let world = WorldDirectory::new();
-    let _map = world
-        .register_map(MapConfig {
-            map_id: rathena_common::MapId(1),
-            name: "prontera".to_string(),
-            ..Default::default()
+    let config_path = std::env::var("MAP_CONFIG_PATH").unwrap_or_else(|_| "conf/map_athena.conf".to_string());
+    let yaml_config = load_map_config(&config_path)?;
+    info!("Configuration loaded from {}", config_path);
+
+    let database_url =
+        std::env::var("DATABASE_URL").map_err(|_| "DATABASE_URL Umgebungsvariable ist erforderlich".to_string())?;
+
+    let pool = Arc::new(
+        PoolBuilder::new()
+            .database_url(&database_url)
+            .max_connections(10)
+            .min_connections(2)
+            .max_retry_attempts(5)
+            .retry_base_delay(Duration::from_millis(50))
+            .sqlx_offline(false)
+            .build()
+            .await
+            .map_err(|e| format!("Failed to create DB pool: {}", e))?,
+    );
+    info!("Database pool created");
+
+    let character_repo = Arc::new(CharacterRepository::new((*pool).clone()));
+    info!("Character repository initialized");
+
+    let hmac_key = std::env::var("HMAC_KEY")
+        .ok()
+        .and_then(|k| hex::decode(&k).ok())
+        .unwrap_or_else(|| rand::random::<[u8; 32]>().to_vec());
+
+    let map_id = rathena_common::MapId(yaml_config.map_id.unwrap_or(1));
+    let map_name = yaml_config.map_name.unwrap_or_else(|| "prontera.gat".to_string());
+    let char_inter_port = yaml_config.bind_port.unwrap_or(5121) + 1001; // 6122 for 5121 map port
+
+    let state = Arc::new(MapState {
+        world: Arc::new(WorldDirectory::new()),
+        character_repo,
+        db_pool: pool,
+        hmac_key,
+        map_name: map_name.clone(),
+        map_id,
+        char_inter_port,
+        shutdown: Arc::new(ShutdownCoordinator::new()),
+        sessions: Arc::new(RwLock::new(HashMap::new())),
+        character_cache: Arc::new(RwLock::new(HashMap::new())),
+    });
+
+    let map_config = MapConfig {
+        map_id: state.map_id,
+        name: state.map_name.clone(),
+        width: 100,
+        height: 100,
+        cell_size: 16,
+        pvp: false,
+        save_point: false,
+    };
+    state.world.register_map(map_config).await;
+
+    let shutdown = CancellationToken::new();
+
+    let bind_addr: SocketAddr = format!("127.0.0.1:{}", yaml_config.bind_port.unwrap_or(5121)).parse()?;
+    let actual_addr = start_map_server(Arc::clone(&state), bind_addr, shutdown.clone()).await?;
+    info!("rathena-map server started: map={} addr={}", map_name, actual_addr);
+
+    let http_port = yaml_config.http_bind_port.unwrap_or(5123);
+    let http_addr: SocketAddr = format!("127.0.0.1:{}", http_port).parse()?;
+    let app = Router::new()
+        .route("/healthz", get(healthz))
+        .route("/readyz", get(readyz))
+        .route("/metrics", get(metrics));
+
+    let http_listener = TcpListener::bind(http_addr).await?;
+    info!("HTTP health endpoints on {}", http_addr);
+
+    let shutdown_coord = Arc::clone(&state.shutdown);
+    let shutdown_clone = shutdown.clone();
+    tokio::spawn(async move {
+        if tokio::signal::ctrl_c().await.is_ok() {
+            let _ = shutdown_coord.trigger();
+            shutdown_clone.cancel();
+        }
+    });
+
+    axum::serve(http_listener, app)
+        .with_graceful_shutdown(async move {
+            let _ = state.shutdown.subscribe().recv().await;
         })
-        .await;
+        .await
+        .map_err(|e| format!("HTTP server error: {}", e))?;
 
-    tracing::info!("Map server initialized");
+    info!("rathena-map server stopped gracefully.");
     Ok(())
+}
+
+async fn healthz() -> &'static str {
+    "ok"
+}
+
+async fn readyz() -> &'static str {
+    "ready"
+}
+
+async fn metrics() -> &'static str {
+    "# HELP map_server_up Whether the map server is up\n\
+     # TYPE map_server_up gauge\n\
+     map_server_up 1\n"
+}
+
+fn load_map_config(path: &str) -> Result<MapConfigYaml, Box<dyn std::error::Error + Send + Sync>> {
+    let content = std::fs::read_to_string(path).map_err(|e| format!("Failed to read config {path}: {e}"))?;
+    let config: MapConfigYaml = serde_yaml::from_str(&content).map_err(|e| format!("Failed to parse config: {e}"))?;
+    Ok(config)
 }

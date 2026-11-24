@@ -13,11 +13,25 @@ rathena-script = { path = "../rathena-script" }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7" }
 tracing = "0.1"
 tracing-subscriber = "0.3"
 slotmap = "1"
 bitflags = { version = "2", features = ["serde"] }
+bytes = "1"
+hmac = "0.12"
+sha2 = "0.10"
+sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "mysql", "chrono"] }
+serde_yaml = "0.9"
+axum = { version = "0.7", features = ["macros"] }
+hex = "0.4"
+rand = "0.9"
+dotenvy = "0.15"
 
 [dev-dependencies]
 proptest = "1"
 serde_json = "1"
+rand = "0.9"
+rathena-char = { path = "../rathena-char" }
+hex = "0.4"
+uuid = { version = "1", features = ["v4"] }

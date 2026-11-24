@@ -5281,7 +5281,7 @@ impl S2CPacketLengthRegistry {
             },
             PacketLengthEntry {
                 packet_id: 0x0283,
-                kind: PacketLengthKind::Fixed(6),
+                kind: PacketLengthKind::Fixed(20),
                 recorded: true,
             },
             PacketLengthEntry {

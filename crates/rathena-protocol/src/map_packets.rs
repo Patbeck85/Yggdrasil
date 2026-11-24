@@ -71,7 +71,7 @@ pub struct ZcAcceptEnterPacket {
 }
 
 impl ZcAcceptEnterPacket {
-    pub const PACKET_ID: u16 = 0x0283; // Need to verify actual ID
+    pub const PACKET_ID: u16 = 0x0073; // ID_ZC_ACCEPT_ENTER per vendor/rodecomp-ref PacketId.h
     pub const PACKET_LEN: u16 = 11;
 }
 
