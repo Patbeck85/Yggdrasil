@@ -37,6 +37,7 @@ remediation_plan:
     title: "4 Server-TCP-Listener"
     status: "done"
     blocked_reason: null
+    commit_sha: "7c31d15"
   - id: "REM-5"
     phase: 12
     title: "NPC-Scripts (WP-10)"
