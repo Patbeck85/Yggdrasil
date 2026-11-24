@@ -541,7 +541,7 @@ impl LoginCharHandler {
         buf.put_u32_le(u_aid);
         buf.put_u32_le(account_id);
         buf.put_u8(1); // success
-        buf.put_u32_le(account.group_id);
+        buf.put_u32_le(account.group_id as u32);
         buf.put_u32_le(account.logincount as u32);
         buf.put_u32_le(account.state as u32);
         buf.put_slice(account.email.as_bytes());
@@ -1147,7 +1147,7 @@ impl LoginCharHandler {
         let mut is_vip = false;
 
         // Don't change group if it's higher than VIP group
-        if account.group_id > self.config.vip_sys.group {
+        if account.group_id > self.config.vip_sys.group as i32 {
             // Send VIP pack with flag 0x2 | (flag&0x8 ? 0x4 : 0)
             return self
                 .send_vip_pack(&account, 0x2 | (if flag & 0x8 != 0 { 0x4 } else { 0 }), map_fd)
@@ -1162,15 +1162,15 @@ impl LoginCharHandler {
         }
 
         if now < vip_time as u64 {
-            if account.group_id != self.config.vip_sys.group {
+            if account.group_id != self.config.vip_sys.group as i32 {
                 // Update to VIP
                 let mut updated_account = account.clone();
-                updated_account.old_group = account.group_id;
+                updated_account.old_group = account.group_id as u32;
                 if updated_account.character_slots == 0 {
                     updated_account.character_slots = self.config.chars_per_account;
                 }
                 updated_account.character_slots += self.config.vip_sys.char_increase;
-                updated_account.group_id = self.config.vip_sys.group;
+                updated_account.group_id = self.config.vip_sys.group as i32;
                 self.account_repo.save(&updated_account, false).await.ok();
 
                 // Enable VIP monitoring
@@ -1179,9 +1179,9 @@ impl LoginCharHandler {
             }
         } else {
             // VIP expired or removed
-            if account.group_id == self.config.vip_sys.group {
+            if account.group_id == self.config.vip_sys.group as i32 {
                 let mut updated_account = account.clone();
-                updated_account.group_id = account.old_group;
+                updated_account.group_id = account.old_group as i32;
                 if updated_account.character_slots == 0 {
                     updated_account.character_slots = self.config.chars_per_account;
                 } else {
@@ -1219,7 +1219,7 @@ impl LoginCharHandler {
         buf.put_u32_le(account.account_id);
         buf.put_u32_le(account.vip_time as u32);
         buf.put_u8(flag);
-        buf.put_u32_le(account.group_id);
+        buf.put_u32_le(account.group_id as u32);
         buf.put_u32_le(map_fd);
 
         // Also send updated account data

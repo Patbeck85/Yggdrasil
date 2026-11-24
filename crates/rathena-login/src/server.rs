@@ -336,19 +336,19 @@ async fn inter_accept_loop(listener: TcpListener, state: Arc<LoginState>, shutdo
 // ---------------------------------------------------------------------------
 
 fn read_ca_login_packet(body: &[u8]) -> Option<(String, String)> {
-    if body.len() < 51 {
+    if body.len() < CaLoginPacket::BODY_LEN {
         return None;
     }
     let _version = u32::from_le_bytes([body[0], body[1], body[2], body[3]]);
-    let _client_type = body[4];
-    let account_name = String::from_utf8_lossy(&body[5..28])
+    let account_name = String::from_utf8_lossy(&body[4..28])
         .trim_matches(char::from(0))
         .trim()
         .to_string();
-    let password = String::from_utf8_lossy(&body[28..51])
+    let password = String::from_utf8_lossy(&body[28..52])
         .trim_matches(char::from(0))
         .trim()
         .to_string();
+    let _client_type = body[52];
     Some((account_name, password))
 }
 

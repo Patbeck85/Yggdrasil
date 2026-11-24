@@ -413,13 +413,13 @@ impl LoginClifHandler {
         let group_id_to_connect = self.config.group_id_to_connect;
         let min_group_id_to_connect = self.config.min_group_id_to_connect;
 
-        if group_id_to_connect >= 0 && account.group_id != group_id_to_connect as u32 {
+        if group_id_to_connect >= 0 && account.group_id != group_id_to_connect as i32 {
             return self.send_auth_failed(session, AuthResult::ServerClosed).await;
         }
 
         if min_group_id_to_connect >= 0
             && group_id_to_connect == -1
-            && account.group_id < min_group_id_to_connect as u32
+            && account.group_id < min_group_id_to_connect as i32
         {
             return self.send_auth_failed(session, AuthResult::ServerClosed).await;
         }

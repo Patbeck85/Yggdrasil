@@ -84,7 +84,7 @@ impl From<i32> for AccountState {
     }
 }
 
-/// Account data structure matching rAthena's mmo_account
+/// Account data structure matching rAthena's mmo_account (`login` table).
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Account {
     pub account_id: u32,
@@ -92,21 +92,22 @@ pub struct Account {
     pub user_pass: String,
     pub sex: String,
     pub email: String,
-    pub group_id: u32,
+    pub group_id: i32,
     pub state: i32,
     pub unban_time: i64,
     pub expiration_time: i64,
     pub logincount: u32,
     pub lastlogin: Option<NaiveDateTime>,
     pub last_ip: String,
-    pub vip_time: i64,
-    pub old_group: u32,
+    pub birthdate: Option<chrono::NaiveDate>,
     pub character_slots: u8,
     pub pincode: String,
     pub pincode_change: i64,
-    pub last_mac: String,
-    pub last_ip2: String,
+    pub vip_time: i64,
+    pub old_group: u32,
     pub web_auth_token: String,
+    pub web_auth_token_enabled: u8,
+    pub language: String,
 }
 
 impl Default for Account {
@@ -124,14 +125,15 @@ impl Default for Account {
             logincount: 0,
             lastlogin: None,
             last_ip: String::new(),
-            vip_time: 0,
-            old_group: 0,
+            birthdate: None,
             character_slots: 0,
             pincode: String::new(),
             pincode_change: 0,
-            last_mac: String::new(),
-            last_ip2: String::new(),
+            vip_time: 0,
+            old_group: 0,
             web_auth_token: String::new(),
+            web_auth_token_enabled: 0,
+            language: String::new(),
         }
     }
 }
@@ -303,12 +305,12 @@ impl AccountRepository for SqlAccountRepository {
 
         let result = sqlx::query(
             r#"
-            INSERT INTO `accounts` (
+            INSERT INTO `login` (
                 `account_id`, `userid`, `user_pass`, `sex`, `email`, `group_id`, `state`,
                 `unban_time`, `expiration_time`, `logincount`, `lastlogin`, `last_ip`,
-                `vip_time`, `old_group`, `character_slots`, `pincode`, `pincode_change`,
-                `last_mac`, `last_ip2`, `web_auth_token`
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                `birthdate`, `character_slots`, `pincode`, `pincode_change`,
+                `vip_time`, `old_group`, `web_auth_token`, `web_auth_token_enabled`, `language`
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             "#,
         )
         .bind(account.account_id)
@@ -323,14 +325,15 @@ impl AccountRepository for SqlAccountRepository {
         .bind(account.logincount)
         .bind(account.lastlogin)
         .bind(&account.last_ip)
-        .bind(account.vip_time)
-        .bind(account.old_group)
+        .bind(account.birthdate)
         .bind(account.character_slots)
         .bind(&account.pincode)
         .bind(account.pincode_change)
-        .bind(&account.last_mac)
-        .bind(&account.last_ip2)
+        .bind(account.vip_time)
+        .bind(account.old_group)
         .bind(&account.web_auth_token)
+        .bind(account.web_auth_token_enabled)
+        .bind(&account.language)
         .execute(self.pool.pool())
         .await
         .map_err(AccountRepoError::Database)?;
@@ -343,7 +346,7 @@ impl AccountRepository for SqlAccountRepository {
     }
 
     async fn remove(&self, account_id: u32) -> AccountRepoResult<bool> {
-        let result = sqlx::query("DELETE FROM `accounts` WHERE `account_id` = ?")
+        let result = sqlx::query("DELETE FROM `login` WHERE `account_id` = ?")
             .bind(account_id)
             .execute(self.pool.pool())
             .await
@@ -353,7 +356,7 @@ impl AccountRepository for SqlAccountRepository {
     }
 
     async fn load_num(&self, account_id: u32) -> AccountRepoResult<Account> {
-        let account = sqlx::query_as::<_, Account>("SELECT * FROM `accounts` WHERE `account_id` = ?")
+        let account = sqlx::query_as::<_, Account>("SELECT * FROM `login` WHERE `account_id` = ?")
             .bind(account_id)
             .fetch_optional(self.pool.pool())
             .await
@@ -364,12 +367,19 @@ impl AccountRepository for SqlAccountRepository {
     }
 
     async fn load_str(&self, userid: &str) -> AccountRepoResult<Account> {
-        let account = sqlx::query_as::<_, Account>("SELECT * FROM `accounts` WHERE `userid` = ?")
-            .bind(userid)
-            .fetch_optional(self.pool.pool())
-            .await
-            .map_err(AccountRepoError::Database)?
-            .ok_or(AccountRepoError::NotFound)?;
+        let account = sqlx::query_as::<_, Account>(
+            r#"SELECT
+                `account_id`, `userid`, `user_pass`, `sex`, `email`, `group_id`, `state`,
+                `unban_time`, `expiration_time`, `logincount`, `lastlogin`, `last_ip`,
+                `birthdate`, `character_slots`, `pincode`, `pincode_change`,
+                `vip_time`, `old_group`, `web_auth_token`, `web_auth_token_enabled`, `language`
+            FROM `login` WHERE `userid` = ?"#,
+        )
+        .bind(userid)
+        .fetch_optional(self.pool.pool())
+        .await
+        .map_err(AccountRepoError::Database)?
+        .ok_or(AccountRepoError::NotFound)?;
 
         Ok(account)
     }
@@ -383,12 +393,12 @@ impl AccountRepository for SqlAccountRepository {
 
         let result = sqlx::query(
             r#"
-            UPDATE `accounts` SET
+            UPDATE `login` SET
                 `user_pass` = ?, `sex` = ?, `email` = ?, `group_id` = ?, `state` = ?,
                 `unban_time` = ?, `expiration_time` = ?, `logincount` = ?,
-                `lastlogin` = ?, `last_ip` = ?, `vip_time` = ?, `old_group` = ?,
+                `lastlogin` = ?, `last_ip` = ?, `birthdate` = ?, `vip_time` = ?, `old_group` = ?,
                 `character_slots` = ?, `pincode` = ?, `pincode_change` = ?,
-                `last_mac` = ?, `last_ip2` = ?, `web_auth_token` = ?
+                `web_auth_token` = ?, `web_auth_token_enabled` = ?, `language` = ?
             WHERE `account_id` = ?
             "#,
         )
@@ -402,14 +412,15 @@ impl AccountRepository for SqlAccountRepository {
         .bind(account.logincount)
         .bind(account.lastlogin)
         .bind(&account.last_ip)
+        .bind(account.birthdate)
         .bind(account.vip_time)
         .bind(account.old_group)
         .bind(account.character_slots)
         .bind(&account.pincode)
         .bind(account.pincode_change)
-        .bind(&account.last_mac)
-        .bind(&account.last_ip2)
         .bind(&web_auth_token)
+        .bind(account.web_auth_token_enabled)
+        .bind(&account.language)
         .bind(account.account_id)
         .execute(self.pool.pool())
         .await
@@ -424,7 +435,7 @@ impl AccountRepository for SqlAccountRepository {
 
     async fn enable_webtoken(&self, account_id: u32) -> AccountRepoResult<bool> {
         let token = generate_web_auth_token();
-        let result = sqlx::query("UPDATE `accounts` SET `web_auth_token` = ? WHERE `account_id` = ?")
+        let result = sqlx::query("UPDATE `login` SET `web_auth_token` = ? WHERE `account_id` = ?")
             .bind(&token)
             .bind(account_id)
             .execute(self.pool.pool())
@@ -435,7 +446,7 @@ impl AccountRepository for SqlAccountRepository {
     }
 
     async fn disable_webtoken(&self, account_id: u32) -> AccountRepoResult<bool> {
-        let result = sqlx::query("UPDATE `accounts` SET `web_auth_token` = '' WHERE `account_id` = ?")
+        let result = sqlx::query("UPDATE `login` SET `web_auth_token` = '' WHERE `account_id` = ?")
             .bind(account_id)
             .execute(self.pool.pool())
             .await
@@ -445,7 +456,7 @@ impl AccountRepository for SqlAccountRepository {
     }
 
     async fn remove_webtokens(&self) -> AccountRepoResult<u64> {
-        let result = sqlx::query("UPDATE `accounts` SET `web_auth_token` = ''")
+        let result = sqlx::query("UPDATE `login` SET `web_auth_token` = ''")
             .execute(self.pool.pool())
             .await
             .map_err(AccountRepoError::Database)?;
@@ -460,7 +471,7 @@ impl AccountRepository for SqlAccountRepository {
 
         let new_group = if vip_time > 0 { self.vip_group } else { 0 };
         let result = sqlx::query(
-            "UPDATE `accounts` SET `vip_time` = ?, `old_group` = `group_id`, `group_id` = ? WHERE `account_id` = ?",
+            "UPDATE `login` SET `vip_time` = ?, `old_group` = `group_id`, `group_id` = ? WHERE `account_id` = ?",
         )
         .bind(vip_time)
         .bind(new_group)
@@ -478,7 +489,7 @@ impl AccountRepository for SqlAccountRepository {
         }
 
         let result = sqlx::query(
-            "UPDATE `accounts` SET `vip_time` = 0, `group_id` = `old_group`, `old_group` = 0 WHERE `account_id` = ?",
+            "UPDATE `login` SET `vip_time` = 0, `group_id` = `old_group`, `old_group` = 0 WHERE `account_id` = ?",
         )
         .bind(account_id)
         .execute(self.pool.pool())
@@ -489,7 +500,7 @@ impl AccountRepository for SqlAccountRepository {
     }
 
     async fn exists_by_userid(&self, userid: &str) -> AccountRepoResult<bool> {
-        let count: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM `accounts` WHERE `userid` = ?")
+        let count: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM `login` WHERE `userid` = ?")
             .bind(userid)
             .fetch_one(self.pool.pool())
             .await
@@ -499,7 +510,7 @@ impl AccountRepository for SqlAccountRepository {
     }
 
     async fn next_account_id(&self) -> AccountRepoResult<u32> {
-        let max_id: Option<(u32,)> = sqlx::query_as("SELECT MAX(`account_id`) FROM `accounts`")
+        let max_id: Option<(u32,)> = sqlx::query_as("SELECT MAX(`account_id`) FROM `login`")
             .fetch_optional(self.pool.pool())
             .await
             .map_err(AccountRepoError::Database)?;

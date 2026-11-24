@@ -9,6 +9,7 @@ use tokio_util::sync::CancellationToken;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let _ = dotenvy::dotenv();
     let _ = init_tracing(TracingConfig::default());
     tracing::info!("Starting rathena-login server...");
 

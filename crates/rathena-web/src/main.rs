@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let _ = dotenvy::dotenv();
     tracing_subscriber::fmt::init();
     tracing::info!("rathena-web starting (port 8888)");
 

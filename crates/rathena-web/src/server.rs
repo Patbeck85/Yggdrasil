@@ -104,12 +104,16 @@ pub async fn start_web_server(
         info!("Received shutdown signal");
     };
 
-    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-        .with_graceful_shutdown(shutdown_future)
-        .await
-        .map_err(|e| WebError::Serve(e.to_string()))?;
+    tokio::spawn(async move {
+        if let Err(e) = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
+            .with_graceful_shutdown(shutdown_future)
+            .await
+        {
+            error!("Web server error: {}", e);
+        }
+        info!("Web server shut down gracefully");
+    });
 
-    info!("Web server shut down gracefully");
     Ok(local_addr)
 }
 

@@ -162,14 +162,14 @@ impl StorageService {
         }
 
         // Load from database
-        let account_id: i32 = sqlx::query_scalar("SELECT account_id FROM `chars` WHERE `char_id` = ?")
+        let account_id: i32 = sqlx::query_scalar("SELECT account_id FROM `char` WHERE `char_id` = ?")
             .bind(char_id as i64)
             .fetch_optional(self.pool.pool())
             .await?
             .ok_or_else(|| crate::services::ServiceError::CharacterNotFound(char_id))?;
 
         let is_vip: i32 =
-            sqlx::query_scalar("SELECT vip_time > 0 AND vip_time <= UNIX_TIMESTAMP() FROM `chars` WHERE `char_id` = ?")
+            sqlx::query_scalar("SELECT vip_time > 0 AND vip_time <= UNIX_TIMESTAMP() FROM `char` WHERE `char_id` = ?")
                 .bind(char_id as i64)
                 .fetch_optional(self.pool.pool())
                 .await?

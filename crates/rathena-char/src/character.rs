@@ -27,7 +27,7 @@ impl CharacterRepository {
 
     /// Load all characters for an account (char select)
     pub async fn select_characters(&self, account_id: u32) -> CharResult<Vec<CharacterDbModel>> {
-        let rows = sqlx::query("SELECT * FROM `chars` WHERE `account_id` = ? ORDER BY `char_num` ASC")
+        let rows = sqlx::query("SELECT * FROM `char` WHERE `account_id` = ? ORDER BY `char_num` ASC")
             .bind(account_id as i32)
             .fetch_all(self.pool.pool())
             .await?;
@@ -115,7 +115,7 @@ impl CharacterRepository {
 
     /// Load a single character by gid
     pub async fn select_character(&self, char_id: u32) -> CharResult<Option<CharacterDbModel>> {
-        let row = sqlx::query("SELECT * FROM `chars` WHERE `char_id` = ?")
+        let row = sqlx::query("SELECT * FROM `char` WHERE `char_id` = ?")
             .bind(char_id as i64)
             .fetch_optional(self.pool.pool())
             .await?;
@@ -128,7 +128,7 @@ impl CharacterRepository {
 
     /// Check if a character name already exists
     pub async fn name_exists(&self, name: &str) -> CharResult<bool> {
-        let count: Option<(i32,)> = sqlx::query_as("SELECT COUNT(*) as count FROM `chars` WHERE `name` = ?")
+        let count: Option<(i32,)> = sqlx::query_as("SELECT COUNT(*) as count FROM `char` WHERE `name` = ?")
             .bind(name)
             .fetch_optional(self.pool.pool())
             .await?;
@@ -151,7 +151,7 @@ impl CharacterRepository {
         }
 
         let result = sqlx::query(
-            "INSERT INTO `chars` (`account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`, \
+            "INSERT INTO `char` (`account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`, \
              `str`, `agi`, `vit`, `int`, `dex`, `luk`, `hp`, `max_hp`, `sp`, `max_sp`, `map`, `last_map`, \
              `save_map`, `last_x`, `last_y`, `save_x`, `save_y`, `sex`, `hair`, `hair_color`, `clothes_color`, \
              `weapon`, `shield`, `head_top`, `head_mid`, `head_bottom`, `online`, `delete_date`, `create_date`) \
@@ -198,7 +198,7 @@ impl CharacterRepository {
                 .checked_add(7 * 24 * 60 * 60)
                 .ok_or_else(|| crate::CharError::Packet("Timestamp overflow".to_string()))? as i64;
 
-        sqlx::query("UPDATE `chars` SET `delete_date` = ? WHERE `char_id` = ?")
+        sqlx::query("UPDATE `char` SET `delete_date` = ? WHERE `char_id` = ?")
             .bind(delete_date)
             .bind(char_id as i64)
             .execute(self.pool.pool())
@@ -213,7 +213,7 @@ impl CharacterRepository {
 
     /// Cancel character deletion (restore)
     pub async fn restore_character(&self, char_id: u32) -> CharResult<()> {
-        sqlx::query("UPDATE `chars` SET `delete_date` = 0 WHERE `char_id` = ?")
+        sqlx::query("UPDATE `char` SET `delete_date` = 0 WHERE `char_id` = ?")
             .bind(char_id as i64)
             .execute(self.pool.pool())
             .await?;
@@ -230,7 +230,7 @@ impl CharacterRepository {
         }
 
         // Increment rename count
-        sqlx::query("UPDATE `chars` SET `name` = ?, `rename` = `rename` + 1 WHERE `char_id` = ?")
+        sqlx::query("UPDATE `char` SET `name` = ?, `rename` = `rename` + 1 WHERE `char_id` = ?")
             .bind(new_name)
             .bind(char_id as i64)
             .execute(self.pool.pool())
@@ -243,7 +243,7 @@ impl CharacterRepository {
     /// Count characters for an account
     pub async fn count_characters(&self, account_id: u32) -> CharResult<u32> {
         let count: Option<(i32,)> =
-            sqlx::query_as("SELECT COUNT(*) as count FROM `chars` WHERE `account_id` = ? AND `delete_date` = 0")
+            sqlx::query_as("SELECT COUNT(*) as count FROM `char` WHERE `account_id` = ? AND `delete_date` = 0")
                 .bind(account_id as i32)
                 .fetch_optional(self.pool.pool())
                 .await?;

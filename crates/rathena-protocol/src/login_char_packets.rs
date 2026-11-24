@@ -4,29 +4,29 @@
 pub use super::PacketHeader;
 
 /// CA_LOGIN (0x0064) - Client -> Login Server: Login request
-/// Wire format: PacketHeader(4) + version(4) + client_type(1) + account_name[23] + password[23] = 36?
-/// Registry says 55 bytes total. 55 - 4 (header) = 51 body.
-/// version(4) + client_type(1) + account_name[23] + password[23] = 51. That works!
+/// Wire format (per RODecomp LoginMode.cpp AccountLoginPacket):
+///   [2B id=0x0064][4B version][24B account_name][24B password][1B client_type] = 55 Byte
+/// KEIN PacketHeader (kein Längenfeld) auf dem Wire! Der Encoder fügt nur die 2B-ID hinzu.
+/// Body = 53 Byte: version(4) + account_name(24) + password(24) + client_type(1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(C, packed)]
 pub struct CaLoginPacket {
-    pub header: PacketHeader,
     pub version: u32,
+    pub account_name: [u8; 24],
+    pub password: [u8; 24],
     pub client_type: u8,
-    pub account_name: [u8; 23],
-    pub password: [u8; 23],
 }
 
 impl CaLoginPacket {
     pub const PACKET_ID: u16 = 0x0064;
-    pub const PACKET_LEN: u16 = 55;
+    pub const PACKET_LEN: u16 = 55; // 2B ID + 53B body
+    pub const BODY_LEN: usize = 53;
     pub fn new() -> Self {
         Self {
-            header: PacketHeader::new(Self::PACKET_ID, Self::PACKET_LEN),
             version: 0,
+            account_name: [0; 24],
+            password: [0; 24],
             client_type: 0,
-            account_name: [0; 23],
-            password: [0; 23],
         }
     }
 }

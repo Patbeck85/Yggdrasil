@@ -4,7 +4,7 @@
 use bytes::BufMut;
 use parking_lot::RwLock;
 use rathena_common::graceful_shutdown::ShutdownCoordinator;
-use rathena_db::repositories::CharacterRepository;
+use rathena_db::repositories::{CharacterRepository, NewCharacter};
 use rathena_db::{PoolConfig, ResilientPool, RetryConfig};
 use rathena_login::account::{AccountRepository, SqlAccountRepository};
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder};
@@ -460,7 +460,7 @@ async fn handle_char_login(
     state: Arc<CharState>,
     socket_addr: SocketAddr,
     body: &[u8],
-) -> Result<Vec<u8>, Box<dyn std::error::Error + Send + Sync>> {
+) -> Result<(Vec<u8>, u32), Box<dyn std::error::Error + Send + Sync>> {
     let client_ip = match socket_addr.ip() {
         IpAddr::V4(v4) => v4,
         IpAddr::V6(v6) => v6.to_ipv4().unwrap_or(Ipv4Addr::UNSPECIFIED),
@@ -469,7 +469,7 @@ async fn handle_char_login(
     let (_client_type, account_id, auth_code, _user_level, _sex) = match read_ch_enter_body(body) {
         Some(p) => p,
         None => {
-            return Ok(encode_hc_refuse_enter(1));
+            return Ok((encode_hc_refuse_enter(1), 0));
         }
     };
 
@@ -489,13 +489,13 @@ async fn handle_char_login(
 
     if !auth_valid {
         debug!("Invalid auth_code for account {} from {}", account_id, client_ip);
-        return Ok(encode_hc_refuse_enter(1));
+        return Ok((encode_hc_refuse_enter(1), 0));
     }
 
     // Lade Charaktere aus MariaDB char-Tabelle und sende echte HC_ACCEPT_ENTER Char-Liste
     let characters = state.character_repo.find_by_account(account_id).await?;
     let char_infos: Vec<CharacterInfo> = characters.iter().map(character_to_char_info).collect();
-    Ok(encode_hc_accept_enter(&char_infos))
+    Ok((encode_hc_accept_enter(&char_infos), account_id))
 }
 
 // ---------------------------------------------------------------------------
@@ -513,6 +513,7 @@ async fn handle_client_connection(
     let (mut read_half, mut write_half) = stream.into_split();
     let mut buffer = bytes::BytesMut::new();
     let mut shutdown_rx = state.shutdown.subscribe();
+    let mut authenticated_account_id: Option<u32> = None;
 
     loop {
         tokio::select! {
@@ -532,13 +533,17 @@ async fn handle_client_connection(
                                     Ok(Some(frame)) => {
                                         let response = match frame.packet_id {
                                             0x0065 => {
-                                                handle_char_login(Arc::clone(&state), peer_addr, &frame.body).await
+                                                let (resp, acc_id) = handle_char_login(Arc::clone(&state), peer_addr, &frame.body).await?;
+                                                authenticated_account_id = Some(acc_id);
+                                                Ok(resp)
                                             }
                                             0x0066 => {
-                                                handle_char_select(Arc::clone(&state), peer_addr, &frame.body).await
+                                                let acc_id = authenticated_account_id.ok_or("Nicht authentifiziert: CH_SELECT_CHAR ohne CH_ENTER")?;
+                                                handle_char_select(Arc::clone(&state), acc_id, peer_addr, &frame.body).await
                                             }
                                             0x0067 => {
-                                                handle_char_make(Arc::clone(&state), peer_addr, &frame.body).await
+                                                let acc_id = authenticated_account_id.ok_or("Nicht authentifiziert: CH_MAKE_CHAR ohne CH_ENTER")?;
+                                                handle_char_make(Arc::clone(&state), acc_id, peer_addr, &frame.body).await
                                             }
                                             _ => {
                                                 debug!("Unhandled client packet 0x{:04X} from {}", frame.packet_id, peer_addr);
@@ -590,41 +595,154 @@ async fn handle_client_connection(
 }
 
 async fn handle_char_select(
-    _state: Arc<CharState>,
+    state: Arc<CharState>,
+    account_id: u32,
     _socket_addr: SocketAddr,
     _body: &[u8],
 ) -> Result<Vec<u8>, Box<dyn std::error::Error + Send + Sync>> {
-    let zonesvr_list = vec![("prontera.gat".to_string(), 5121)];
+    let _ = account_id;
+    let zonesvr_list: Vec<(String, u16)> = state
+        .map_servers
+        .read()
+        .iter()
+        .map(|ms| (ms.name.clone(), ms.port))
+        .collect();
+    let zonesvr_list = if zonesvr_list.is_empty() {
+        vec![("prontera.gat".to_string(), 5121)]
+    } else {
+        zonesvr_list
+    };
     Ok(encode_hc_notify_zonesvr(&zonesvr_list))
 }
 
 async fn handle_char_make(
-    _state: Arc<CharState>,
+    state: Arc<CharState>,
+    account_id: u32,
     _socket_addr: SocketAddr,
     body: &[u8],
 ) -> Result<Vec<u8>, Box<dyn std::error::Error + Send + Sync>> {
     // CH_MAKE_CHAR Body: name[22] + slot(1) + hair_style(1) + hair_color(1) + job(2) + stats(6)
-    let mut name = [0u8; 24];
+    let mut name_bytes = [0u8; 22];
     let name_len = body.len().min(22);
-    name[..name_len].copy_from_slice(&body[..name_len]);
+    name_bytes[..name_len].copy_from_slice(&body[..name_len]);
+    let name = String::from_utf8_lossy(&name_bytes)
+        .trim_end_matches('\0')
+        .to_string();
     let slot = body.get(22).copied().unwrap_or(0);
-    let hair_style = body.get(23).copied().unwrap_or(0);
-    let hair_color = body.get(24).copied().unwrap_or(0);
+    let hair_style = body.get(23).copied().unwrap_or(0) as u16;
+    let hair_color = body.get(24).copied().unwrap_or(0) as u16;
     let job = u16::from_le_bytes([body.get(25).copied().unwrap_or(0), body.get(26).copied().unwrap_or(0)]);
+    let str_val = body.get(27).copied().unwrap_or(0) as u16;
+    let agi = body.get(28).copied().unwrap_or(0) as u16;
+    let vit = body.get(29).copied().unwrap_or(0) as u16;
+    let int_val = body.get(30).copied().unwrap_or(0) as u16;
+    let dex = body.get(31).copied().unwrap_or(0) as u16;
+    let luk = body.get(32).copied().unwrap_or(0) as u16;
+
+    // Charakter echt in MariaDB char-Tabelle speichern
+    let new_char = NewCharacter {
+        account_id,
+        char_num: slot,
+        name: name.clone(),
+        class: job,
+        base_level: 1,
+        job_level: 1,
+        base_exp: 0,
+        job_exp: 0,
+        zeny: 0,
+        str: str_val,
+        agi,
+        vit,
+        int: int_val,
+        dex,
+        luk,
+        pow: 0,
+        sta: 0,
+        wis: 0,
+        spl: 0,
+        con: 0,
+        crt: 0,
+        max_hp: 0,
+        hp: 0,
+        max_sp: 0,
+        sp: 0,
+        max_ap: 0,
+        ap: 0,
+        status_point: 0,
+        skill_point: 0,
+        trait_point: 0,
+        option: 0,
+        karma: 0,
+        manner: 0,
+        party_id: 0,
+        guild_id: 0,
+        pet_id: 0,
+        homun_id: 0,
+        elemental_id: 0,
+        hair: hair_style,
+        hair_color,
+        clothes_color: 0,
+        body: 0,
+        weapon: 0,
+        shield: 0,
+        head_top: 0,
+        head_mid: 0,
+        head_bottom: 0,
+        robe: 0,
+        last_map: "prontera".to_string(),
+        last_x: 53,
+        last_y: 111,
+        last_instanceid: 0,
+        save_map: "prontera".to_string(),
+        save_x: 53,
+        save_y: 111,
+        partner_id: 0,
+        online: 0,
+        father: 0,
+        mother: 0,
+        child: 0,
+        fame: 0,
+        rename: 0,
+        delete_date: 0,
+        moves: 0,
+        unban_time: 0,
+        font: 0,
+        uniqueitem_counter: 0,
+        sex: "M".to_string(),
+        hotkey_rowshift: 0,
+        hotkey_rowshift2: 0,
+        clan_id: 0,
+        last_login: None,
+        title_id: 0,
+        show_equip: 0,
+        inventory_slots: 100,
+        body_direction: 0,
+        disable_call: 0,
+        disable_partyinvite: 0,
+        disable_showcostumes: 0,
+    };
+
+    let char_id = state.character_repo.insert(&new_char).await?;
 
     let char_info = CharacterInfo {
-        char_id: 0,
-        name,
+        char_id: char_id as u32,
+        name: {
+            let mut n = [0u8; 24];
+            let nb = name.as_bytes();
+            let len = nb.len().min(23);
+            n[..len].copy_from_slice(&nb[..len]);
+            n
+        },
         level: 1,
         job,
-        hair_style,
-        hair_color,
-        str: 10,
-        agi: 10,
-        vit: 10,
-        int_: 10,
-        dex: 10,
-        luk: 10,
+        hair_style: hair_style as u8,
+        hair_color: hair_color as u8,
+        str: str_val as u8,
+        agi: agi as u8,
+        vit: vit as u8,
+        int_: int_val as u8,
+        dex: dex as u8,
+        luk: luk as u8,
         zeny: 0,
         map_name: *b"prontera\0\0\0\0\0\0\0\0",
         options: 0,
@@ -646,11 +764,10 @@ async fn handle_char_make(
         head_top: 0,
         head_mid: 0,
         head_bottom: 0,
-        hair: 0,
+        hair: hair_style as u32,
         clothes_color: 0,
         _padding: [0; 3],
     };
-    let _ = slot; // Slot wird im Charakter-Datensatz verwaltet, nicht im Wire-CharInfo
     Ok(encode_hc_accept_makechar(&char_info))
 }
 
