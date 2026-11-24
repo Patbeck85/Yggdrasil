@@ -71,16 +71,16 @@ pub struct Character {
     pub child: u32,
     pub fame: u32,
     pub rename: u16,
-    pub delete_date: u32,
+    pub delete_date: i64,
     pub moves: u32,
-    pub unban_time: u32,
+    pub unban_time: i64,
     pub font: u16,
     pub uniqueitem_counter: u32,
     pub sex: String,
     pub hotkey_rowshift: u16,
     pub hotkey_rowshift2: u16,
     pub clan_id: u32,
-    pub last_login: Option<NaiveDateTime>,
+    pub last_login: Option<i64>,
     pub title_id: u32,
     pub show_equip: u16,
     pub inventory_slots: i16,
@@ -155,16 +155,16 @@ pub struct NewCharacter {
     pub child: u32,
     pub fame: u32,
     pub rename: u16,
-    pub delete_date: u32,
+    pub delete_date: i64,
     pub moves: u32,
-    pub unban_time: u32,
+    pub unban_time: i64,
     pub font: u16,
     pub uniqueitem_counter: u32,
     pub sex: String,
     pub hotkey_rowshift: u16,
     pub hotkey_rowshift2: u16,
     pub clan_id: u32,
-    pub last_login: Option<NaiveDateTime>,
+    pub last_login: Option<i64>,
     pub title_id: u32,
     pub show_equip: u16,
     pub inventory_slots: i16,
@@ -273,9 +273,9 @@ impl CharacterRepository {
         .bind(character.child.cast_signed())
         .bind(character.fame.cast_signed())
         .bind(character.rename as i64)
-        .bind(character.delete_date.cast_signed())
+        .bind(character.delete_date)
         .bind(character.moves.cast_signed())
-        .bind(character.unban_time.cast_signed())
+        .bind(character.unban_time)
         .bind(character.font as i64)
         .bind(character.uniqueitem_counter.cast_signed())
         .bind(&character.sex)

@@ -403,7 +403,7 @@ impl LoginClifHandler {
                 .duration_since(UNIX_EPOCH)
                 .expect("operation failed")
                 .as_secs() as i64;
-            if account.expiration_time <= now {
+            if i64::from(account.expiration_time) <= now {
                 self.log_failed_login(session, AuthResult::IdExpired).await?;
                 return self.send_auth_failed(session, AuthResult::IdExpired).await;
             }
@@ -413,13 +413,11 @@ impl LoginClifHandler {
         let group_id_to_connect = self.config.group_id_to_connect;
         let min_group_id_to_connect = self.config.min_group_id_to_connect;
 
-        if group_id_to_connect >= 0 && account.group_id != group_id_to_connect as i32 {
+        if group_id_to_connect >= 0 && account.group_id != group_id_to_connect as i8 {
             return self.send_auth_failed(session, AuthResult::ServerClosed).await;
         }
 
-        if min_group_id_to_connect >= 0
-            && group_id_to_connect == -1
-            && account.group_id < min_group_id_to_connect as i32
+        if min_group_id_to_connect >= 0 && group_id_to_connect == -1 && account.group_id < min_group_id_to_connect as i8
         {
             return self.send_auth_failed(session, AuthResult::ServerClosed).await;
         }

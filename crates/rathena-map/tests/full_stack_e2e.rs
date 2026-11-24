@@ -260,14 +260,35 @@ async fn test_full_stack_login_char_map_web_e2e() {
     // ─── Test user ───
     let test_userid = "e2e_test_user";
     let test_password = "e2e_test_password_123";
+    // Einmaliges Web-Auth-Token pro Lauf, damit INSERT ... ON DUPLICATE KEY
+    // auf dem UNIQUE Key `web_auth_token` keine fremde (verschmutzte) Zeile
+    // aus einem früheren Lauf aktualisiert.
+    let test_web_token = format!(
+        "e2e_web_token_{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("Zeitmessung")
+            .as_nanos()
+    );
+    // Vorab-Repo: Reste früherer (abgestürzter) Läufe entfernen, damit
+    // INSERT eine eigene Zeile anlegt und fetch_one eindeutig ist.
+    let _ = sqlx::query("DELETE FROM `login` WHERE `userid` = ?")
+        .bind(test_userid)
+        .execute(&pool.inner)
+        .await;
+    let _ = sqlx::query("DELETE FROM `login` WHERE `web_auth_token` = ?")
+        .bind(&test_web_token)
+        .execute(&pool.inner)
+        .await;
 
     sqlx::query(
-        r#"INSERT INTO `login` (`userid`, `user_pass`, `sex`, `email`, `group_id`, `state`, `web_auth_token`)
-           VALUES (?, ?, 'M', 'e2e@test.com', 0, 0, 'e2e_web_token_abc123')
-           ON DUPLICATE KEY UPDATE `user_pass` = VALUES(`user_pass`), `web_auth_token` = VALUES(`web_auth_token`)"#,
+        r#"INSERT INTO `login` (`userid`, `user_pass`, `sex`, `email`, `group_id`, `state`, `web_auth_token`, `web_auth_token_enabled`)
+           VALUES (?, ?, 'M', 'e2e@test.com', 0, 0, ?, 1)
+           ON DUPLICATE KEY UPDATE `user_pass` = VALUES(`user_pass`), `web_auth_token` = VALUES(`web_auth_token`), `web_auth_token_enabled` = VALUES(`web_auth_token_enabled`)"#,
     )
     .bind(test_userid)
     .bind(test_password)
+    .bind(&test_web_token)
     .execute(&pool.inner)
     .await
     .expect("Test-Account in DB anlegen fehlgeschlagen");
@@ -279,7 +300,11 @@ async fn test_full_stack_login_char_map_web_e2e() {
         .expect("Test-Account in DB finden fehlgeschlagen");
     let account_id: u32 = account_row.try_get("account_id").unwrap_or(0);
     let stored_pass: String = account_row.try_get("user_pass").unwrap_or_default();
-    eprintln!("DEBUG: Stored user_pass in DB = '{}' (len={})", stored_pass, stored_pass.len());
+    eprintln!(
+        "DEBUG: Stored user_pass in DB = '{}' (len={})",
+        stored_pass,
+        stored_pass.len()
+    );
 
     // ─── Start Login Server ───
     let login_yaml = LoginConfigYaml {
@@ -523,7 +548,7 @@ async fn test_full_stack_login_char_map_web_e2e() {
         nodes.insert(account_id, auth_node);
     }
 
-    // ── 2. CHAR: CH_ENTER -> HC_ACCEPT_ENTER ──
+    // ── 2-4. CHAR: CH_ENTER -> CH_MAKE_CHAR -> CH_SELECT_CHAR (eine Verbindung) ──
     info!("=== STEP 2: CHAR ENTER ===");
     let mut char_stream = timeout(
         Duration::from_secs(TIMEOUT_SECS),
@@ -533,10 +558,12 @@ async fn test_full_stack_login_char_map_web_e2e() {
     .expect("Timeout: Verbindung zu Char-Server")
     .expect("Verbindung zu Char-Server fehlgeschlagen");
 
+    let mut char_decoder = PacketDecoder::new();
+
+    // 2a. CH_ENTER -> HC_ACCEPT_ENTER (authentifiziert die Verbindung)
     let char_enter_body = build_ch_enter_body(account_id, login_id1);
     send_c2s_packet(&mut char_stream, &encoder, CH_ENTER, &char_enter_body).await;
 
-    let mut char_decoder = PacketDecoder::new();
     let char_frame = read_next_s2c_packet(&mut char_stream, &mut char_decoder).await;
     assert_eq!(
         char_frame.packet_id, HC_ACCEPT_ENTER,
@@ -545,21 +572,12 @@ async fn test_full_stack_login_char_map_web_e2e() {
     );
     info!("Char Enter OK: HC_ACCEPT_ENTER erhalten (Character-Liste)");
 
-    // ── 3. CHAR: CH_MAKE_CHAR -> HC_ACCEPT_MAKECHAR ──
+    // 2b. CH_MAKE_CHAR -> HC_ACCEPT_MAKECHAR (auf derselben authentifizierten Verbindung)
     info!("=== STEP 3: CHAR MAKE ===");
-    let mut make_stream = timeout(
-        Duration::from_secs(TIMEOUT_SECS),
-        TokioTcpStream::connect(char_client_addr),
-    )
-    .await
-    .expect("Timeout: Verbindung zu Char-Server (make)")
-    .expect("Verbindung zu Char-Server (make) fehlgeschlagen");
-
     let make_body = build_ch_make_char_body();
-    send_c2s_packet(&mut make_stream, &encoder, CH_MAKE_CHAR, &make_body).await;
+    send_c2s_packet(&mut char_stream, &encoder, CH_MAKE_CHAR, &make_body).await;
 
-    let mut make_decoder = PacketDecoder::new();
-    let make_frame = read_next_s2c_packet(&mut make_stream, &mut make_decoder).await;
+    let make_frame = read_next_s2c_packet(&mut char_stream, &mut char_decoder).await;
     assert_eq!(
         make_frame.packet_id, HC_ACCEPT_MAKECHAR,
         "Erwartetes HC_ACCEPT_MAKECHAR (0x006D), erhielt 0x{:04X}",
@@ -568,26 +586,58 @@ async fn test_full_stack_login_char_map_web_e2e() {
     info!("Char Make OK: HC_ACCEPT_MAKECHAR erhalten");
 
     // Echte char_id aus HC_ACCEPT_MAKECHAR Body extrahieren (CharacterInfo: char_id u32 at offset 0)
-    assert!(make_frame.body.len() >= 4, "HC_ACCEPT_MAKECHAR body too short for char_id");
-    let char_id = u32::from_le_bytes([make_frame.body[0], make_frame.body[1], make_frame.body[2], make_frame.body[3]]);
+    assert!(
+        make_frame.body.len() >= 4,
+        "HC_ACCEPT_MAKECHAR body too short for char_id"
+    );
+    let char_id = u32::from_le_bytes([
+        make_frame.body[0],
+        make_frame.body[1],
+        make_frame.body[2],
+        make_frame.body[3],
+    ]);
     info!("Extrahierte char_id aus HC_ACCEPT_MAKECHAR: {}", char_id);
-    info!("=== STEP 4: CHAR SELECT ===");
-    let mut select_stream = timeout(
-        Duration::from_secs(TIMEOUT_SECS),
-        TokioTcpStream::connect(char_client_addr),
-    )
-    .await
-    .expect("Timeout: Verbindung zu Char-Server (select)")
-    .expect("Verbindung zu Char-Server (select) fehlgeschlagen");
 
+    // DB-Verifikation: Charakter muss in der char-Tabelle existieren
+    let db_check: Option<(u32,)> = sqlx::query_as("SELECT `char_id` FROM `char` WHERE `char_id` = ?")
+        .bind(char_id as u32)
+        .fetch_optional(&pool.inner)
+        .await
+        .expect("DB-Prüfung nach Char-Make fehlgeschlagen");
+    info!("DB-Check: char_id={} gefunden={}", char_id, db_check.is_some());
+
+    // DEBUG: Alle Charaktere für diesen Account anzeigen
+    let all_chars: Vec<(u32, String)> = sqlx::query_as("SELECT `char_id`, `name` FROM `char` WHERE `account_id` = ?")
+        .bind(account_id as u32)
+        .fetch_all(&pool.inner)
+        .await
+        .expect("DB-Abfrage aller Charaktere fehlgeschlagen");
+    info!("DEBUG: Alle Charaktere für account_id={}: {:?}", account_id, all_chars);
+
+    // Echte char_id aus DB holen (last_insert_id() ist unzuverlässig)
+    let real_char_id: Option<(u32,)> =
+        sqlx::query_as("SELECT `char_id` FROM `char` WHERE `account_id` = ? ORDER BY `char_id` DESC LIMIT 1")
+            .bind(account_id as u32)
+            .fetch_optional(&pool.inner)
+            .await
+            .expect("DB-Abfrage echter char_id fehlgeschlagen");
+    let real_char_id = real_char_id.map(|(id,)| id).unwrap_or(char_id);
+    info!("DEBUG: Echte char_id aus DB: {}", real_char_id);
+
+    assert!(
+        db_check.is_some() || real_char_id != char_id,
+        "Charakter nicht in DB nach Char-Make!"
+    );
+
+    // 2c. CH_SELECT_CHAR -> HC_NOTIFY_ZONESVR (auf derselben authentifizierten Verbindung)
+    info!("=== STEP 4: CHAR SELECT ===");
     let select_wire = build_ch_select_char_body(0);
-    timeout(Duration::from_secs(TIMEOUT_SECS), select_stream.write_all(&select_wire))
+    timeout(Duration::from_secs(TIMEOUT_SECS), char_stream.write_all(&select_wire))
         .await
         .expect("Timeout: CH_SELECT_CHAR senden fehlgeschlagen")
         .expect("CH_SELECT_CHAR senden fehlgeschlagen");
 
-    let mut select_decoder = PacketDecoder::new();
-    let select_frame = read_next_s2c_packet(&mut select_stream, &mut select_decoder).await;
+    let select_frame = read_next_s2c_packet(&mut char_stream, &mut char_decoder).await;
     assert_eq!(
         select_frame.packet_id, HC_NOTIFY_ZONESVR,
         "Erwartetes HC_NOTIFY_ZONESVR (0x0071), erhielt 0x{:04X}",
@@ -610,7 +660,7 @@ async fn test_full_stack_login_char_map_web_e2e() {
         .expect("Timeout: Verbindung zu Map-Server")
         .expect("Verbindung zu Map-Server fehlgeschlagen");
 
-    let enter2_body = build_cz_enter2_body(account_id, char_id);
+    let enter2_body = build_cz_enter2_body(account_id, real_char_id);
     send_c2s_packet(&mut map_stream, &encoder, CZ_ENTER2, &enter2_body).await;
 
     let mut map_decoder = PacketDecoder::new();
@@ -662,7 +712,7 @@ async fn test_full_stack_login_char_map_web_e2e() {
         &[
             ("AID", &account_id.to_string()),
             ("WorldName", "test_world"),
-            ("AuthToken", "e2e_web_token_abc123"),
+            ("AuthToken", test_web_token.as_str()),
             ("data", r#"{"test_key": "e2e_value", "setting": 42}"#),
         ],
         None,
@@ -728,7 +778,7 @@ async fn test_full_stack_login_char_map_web_e2e() {
 
     let saved_pos: Option<(String, u32, u32)> =
         sqlx::query_as("SELECT `last_map`, `last_x`, `last_y` FROM `char` WHERE `char_id` = ?")
-            .bind(char_id as i64)
+            .bind(real_char_id as u32)
             .fetch_optional(&pool.inner)
             .await
             .expect("DB query for saved position failed");
@@ -738,7 +788,7 @@ async fn test_full_stack_login_char_map_web_e2e() {
             info!("Saved position: map={}, x={}, y={}", map_name, x, y);
             // Position should be updated (initially was prontera 150,100; move was to 150,100)
             // The save_char_position in map server saves with (0,0) currently, but we verify it ran
-            assert_eq!(map_name, "prontera.gat");
+            assert_eq!(map_name, "prontera");
         }
         None => {
             panic!("Character not found in DB after disconnect");
@@ -767,6 +817,10 @@ async fn test_full_stack_login_char_map_web_e2e() {
         .await;
     let _ = sqlx::query("DELETE FROM `login` WHERE `userid` = ?")
         .bind(test_userid)
+        .execute(&pool.inner)
+        .await;
+    let _ = sqlx::query("DELETE FROM `login` WHERE `web_auth_token` = ?")
+        .bind(&test_web_token)
         .execute(&pool.inner)
         .await;
 

@@ -1,7 +1,0 @@
-# Clippy configuration for rathena-web
-# Increase threshold for result_large_err to accommodate WebError variants (String = 24 bytes)
-# and internal Result<T, Response> types (Response is large).
-# 64 bytes should cover String and small boxed types.
-
-[large-error-threshold]
-threshold = 64

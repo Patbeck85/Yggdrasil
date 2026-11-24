@@ -112,7 +112,7 @@ async fn register_via_hmac(addr: SocketAddr, hmac_key: &[u8]) {
     assert_eq!(&ack[0..2], &[0x12, 0x27], "Inter-Server-Ack hat falsche Paket-ID");
 }
 
-async fn send_ch_enter(addr: SocketAddr, account_id: u32, auth_code: u32) -> Vec<u8> {
+async fn send_ch_enter(addr: SocketAddr, account_id: u32, auth_code: u32) -> (TokioTcpStream, Vec<u8>) {
     eprintln!("[char-test] send_ch_enter connect -> {addr} (account_id={account_id}, auth_code={auth_code})");
     let mut stream = timeout(Duration::from_secs(TIMEOUT_SECS), TokioTcpStream::connect(addr))
         .await
@@ -146,14 +146,10 @@ async fn send_ch_enter(addr: SocketAddr, account_id: u32, auth_code: u32) -> Vec
     let mut result = id_bytes.to_vec();
     result.extend_from_slice(&len_bytes);
     result.extend_from_slice(&body);
-    result
+    (stream, result)
 }
 
-async fn send_ch_make_char(addr: SocketAddr) -> Vec<u8> {
-    let mut stream = timeout(Duration::from_secs(TIMEOUT_SECS), TokioTcpStream::connect(addr))
-        .await
-        .expect(&format!("Timeout: Verbindung zu Char-Server {addr} fehlgeschlagen"))
-        .expect(&format!("Verbindung zu Char-Server {addr} fehlgeschlagen"));
+async fn send_ch_make_char(stream: &mut TokioTcpStream) -> Vec<u8> {
     let mut body = BytesMut::new();
     body.extend_from_slice(&[0u8; 22]);
     body.put_u8(0);
@@ -178,18 +174,14 @@ async fn send_ch_make_char(addr: SocketAddr) -> Vec<u8> {
         .expect("Timeout: CH_MAKE_CHAR senden fehlgeschlagen")
         .expect("CH_MAKE_CHAR senden fehlgeschlagen");
     // Antwort: HC_ACCEPT_MAKECHAR (0x006D, Fixed(157)) → [2B ID][155B Body], KEIN Längsfeld!
-    let id_bytes = timeout_read_exact(&mut stream, 2).await;
-    let body = timeout_read_exact(&mut stream, 157 - 2).await;
+    let id_bytes = timeout_read_exact(stream, 2).await;
+    let body = timeout_read_exact(stream, 157 - 2).await;
     let mut result = id_bytes.to_vec();
     result.extend_from_slice(&body);
     result
 }
 
-async fn send_ch_select_char(addr: SocketAddr, slot: u8) -> Vec<u8> {
-    let mut stream = timeout(Duration::from_secs(TIMEOUT_SECS), TokioTcpStream::connect(addr))
-        .await
-        .expect(&format!("Timeout: Verbindung zu Char-Server {addr} fehlgeschlagen"))
-        .expect(&format!("Verbindung zu Char-Server {addr} fehlgeschlagen"));
+async fn send_ch_select_char(stream: &mut TokioTcpStream, slot: u8) -> Vec<u8> {
     let mut wire = BytesMut::new();
     wire.put_slice(&CH_SELECT_CHAR.to_le_bytes());
     wire.put_u8(slot);
@@ -199,8 +191,8 @@ async fn send_ch_select_char(addr: SocketAddr, slot: u8) -> Vec<u8> {
         .expect("Timeout: CH_SELECT_CHAR senden fehlgeschlagen")
         .expect("CH_SELECT_CHAR senden fehlgeschlagen");
     // Antwort: HC_NOTIFY_ZONESVR (0x0071, Fixed(28)) → [2B ID][26B Body], KEIN Längsfeld!
-    let id_bytes = timeout_read_exact(&mut stream, 2).await;
-    let body = timeout_read_exact(&mut stream, 28 - 2).await;
+    let id_bytes = timeout_read_exact(stream, 2).await;
+    let body = timeout_read_exact(stream, 28 - 2).await;
     let mut result = id_bytes.to_vec();
     result.extend_from_slice(&body);
     result
@@ -226,39 +218,9 @@ async fn test_login_char_tcp_mariadb_integration() {
     let test_password = "char_test_password_456";
 
     sqlx::query(
-        r#"CREATE TABLE IF NOT EXISTS `accounts` (
-            `account_id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
-            `userid` VARCHAR(24) NOT NULL,
-            `user_pass` VARCHAR(255) NOT NULL,
-            `sex` VARCHAR(1) NOT NULL DEFAULT 'M',
-            `email` VARCHAR(255) NOT NULL DEFAULT '',
-            `group_id` INT UNSIGNED NOT NULL DEFAULT 0,
-            `state` INT NOT NULL DEFAULT 0,
-            `unban_time` BIGINT NOT NULL DEFAULT 0,
-            `expiration_time` BIGINT NOT NULL DEFAULT 0,
-            `logincount` INT UNSIGNED NOT NULL DEFAULT 0,
-            `lastlogin` DATETIME DEFAULT NULL,
-            `last_ip` VARCHAR(46) NOT NULL DEFAULT '',
-            `vip_time` BIGINT NOT NULL DEFAULT 0,
-            `old_group` INT UNSIGNED NOT NULL DEFAULT 0,
-            `character_slots` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-            `pincode` VARCHAR(13) NOT NULL DEFAULT '',
-            `pincode_change` BIGINT NOT NULL DEFAULT 0,
-            `last_mac` VARCHAR(17) NOT NULL DEFAULT '',
-            `last_ip2` VARCHAR(46) NOT NULL DEFAULT '',
-            `web_auth_token` VARCHAR(32) NOT NULL DEFAULT '',
-            PRIMARY KEY (`account_id`),
-            UNIQUE KEY `userid` (`userid`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"#,
-    )
-    .execute(&pool.inner)
-    .await
-    .expect("accounts-Tabelle erstellen fehlgeschlagen");
-
-    sqlx::query(
-        r#"INSERT INTO `accounts` (`userid`, `user_pass`, `sex`, `email`, `group_id`, `state`)
-           VALUES (?, ?, 'M', 'char@test.com', 0, 0)
-           ON DUPLICATE KEY UPDATE `user_pass` = VALUES(`user_pass`)"#,
+        r#"INSERT INTO `login` (`userid`, `user_pass`, `sex`, `email`, `group_id`, `state`, `web_auth_token`, `web_auth_token_enabled`)
+           VALUES (?, ?, 'M', 'char@test.com', 0, 0, 'e2e_web_token_abc123', 1)
+           ON DUPLICATE KEY UPDATE `user_pass` = VALUES(`user_pass`), `web_auth_token` = VALUES(`web_auth_token`), `web_auth_token_enabled` = VALUES(`web_auth_token_enabled`)"#,
     )
     .bind(test_userid)
     .bind(test_password)
@@ -393,7 +355,7 @@ async fn test_login_char_tcp_mariadb_integration() {
         response_id
     );
 
-    let account_row = sqlx::query("SELECT `account_id` FROM `accounts` WHERE `userid` = ?")
+    let account_row = sqlx::query("SELECT `account_id` FROM `login` WHERE `userid` = ?")
         .bind(test_userid)
         .fetch_one(&pool.inner)
         .await
@@ -422,7 +384,9 @@ async fn test_login_char_tcp_mariadb_integration() {
         nodes.insert(account_id, auth_node);
     }
 
-    let response = send_ch_enter(c_c_addr, account_id, auth_code).await;
+    // Char-Enter auf einer authentifizierten Verbindung; danach Make + Select
+    // auf DERSelben Verbindung (wie im full-stack-e2e-Test).
+    let (mut char_stream, response) = send_ch_enter(c_c_addr, account_id, auth_code).await;
     let response_id = u16::from_le_bytes([response[0], response[1]]);
     assert_eq!(
         response_id, HC_ACCEPT_ENTER,
@@ -430,7 +394,7 @@ async fn test_login_char_tcp_mariadb_integration() {
         response_id
     );
 
-    let response = send_ch_make_char(c_c_addr).await;
+    let response = send_ch_make_char(&mut char_stream).await;
     let response_id = u16::from_le_bytes([response[0], response[1]]);
     assert_eq!(
         response_id, HC_ACCEPT_MAKECHAR,
@@ -438,7 +402,7 @@ async fn test_login_char_tcp_mariadb_integration() {
         response_id
     );
 
-    let response = send_ch_select_char(c_c_addr, 0).await;
+    let response = send_ch_select_char(&mut char_stream, 0).await;
     let response_id = u16::from_le_bytes([response[0], response[1]]);
     assert_eq!(
         response_id, HC_NOTIFY_ZONESVR,
@@ -448,7 +412,7 @@ async fn test_login_char_tcp_mariadb_integration() {
 
     login_cancel.cancel();
     char_cancel.cancel();
-    let _ = sqlx::query("DELETE FROM `accounts` WHERE `userid` = ?")
+    let _ = sqlx::query("DELETE FROM `login` WHERE `userid` = ?")
         .bind(test_userid)
         .execute(&pool.inner)
         .await;

@@ -12,7 +12,7 @@ enterprise_policy:
   require_dual_parity_oracle: true
   require_sqlx_offline_sync: true
 
-current_active_wp: "REM-5"
+current_active_wp: "REM-4"
 
 remediation_plan:
   - id: "REM-1"
@@ -35,9 +35,9 @@ remediation_plan:
   - id: "REM-4"
     phase: 12
     title: "4 Server-TCP-Listener"
-    status: "done"
+    status: "in_progress"
     blocked_reason: null
-    commit_sha: "7c31d15"
+    commit_sha: null
   - id: "REM-5"
     phase: 12
     title: "NPC-Scripts (WP-10)"

@@ -383,9 +383,9 @@ fn character_to_char_info(c: &rathena_db::repositories::Character) -> CharacterI
     map_name[..m].copy_from_slice(&mb[..m]);
 
     let mut delete_date = [0u8; 16];
-    // delete_date ist u32 Unix-Timestamp -> als 4 LE-Bytes am Anfang, Rest Null
+    // delete_date ist i64 Unix-Timestamp -> als 8 LE-Bytes am Anfang, Rest Null
     let dd = c.delete_date.to_le_bytes();
-    delete_date[..4].copy_from_slice(&dd);
+    delete_date[..8].copy_from_slice(&dd);
 
     CharacterInfo {
         char_id: c.char_id as u32,
@@ -625,9 +625,7 @@ async fn handle_char_make(
     let mut name_bytes = [0u8; 22];
     let name_len = body.len().min(22);
     name_bytes[..name_len].copy_from_slice(&body[..name_len]);
-    let name = String::from_utf8_lossy(&name_bytes)
-        .trim_end_matches('\0')
-        .to_string();
+    let name = String::from_utf8_lossy(&name_bytes).trim_end_matches('\0').to_string();
     let slot = body.get(22).copied().unwrap_or(0);
     let hair_style = body.get(23).copied().unwrap_or(0) as u16;
     let hair_color = body.get(24).copied().unwrap_or(0) as u16;
@@ -712,7 +710,7 @@ async fn handle_char_make(
         hotkey_rowshift: 0,
         hotkey_rowshift2: 0,
         clan_id: 0,
-        last_login: None,
+        last_login: Some(0),
         title_id: 0,
         show_equip: 0,
         inventory_slots: 100,

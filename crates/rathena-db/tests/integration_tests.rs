@@ -139,7 +139,7 @@ fn mk_test_character(account_id: u32) -> NewCharacter {
         hotkey_rowshift: 0,
         hotkey_rowshift2: 0,
         clan_id: 0,
-        last_login: None,
+        last_login: Some(0),
         title_id: 0,
         show_equip: 0,
         inventory_slots: 100,

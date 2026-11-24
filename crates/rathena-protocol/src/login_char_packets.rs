@@ -518,7 +518,7 @@ mod tests {
 
     #[test]
     fn ca_login_packet_size() {
-        assert_eq!(std::mem::size_of::<CaLoginPacket>(), 55);
+        assert_eq!(std::mem::size_of::<CaLoginPacket>(), CaLoginPacket::BODY_LEN);
     }
 
     #[test]

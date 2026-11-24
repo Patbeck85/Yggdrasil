@@ -21,7 +21,7 @@ use rathena_login::server::{build_login_state, start_login_listeners, LoginConfi
 use sha2::Sha256;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream as TokioTcpStream;
 use tokio::time::timeout;
@@ -156,48 +156,38 @@ async fn test_login_tcp_mariadb_integration() {
     // --- B: Test-Account in MariaDB anlegen (sex="M", state=0, bekanntes Passwort) ---
     let test_userid = "tcp_integration_user";
     let test_password = "tcp_test_password_456";
+    // Einmaliges Web-Auth-Token pro Lauf: der UNIQUE Key `web_auth_token`
+    // darf keine Restzeile eines vorherigen (abgestuerten) Laufs treffen,
+    // sonst aktualisiert ON DUPLICATE KEY eine fremde Zeile und der Account
+    // ist unter `userid` nicht auffindbar.
+    let test_web_token = format!(
+        "login_it_token_{}",
+        SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("Zeitmessung")
+            .as_nanos()
+    );
 
-    let _ = sqlx::query("DROP TABLE IF EXISTS `accounts`")
+    // Test-Account in der echten `login`-Tabelle anlegen: der Login-Server
+    // authentifiziert ueber SqlAccountRepository::load_str ->
+    // SELECT * FROM `login` WHERE `userid` = ?
+    let _ = sqlx::query("DELETE FROM `login` WHERE `userid` = ?")
+        .bind(test_userid)
+        .execute(&pool.inner)
+        .await;
+    let _ = sqlx::query("DELETE FROM `login` WHERE `web_auth_token` = ?")
+        .bind(&test_web_token)
         .execute(&pool.inner)
         .await;
 
     sqlx::query(
-        r#"CREATE TABLE IF NOT EXISTS `accounts` (
-            `account_id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
-            `userid` VARCHAR(24) NOT NULL,
-            `user_pass` VARCHAR(255) NOT NULL,
-            `sex` VARCHAR(1) NOT NULL DEFAULT 'M',
-            `email` VARCHAR(255) NOT NULL DEFAULT '',
-            `group_id` INT UNSIGNED NOT NULL DEFAULT 0,
-            `state` INT NOT NULL DEFAULT 0,
-            `unban_time` BIGINT NOT NULL DEFAULT 0,
-            `expiration_time` BIGINT NOT NULL DEFAULT 0,
-            `logincount` INT UNSIGNED NOT NULL DEFAULT 0,
-            `lastlogin` DATETIME DEFAULT NULL,
-            `last_ip` VARCHAR(46) NOT NULL DEFAULT '',
-            `vip_time` BIGINT NOT NULL DEFAULT 0,
-            `old_group` INT UNSIGNED NOT NULL DEFAULT 0,
-            `character_slots` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-            `pincode` VARCHAR(13) NOT NULL DEFAULT '',
-            `pincode_change` BIGINT NOT NULL DEFAULT 0,
-            `last_mac` VARCHAR(17) NOT NULL DEFAULT '',
-            `last_ip2` VARCHAR(46) NOT NULL DEFAULT '',
-            `web_auth_token` VARCHAR(32) NOT NULL DEFAULT '',
-            PRIMARY KEY (`account_id`),
-            UNIQUE KEY `userid` (`userid`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"#,
-    )
-    .execute(&pool.inner)
-    .await
-    .expect("accounts-Tabelle erstellen fehlgeschlagen");
-
-    sqlx::query(
-        r#"INSERT INTO `accounts` (`userid`, `user_pass`, `sex`, `email`, `group_id`, `state`)
-           VALUES (?, ?, 'M', 'tcp@test.com', 0, 0)
-           ON DUPLICATE KEY UPDATE `user_pass` = VALUES(`user_pass`)"#,
+        r#"INSERT INTO `login` (`userid`, `user_pass`, `sex`, `email`, `group_id`, `state`, `web_auth_token`, `web_auth_token_enabled`)
+           VALUES (?, ?, 'M', 'tcp@test.com', 0, 0, ?, 1)
+           ON DUPLICATE KEY UPDATE `user_pass` = VALUES(`user_pass`), `web_auth_token` = VALUES(`web_auth_token`), `web_auth_token_enabled` = VALUES(`web_auth_token_enabled`)"#,
     )
     .bind(test_userid)
     .bind(test_password) // Klartext, da use_md5_passwords = false
+    .bind(&test_web_token)
     .execute(&pool.inner)
     .await
     .expect("Test-Account in DB anlegen fehlgeschlagen");
@@ -267,8 +257,12 @@ async fn test_login_tcp_mariadb_integration() {
 
     // --- G: Cleanup ---
     cancel.cancel();
-    let _ = sqlx::query("DELETE FROM `accounts` WHERE `userid` = ?")
+    let _ = sqlx::query("DELETE FROM `login` WHERE `userid` = ?")
         .bind(test_userid)
+        .execute(&pool.inner)
+        .await;
+    let _ = sqlx::query("DELETE FROM `login` WHERE `web_auth_token` = ?")
+        .bind(&test_web_token)
         .execute(&pool.inner)
         .await;
     pool.shutdown().await;

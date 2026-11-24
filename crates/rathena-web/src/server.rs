@@ -1,6 +1,10 @@
 //! Web server implementation with Axum, graceful shutdown, and the RODecomp-compatible
 //! web endpoints (Emblem, UserConfig, CharConfig, MerchantStore, PartyBooking).
 //! Zero unsafe_code, strict clippy, sqlx parameterised queries throughout.
+//!
+//! Note: Response type is large (axum::body::Body), so result_large_err is allowed
+//! at module level to avoid boxing every Response.
+#![allow(clippy::result_large_err)]
 
 use axum::extract::{Multipart, State};
 use axum::response::{IntoResponse, Response};

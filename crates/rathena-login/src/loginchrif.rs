@@ -471,7 +471,7 @@ impl LoginCharHandler {
             .duration_since(UNIX_EPOCH)
             .expect("operation failed")
             .as_secs();
-        let is_vip = account.vip_time > 0 && account.vip_time <= now as i64;
+        let is_vip = i64::from(account.vip_time) > 0 && i64::from(account.vip_time) <= now as i64;
         let vip_slots = if is_vip { self.config.vip_sys.char_increase } else { 0 };
         let _char_vip = if is_vip { 1 } else { 0 };
         let max_billing = 0; // MAX_CHAR_BILLING
@@ -703,7 +703,7 @@ impl LoginCharHandler {
             }
         };
 
-        if account.state == state as i32 {
+        if account.state as i32 == state as i32 {
             warn!(
                 "Char server {}: account {} state already {}",
                 server_id, account_id, state
@@ -716,7 +716,7 @@ impl LoginCharHandler {
             server_id, account_id, account.state, state
         );
 
-        account.state = state as i32;
+        account.state = state;
         self.account_repo.save(&account, false).await.ok();
 
         // Broadcast to other char servers if not normal state
@@ -757,10 +757,10 @@ impl LoginCharHandler {
             .duration_since(UNIX_EPOCH)
             .expect("operation failed")
             .as_secs();
-        let mut timestamp = if account.unban_time == 0 || account.unban_time < now as i64 {
+        let mut timestamp = if account.unban_time == 0 || i64::from(account.unban_time) < now as i64 {
             now as i64 // new ban
         } else {
-            account.unban_time // extend existing ban
+            i64::from(account.unban_time) // extend existing ban
         };
 
         timestamp = timestamp.saturating_add(timediff as i64);
@@ -778,7 +778,7 @@ impl LoginCharHandler {
             server_id, account_id, timestamp
         );
 
-        account.unban_time = timestamp;
+        account.unban_time = timestamp as u32;
         self.account_repo.save(&account, false).await.ok();
 
         // Broadcast ban notification (0x2731)
@@ -1084,7 +1084,7 @@ impl LoginCharHandler {
         account.pincode_change = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .expect("operation failed")
-            .as_secs() as i64;
+            .as_secs() as u32;
         self.account_repo.save(&account, false).await.ok();
 
         Ok(vec![])
@@ -1147,7 +1147,7 @@ impl LoginCharHandler {
         let mut is_vip = false;
 
         // Don't change group if it's higher than VIP group
-        if account.group_id > self.config.vip_sys.group as i32 {
+        if account.group_id > self.config.vip_sys.group as i8 {
             // Send VIP pack with flag 0x2 | (flag&0x8 ? 0x4 : 0)
             return self
                 .send_vip_pack(&account, 0x2 | (if flag & 0x8 != 0 { 0x4 } else { 0 }), map_fd)
@@ -1156,32 +1156,35 @@ impl LoginCharHandler {
 
         if flag & 0x2 != 0 {
             if vip_time == 0 {
-                vip_time = now as i64;
+                vip_time = now as u32;
             }
-            vip_time = vip_time.saturating_add(timediff as i64);
+            vip_time = vip_time.saturating_add(timediff as u32);
         }
 
-        if now < vip_time as u64 {
-            if account.group_id != self.config.vip_sys.group as i32 {
+        if i64::from(vip_time) > now as i64 {
+            if account.group_id != self.config.vip_sys.group as i8 {
                 // Update to VIP
                 let mut updated_account = account.clone();
-                updated_account.old_group = account.group_id as u32;
+                updated_account.old_group = account.group_id as i8;
                 if updated_account.character_slots == 0 {
                     updated_account.character_slots = self.config.chars_per_account;
                 }
                 updated_account.character_slots += self.config.vip_sys.char_increase;
-                updated_account.group_id = self.config.vip_sys.group as i32;
+                updated_account.group_id = self.config.vip_sys.group as i8;
                 self.account_repo.save(&updated_account, false).await.ok();
 
                 // Enable VIP monitoring
-                self.account_repo.enable_monitor_vip(account_id, vip_time).await.ok();
+                self.account_repo
+                    .enable_monitor_vip(account_id, vip_time as i64)
+                    .await
+                    .ok();
                 is_vip = true;
             }
         } else {
             // VIP expired or removed
-            if account.group_id == self.config.vip_sys.group as i32 {
+            if account.group_id == self.config.vip_sys.group as i8 {
                 let mut updated_account = account.clone();
-                updated_account.group_id = account.old_group as i32;
+                updated_account.group_id = account.old_group as i8;
                 if updated_account.character_slots == 0 {
                     updated_account.character_slots = self.config.chars_per_account;
                 } else {
@@ -1217,7 +1220,7 @@ impl LoginCharHandler {
         buf.put_u16_le(0x2743); // VipPack
         buf.put_u16_le(19); // Fixed length
         buf.put_u32_le(account.account_id);
-        buf.put_u32_le(account.vip_time as u32);
+        buf.put_u32_le(account.vip_time);
         buf.put_u8(flag);
         buf.put_u32_le(account.group_id as u32);
         buf.put_u32_le(map_fd);

@@ -92,21 +92,21 @@ pub struct Account {
     pub user_pass: String,
     pub sex: String,
     pub email: String,
-    pub group_id: i32,
-    pub state: i32,
-    pub unban_time: i64,
-    pub expiration_time: i64,
+    pub group_id: i8,
+    pub state: u32,
+    pub unban_time: u32,
+    pub expiration_time: u32,
     pub logincount: u32,
     pub lastlogin: Option<NaiveDateTime>,
     pub last_ip: String,
     pub birthdate: Option<chrono::NaiveDate>,
     pub character_slots: u8,
     pub pincode: String,
-    pub pincode_change: i64,
-    pub vip_time: i64,
-    pub old_group: u32,
+    pub pincode_change: u32,
+    pub vip_time: u32,
+    pub old_group: i8,
     pub web_auth_token: String,
-    pub web_auth_token_enabled: u8,
+    pub web_auth_token_enabled: i8,
     pub language: String,
 }
 
@@ -152,8 +152,8 @@ impl Account {
             user_pass: pass.into(),
             sex: sex.into(),
             last_ip: last_ip.into(),
-            expiration_time: now + 2592000, // 30 days default
-            character_slots: 9,             // MIN_CHARS
+            expiration_time: (now + 2592000) as u32, // 30 days default
+            character_slots: 9,                      // MIN_CHARS
             web_auth_token: generate_web_auth_token(),
             ..Default::default()
         }
@@ -161,22 +161,22 @@ impl Account {
 
     /// Checks if the account is banned
     pub fn is_banned(&self) -> bool {
-        self.unban_time > 0 && self.unban_time > Utc::now().timestamp()
+        i64::from(self.unban_time) > 0 && i64::from(self.unban_time) > Utc::now().timestamp()
     }
 
     /// Checks if the account is expired
     pub fn is_expired(&self) -> bool {
-        self.expiration_time > 0 && self.expiration_time < Utc::now().timestamp()
+        i64::from(self.expiration_time) > 0 && i64::from(self.expiration_time) < Utc::now().timestamp()
     }
 
     /// Checks if the account has VIP status active
     pub fn is_vip_active(&self) -> bool {
-        self.vip_time > 0 && self.vip_time > Utc::now().timestamp()
+        i64::from(self.vip_time) > 0 && i64::from(self.vip_time) > Utc::now().timestamp()
     }
 
     /// Gets the account state as enum
     pub fn account_state(&self) -> AccountState {
-        self.state.into()
+        (self.state as i32).into()
     }
 }
 
@@ -564,12 +564,12 @@ mod tests {
     fn test_account_is_banned() {
         let now = Utc::now().timestamp();
         let mut acc = Account {
-            unban_time: now + 3600,
+            unban_time: (now + 3600) as u32,
             ..Default::default()
         };
         assert!(acc.is_banned());
 
-        acc.unban_time = now - 3600; // 1 hour in past
+        acc.unban_time = (now - 3600) as u32; // 1 hour in past
         assert!(!acc.is_banned());
 
         acc.unban_time = 0;
@@ -580,12 +580,12 @@ mod tests {
     fn test_account_is_expired() {
         let now = Utc::now().timestamp();
         let mut acc = Account {
-            expiration_time: now + 3600,
+            expiration_time: (now + 3600) as u32,
             ..Default::default()
         };
         assert!(!acc.is_expired());
 
-        acc.expiration_time = now - 3600; // 1 hour in past
+        acc.expiration_time = (now - 3600) as u32; // 1 hour in past
         assert!(acc.is_expired());
 
         acc.expiration_time = 0;
@@ -596,12 +596,12 @@ mod tests {
     fn test_account_is_vip_active() {
         let now = Utc::now().timestamp();
         let mut acc = Account {
-            vip_time: now + 3600,
+            vip_time: (now + 3600) as u32,
             ..Default::default()
         };
         assert!(acc.is_vip_active());
 
-        acc.vip_time = now - 3600; // 1 hour in past
+        acc.vip_time = (now - 3600) as u32; // 1 hour in past
         assert!(!acc.is_vip_active());
 
         acc.vip_time = 0;
