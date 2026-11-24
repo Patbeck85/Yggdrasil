@@ -146,9 +146,16 @@ impl Lexer {
             return self.scan_ident();
         }
 
-        // Variable prefixes: @, #, $, $@
+        // Variable prefixes: @, #, $, $@, .@, .varname, ##
+        // (Isolated '.' is a Dot symbol, not a variable.)
         if ch == '@' || ch == '#' || ch == '$' {
             return self.scan_variable();
+        }
+        if ch == '.' {
+            let next = self.peek_next();
+            if next == Some('@') || next.is_some_and(|c| c.is_alphanumeric()) {
+                return self.scan_variable();
+            }
         }
 
         // Number literal
@@ -216,6 +223,27 @@ impl Lexer {
                         self.consume();
                     }
                 }
+                Some('/') if self.peek_next() == Some('*') => {
+                    // Block comment /* ... */ — skip to closing */
+                    self.consume(); // consume /
+                    self.consume(); // consume *
+                    let mut closed = false;
+                    while let Some(c) = self.peek() {
+                        if c == '*' && self.peek_next() == Some('/') {
+                            self.consume(); // consume *
+                            self.consume(); // consume /
+                            closed = true;
+                            break;
+                        }
+                        self.consume();
+                    }
+                    if !closed {
+                        // Unterminated block comment — consume to EOF
+                        while self.peek().is_some() {
+                            self.consume();
+                        }
+                    }
+                }
                 _ => break,
             }
         }
@@ -276,23 +304,44 @@ impl Lexer {
 
     fn scan_variable(&mut self) -> Token {
         let start = self.token_start;
-        let scope = match self.source[self.pos] {
-            '@' => VarScope::Temp,
-            '#' => VarScope::Permanent,
+        let (scope, prefix_consumed) = match self.source[self.pos] {
+            '@' => (VarScope::Temp, false),
+            '#' => {
+                // Check for ## (double permanent)
+                if self.peek_next() == Some('#') {
+                    self.consume(); // consume first #
+                    self.consume(); // consume second #
+                    (VarScope::Permanent, true)
+                } else {
+                    (VarScope::Permanent, false)
+                }
+            }
             '$' => {
                 // Check for $@ (account global)
                 if self.peek_next() == Some('@') {
                     self.consume(); // consume $
                     self.consume(); // consume @
-                    VarScope::AccountGlobal
+                    (VarScope::AccountGlobal, true)
                 } else {
-                    VarScope::Global
+                    (VarScope::Global, false)
+                }
+            }
+            '.' => {
+                // Check for .@ (temp with dot prefix, e.g. .@i)
+                if self.peek_next() == Some('@') {
+                    self.consume(); // consume .
+                    self.consume(); // consume @
+                    (VarScope::Temp, true)
+                } else {
+                    // .varname (dot variable, e.g. .rewarditem)
+                    self.consume(); // consume .
+                    (VarScope::Special, false)
                 }
             }
             _ => unreachable!(),
         };
         // Consume the prefix char if not already consumed
-        if scope != VarScope::AccountGlobal {
+        if !prefix_consumed {
             self.consume();
         }
 
@@ -304,6 +353,10 @@ impl Lexer {
             } else {
                 break;
             }
+        }
+        // Defensive: never emit an empty variable name
+        if name.is_empty() {
+            name = "_".to_string();
         }
         let span = Span::range(
             start,
