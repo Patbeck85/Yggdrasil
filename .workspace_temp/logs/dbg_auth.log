@@ -1,0 +1,10 @@
+   Compiling rathena-login v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-login)
+    Finished `test` profile [optimized + debuginfo] target(s) in 1.78s
+     Running tests\dbg_login_auth.rs (target\debug\deps\dbg_login_auth-fa13008da1c1a141.exe)
+
+running 1 test
+DBG: load_str ERROR: NotFound
+test dbg_login_auth ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+

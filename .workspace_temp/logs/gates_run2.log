@@ -1,0 +1,138 @@
+[ENV] .env geladen: DATABASE_URL=mysql://root:EllaSophie21@127.0.0.1:3306/rathena
+
+=== YGGDRASIL QUALITY GATES ===
+Project: C:\Hermes\Yggdrasil
+
+[GATE 1A] Scanning ALL crates/**.rs for #[ignore] (tests included)...
+[GATE 1A] PASSED - No #[ignore] anywhere under crates/
+
+[GATE 1B] Scanning for forbidden patterns in crates/*/src/...
+[GATE 1B] PASSED - No forbidden patterns in production code
+
+[GATE 2] Running cargo fmt --all -- --check...
+[GATE 2] PASSED - Code formatting is correct
+
+[GATE 3] Running cargo clippy --workspace --all-targets --all-features -- -D warnings...
+[GATE 3] PASSED - No clippy warnings/errors
+
+[GATE 4] Running cargo test --workspace --all-features...
+[GATE 4] FAILED - Test failures:
+   Compiling rathena-map v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-map)
+    Finished `test` profile [optimized + debuginfo] target(s) in 5.79s
+     Running unittests src\lib.rs (target\debug\deps\rathena_char-60f0bb5242134a2e.exe)
+
+running 49 tests
+test character::tests::test_character_repository_is_send ... ok
+test handlers::tests::test_char_result_code_values ... ok
+test handlers::tests::test_build_notify_init_char_size ... ok
+test services::global_vars::tests::test_hotkey_default ... ok
+test services::global_vars::tests::test_global_var_default ... ok
+test services::auction::tests::test_auction_item_statuses ... ok
+test services::guild::tests::test_guild_get_master ... ok
+test services::guild::tests::test_guild_max_members ... ok
+test services::guild_storage::tests::test_guild_storage_default_item ... ok
+test services::auction::tests::test_auction_total_price_calculation ... ok
+test services::guild_storage::tests::test_guild_storage_is_slot_occupied ... ok
+test services::guild_storage::tests::test_guild_storage_new ... ok
+test services::guild_storage::tests::test_guild_storage_find_empty_slot ... ok
+test services::guild::tests::test_guild_data_new ... ok
+test services::guild_storage::tests::test_max_guild_storage_slots ... ok
+test services::mercenary_elemental::tests::test_elemental_data_fields ... ok
+test services::global_vars::tests::test_sc_data_default ... ok
+test services::mercenary_elemental::tests::test_mercenary_data_fields ... ok
+test services::party::tests::test_max_party_members ... ok
+test services::party::tests::test_party_data_new ... ok
+test services::party::tests::test_party_get_leader ... ok
+test services::party::tests::test_party_is_full ... ok
+test services::party::tests::test_party_online_count ... ok
+test services::pet_homun::tests::test_homunculus_data_fields ... ok
+test services::pet_homun::tests::test_pet_data_fields ... ok
+test services::quest_achievement_clan::tests::test_achievement_entry_default ... ok
+test services::quest_achievement_clan::tests::test_clan_data_default ... ok
+test services::quest_achievement_clan::tests::test_quest_state_default ... ok
+test services::rodex::tests::test_max_rodex_messages ... ok
+test services::rodex::tests::test_rodex_message_default_fields ... ok
+test services::storage::tests::test_storage_available_slots ... ok
+test services::storage::tests::test_storage_count_items ... ok
+test services::storage::tests::test_storage_default_tabs ... ok
+test services::storage::tests::test_storage_is_slot_occupied ... ok
+test services::storage::tests::test_storage_item_default ... ok
+test services::storage::tests::test_storage_max_slots_non_vip ... ok
+test services::storage::tests::test_storage_max_slots_vip ... ok
+test slots::tests::test_available_slots ... ok
+test slots::tests::test_can_create_character ... ok
+test slots::tests::test_slot_breakdown ... ok
+test slots::tests::test_storage_slots_vip ... ok
+test slots::tests::test_total_char_slots_non_vip ... ok
+test slots::tests::test_total_char_slots_vip ... ok
+test slots::tests::test_vip_can_create_more ... ok
+test tests::character_info_default_has_valid_values ... ok
+test tests::character_info_name_truncation ... ok
+test tests::character_info_size_matches_rodecomp ... ok
+test tests::job_conversion ... ok
+test tests::sex_conversion ... ok
+
+test result: ok. 49 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src\main.rs (target\debug\deps\rathena_char-91e74ec72c41b621.exe)
+
+running 1 test
+test tests::target_packetver_is_20260219 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\integration_test.rs (target\debug\deps\integration_test-10cecd268ed7bd34.exe)
+
+running 1 test
+{"timestamp":"2026-11-24T19:21:37.450070Z","level":"INFO","fields":{"message":"Database pool created"},"target":"rathena_login::server"}
+{"timestamp":"2026-11-24T19:21:37.450401Z","level":"INFO","fields":{"message":"Account repository initialized"},"target":"rathena_login::server"}
+{"timestamp":"2026-11-24T19:21:37.450830Z","level":"INFO","fields":{"message":"IP ban system initialized (table: ipbanlist)"},"target":"rathena_login::ipban"}
+{"timestamp":"2026-11-24T19:21:37.450892Z","level":"INFO","fields":{"message":"IP ban service initialized"},"target":"rathena_login::server"}
+{"timestamp":"2026-11-24T19:21:37.450914Z","level":"INFO","fields":{"message":"Login log service initialized"},"target":"rathena_login::server"}
+{"timestamp":"2026-11-24T19:21:37.451398Z","level":"INFO","fields":{"message":"AccountReg2Service initialized"},"target":"rathena_login::account_reg"}
+{"timestamp":"2026-11-24T19:21:37.451735Z","level":"INFO","fields":{"message":"IP ban cleanup executed"},"target":"rathena_login::ipban"}
+{"timestamp":"2026-11-24T19:21:37.452561Z","level":"INFO","fields":{"message":"Listening for client connections on 127.0.0.1:59676"},"target":"rathena_login::server"}
+{"timestamp":"2026-11-24T19:21:37.453428Z","level":"INFO","fields":{"message":"Listening for inter-server connections on 127.0.0.1:59677"},"target":"rathena_login::server"}
+{"timestamp":"2026-11-24T19:21:37.467126Z","level":"INFO","fields":{"message":"Database pool created"},"target":"rathena_char::server"}
+{"timestamp":"2026-11-24T19:21:37.467550Z","level":"INFO","fields":{"message":"Account repository initialized"},"target":"rathena_char::server"}
+{"timestamp":"2026-11-24T19:21:37.467602Z","level":"INFO","fields":{"message":"Character repository initialized"},"target":"rathena_char::server"}
+{"timestamp":"2026-11-24T19:21:37.468718Z","level":"INFO","fields":{"message":"Listening for client connections on 127.0.0.1:59680"},"target":"rathena_char::server"}
+{"timestamp":"2026-11-24T19:21:37.470050Z","level":"INFO","fields":{"message":"Listening for inter-server connections on 127.0.0.1:59681"},"target":"rathena_char::server"}
+{"timestamp":"2026-11-24T19:21:37.472252Z","level":"INFO","fields":{"message":"Inter-server connection from 127.0.0.1:59682"},"target":"rathena_login::server"}
+{"timestamp":"2026-11-24T19:21:37.472495Z","level":"INFO","fields":{"message":"Inter-server authenticated: 127.0.0.1:59682"},"target":"rathena_login::server"}
+{"timestamp":"2026-11-24T19:21:37.472574Z","level":"INFO","fields":{"message":"Char-Server bei Login-Server registriert: 127.0.0.1:59677"},"target":"rathena_char::server"}
+{"timestamp":"2026-11-24T19:21:37.472641Z","level":"INFO","fields":{"message":"Inter-server disconnected: 127.0.0.1:59682"},"target":"rathena_login::server"}
+{"timestamp":"2026-11-24T19:21:37.474501Z","level":"INFO","fields":{"message":"Inter-server connection from 127.0.0.1:59683"},"target":"rathena_char::server"}
+{"timestamp":"2026-11-24T19:21:37.474689Z","level":"INFO","fields":{"message":"Inter-server authenticated: 127.0.0.1:59683"},"target":"rathena_char::server"}
+{"timestamp":"2026-11-24T19:21:37.474771Z","level":"INFO","fields":{"message":"Inter-server disconnected: 127.0.0.1:59683"},"target":"rathena_char::server"}
+{"timestamp":"2026-11-24T19:21:37.476602Z","level":"INFO","fields":{"message":"Client connected from 127.0.0.1:59684"},"target":"rathena_login::server"}
+{"timestamp":"2026-11-24T19:21:37.478973Z","level":"INFO","fields":{"message":"Client disconnected: 127.0.0.1:59684"},"target":"rathena_login::server"}
+{"timestamp":"2026-11-24T19:21:37.482221Z","level":"INFO","fields":{"message":"Client connected from 127.0.0.1:59685"},"target":"rathena_char::server"}
+{"timestamp":"2026-11-24T19:21:37.483537Z","level":"INFO","fields":{"message":"Client disconnected: 127.0.0.1:59685"},"target":"rathena_char::server"}
+{"timestamp":"2026-11-24T19:21:37.485947Z","level":"INFO","fields":{"message":"Client connected from 127.0.0.1:59686"},"target":"rathena_char::server"}
+{"timestamp":"2026-11-24T19:21:37.486125Z","level":"WARN","fields":{"message":"Client handler error for 127.0.0.1:59686: Nicht authentifiziert: CH_MAKE_CHAR ohne CH_ENTER"},"target":"rathena_char::server"}
+test test_login_char_tcp_mariadb_integration ... FAILED
+
+failures:
+
+---- test_login_char_tcp_mariadb_integration stdout ----
+[char-test] send_ca_login connect -> 127.0.0.1:59676
+[char-test] send_ca_login connected -> 127.0.0.1:59676
+[char-test] send_ca_login write_all CA_LOGIN(0x0064) -> 127.0.0.1:59676
+[char-test] send_ca_login read response <- 127.0.0.1:59676
+[char-test] send_ch_enter connect -> 127.0.0.1:59680 (account_id=2000170, auth_code=4018015067)
+[char-test] send_ch_enter connected -> 127.0.0.1:59680
+[char-test] send_ch_enter write_all CH_ENTER(0x0065) -> 127.0.0.1:59680
+[char-test] send_ch_enter read response <- 127.0.0.1:59680
+
+thread 'test_login_char_tcp_mariadb_integration' (8264) panicked at crates\rathena-char\tests\integration_test.rs:80:10:
+read_exact(2) fehlgeschlagen: Custom { kind: UnexpectedEof, error: "early eof" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    test_login_char_tcp_mariadb_integration
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+error: test failed, to rerun pass `-p rathena-char --test integration_test`

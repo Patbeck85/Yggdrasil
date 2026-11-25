@@ -1,0 +1,53 @@
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.48s
+     Running tests\integration_test.rs (target\debug\deps\integration_test-773834b351f07663.exe)
+
+running 1 test
+{"timestamp":"2026-11-24T19:29:07.012051Z","level":"INFO","fields":{"message":"Database pool created"},"target":"rathena_login::server"}
+{"timestamp":"2026-11-24T19:29:07.012531Z","level":"INFO","fields":{"message":"Account repository initialized"},"target":"rathena_login::server"}
+{"timestamp":"2026-11-24T19:29:07.013038Z","level":"INFO","fields":{"message":"IP ban system initialized (table: ipbanlist)"},"target":"rathena_login::ipban"}
+{"timestamp":"2026-11-24T19:29:07.013197Z","level":"INFO","fields":{"message":"IP ban service initialized"},"target":"rathena_login::server"}
+{"timestamp":"2026-11-24T19:29:07.013217Z","level":"INFO","fields":{"message":"Login log service initialized"},"target":"rathena_login::server"}
+{"timestamp":"2026-11-24T19:29:07.013494Z","level":"INFO","fields":{"message":"IP ban cleanup executed"},"target":"rathena_login::ipban"}
+{"timestamp":"2026-11-24T19:29:07.013689Z","level":"INFO","fields":{"message":"AccountReg2Service initialized"},"target":"rathena_login::account_reg"}
+{"timestamp":"2026-11-24T19:29:07.014270Z","level":"INFO","fields":{"message":"Listening for client connections on 127.0.0.1:61918"},"target":"rathena_login::server"}
+{"timestamp":"2026-11-24T19:29:07.014761Z","level":"INFO","fields":{"message":"Listening for inter-server connections on 127.0.0.1:61919"},"target":"rathena_login::server"}
+{"timestamp":"2026-11-24T19:29:07.026551Z","level":"INFO","fields":{"message":"Database pool created"},"target":"rathena_char::server"}
+{"timestamp":"2026-11-24T19:29:07.026970Z","level":"INFO","fields":{"message":"Account repository initialized"},"target":"rathena_char::server"}
+{"timestamp":"2026-11-24T19:29:07.027009Z","level":"INFO","fields":{"message":"Character repository initialized"},"target":"rathena_char::server"}
+{"timestamp":"2026-11-24T19:29:07.027681Z","level":"INFO","fields":{"message":"Listening for client connections on 127.0.0.1:61922"},"target":"rathena_char::server"}
+{"timestamp":"2026-11-24T19:29:07.028133Z","level":"INFO","fields":{"message":"Listening for inter-server connections on 127.0.0.1:61923"},"target":"rathena_char::server"}
+{"timestamp":"2026-11-24T19:29:07.029762Z","level":"INFO","fields":{"message":"Inter-server connection from 127.0.0.1:61924"},"target":"rathena_login::server"}
+{"timestamp":"2026-11-24T19:29:07.029953Z","level":"INFO","fields":{"message":"Inter-server authenticated: 127.0.0.1:61924"},"target":"rathena_login::server"}
+{"timestamp":"2026-11-24T19:29:07.030040Z","level":"INFO","fields":{"message":"Char-Server bei Login-Server registriert: 127.0.0.1:61919"},"target":"rathena_char::server"}
+{"timestamp":"2026-11-24T19:29:07.030107Z","level":"INFO","fields":{"message":"Inter-server disconnected: 127.0.0.1:61924"},"target":"rathena_login::server"}
+{"timestamp":"2026-11-24T19:29:07.031168Z","level":"INFO","fields":{"message":"Inter-server connection from 127.0.0.1:61925"},"target":"rathena_char::server"}
+{"timestamp":"2026-11-24T19:29:07.031309Z","level":"INFO","fields":{"message":"Inter-server authenticated: 127.0.0.1:61925"},"target":"rathena_char::server"}
+[char-test] send_ca_login connect -> 127.0.0.1:61918
+{"timestamp":"2026-11-24T19:29:07.031415Z","level":"INFO","fields":{"message":"Inter-server disconnected: 127.0.0.1:61925"},"target":"rathena_char::server"}
+{"timestamp":"2026-11-24T19:29:07.032495Z","level":"INFO","fields":{"message":"Client connected from 127.0.0.1:61926"},"target":"rathena_login::server"}
+[char-test] send_ca_login connected -> 127.0.0.1:61918
+[char-test] send_ca_login write_all CA_LOGIN(0x0064) -> 127.0.0.1:61918
+[char-test] send_ca_login read response <- 127.0.0.1:61918
+{"timestamp":"2026-11-24T19:29:07.034706Z","level":"INFO","fields":{"message":"Client disconnected: 127.0.0.1:61926"},"target":"rathena_login::server"}
+[char-test] send_ch_enter connect -> 127.0.0.1:61922 (account_id=2000170, auth_code=3511159247)
+{"timestamp":"2026-11-24T19:29:07.036214Z","level":"INFO","fields":{"message":"Client connected from 127.0.0.1:61927"},"target":"rathena_char::server"}
+[char-test] send_ch_enter connected -> 127.0.0.1:61922
+[char-test] send_ch_enter write_all CH_ENTER(0x0065) -> 127.0.0.1:61922
+[char-test] send_ch_enter read response <- 127.0.0.1:61922
+{"timestamp":"2026-11-24T19:29:07.037102Z","level":"INFO","fields":{"message":"Client disconnected: 127.0.0.1:61927"},"target":"rathena_char::server"}
+{"timestamp":"2026-11-24T19:29:07.038047Z","level":"INFO","fields":{"message":"Client connected from 127.0.0.1:61928"},"target":"rathena_char::server"}
+{"timestamp":"2026-11-24T19:29:07.038178Z","level":"WARN","fields":{"message":"Client handler error for 127.0.0.1:61928: Nicht authentifiziert: CH_MAKE_CHAR ohne CH_ENTER"},"target":"rathena_char::server"}
+
+thread 'test_login_char_tcp_mariadb_integration' (4968) panicked at crates\rathena-char\tests\integration_test.rs:80:10:
+read_exact(2) fehlgeschlagen: Custom { kind: UnexpectedEof, error: "early eof" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test test_login_char_tcp_mariadb_integration ... FAILED
+
+failures:
+
+failures:
+    test_login_char_tcp_mariadb_integration
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+error: test failed, to rerun pass `-p rathena-char --test integration_test`

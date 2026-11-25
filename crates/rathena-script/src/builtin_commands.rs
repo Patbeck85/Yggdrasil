@@ -400,7 +400,7 @@ fn cmd_close(vm: &mut Vm, _args: Vec<Value>) -> Result<Value, VmError> {
 }
 
 /// Close client dialog but keep server-side script running: `close2`
-fn cmd_close2(vm: &mut Vm, _args: Vec<Value>) -> Result<Value, VmError> {
+pub fn cmd_close2(vm: &mut Vm, _args: Vec<Value>) -> Result<Value, VmError> {
     if let Some(host) = vm.script_host_mut() {
         let should_continue = host.show_close2()?;
         if should_continue {
@@ -769,12 +769,12 @@ fn cmd_sleep(_vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
 /// Sleep2: `sleep2 <ms>` — suspends script, wakes up after `ms` ms.
 /// After wakeup, the embedding server (rathena-map) checks via
 /// `ScriptHost::rider_exists()` whether `attached_rid` still exists.
-fn cmd_sleep2(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+pub fn cmd_sleep2(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     let pc = vm.state().pos;
     validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
     let ms = as_int(&args[0], pc)?;
     if let Some(host) = vm.script_host_mut() {
-        let wakeup_tick = host.request_sleep2(ms as u32)?;
+        let wakeup_tick = host.request_sleep2(u32::try_from(ms).unwrap_or(u32::MAX))?;
         vm.state_mut().state = crate::vm::ScriptStateEnum::Stop;
         vm.state_mut().sleep.tick = wakeup_tick;
     }
@@ -1242,16 +1242,16 @@ fn cmd_strlen(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     let pc = vm.state().pos;
     validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
     let s = as_str(&args[0], pc)?;
-    Ok(Value::Int(s.len() as i64))
+    Ok(Value::Int(i64::try_from(s.len()).unwrap_or(i64::MAX)))
 }
 
 fn cmd_substr(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     let pc = vm.state().pos;
     validate_arg_count(ArgCount::Range(2, 3), args.len(), pc)?;
     let s = as_str(&args[0], pc)?;
-    let start = as_int(&args[1], pc)? as usize;
+    let start = usize::try_from(as_int(&args[1], pc)?).unwrap_or(usize::MAX);
     let end = if args.len() > 2 {
-        as_int(&args[2], pc)? as usize
+        usize::try_from(as_int(&args[2], pc)?).unwrap_or(usize::MAX)
     } else {
         s.len()
     };

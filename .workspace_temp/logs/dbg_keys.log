@@ -1,0 +1,37 @@
+   Compiling rathena-map v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-map)
+    Finished `test` profile [optimized + debuginfo] target(s) in 1.78s
+     Running tests\dbg_keys.rs (target\debug\deps\dbg_keys-2e614063e6081599.exe)
+
+running 1 test
+DBG DDL:
+CREATE TABLE `login` (
+  `account_id` int(11) unsigned NOT NULL AUTO_INCREMENT,
+  `userid` varchar(23) NOT NULL DEFAULT '',
+  `user_pass` varchar(32) NOT NULL DEFAULT '',
+  `sex` enum('M','F','S') NOT NULL DEFAULT 'M',
+  `email` varchar(39) NOT NULL DEFAULT '',
+  `group_id` tinyint(3) NOT NULL DEFAULT 0,
+  `state` int(11) unsigned NOT NULL DEFAULT 0,
+  `unban_time` int(11) unsigned NOT NULL DEFAULT 0,
+  `expiration_time` int(11) unsigned NOT NULL DEFAULT 0,
+  `logincount` mediumint(9) unsigned NOT NULL DEFAULT 0,
+  `lastlogin` datetime DEFAULT NULL,
+  `last_ip` varchar(100) NOT NULL DEFAULT '',
+  `birthdate` date DEFAULT NULL,
+  `character_slots` tinyint(3) unsigned NOT NULL DEFAULT 0,
+  `pincode` varchar(4) NOT NULL DEFAULT '',
+  `pincode_change` int(11) unsigned NOT NULL DEFAULT 0,
+  `vip_time` int(11) unsigned NOT NULL DEFAULT 0,
+  `old_group` tinyint(3) NOT NULL DEFAULT 0,
+  `web_auth_token` varchar(255) DEFAULT NULL,
+  `web_auth_token_enabled` tinyint(2) NOT NULL DEFAULT 0,
+  `language` varchar(5) NOT NULL DEFAULT '',
+  PRIMARY KEY (`account_id`),
+  UNIQUE KEY `web_auth_token_key` (`web_auth_token`) USING HASH,
+  KEY `name` (`userid`)
+) ENGINE=MyISAM AUTO_INCREMENT=2000171 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci
+DBG existing matching rows: []
+test dbg_login_keys ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+

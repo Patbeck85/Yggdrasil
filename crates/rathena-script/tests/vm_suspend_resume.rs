@@ -1,7 +1,7 @@
 //! Integration tests for VM suspend/resume (close2, sleep2) with ScriptHost.
 
 use rathena_script::script_host::{ScriptHost, ScriptHostResult, ScriptSqlBridge};
-use rathena_script::{Lexer, Parser, TopLevel, Value, Vm};
+use rathena_script::{Value, Vm};
 use std::collections::HashSet;
 
 struct MockScriptHost {
