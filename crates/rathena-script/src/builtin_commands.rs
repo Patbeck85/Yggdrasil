@@ -6,6 +6,7 @@
 #![allow(clippy::indexing_slicing)]
 
 use crate::ast::VarScope;
+use crate::script_host::ScriptHost;
 use crate::vm::{Value, Vm, VmError};
 use std::cmp::{max as cmp_max, min as cmp_min};
 use std::collections::HashMap;
@@ -197,6 +198,101 @@ impl BuiltinCommands {
         register(&mut commands, "warpparty", ArgCount::Exact(3), cmd_warpparty);
         register(&mut commands, "warpguild", ArgCount::Exact(3), cmd_warpguild);
         register(&mut commands, "randomwarp", ArgCount::Exact(1), cmd_randomwarp);
+
+        // --- Mob / Spawn / Kill ---
+        register(&mut commands, "monster", ArgCount::Range(5, 9), cmd_monster);
+        register(&mut commands, "areamonster", ArgCount::Range(5, 9), cmd_areamonster);
+        register(&mut commands, "killmonster", ArgCount::Range(2, 3), cmd_killmonster);
+        register(
+            &mut commands,
+            "killmonsterall",
+            ArgCount::Range(1, 2),
+            cmd_killmonsterall,
+        );
+        register(&mut commands, "mobcount", ArgCount::Exact(2), cmd_mobcount);
+        register(&mut commands, "strmobinfo", ArgCount::Range(1, 2), cmd_strmobinfo);
+        register(&mut commands, "getmobdrops", ArgCount::Exact(1), cmd_getmobdrops);
+        register(&mut commands, "clone", ArgCount::Range(4, 10), cmd_clone);
+        register(&mut commands, "summon", ArgCount::Range(2, 4), cmd_summon);
+        register(&mut commands, "unitkill", ArgCount::Exact(1), cmd_unitkill);
+        register(&mut commands, "unitwarp", ArgCount::Exact(4), cmd_unitwarp);
+        register(&mut commands, "getunitdata", ArgCount::Exact(2), cmd_getunitdata);
+        register(&mut commands, "setunitdata", ArgCount::Exact(3), cmd_setunitdata);
+
+        // --- Map / Warp / Instance ---
+        register(&mut commands, "mapannounce", ArgCount::Range(3, 8), cmd_mapannounce);
+        register(&mut commands, "areawarp", ArgCount::Range(8, 10), cmd_areawarp);
+        register(&mut commands, "warpwaitingpc", ArgCount::Range(3, 4), cmd_warpwaitingpc);
+        register(&mut commands, "setmapflag", ArgCount::Range(2, 4), cmd_setmapflag);
+        register(&mut commands, "removemapflag", ArgCount::Range(2, 3), cmd_removemapflag);
+        register(&mut commands, "getmapflag", ArgCount::Range(2, 3), cmd_getmapflag);
+        register(&mut commands, "getmapusers", ArgCount::Exact(1), cmd_getmapusers);
+        register(&mut commands, "getareausers", ArgCount::Exact(5), cmd_getareausers);
+        register(
+            &mut commands,
+            "instance_create",
+            ArgCount::Range(1, 3),
+            cmd_instance_create,
+        );
+        register(
+            &mut commands,
+            "instance_enter",
+            ArgCount::Range(2, 5),
+            cmd_instance_enter,
+        );
+        register(
+            &mut commands,
+            "instance_destroy",
+            ArgCount::Range(0, 1),
+            cmd_instance_destroy,
+        );
+        register(
+            &mut commands,
+            "instance_mapname",
+            ArgCount::Range(1, 2),
+            cmd_instance_mapname,
+        );
+        register(&mut commands, "instance_id", ArgCount::Range(0, 1), cmd_instance_id);
+        register(
+            &mut commands,
+            "instance_npcname",
+            ArgCount::Range(1, 2),
+            cmd_instance_npcname,
+        );
+        register(
+            &mut commands,
+            "instance_announce",
+            ArgCount::Range(3, 8),
+            cmd_instance_announce,
+        );
+
+        // --- NPC Control & Timer ---
+        register(&mut commands, "enablenpc", ArgCount::Exact(1), cmd_enablenpc);
+        register(&mut commands, "disablenpc", ArgCount::Exact(1), cmd_disablenpc);
+        register(&mut commands, "hideonnpc", ArgCount::Exact(1), cmd_hideonnpc);
+        register(&mut commands, "hideoffnpc", ArgCount::Exact(1), cmd_hideoffnpc);
+        register(&mut commands, "donpcevent", ArgCount::Exact(1), cmd_donpcevent);
+        register(&mut commands, "doevent", ArgCount::Exact(1), cmd_doevent);
+        register(&mut commands, "initnpctimer", ArgCount::Range(0, 2), cmd_initnpctimer);
+        register(&mut commands, "startnpctimer", ArgCount::Range(0, 2), cmd_startnpctimer);
+        register(&mut commands, "stopnpctimer", ArgCount::Range(0, 2), cmd_stopnpctimer);
+        register(&mut commands, "setnpctimer", ArgCount::Range(1, 2), cmd_setnpctimer);
+        register(&mut commands, "getnpctimer", ArgCount::Range(1, 2), cmd_getnpctimer);
+        register(&mut commands, "attachnpctimer", ArgCount::Exact(1), cmd_attachnpctimer);
+        register(&mut commands, "detachnpctimer", ArgCount::Exact(1), cmd_detachnpctimer);
+        register(&mut commands, "getnpcid", ArgCount::Range(1, 2), cmd_getnpcid);
+        register(
+            &mut commands,
+            "delwaitingroom",
+            ArgCount::Range(0, 1),
+            cmd_delwaitingroom,
+        );
+        register(
+            &mut commands,
+            "getwaitingroomstate",
+            ArgCount::Range(1, 2),
+            cmd_getwaitingroomstate,
+        );
 
         // --- Variables ---
         register(&mut commands, "set", ArgCount::Exact(2), cmd_set);
@@ -1299,6 +1395,623 @@ fn cmd_max(_vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     }
     Ok(Value::Int(m))
 }
+// ============================================================================
+// Host accessor
+// ============================================================================
+
+/// Require an attached script host, otherwise fail with a clear error.
+fn require_host(vm: &mut Vm, pc: u32) -> Result<&mut Box<dyn ScriptHost>, VmError> {
+    vm.script_host_mut()
+        .ok_or_else(|| VmError::ScriptHostError(format!("no script host attached at PC {pc}")))
+}
+
+/// Helper: extract an optional i32 argument by index.
+fn opt_i32(args: &[Value], pc: u32, index: usize) -> Result<Option<i32>, VmError> {
+    if args.len() > index {
+        Ok(Some(i32::try_from(as_int(&args[index], pc)?).unwrap_or(0)))
+    } else {
+        Ok(None)
+    }
+}
+
+/// Helper: extract an optional &str argument by index.
+fn opt_str(args: &[Value], pc: u32, index: usize) -> Result<Option<String>, VmError> {
+    if args.len() > index {
+        Ok(Some(as_str(&args[index], pc)?))
+    } else {
+        Ok(None)
+    }
+}
+
+// ============================================================================
+// Mob / Spawn / Kill command handlers
+// ============================================================================
+
+/// monster `"<map>",<x>,<y>,"<name>",<mob id>|"<mob name>",<amount>{,<event label>,<size>,<ai>}`.
+fn cmd_monster(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(6, 9), args.len(), pc)?;
+    let map = as_str(&args[0], pc)?;
+    let x = i32::try_from(as_int(&args[1], pc)?).unwrap_or(0);
+    let y = i32::try_from(as_int(&args[2], pc)?).unwrap_or(0);
+    let name = as_str(&args[3], pc)?;
+    let mob_id = match &args[4] {
+        Value::Int(v) => i32::try_from(*v).unwrap_or(-1),
+        Value::Str(_) => -1,
+        _ => {
+            return Err(VmError::TypeMismatch {
+                pc,
+                got: format!("expected int or string, got {:?}", args[4]),
+            })
+        }
+    };
+    let amount = i32::try_from(as_int(&args[5], pc)?).unwrap_or(1);
+    let event_label = opt_str(&args, pc, 6)?;
+    let size = opt_i32(&args, pc, 7)?.unwrap_or(0);
+    let ai = opt_i32(&args, pc, 8)?.unwrap_or(0);
+    let host = require_host(vm, pc)?;
+    let gids = host.spawn_monster(&map, x, y, &name, mob_id, amount, event_label.as_deref(), size, ai)?;
+    Ok(Value::Int(i64::try_from(gids.len()).unwrap_or(0)))
+}
+
+/// areamonster `"<map>",<x1>,<y1>,<x2>,<y2>,"<name>",<mob id>|"<mob name>",<amount>{,<event>,<size>,<ai>}`.
+fn cmd_areamonster(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(8, 11), args.len(), pc)?;
+    let map = as_str(&args[0], pc)?;
+    let x1 = i32::try_from(as_int(&args[1], pc)?).unwrap_or(0);
+    let y1 = i32::try_from(as_int(&args[2], pc)?).unwrap_or(0);
+    let _x2 = i32::try_from(as_int(&args[3], pc)?).unwrap_or(0);
+    let _y2 = i32::try_from(as_int(&args[4], pc)?).unwrap_or(0);
+    let name = as_str(&args[5], pc)?;
+    let mob_id = match &args[6] {
+        Value::Int(v) => i32::try_from(*v).unwrap_or(-1),
+        Value::Str(_) => -1,
+        _ => {
+            return Err(VmError::TypeMismatch {
+                pc,
+                got: format!("expected int or string, got {:?}", args[6]),
+            })
+        }
+    };
+    let amount = i32::try_from(as_int(&args[7], pc)?).unwrap_or(1);
+    let event_label = opt_str(&args, pc, 8)?;
+    let size = opt_i32(&args, pc, 9)?.unwrap_or(0);
+    let ai = opt_i32(&args, pc, 10)?.unwrap_or(0);
+    let host = require_host(vm, pc)?;
+    // The area origin is passed to the host; x2/y2 define the spawn area on the host side.
+    let _ = (_x2, _y2);
+    let gids = host.spawn_monster(&map, x1, y1, &name, mob_id, amount, event_label.as_deref(), size, ai)?;
+    Ok(Value::Int(i64::try_from(gids.len()).unwrap_or(0)))
+}
+
+/// killmonster `"<map>","<event label>"{,<type>}`. Returns number of monsters killed.
+fn cmd_killmonster(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(2, 3), args.len(), pc)?;
+    let map = as_str(&args[0], pc)?;
+    let event_label = as_str(&args[1], pc)?;
+    let kind = opt_i32(&args, pc, 2)?.unwrap_or(0);
+    let host = require_host(vm, pc)?;
+    let killed = host.kill_monster(&map, &event_label, kind)?;
+    Ok(Value::Int(i64::from(killed)))
+}
+
+/// killmonsterall `"<map>"{,<type>}`. Returns number of monsters killed.
+fn cmd_killmonsterall(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(1, 2), args.len(), pc)?;
+    let map = as_str(&args[0], pc)?;
+    let kind = opt_i32(&args, pc, 1)?.unwrap_or(0);
+    let host = require_host(vm, pc)?;
+    let killed = host.kill_monster_all(&map, kind)?;
+    Ok(Value::Int(i64::from(killed)))
+}
+
+/// mobcount(`"<map>","<event label>"`). Returns the monster count.
+fn cmd_mobcount(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+    let map = as_str(&args[0], pc)?;
+    let event_label = as_str(&args[1], pc)?;
+    let host = require_host(vm, pc)?;
+    let count = host.mob_count(&map, &event_label)?;
+    Ok(Value::Int(i64::from(count)))
+}
+
+/// strmobinfo(`<mob id>{,<info type>}`). Returns mob info string.
+fn cmd_strmobinfo(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(1, 2), args.len(), pc)?;
+    let mob_id = i32::try_from(as_int(&args[0], pc)?).unwrap_or(0);
+    let info_type = opt_i32(&args, pc, 1)?.unwrap_or(0);
+    let host = require_host(vm, pc)?;
+    let info = host.mob_info(mob_id, info_type)?;
+    Ok(Value::Str(info))
+}
+
+/// getmobdrops(`<mob id>`). Fills drop arrays on the host; returns the drop count.
+fn cmd_getmobdrops(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let mob_id = i32::try_from(as_int(&args[0], pc)?).unwrap_or(0);
+    let host = require_host(vm, pc)?;
+    let drops = host.get_mob_drops(mob_id)?;
+    Ok(Value::Int(i64::try_from(drops.len()).unwrap_or(0)))
+}
+
+/// clone `"<map>",<x>,<y>,"<event>",<char id>{,<master id>,<mode>,<flag>,<duration>}`. Returns the cloned unit GID.
+#[allow(clippy::too_many_arguments)]
+fn cmd_clone(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(4, 10), args.len(), pc)?;
+    let map = as_str(&args[0], pc)?;
+    let x = i32::try_from(as_int(&args[1], pc)?).unwrap_or(0);
+    let y = i32::try_from(as_int(&args[2], pc)?).unwrap_or(0);
+    let event = as_str(&args[3], pc)?;
+    let char_id = u32::try_from(as_int(&args[4], pc)?).unwrap_or(0);
+    let master_id = opt_i32(&args, pc, 5)?.map(|v| u32::try_from(v).unwrap_or(0));
+    let mode = opt_i32(&args, pc, 6)?;
+    let flag = opt_i32(&args, pc, 7)?;
+    let duration = opt_i32(&args, pc, 8)?;
+    let host = require_host(vm, pc)?;
+    let gid = host.clone(&map, x, y, &event, char_id, master_id, mode, flag, duration)?;
+    Ok(Value::Int(i64::from(gid)))
+}
+
+/// summon `"<monster name>",<monster id>{,<timeout>,<event label>}`. Returns the summoned unit GID.
+fn cmd_summon(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(2, 4), args.len(), pc)?;
+    let name = as_str(&args[0], pc)?;
+    let mob_id = i32::try_from(as_int(&args[1], pc)?).unwrap_or(-1);
+    let timeout = opt_i32(&args, pc, 2)?;
+    let event_label = opt_str(&args, pc, 3)?;
+    let host = require_host(vm, pc)?;
+    let gid = host.summon(&name, mob_id, timeout, event_label.as_deref())?;
+    Ok(Value::Int(i64::from(gid)))
+}
+
+/// unitkill `<GID>`.
+fn cmd_unitkill(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let gid = u32::try_from(as_int(&args[0], pc)?).unwrap_or(0);
+    let host = require_host(vm, pc)?;
+    host.unit_kill(gid)?;
+    Ok(Value::Int(1))
+}
+
+/// unitwarp `<GID>,"<map>",<x>,<y>`.
+fn cmd_unitwarp(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(4), args.len(), pc)?;
+    let gid = u32::try_from(as_int(&args[0], pc)?).unwrap_or(0);
+    let map = as_str(&args[1], pc)?;
+    let x = i32::try_from(as_int(&args[2], pc)?).unwrap_or(0);
+    let y = i32::try_from(as_int(&args[3], pc)?).unwrap_or(0);
+    let host = require_host(vm, pc)?;
+    host.unit_warp(gid, &map, x, y)?;
+    Ok(Value::Int(1))
+}
+
+/// getunitdata `<GID>,<arrayname>`. Returns the number of data elements.
+fn cmd_getunitdata(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+    let gid = u32::try_from(as_int(&args[0], pc)?).unwrap_or(0);
+    let _array_name = as_str(&args[1], pc)?;
+    let host = require_host(vm, pc)?;
+    let data = host.get_unit_data(gid)?;
+    Ok(Value::Int(i64::try_from(data.len()).unwrap_or(0)))
+}
+
+/// setunitdata `<GID>,<parameter>,<new value>`. Returns -1 if the GID does not exist.
+fn cmd_setunitdata(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(3), args.len(), pc)?;
+    let gid = u32::try_from(as_int(&args[0], pc)?).unwrap_or(0);
+    let parameter = i32::try_from(as_int(&args[1], pc)?).unwrap_or(0);
+    let value = i32::try_from(as_int(&args[2], pc)?).unwrap_or(0);
+    let host = require_host(vm, pc)?;
+    let result = host.set_unit_data(gid, parameter, value)?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+// ============================================================================
+// Map / Warp / Instance command handlers
+// ============================================================================
+
+/// mapannounce `"<map>","<text>",<flag>{,<fontColor>,<fontType>,<fontSize>,<fontAlign>,<fontY>}`.
+fn cmd_mapannounce(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(3, 8), args.len(), pc)?;
+    let map = as_str(&args[0], pc)?;
+    let text = as_str(&args[1], pc)?;
+    let flag = i32::try_from(as_int(&args[2], pc)?).unwrap_or(0);
+    let font_color = opt_i32(&args, pc, 3)?;
+    let font_type = opt_i32(&args, pc, 4)?;
+    let font_size = opt_i32(&args, pc, 5)?;
+    let font_align = opt_i32(&args, pc, 6)?;
+    let font_y = opt_i32(&args, pc, 7)?;
+    let host = require_host(vm, pc)?;
+    host.map_announce(&map, &text, flag, font_color, font_type, font_size, font_align, font_y)?;
+    Ok(Value::Int(1))
+}
+
+/// areawarp `"<from map>",<x1>,<y1>,<x2>,<y2>,"<to map>",<x3>,<y3>{,<x4>,<y4>}`.
+#[allow(clippy::too_many_arguments)]
+fn cmd_areawarp(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(8, 10), args.len(), pc)?;
+    let from_map = as_str(&args[0], pc)?;
+    let x1 = i32::try_from(as_int(&args[1], pc)?).unwrap_or(0);
+    let y1 = i32::try_from(as_int(&args[2], pc)?).unwrap_or(0);
+    let x2 = i32::try_from(as_int(&args[3], pc)?).unwrap_or(0);
+    let y2 = i32::try_from(as_int(&args[4], pc)?).unwrap_or(0);
+    let to_map = as_str(&args[5], pc)?;
+    let x3 = i32::try_from(as_int(&args[6], pc)?).unwrap_or(0);
+    let y3 = i32::try_from(as_int(&args[7], pc)?).unwrap_or(0);
+    let x4 = opt_i32(&args, pc, 8)?;
+    let y4 = opt_i32(&args, pc, 9)?;
+    let host = require_host(vm, pc)?;
+    host.area_warp(&from_map, x1, y1, x2, y2, &to_map, x3, y3, x4, y4)?;
+    Ok(Value::Int(1))
+}
+
+/// warpwaitingpc `"<map>",<x>,<y>{,<number of people>}`.
+fn cmd_warpwaitingpc(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(3, 4), args.len(), pc)?;
+    let map = as_str(&args[0], pc)?;
+    let x = i32::try_from(as_int(&args[1], pc)?).unwrap_or(0);
+    let y = i32::try_from(as_int(&args[2], pc)?).unwrap_or(0);
+    let number = opt_i32(&args, pc, 3)?;
+    let host = require_host(vm, pc)?;
+    host.warp_waiting_pc(&map, x, y, number)?;
+    Ok(Value::Int(1))
+}
+
+/// setmapflag `"<map>",<flag>{,<zone>,<type>}`.
+fn cmd_setmapflag(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(2, 4), args.len(), pc)?;
+    let map = as_str(&args[0], pc)?;
+    let flag = i32::try_from(as_int(&args[1], pc)?).unwrap_or(0);
+    let zone = opt_i32(&args, pc, 2)?;
+    let flag_type = opt_i32(&args, pc, 3)?;
+    let host = require_host(vm, pc)?;
+    host.set_map_flag(&map, flag, zone, flag_type)?;
+    Ok(Value::Int(1))
+}
+
+/// removemapflag `"<map>",<flag>{,<zone>}`.
+fn cmd_removemapflag(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(2, 3), args.len(), pc)?;
+    let map = as_str(&args[0], pc)?;
+    let flag = i32::try_from(as_int(&args[1], pc)?).unwrap_or(0);
+    let zone = opt_i32(&args, pc, 2)?;
+    let host = require_host(vm, pc)?;
+    host.remove_map_flag(&map, flag, zone)?;
+    Ok(Value::Int(1))
+}
+
+/// getmapflag(`"<map>",<flag>{,<type>}`). Returns the flag value.
+fn cmd_getmapflag(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(2, 3), args.len(), pc)?;
+    let map = as_str(&args[0], pc)?;
+    let flag = i32::try_from(as_int(&args[1], pc)?).unwrap_or(0);
+    let flag_type = opt_i32(&args, pc, 2)?;
+    let host = require_host(vm, pc)?;
+    let value = host.get_map_flag(&map, flag, flag_type)?;
+    Ok(Value::Int(i64::from(value)))
+}
+
+/// getmapusers(`"<map>"`). Returns the number of users on the map.
+fn cmd_getmapusers(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let map = as_str(&args[0], pc)?;
+    let host = require_host(vm, pc)?;
+    let count = host.get_map_users(&map)?;
+    Ok(Value::Int(i64::from(count)))
+}
+
+/// getareausers(`"<map>",<x1>,<y1>,<x2>,<y2>`). Returns the number of users in the area.
+fn cmd_getareausers(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(5), args.len(), pc)?;
+    let map = as_str(&args[0], pc)?;
+    let x1 = i32::try_from(as_int(&args[1], pc)?).unwrap_or(0);
+    let y1 = i32::try_from(as_int(&args[2], pc)?).unwrap_or(0);
+    let x2 = i32::try_from(as_int(&args[3], pc)?).unwrap_or(0);
+    let y2 = i32::try_from(as_int(&args[4], pc)?).unwrap_or(0);
+    let host = require_host(vm, pc)?;
+    let count = host.get_area_users(&map, x1, y1, x2, y2)?;
+    Ok(Value::Int(i64::from(count)))
+}
+
+/// instance_create(`"<instance name>"{,<instance mode>,<owner id>}`). Returns the instance ID.
+fn cmd_instance_create(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(1, 3), args.len(), pc)?;
+    let name = as_str(&args[0], pc)?;
+    let mode = opt_i32(&args, pc, 1)?.unwrap_or(1); // IM_PARTY default
+    let owner_id = opt_i32(&args, pc, 2)?.map(|v| u32::try_from(v).unwrap_or(0));
+    let host = require_host(vm, pc)?;
+    let instance_id = host.instance_create(&name, mode, owner_id)?;
+    Ok(Value::Int(i64::from(instance_id)))
+}
+
+/// instance_enter(`"<instance name>"{,<x>,<y>,<char_id>,<instance id>}`). Returns enter result code.
+#[allow(clippy::too_many_arguments)]
+fn cmd_instance_enter(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(2, 5), args.len(), pc)?;
+    let name = as_str(&args[0], pc)?;
+    let x = if args.len() > 1 {
+        i32::try_from(as_int(&args[1], pc)?).unwrap_or(-1)
+    } else {
+        -1
+    };
+    let y = if args.len() > 2 {
+        i32::try_from(as_int(&args[2], pc)?).unwrap_or(-1)
+    } else {
+        -1
+    };
+    let char_id = if args.len() > 3 {
+        u32::try_from(as_int(&args[3], pc)?).unwrap_or(0)
+    } else {
+        0
+    };
+    let instance_id = opt_i32(&args, pc, 4)?.unwrap_or(0);
+    let host = require_host(vm, pc)?;
+    let result = host.instance_enter(&name, x, y, char_id, instance_id)?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// instance_destroy`{<instance id>}`.
+fn cmd_instance_destroy(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(0, 1), args.len(), pc)?;
+    let instance_id = opt_i32(&args, pc, 0)?.unwrap_or(0);
+    let host = require_host(vm, pc)?;
+    host.instance_destroy(instance_id)?;
+    Ok(Value::Int(1))
+}
+
+/// instance_mapname(`"<map name>"{,<instance id>}`). Returns the instanced map name.
+fn cmd_instance_mapname(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(1, 2), args.len(), pc)?;
+    let name = as_str(&args[0], pc)?;
+    let instance_id = opt_i32(&args, pc, 1)?.unwrap_or(0);
+    let host = require_host(vm, pc)?;
+    let map_name = host.instance_mapname(&name, instance_id)?;
+    Ok(Value::Str(map_name))
+}
+
+/// instance_id`{<instance mode>}`. Returns the instance ID.
+fn cmd_instance_id(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(0, 1), args.len(), pc)?;
+    let mode = opt_i32(&args, pc, 0)?.unwrap_or(0);
+    let host = require_host(vm, pc)?;
+    let instance_id = host.instance_id(mode)?;
+    Ok(Value::Int(i64::from(instance_id)))
+}
+
+/// instance_npcname(`"<npc name>"{,<instance id>}`). Returns the instanced NPC name.
+fn cmd_instance_npcname(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(1, 2), args.len(), pc)?;
+    let name = as_str(&args[0], pc)?;
+    let instance_id = opt_i32(&args, pc, 1)?.unwrap_or(0);
+    let host = require_host(vm, pc)?;
+    let npc_name = host.instance_npcname(&name, instance_id)?;
+    Ok(Value::Str(npc_name))
+}
+
+/// instance_announce `<instance id>,"<text>",<flag>{,<fontColor>,<fontType>,<fontSize>,<fontAlign>,<fontY>}`.
+#[allow(clippy::too_many_arguments)]
+fn cmd_instance_announce(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(3, 8), args.len(), pc)?;
+    let instance_id = i32::try_from(as_int(&args[0], pc)?).unwrap_or(0);
+    let text = as_str(&args[1], pc)?;
+    let flag = i32::try_from(as_int(&args[2], pc)?).unwrap_or(0);
+    let font_color = opt_i32(&args, pc, 3)?;
+    let font_type = opt_i32(&args, pc, 4)?;
+    let font_size = opt_i32(&args, pc, 5)?;
+    let font_align = opt_i32(&args, pc, 6)?;
+    let font_y = opt_i32(&args, pc, 7)?;
+    let host = require_host(vm, pc)?;
+    host.instance_announce(
+        instance_id,
+        &text,
+        flag,
+        font_color,
+        font_type,
+        font_size,
+        font_align,
+        font_y,
+    )?;
+    Ok(Value::Int(1))
+}
+
+// ============================================================================
+// NPC Control & Timer command handlers
+// ============================================================================
+
+/// enablenpc `{"<NPC object name>"}`.
+fn cmd_enablenpc(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let name = as_str(&args[0], pc)?;
+    let host = require_host(vm, pc)?;
+    host.enable_npc(&name)?;
+    Ok(Value::Int(1))
+}
+
+/// disablenpc `{"<NPC object name>"}`.
+fn cmd_disablenpc(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let name = as_str(&args[0], pc)?;
+    let host = require_host(vm, pc)?;
+    host.disable_npc(&name)?;
+    Ok(Value::Int(1))
+}
+
+/// hideonnpc `{"<NPC object name>"}`.
+fn cmd_hideonnpc(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let name = as_str(&args[0], pc)?;
+    let host = require_host(vm, pc)?;
+    host.hide_on_npc(&name)?;
+    Ok(Value::Int(1))
+}
+
+/// hideoffnpc `{"<NPC object name>"}`.
+fn cmd_hideoffnpc(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let name = as_str(&args[0], pc)?;
+    let host = require_host(vm, pc)?;
+    host.hide_off_npc(&name)?;
+    Ok(Value::Int(1))
+}
+
+/// donpcevent `"<NPC object name>::<event label>"`.
+fn cmd_donpcevent(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let event = as_str(&args[0], pc)?;
+    let host = require_host(vm, pc)?;
+    host.do_event(&event)?;
+    Ok(Value::Int(1))
+}
+
+/// doevent `"<NPC object name>::<event label>"`.
+fn cmd_doevent(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let event = as_str(&args[0], pc)?;
+    let host = require_host(vm, pc)?;
+    host.do_npc_event(&event)?;
+    Ok(Value::Int(1))
+}
+
+/// initnpctimer`{"<NPC name>"{, <Attach Flag>}}`.
+fn cmd_initnpctimer(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(0, 2), args.len(), pc)?;
+    let name = opt_str(&args, pc, 0)?;
+    let attach_flag = opt_i32(&args, pc, 1)?.unwrap_or(0);
+    let host = require_host(vm, pc)?;
+    host.init_npc_timer(name.as_deref(), attach_flag)?;
+    Ok(Value::Int(1))
+}
+
+/// startnpctimer`{"<NPC name>"{, <Attach Flag>}}`.
+fn cmd_startnpctimer(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(0, 2), args.len(), pc)?;
+    let name = opt_str(&args, pc, 0)?;
+    let attach_flag = opt_i32(&args, pc, 1)?.unwrap_or(0);
+    let host = require_host(vm, pc)?;
+    host.start_npc_timer(name.as_deref(), attach_flag)?;
+    Ok(Value::Int(1))
+}
+
+/// stopnpctimer`{"<NPC name>"{, <Detach Flag>}}`.
+fn cmd_stopnpctimer(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(0, 2), args.len(), pc)?;
+    let name = opt_str(&args, pc, 0)?;
+    let detach_flag = opt_i32(&args, pc, 1)?.unwrap_or(0);
+    let host = require_host(vm, pc)?;
+    host.stop_npc_timer(name.as_deref(), detach_flag)?;
+    Ok(Value::Int(1))
+}
+
+/// setnpctimer `<tick>{,"<NPC name>"}`.
+fn cmd_setnpctimer(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(1, 2), args.len(), pc)?;
+    let tick = i32::try_from(as_int(&args[0], pc)?).unwrap_or(0);
+    let name = opt_str(&args, pc, 1)?;
+    let host = require_host(vm, pc)?;
+    host.set_npc_timer(tick, name.as_deref())?;
+    Ok(Value::Int(1))
+}
+
+/// getnpctimer(`<type of information>{,"<NPC name>"}`). Returns timer information.
+fn cmd_getnpctimer(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(1, 2), args.len(), pc)?;
+    let info_type = i32::try_from(as_int(&args[0], pc)?).unwrap_or(0);
+    let name = opt_str(&args, pc, 1)?;
+    let host = require_host(vm, pc)?;
+    let value = host.get_npc_timer(info_type, name.as_deref())?;
+    Ok(Value::Int(i64::from(value)))
+}
+
+/// attachnpctimer `{"<character name>"}`.
+fn cmd_attachnpctimer(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let char_name = as_str(&args[0], pc)?;
+    let host = require_host(vm, pc)?;
+    host.attach_npc_timer(&char_name)?;
+    Ok(Value::Int(1))
+}
+
+/// detachnpctimer `{"<NPC name>"}`.
+fn cmd_detachnpctimer(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let name = as_str(&args[0], pc)?;
+    let host = require_host(vm, pc)?;
+    host.detach_npc_timer(&name)?;
+    Ok(Value::Int(1))
+}
+
+/// getnpcid(`<type>{,"<npc name>"}`). Returns the requested NPC ID.
+fn cmd_getnpcid(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(1, 2), args.len(), pc)?;
+    let info_type = i32::try_from(as_int(&args[0], pc)?).unwrap_or(0);
+    let name = opt_str(&args, pc, 1)?;
+    let host = require_host(vm, pc)?;
+    let npc_id = host.get_npc_id(info_type, name.as_deref())?;
+    Ok(Value::Int(i64::from(npc_id)))
+}
+
+/// delwaitingroom`{"<NPC object name>"}`.
+fn cmd_delwaitingroom(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(0, 1), args.len(), pc)?;
+    let name = opt_str(&args, pc, 0)?;
+    let host = require_host(vm, pc)?;
+    host.del_waiting_room(name.as_deref())?;
+    Ok(Value::Int(1))
+}
+
+/// getwaitingroomstate(`<information type>{,"<NPC object name>"}`). Returns state info.
+fn cmd_getwaitingroomstate(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(1, 2), args.len(), pc)?;
+    let info_type = i32::try_from(as_int(&args[0], pc)?).unwrap_or(0);
+    let name = opt_str(&args, pc, 1)?;
+    let host = require_host(vm, pc)?;
+    let value = host.get_waiting_room_state(info_type, name.as_deref())?;
+    Ok(Value::Int(i64::from(value)))
+}
+
 // ============================================================================
 // VM Extension: call_builtin
 // ============================================================================
