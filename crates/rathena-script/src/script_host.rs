@@ -128,6 +128,430 @@ pub struct CountItem2Params {
     pub card4: i32,
 }
 
+// ============================================================================
+// Parameter structs for REM-5.2d host operations.
+// ============================================================================
+
+/// Parameters for `bg_get_data`.
+#[derive(Debug, Clone)]
+pub struct BgGetDataParams {
+    pub bg_id: i32,
+    pub data_type: i32,
+}
+
+/// Parameters for `bg_monster`.
+#[derive(Debug, Clone)]
+pub struct BgMonsterParams {
+    pub map: String,
+    pub x: i32,
+    pub y: i32,
+    pub mob_id: i32,
+    pub amount: i32,
+}
+
+/// Parameters for `bg_reserve`.
+#[derive(Debug, Clone)]
+pub struct BgReserveParams {
+    pub bg_id: i32,
+    pub player_count: i32,
+}
+
+/// Parameters for `bg_unbook`.
+#[derive(Debug, Clone)]
+pub struct BgUnbookParams {
+    pub bg_id: i32,
+}
+
+/// Parameters for `bg_update_score`.
+#[derive(Debug, Clone)]
+pub struct BgUpdateScoreParams {
+    pub bg_id: i32,
+    pub score: i32,
+}
+
+/// Parameters for `clan_join`.
+#[derive(Debug, Clone)]
+pub struct ClanJoinParams {
+    pub clan_id: i32,
+    pub char_id: u32,
+}
+
+/// Parameters for `clan_leave`.
+#[derive(Debug, Clone)]
+pub struct ClanLeaveParams {
+    pub clan_id: i32,
+    pub char_id: u32,
+}
+
+/// Parameters for `get_castle_data`.
+#[derive(Debug, Clone)]
+pub struct GetCastleDataParams {
+    pub castle_id: i32,
+    pub data_type: i32,
+}
+
+/// Parameters for `set_castle_data`.
+#[derive(Debug, Clone)]
+pub struct SetCastleDataParams {
+    pub castle_id: i32,
+    pub data_type: i32,
+    pub value: i32,
+}
+
+/// Parameters for `guardian`.
+#[derive(Debug, Clone)]
+pub struct GuardianParams {
+    pub castle_id: i32,
+    pub guardian_id: i32,
+    pub hp: i32,
+    pub max_hp: i32,
+}
+
+/// Parameters for `map_warp`.
+#[derive(Debug, Clone)]
+pub struct MapWarpParams {
+    pub map: String,
+    pub x: i32,
+    pub y: i32,
+}
+
+/// Parameters for `woe_timer`.
+#[derive(Debug, Clone)]
+pub struct WoeTimerParams {
+    pub type_: i32,
+    pub time: i32,
+}
+
+/// Parameters for `complete_quest`.
+#[derive(Debug, Clone)]
+pub struct CompleteQuestParams {
+    pub quest_id: i32,
+}
+
+/// Parameters for `achievement_complete`.
+#[derive(Debug, Clone)]
+pub struct AchievementCompleteParams {
+    pub achievement_id: i32,
+}
+
+/// Parameters for `achievement_exists`.
+#[derive(Debug, Clone)]
+pub struct AchievementExistsParams {
+    pub achievement_id: i32,
+}
+
+/// Parameters for `navigate_to`.
+#[derive(Debug, Clone)]
+pub struct NavigateToParams {
+    pub x: i32,
+    pub y: i32,
+}
+
+/// Parameters for `open_quest_ui`.
+#[derive(Debug, Clone)]
+pub struct OpenQuestUIParams {
+    pub quest_id: i32,
+}
+
+/// Parameters for `open_stylist`.
+#[derive(Debug, Clone)]
+pub struct OpenStylistParams {
+    pub type_: i32,
+}
+
+/// Parameters for `read_book`.
+#[derive(Debug, Clone)]
+pub struct ReadBookParams {
+    pub book_id: i32,
+}
+
+/// Parameters for `save_point`.
+#[derive(Debug, Clone)]
+pub struct SavePointParams {
+    pub type_: i32,
+}
+
+/// Parameters for `waiting_room_to_bg`.
+#[derive(Debug, Clone)]
+pub struct WaitingRoomToBgParams {
+    pub waiting_room_id: i32,
+    pub bg_id: i32,
+}
+
+/// Parameters for `vip_status`.
+#[derive(Debug, Clone)]
+pub struct VipStatusParams {
+    pub type_: i32,
+}
+
+/// Parameters for `class_change`.
+#[derive(Debug, Clone)]
+pub struct ClassChangeParams {
+    pub char_id: u32,
+    pub class_: i32,
+}
+
+/// Parameters for `cloak_off_npc`.
+#[derive(Debug, Clone)]
+pub struct CloakOffNpcParams {
+    pub npc_name: String,
+}
+
+/// Parameters for `cloak_off_npc_self`.
+#[derive(Debug, Clone)]
+pub struct CloakOffNpcSelfParams {
+    pub char_id: u32,
+}
+
+/// Parameters for `cloak_on_npc`.
+#[derive(Debug, Clone)]
+pub struct CloakOnNpcParams {
+    pub npc_name: String,
+}
+
+/// Parameters for `cloak_on_npc_self`.
+#[derive(Debug, Clone)]
+pub struct CloakOnNpcSelfParams {
+    pub char_id: u32,
+}
+
+/// Parameters for `consume_item`.
+#[derive(Debug, Clone)]
+pub struct ConsumeItemParams {
+    pub item_id: i32,
+    pub amount: i32,
+}
+
+/// Parameters for `del_wall`.
+#[derive(Debug, Clone)]
+pub struct DelWallParams {
+    pub map: String,
+    pub x1: i32,
+    pub y1: i32,
+    pub x2: i32,
+    pub y2: i32,
+}
+
+/// Parameters for `divorce`.
+#[derive(Debug, Clone)]
+pub struct DivorceParams {
+    pub char_id: u32,
+}
+
+/// Parameters for `eldi_castes_dp`.
+#[derive(Debug, Clone)]
+pub struct EldiCastesDpParams {
+    pub type_: i32,
+}
+
+/// Parameters for `equip_check`.
+#[derive(Debug, Clone)]
+pub struct EquipCheckParams {
+    pub item_id: i32,
+}
+
+/// Parameters for `kick_mob`.
+#[derive(Debug, Clone)]
+pub struct KickMobParams {
+    pub mob_id: i32,
+}
+
+/// Parameters for `mercenary_get_faith`.
+#[derive(Debug, Clone)]
+pub struct MercenaryGetFaithParams {
+    pub mercenary_id: i32,
+}
+
+/// Parameters for `move_npc`.
+#[derive(Debug, Clone)]
+pub struct MoveNpcParams {
+    pub npc_name: String,
+    pub x: i32,
+    pub y: i32,
+}
+
+/// Parameters for `npc_skill`.
+#[derive(Debug, Clone)]
+pub struct NpcSkillParams {
+    pub npc_id: u32,
+    pub skill_id: i32,
+    pub skill_level: i32,
+}
+
+/// Parameters for `play_bgm`.
+#[derive(Debug, Clone)]
+pub struct PlayBgmParams {
+    pub bgm_name: String,
+}
+
+/// Parameters for `play_bgm_all`.
+#[derive(Debug, Clone)]
+pub struct PlayBgmAllParams {
+    pub bgm_name: String,
+}
+
+/// Parameters for `player_attached`.
+#[derive(Debug, Clone)]
+pub struct PlayerAttachedParams {
+    pub char_id: u32,
+}
+
+/// Parameters for `progressbar_ui`.
+#[derive(Debug, Clone)]
+pub struct ProgressbarUiParams {
+    pub msg: String,
+    pub ms: u32,
+}
+
+/// Parameters for `progressbar_npc`.
+#[derive(Debug, Clone)]
+pub struct ProgressbarNpcParams {
+    pub npc_id: u32,
+    pub msg: String,
+    pub ms: u32,
+}
+
+/// Parameters for `push_pc`.
+#[derive(Debug, Clone)]
+pub struct PushPcParams {
+    pub char_id: u32,
+    pub map: String,
+    pub x: i32,
+    pub y: i32,
+}
+
+/// Parameters for `remove_special_effect`.
+#[derive(Debug, Clone)]
+pub struct RemoveSpecialEffectParams {
+    pub char_id: u32,
+    pub effect_type: i32,
+}
+
+/// Parameters for `reset_level`.
+#[derive(Debug, Clone)]
+pub struct ResetLevelParams {
+    pub char_id: u32,
+}
+
+/// Parameters for `reset_skill`.
+#[derive(Debug, Clone)]
+pub struct ResetSkillParams {
+    pub char_id: u32,
+}
+
+/// Parameters for `reset_status`.
+#[derive(Debug, Clone)]
+pub struct ResetStatusParams {
+    pub char_id: u32,
+}
+
+/// Parameters for `rm`.
+#[derive(Debug, Clone)]
+pub struct RmParams {
+    pub file: String,
+}
+
+/// Parameters for `set_cell`.
+#[derive(Debug, Clone)]
+pub struct SetCellParams {
+    pub map: String,
+    pub x: i32,
+    pub y: i32,
+    pub cell: i32,
+}
+
+/// Parameters for `set_item_script`.
+#[derive(Debug, Clone)]
+pub struct SetItemScriptParams {
+    pub item_id: i32,
+    pub script_name: String,
+}
+
+/// Parameters for `set_npc_display`.
+#[derive(Debug, Clone)]
+pub struct SetNpcDisplayParams {
+    pub npc_name: String,
+    pub display_name: String,
+}
+
+/// Parameters for `set_unit_title`.
+#[derive(Debug, Clone)]
+pub struct SetUnitTitleParams {
+    pub unit_id: u32,
+    pub title: String,
+}
+
+/// Parameters for `set_wall`.
+#[derive(Debug, Clone)]
+pub struct SetWallParams {
+    pub map: String,
+    pub x1: i32,
+    pub y1: i32,
+    pub x2: i32,
+    pub y2: i32,
+}
+
+/// Parameters for `sound_effect`.
+#[derive(Debug, Clone)]
+pub struct SoundEffectParams {
+    pub effect_id: i32,
+}
+
+/// Parameters for `sound_effect_all`.
+#[derive(Debug, Clone)]
+pub struct SoundEffectAllParams {
+    pub effect_id: i32,
+}
+
+/// Parameters for `str_npc_info`.
+#[derive(Debug, Clone)]
+pub struct StrNpcInfoParams {
+    pub npc_name: String,
+    pub info_type: i32,
+}
+
+/// Parameters for `transform`.
+#[derive(Debug, Clone)]
+pub struct TransformParams {
+    pub char_id: u32,
+    pub mob_id: i32,
+}
+
+/// Parameters for `unit_exists`.
+#[derive(Debug, Clone)]
+pub struct UnitExistsParams {
+    pub unit_id: u32,
+}
+
+/// Parameters for `unload_npc`.
+#[derive(Debug, Clone)]
+pub struct UnloadNpcParams {
+    pub npc_name: String,
+}
+
+/// Parameters for `viewpoint`.
+#[derive(Debug, Clone)]
+pub struct ViewpointParams {
+    pub char_id: u32,
+    pub type_: i32,
+    pub val1: i32,
+    pub val2: i32,
+    pub val3: i32,
+    pub val4: i32,
+}
+
+/// Parameters for `disable_waiting_room_event`.
+#[derive(Debug, Clone)]
+pub struct DisableWaitingRoomEventParams {
+    pub waiting_room_id: i32,
+}
+
+/// Parameters for `enable_waiting_room_event`.
+#[derive(Debug, Clone)]
+pub struct EnableWaitingRoomEventParams {
+    pub waiting_room_id: i32,
+}
+
 /// Host interface for the coroutine VM.
 /// The VM calls into this trait at suspend/resume points (mes, next, close,
 /// close2, menu, select, prompt, input, sleep2, progressbar) and for SQL
@@ -728,6 +1152,328 @@ pub trait ScriptHost {
     fn get_ro_class(&mut self) -> ScriptHostResult<i32> {
         Err(ScriptHostError::NotSupported("get_ro_class".to_string()))
     }
+
+    // -----------------------------------------------------------------------
+    // Guild / WoE / Castle / Battleground / Clan host operations
+    // -----------------------------------------------------------------------
+
+    /// Check Agit (WoE) status (`agitcheck` / `agitcheck2` / `agitcheck3`).
+    fn agit_check(&mut self, _type: i32) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("agit_check".to_string()))
+    }
+    fn agit_check2(&mut self, _type: i32) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("agit_check2".to_string()))
+    }
+    fn agit_check3(&mut self, _type: i32) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("agit_check3".to_string()))
+    }
+
+    /// Battleground: get data (`bg_get_data`).
+    fn bg_get_data(&mut self, _params: BgGetDataParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("bg_get_data".to_string()))
+    }
+
+    /// Battleground: spawn monster (`bg_monster`).
+    fn bg_monster(&mut self, _params: BgMonsterParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("bg_monster".to_string()))
+    }
+
+    /// Battleground: reserve (`bg_reserve`).
+    fn bg_reserve(&mut self, _params: BgReserveParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("bg_reserve".to_string()))
+    }
+
+    /// Battleground: unbook (`bg_unbook`).
+    fn bg_unbook(&mut self, _params: BgUnbookParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("bg_unbook".to_string()))
+    }
+
+    /// Battleground: update score (`bg_updatescore`).
+    fn bg_update_score(&mut self, _params: BgUpdateScoreParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("bg_update_score".to_string()))
+    }
+
+    /// Clan: join (`clan_join`).
+    fn clan_join(&mut self, _params: ClanJoinParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("clan_join".to_string()))
+    }
+
+    /// Clan: leave (`clan_leave`).
+    fn clan_leave(&mut self, _params: ClanLeaveParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("clan_leave".to_string()))
+    }
+
+    /// Get castle data (`getcastledata`).
+    fn get_castle_data(&mut self, _params: GetCastleDataParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("get_castle_data".to_string()))
+    }
+
+    /// Set castle data (`setcastledata`).
+    fn set_castle_data(&mut self, _params: SetCastleDataParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("set_castle_data".to_string()))
+    }
+
+    /// WoE Guardian (`guardian`).
+    fn guardian(&mut self, _params: GuardianParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("guardian".to_string()))
+    }
+
+    /// Map warp (`mapwarp`).
+    fn map_warp(&mut self, _params: MapWarpParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("map_warp".to_string()))
+    }
+
+    /// WoE timer (`WoeTimer` / `WoeTETimeStart`).
+    fn woe_timer(&mut self, _params: WoeTimerParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("woe_timer".to_string()))
+    }
+
+    // -----------------------------------------------------------------------
+    // Quest / Achievement / Navigation / Mail / VIP host operations
+    // -----------------------------------------------------------------------
+
+    /// Quest complete (`completequest`).
+    fn complete_quest(&mut self, _params: CompleteQuestParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("complete_quest".to_string()))
+    }
+
+    /// Achievement complete (`achievementcomplete`).
+    fn achievement_complete(&mut self, _params: AchievementCompleteParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("achievement_complete".to_string()))
+    }
+
+    /// Achievement exists (`achievementexists`).
+    fn achievement_exists(&mut self, _params: AchievementExistsParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("achievement_exists".to_string()))
+    }
+
+    /// Navigate to (`navigateto`).
+    fn navigate_to(&mut self, _params: NavigateToParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("navigate_to".to_string()))
+    }
+
+    /// Open quest UI (`open_quest_ui`).
+    fn open_quest_ui(&mut self, _params: OpenQuestUIParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("open_quest_ui".to_string()))
+    }
+
+    /// Open stylist (`openstylist`).
+    fn open_stylist(&mut self, _params: OpenStylistParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("open_stylist".to_string()))
+    }
+
+    /// Read book (`readbook`).
+    fn read_book(&mut self, _params: ReadBookParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("read_book".to_string()))
+    }
+
+    /// Save point (`savepoint`).
+    fn save_point(&mut self, _params: SavePointParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("save_point".to_string()))
+    }
+
+    /// Waiting room to BG (`waitingroom2bg`).
+    fn waiting_room_to_bg(&mut self, _params: WaitingRoomToBgParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("waiting_room_to_bg".to_string()))
+    }
+
+    /// VIP status (`vip_status`).
+    fn vip_status(&mut self, _params: VipStatusParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("vip_status".to_string()))
+    }
+
+    /// Class change (`classchange`).
+    fn class_change(&mut self, _params: ClassChangeParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("class_change".to_string()))
+    }
+
+    // -----------------------------------------------------------------------
+    // Arrays / Math / Status / Skill / Equip / Pet / Homun / Merc / Elemental host operations
+    // -----------------------------------------------------------------------
+
+    /// Cloak off NPC (`cloakoffnpc` / `cloakoffnpcself`).
+    fn cloak_off_npc(&mut self, _params: CloakOffNpcParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("cloak_off_npc".to_string()))
+    }
+    fn cloak_off_npc_self(&mut self, _params: CloakOffNpcSelfParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("cloak_off_npc_self".to_string()))
+    }
+
+    /// Cloak on NPC (`cloakonnpc` / `cloakonnpcself`).
+    fn cloak_on_npc(&mut self, _params: CloakOnNpcParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("cloak_on_npc".to_string()))
+    }
+    fn cloak_on_npc_self(&mut self, _params: CloakOnNpcSelfParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("cloak_on_npc_self".to_string()))
+    }
+
+    /// Consume item (`consumeitem`).
+    fn consume_item(&mut self, _params: ConsumeItemParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("consume_item".to_string()))
+    }
+
+    /// Delete wall (`delwall`).
+    fn del_wall(&mut self, _params: DelWallParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("del_wall".to_string()))
+    }
+
+    /// Divorce (`divorce`).
+    fn divorce(&mut self, _params: DivorceParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("divorce".to_string()))
+    }
+
+    /// Elder Castes DP (`eldicastes_dp`).
+    fn eldi_castes_dp(&mut self, _params: EldiCastesDpParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("eldi_castes_dp".to_string()))
+    }
+
+    /// Equip check (`equip_check`).
+    fn equip_check(&mut self, _params: EquipCheckParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("equip_check".to_string()))
+    }
+
+    /// Kick mob (`kick_mob`).
+    fn kick_mob(&mut self, _params: KickMobParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("kick_mob".to_string()))
+    }
+
+    /// Mercenary get faith (`mercenary_get_faith`).
+    fn mercenary_get_faith(&mut self, _params: MercenaryGetFaithParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("mercenary_get_faith".to_string()))
+    }
+
+    /// Move NPC (`movenpc`).
+    fn move_npc(&mut self, _params: MoveNpcParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("move_npc".to_string()))
+    }
+
+    /// NPC skill (`npcskill`).
+    fn npc_skill(&mut self, _params: NpcSkillParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("npc_skill".to_string()))
+    }
+
+    /// Play BGM (`playbgm`).
+    fn play_bgm(&mut self, _params: PlayBgmParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("play_bgm".to_string()))
+    }
+
+    /// Play BGM all (`playBGMall`).
+    fn play_bgm_all(&mut self, _params: PlayBgmAllParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("play_bgm_all".to_string()))
+    }
+
+    /// Player attached (`playerattached`).
+    fn player_attached(&mut self, _params: PlayerAttachedParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("player_attached".to_string()))
+    }
+
+    /// Progress bar UI (`progressbar`).
+    fn progressbar_ui(&mut self, _params: ProgressbarUiParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("progressbar_ui".to_string()))
+    }
+
+    /// Progress bar NPC (`progressbar_npc`).
+    fn progressbar_npc(&mut self, _params: ProgressbarNpcParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("progressbar_npc".to_string()))
+    }
+
+    /// Push PC (`pushpc`).
+    fn push_pc(&mut self, _params: PushPcParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("push_pc".to_string()))
+    }
+
+    /// Remove special effect (`removespecialeffect`).
+    fn remove_special_effect(&mut self, _params: RemoveSpecialEffectParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("remove_special_effect".to_string()))
+    }
+
+    /// Reset level (`resetlvl`).
+    fn reset_level(&mut self, _params: ResetLevelParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("reset_level".to_string()))
+    }
+
+    /// Reset skill (`resetskill`).
+    fn reset_skill(&mut self, _params: ResetSkillParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("reset_skill".to_string()))
+    }
+
+    /// Reset status (`resetstatus`).
+    fn reset_status(&mut self, _params: ResetStatusParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("reset_status".to_string()))
+    }
+
+    /// Remove (`rm`).
+    fn rm(&mut self, _params: RmParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("rm".to_string()))
+    }
+
+    /// Set cell (`setcell`).
+    fn set_cell(&mut self, _params: SetCellParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("set_cell".to_string()))
+    }
+
+    /// Set item script (`setitemscript`).
+    fn set_item_script(&mut self, _params: SetItemScriptParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("set_item_script".to_string()))
+    }
+
+    /// Set NPC display (`setnpcdisplay`).
+    fn set_npc_display(&mut self, _params: SetNpcDisplayParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("set_npc_display".to_string()))
+    }
+
+    /// Set unit title (`setunittitle`).
+    fn set_unit_title(&mut self, _params: SetUnitTitleParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("set_unit_title".to_string()))
+    }
+
+    /// Set wall (`setwall`).
+    fn set_wall(&mut self, _params: SetWallParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("set_wall".to_string()))
+    }
+
+    /// Sound effect (`soundeffect` / `soundeffectall`).
+    fn sound_effect(&mut self, _params: SoundEffectParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("sound_effect".to_string()))
+    }
+    fn sound_effect_all(&mut self, _params: SoundEffectAllParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("sound_effect_all".to_string()))
+    }
+
+    /// String NPC info (`strnpcinfo`).
+    fn str_npc_info(&mut self, _params: StrNpcInfoParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("str_npc_info".to_string()))
+    }
+
+    /// Transform (`transform`).
+    fn transform(&mut self, _params: TransformParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("transform".to_string()))
+    }
+
+    /// Unit exists (`unitexists`).
+    fn unit_exists(&mut self, _params: UnitExistsParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("unit_exists".to_string()))
+    }
+
+    /// Unload NPC (`unloadnpc`).
+    fn unload_npc(&mut self, _params: UnloadNpcParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("unload_npc".to_string()))
+    }
+
+    /// Viewpoint (`viewpoint`).
+    fn viewpoint(&mut self, _params: ViewpointParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("viewpoint".to_string()))
+    }
+
+    /// Disable waiting room event (`disablewaitingroomevent`).
+    fn disable_waiting_room_event(&mut self, _params: DisableWaitingRoomEventParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("disable_waiting_room_event".to_string()))
+    }
+
+    /// Enable waiting room event (`enablewaitingroomevent`).
+    fn enable_waiting_room_event(&mut self, _params: EnableWaitingRoomEventParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("enable_waiting_room_event".to_string()))
+    }
 }
 
 /// Blanket implementation so any `T: ScriptHost` can be used where
@@ -960,5 +1706,203 @@ impl<T: ScriptHost + ?Sized> ScriptHost for &mut T {
     }
     fn get_ro_class(&mut self) -> ScriptHostResult<i32> {
         (**self).get_ro_class()
+    }
+
+    // Guild / WoE / Castle / Battleground / Clan
+    fn agit_check(&mut self, _type: i32) -> ScriptHostResult<i32> {
+        (**self).agit_check(_type)
+    }
+    fn agit_check2(&mut self, _type: i32) -> ScriptHostResult<i32> {
+        (**self).agit_check2(_type)
+    }
+    fn agit_check3(&mut self, _type: i32) -> ScriptHostResult<i32> {
+        (**self).agit_check3(_type)
+    }
+    fn bg_get_data(&mut self, _params: BgGetDataParams) -> ScriptHostResult<i32> {
+        (**self).bg_get_data(_params)
+    }
+    fn bg_monster(&mut self, _params: BgMonsterParams) -> ScriptHostResult<i32> {
+        (**self).bg_monster(_params)
+    }
+    fn bg_reserve(&mut self, _params: BgReserveParams) -> ScriptHostResult<i32> {
+        (**self).bg_reserve(_params)
+    }
+    fn bg_unbook(&mut self, _params: BgUnbookParams) -> ScriptHostResult<i32> {
+        (**self).bg_unbook(_params)
+    }
+    fn bg_update_score(&mut self, _params: BgUpdateScoreParams) -> ScriptHostResult<i32> {
+        (**self).bg_update_score(_params)
+    }
+    fn clan_join(&mut self, _params: ClanJoinParams) -> ScriptHostResult<i32> {
+        (**self).clan_join(_params)
+    }
+    fn clan_leave(&mut self, _params: ClanLeaveParams) -> ScriptHostResult<i32> {
+        (**self).clan_leave(_params)
+    }
+    fn get_castle_data(&mut self, _params: GetCastleDataParams) -> ScriptHostResult<i32> {
+        (**self).get_castle_data(_params)
+    }
+    fn set_castle_data(&mut self, _params: SetCastleDataParams) -> ScriptHostResult<i32> {
+        (**self).set_castle_data(_params)
+    }
+    fn guardian(&mut self, _params: GuardianParams) -> ScriptHostResult<i32> {
+        (**self).guardian(_params)
+    }
+    fn map_warp(&mut self, _params: MapWarpParams) -> ScriptHostResult<i32> {
+        (**self).map_warp(_params)
+    }
+    fn woe_timer(&mut self, _params: WoeTimerParams) -> ScriptHostResult<i32> {
+        (**self).woe_timer(_params)
+    }
+
+    // Quest / Achievement / Navigation / Mail / VIP
+    fn complete_quest(&mut self, _params: CompleteQuestParams) -> ScriptHostResult<i32> {
+        (**self).complete_quest(_params)
+    }
+    fn achievement_complete(&mut self, _params: AchievementCompleteParams) -> ScriptHostResult<i32> {
+        (**self).achievement_complete(_params)
+    }
+    fn achievement_exists(&mut self, _params: AchievementExistsParams) -> ScriptHostResult<i32> {
+        (**self).achievement_exists(_params)
+    }
+    fn navigate_to(&mut self, _params: NavigateToParams) -> ScriptHostResult<i32> {
+        (**self).navigate_to(_params)
+    }
+    fn open_quest_ui(&mut self, _params: OpenQuestUIParams) -> ScriptHostResult<i32> {
+        (**self).open_quest_ui(_params)
+    }
+    fn open_stylist(&mut self, _params: OpenStylistParams) -> ScriptHostResult<i32> {
+        (**self).open_stylist(_params)
+    }
+    fn read_book(&mut self, _params: ReadBookParams) -> ScriptHostResult<i32> {
+        (**self).read_book(_params)
+    }
+    fn save_point(&mut self, _params: SavePointParams) -> ScriptHostResult<i32> {
+        (**self).save_point(_params)
+    }
+    fn waiting_room_to_bg(&mut self, _params: WaitingRoomToBgParams) -> ScriptHostResult<i32> {
+        (**self).waiting_room_to_bg(_params)
+    }
+    fn vip_status(&mut self, _params: VipStatusParams) -> ScriptHostResult<i32> {
+        (**self).vip_status(_params)
+    }
+    fn class_change(&mut self, _params: ClassChangeParams) -> ScriptHostResult<i32> {
+        (**self).class_change(_params)
+    }
+
+    // Arrays / Math / Status / Skill / Equip / Pet / Homun / Merc / Elemental
+    fn cloak_off_npc(&mut self, _params: CloakOffNpcParams) -> ScriptHostResult<i32> {
+        (**self).cloak_off_npc(_params)
+    }
+    fn cloak_off_npc_self(&mut self, _params: CloakOffNpcSelfParams) -> ScriptHostResult<i32> {
+        (**self).cloak_off_npc_self(_params)
+    }
+    fn cloak_on_npc(&mut self, _params: CloakOnNpcParams) -> ScriptHostResult<i32> {
+        (**self).cloak_on_npc(_params)
+    }
+    fn cloak_on_npc_self(&mut self, _params: CloakOnNpcSelfParams) -> ScriptHostResult<i32> {
+        (**self).cloak_on_npc_self(_params)
+    }
+    fn consume_item(&mut self, _params: ConsumeItemParams) -> ScriptHostResult<i32> {
+        (**self).consume_item(_params)
+    }
+    fn del_wall(&mut self, _params: DelWallParams) -> ScriptHostResult<i32> {
+        (**self).del_wall(_params)
+    }
+    fn divorce(&mut self, _params: DivorceParams) -> ScriptHostResult<i32> {
+        (**self).divorce(_params)
+    }
+    fn eldi_castes_dp(&mut self, _params: EldiCastesDpParams) -> ScriptHostResult<i32> {
+        (**self).eldi_castes_dp(_params)
+    }
+    fn equip_check(&mut self, _params: EquipCheckParams) -> ScriptHostResult<i32> {
+        (**self).equip_check(_params)
+    }
+    fn kick_mob(&mut self, _params: KickMobParams) -> ScriptHostResult<i32> {
+        (**self).kick_mob(_params)
+    }
+    fn mercenary_get_faith(&mut self, _params: MercenaryGetFaithParams) -> ScriptHostResult<i32> {
+        (**self).mercenary_get_faith(_params)
+    }
+    fn move_npc(&mut self, _params: MoveNpcParams) -> ScriptHostResult<i32> {
+        (**self).move_npc(_params)
+    }
+    fn npc_skill(&mut self, _params: NpcSkillParams) -> ScriptHostResult<i32> {
+        (**self).npc_skill(_params)
+    }
+    fn play_bgm(&mut self, _params: PlayBgmParams) -> ScriptHostResult<i32> {
+        (**self).play_bgm(_params)
+    }
+    fn play_bgm_all(&mut self, _params: PlayBgmAllParams) -> ScriptHostResult<i32> {
+        (**self).play_bgm_all(_params)
+    }
+    fn player_attached(&mut self, _params: PlayerAttachedParams) -> ScriptHostResult<i32> {
+        (**self).player_attached(_params)
+    }
+    fn progressbar_ui(&mut self, _params: ProgressbarUiParams) -> ScriptHostResult<i32> {
+        (**self).progressbar_ui(_params)
+    }
+    fn progressbar_npc(&mut self, _params: ProgressbarNpcParams) -> ScriptHostResult<i32> {
+        (**self).progressbar_npc(_params)
+    }
+    fn push_pc(&mut self, _params: PushPcParams) -> ScriptHostResult<i32> {
+        (**self).push_pc(_params)
+    }
+    fn remove_special_effect(&mut self, _params: RemoveSpecialEffectParams) -> ScriptHostResult<i32> {
+        (**self).remove_special_effect(_params)
+    }
+    fn reset_level(&mut self, _params: ResetLevelParams) -> ScriptHostResult<i32> {
+        (**self).reset_level(_params)
+    }
+    fn reset_skill(&mut self, _params: ResetSkillParams) -> ScriptHostResult<i32> {
+        (**self).reset_skill(_params)
+    }
+    fn reset_status(&mut self, _params: ResetStatusParams) -> ScriptHostResult<i32> {
+        (**self).reset_status(_params)
+    }
+    fn rm(&mut self, _params: RmParams) -> ScriptHostResult<i32> {
+        (**self).rm(_params)
+    }
+    fn set_cell(&mut self, _params: SetCellParams) -> ScriptHostResult<i32> {
+        (**self).set_cell(_params)
+    }
+    fn set_item_script(&mut self, _params: SetItemScriptParams) -> ScriptHostResult<i32> {
+        (**self).set_item_script(_params)
+    }
+    fn set_npc_display(&mut self, _params: SetNpcDisplayParams) -> ScriptHostResult<i32> {
+        (**self).set_npc_display(_params)
+    }
+    fn set_unit_title(&mut self, _params: SetUnitTitleParams) -> ScriptHostResult<i32> {
+        (**self).set_unit_title(_params)
+    }
+    fn set_wall(&mut self, _params: SetWallParams) -> ScriptHostResult<i32> {
+        (**self).set_wall(_params)
+    }
+    fn sound_effect(&mut self, _params: SoundEffectParams) -> ScriptHostResult<i32> {
+        (**self).sound_effect(_params)
+    }
+    fn sound_effect_all(&mut self, _params: SoundEffectAllParams) -> ScriptHostResult<i32> {
+        (**self).sound_effect_all(_params)
+    }
+    fn str_npc_info(&mut self, _params: StrNpcInfoParams) -> ScriptHostResult<i32> {
+        (**self).str_npc_info(_params)
+    }
+    fn transform(&mut self, _params: TransformParams) -> ScriptHostResult<i32> {
+        (**self).transform(_params)
+    }
+    fn unit_exists(&mut self, _params: UnitExistsParams) -> ScriptHostResult<i32> {
+        (**self).unit_exists(_params)
+    }
+    fn unload_npc(&mut self, _params: UnloadNpcParams) -> ScriptHostResult<i32> {
+        (**self).unload_npc(_params)
+    }
+    fn viewpoint(&mut self, _params: ViewpointParams) -> ScriptHostResult<i32> {
+        (**self).viewpoint(_params)
+    }
+    fn disable_waiting_room_event(&mut self, _params: DisableWaitingRoomEventParams) -> ScriptHostResult<i32> {
+        (**self).disable_waiting_room_event(_params)
+    }
+    fn enable_waiting_room_event(&mut self, _params: EnableWaitingRoomEventParams) -> ScriptHostResult<i32> {
+        (**self).enable_waiting_room_event(_params)
     }
 }

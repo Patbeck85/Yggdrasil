@@ -4,10 +4,72 @@
 //! Zero unsafe_code, strict clippy, deterministic by default.
 
 use crate::ast::VarScope;
+use crate::script_host::AchievementCompleteParams;
+use crate::script_host::AchievementExistsParams;
+use crate::script_host::BgGetDataParams;
+use crate::script_host::BgMonsterParams;
+use crate::script_host::BgReserveParams;
+use crate::script_host::BgUnbookParams;
+use crate::script_host::BgUpdateScoreParams;
+use crate::script_host::ClanJoinParams;
+use crate::script_host::ClanLeaveParams;
+use crate::script_host::ClassChangeParams;
+use crate::script_host::CloakOffNpcParams;
+use crate::script_host::CloakOffNpcSelfParams;
+use crate::script_host::CloakOnNpcParams;
+use crate::script_host::CloakOnNpcSelfParams;
+use crate::script_host::CompleteQuestParams;
+use crate::script_host::ConsumeItemParams;
+use crate::script_host::DelWallParams;
+use crate::script_host::DisableWaitingRoomEventParams;
+use crate::script_host::DivorceParams;
+use crate::script_host::EldiCastesDpParams;
+use crate::script_host::EnableWaitingRoomEventParams;
+use crate::script_host::EquipCheckParams;
+use crate::script_host::GetCastleDataParams;
+use crate::script_host::GuardianParams;
+use crate::script_host::KickMobParams;
+use crate::script_host::MapWarpParams;
+use crate::script_host::MercenaryGetFaithParams;
+use crate::script_host::MoveNpcParams;
+use crate::script_host::NavigateToParams;
+use crate::script_host::NpcSkillParams;
+use crate::script_host::OpenQuestUIParams;
+use crate::script_host::OpenStylistParams;
+use crate::script_host::PlayBgmAllParams;
+use crate::script_host::PlayBgmParams;
+use crate::script_host::PlayerAttachedParams;
+use crate::script_host::ProgressbarNpcParams;
+use crate::script_host::ProgressbarUiParams;
+use crate::script_host::PushPcParams;
+use crate::script_host::ReadBookParams;
+use crate::script_host::RemoveSpecialEffectParams;
+use crate::script_host::ResetLevelParams;
+use crate::script_host::ResetSkillParams;
+use crate::script_host::ResetStatusParams;
+use crate::script_host::RmParams;
+use crate::script_host::SavePointParams;
+use crate::script_host::SetCastleDataParams;
+use crate::script_host::SetCellParams;
+use crate::script_host::SetItemScriptParams;
+use crate::script_host::SetNpcDisplayParams;
+use crate::script_host::SetUnitTitleParams;
+use crate::script_host::SetWallParams;
+use crate::script_host::SoundEffectAllParams;
+use crate::script_host::SoundEffectParams;
+use crate::script_host::StrNpcInfoParams;
+use crate::script_host::TransformParams;
+use crate::script_host::UnitExistsParams;
+use crate::script_host::UnloadNpcParams;
+use crate::script_host::ViewpointParams;
+use crate::script_host::VipStatusParams;
+use crate::script_host::WaitingRoomToBgParams;
+use crate::script_host::WoeTimerParams;
 use crate::script_host::{
     AreaWarpParams, CloneParams, CountItem2Params, InstanceAnnounceParams, InstanceEnterParams, MapAnnounceParams,
     ScriptHost, SpawnMonsterParams,
 };
+
 use crate::vm::{Value, Vm, VmError};
 use std::cmp::{max as cmp_max, min as cmp_min};
 use std::collections::HashMap;
@@ -493,6 +555,112 @@ impl BuiltinCommands {
         register(&mut commands, "logmes", ArgCount::Exact(1), cmd_logmes);
         register(&mut commands, "errormes", ArgCount::Exact(1), cmd_errormes);
         register(&mut commands, "freeloop", ArgCount::Exact(0), cmd_freeloop);
+
+        // --- REM-5.2d: Guild / WoE / Castle / Battleground / Clan / Quest / Misc ---
+        register(&mut commands, "agitcheck", ArgCount::Exact(1), cmd_agitcheck);
+        register(&mut commands, "agitcheck2", ArgCount::Exact(1), cmd_agitcheck2);
+        register(&mut commands, "agitcheck3", ArgCount::Exact(1), cmd_agitcheck3);
+        register(&mut commands, "bg_get_data", ArgCount::Exact(2), cmd_bg_get_data);
+        register(&mut commands, "bg_monster", ArgCount::Exact(5), cmd_bg_monster);
+        register(&mut commands, "bg_reserve", ArgCount::Exact(2), cmd_bg_reserve);
+        register(&mut commands, "bg_unbook", ArgCount::Exact(1), cmd_bg_unbook);
+        register(&mut commands, "bg_updatescore", ArgCount::Exact(2), cmd_bg_updatescore);
+        register(&mut commands, "clan_join", ArgCount::Exact(2), cmd_clan_join);
+        register(&mut commands, "clan_leave", ArgCount::Exact(2), cmd_clan_leave);
+        register(&mut commands, "getcastledata", ArgCount::Exact(2), cmd_getcastledata);
+        register(&mut commands, "setcastledata", ArgCount::Exact(3), cmd_setcastledata);
+        register(&mut commands, "guardian", ArgCount::Exact(4), cmd_guardian);
+        register(&mut commands, "mapwarp", ArgCount::Exact(3), cmd_mapwarp);
+        register(&mut commands, "woetimer", ArgCount::Exact(2), cmd_woetimer);
+        register(
+            &mut commands,
+            "achievementcomplete",
+            ArgCount::Exact(1),
+            cmd_achievementcomplete,
+        );
+        register(
+            &mut commands,
+            "achievementexists",
+            ArgCount::Exact(1),
+            cmd_achievementexists,
+        );
+        register(&mut commands, "completequest", ArgCount::Exact(1), cmd_completequest);
+        register(&mut commands, "navigateto", ArgCount::Exact(2), cmd_navigateto);
+        register(&mut commands, "open_quest_ui", ArgCount::Exact(1), cmd_open_quest_ui);
+        register(&mut commands, "openstylist", ArgCount::Exact(1), cmd_openstylist);
+        register(&mut commands, "readbook", ArgCount::Exact(1), cmd_readbook);
+        register(&mut commands, "savepoint", ArgCount::Exact(1), cmd_savepoint);
+        register(&mut commands, "waitingroom2bg", ArgCount::Exact(2), cmd_waitingroom2bg);
+        register(&mut commands, "vip_status", ArgCount::Exact(1), cmd_vip_status);
+        register(&mut commands, "classchange", ArgCount::Exact(2), cmd_classchange);
+        register(&mut commands, "cloakoffnpc", ArgCount::Exact(1), cmd_cloakoffnpc);
+        register(
+            &mut commands,
+            "cloakoffnpcself",
+            ArgCount::Exact(1),
+            cmd_cloakoffnpcself,
+        );
+        register(&mut commands, "cloakonnpc", ArgCount::Exact(1), cmd_cloakonnpc);
+        register(&mut commands, "cloakonnpcself", ArgCount::Exact(1), cmd_cloakonnpcself);
+        register(&mut commands, "consumeitem", ArgCount::Exact(2), cmd_consumeitem);
+        register(&mut commands, "delwall", ArgCount::Exact(5), cmd_delwall);
+        register(&mut commands, "divorce", ArgCount::Exact(1), cmd_divorce);
+        register(&mut commands, "eldicastes_dp", ArgCount::Exact(1), cmd_eldicastes_dp);
+        register(&mut commands, "equip_check", ArgCount::Exact(1), cmd_equip_check);
+        register(&mut commands, "kick_mob", ArgCount::Exact(1), cmd_kick_mob);
+        register(
+            &mut commands,
+            "mercenary_get_faith",
+            ArgCount::Exact(1),
+            cmd_mercenary_get_faith,
+        );
+        register(&mut commands, "movenpc", ArgCount::Exact(3), cmd_movenpc);
+        register(&mut commands, "npcskill", ArgCount::Exact(3), cmd_npcskill);
+        register(&mut commands, "playbgm", ArgCount::Exact(1), cmd_playbgm);
+        register(&mut commands, "playBGMall", ArgCount::Exact(1), cmd_play_bgmall);
+        register(&mut commands, "playerattached", ArgCount::Exact(1), cmd_playerattached);
+        register(&mut commands, "progressbar", ArgCount::Exact(2), cmd_progressbar);
+        register(
+            &mut commands,
+            "progressbar_npc",
+            ArgCount::Exact(3),
+            cmd_progressbar_npc,
+        );
+        register(&mut commands, "pushpc", ArgCount::Exact(4), cmd_pushpc);
+        register(
+            &mut commands,
+            "removespecialeffect",
+            ArgCount::Exact(2),
+            cmd_removespecialeffect,
+        );
+        register(&mut commands, "resetlvl", ArgCount::Exact(1), cmd_resetlvl);
+        register(&mut commands, "resetskill", ArgCount::Exact(1), cmd_resetskill);
+        register(&mut commands, "resetstatus", ArgCount::Exact(1), cmd_resetstatus);
+        register(&mut commands, "rm", ArgCount::Exact(1), cmd_rm);
+        register(&mut commands, "setcell", ArgCount::Exact(4), cmd_setcell);
+        register(&mut commands, "setitemscript", ArgCount::Exact(2), cmd_setitemscript);
+        register(&mut commands, "setnpcdisplay", ArgCount::Exact(2), cmd_setnpcdisplay);
+        register(&mut commands, "setunittitle", ArgCount::Exact(2), cmd_setunittitle);
+        register(&mut commands, "setwall", ArgCount::Exact(5), cmd_setwall);
+        register(&mut commands, "soundeffect", ArgCount::Exact(1), cmd_soundeffect);
+        register(&mut commands, "soundeffectall", ArgCount::Exact(1), cmd_soundeffectall);
+        register(&mut commands, "strnpcinfo", ArgCount::Exact(2), cmd_strnpcinfo);
+        register(&mut commands, "transform", ArgCount::Exact(2), cmd_transform);
+        register(&mut commands, "unitexists", ArgCount::Exact(1), cmd_unitexists);
+        register(&mut commands, "unloadnpc", ArgCount::Exact(1), cmd_unloadnpc);
+        register(&mut commands, "viewpoint", ArgCount::Exact(6), cmd_viewpoint);
+        register(
+            &mut commands,
+            "disablewaitingroomevent",
+            ArgCount::Exact(1),
+            cmd_disablewaitingroomevent,
+        );
+        register(
+            &mut commands,
+            "enablewaitingroomevent",
+            ArgCount::Exact(1),
+            cmd_enablewaitingroomevent,
+        );
 
         Self { commands }
     }
@@ -2958,7 +3126,901 @@ fn cmd_getwaitingroomstate(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmErr
 }
 
 // ============================================================================
+// Additional builtin command handlers (REM-5.2d)
+// ============================================================================
+
+/// agitcheck. Calls `ScriptHost::agit_check` via the host.
+fn cmd_agitcheck(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let val = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.agit_check(val)?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// agitcheck2. Calls `ScriptHost::agit_check2` via the host.
+fn cmd_agitcheck2(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let val = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.agit_check2(val)?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// agitcheck3. Calls `ScriptHost::agit_check3` via the host.
+fn cmd_agitcheck3(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let val = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.agit_check3(val)?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// bg get data. Calls `ScriptHost::bg_get_data` via the host.
+fn cmd_bg_get_data(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+
+    let bg_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let data_type = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.bg_get_data(BgGetDataParams { bg_id, data_type })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// bg monster. Calls `ScriptHost::bg_monster` via the host.
+fn cmd_bg_monster(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(5), args.len(), pc)?;
+
+    let map = as_str(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?.to_string();
+    let x = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let y = i32::try_from(as_int(args.get(2).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let mob_id = i32::try_from(as_int(args.get(3).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let amount = i32::try_from(as_int(args.get(4).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.bg_monster(BgMonsterParams {
+        map,
+        x,
+        y,
+        mob_id,
+        amount,
+    })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// bg reserve. Calls `ScriptHost::bg_reserve` via the host.
+fn cmd_bg_reserve(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+
+    let bg_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let player_count = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.bg_reserve(BgReserveParams { bg_id, player_count })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// bg unbook. Calls `ScriptHost::bg_unbook` via the host.
+fn cmd_bg_unbook(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let bg_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.bg_unbook(BgUnbookParams { bg_id })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// bg updatescore. Calls `ScriptHost::bg_update_score` via the host.
+fn cmd_bg_updatescore(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+
+    let bg_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let score = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.bg_update_score(BgUpdateScoreParams { bg_id, score })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// clan join. Calls `ScriptHost::clan_join` via the host.
+fn cmd_clan_join(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+
+    let clan_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let char_id = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?)
+        .unwrap_or(0)
+        .cast_unsigned();
+
+    let host = require_host(vm, pc)?;
+    let result = host.clan_join(ClanJoinParams { clan_id, char_id })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// clan leave. Calls `ScriptHost::clan_leave` via the host.
+fn cmd_clan_leave(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+
+    let clan_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let char_id = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?)
+        .unwrap_or(0)
+        .cast_unsigned();
+
+    let host = require_host(vm, pc)?;
+    let result = host.clan_leave(ClanLeaveParams { clan_id, char_id })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// getcastledata. Calls `ScriptHost::get_castle_data` via the host.
+fn cmd_getcastledata(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+
+    let castle_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let data_type = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.get_castle_data(GetCastleDataParams { castle_id, data_type })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// setcastledata. Calls `ScriptHost::set_castle_data` via the host.
+fn cmd_setcastledata(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(3), args.len(), pc)?;
+
+    let castle_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let data_type = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let value = i32::try_from(as_int(args.get(2).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.set_castle_data(SetCastleDataParams {
+        castle_id,
+        data_type,
+        value,
+    })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// guardian. Calls `ScriptHost::guardian` via the host.
+fn cmd_guardian(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(4), args.len(), pc)?;
+
+    let castle_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let guardian_id = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let hp = i32::try_from(as_int(args.get(2).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let max_hp = i32::try_from(as_int(args.get(3).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.guardian(GuardianParams {
+        castle_id,
+        guardian_id,
+        hp,
+        max_hp,
+    })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// mapwarp. Calls `ScriptHost::map_warp` via the host.
+fn cmd_mapwarp(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(3), args.len(), pc)?;
+
+    let map = as_str(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?.to_string();
+    let x = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let y = i32::try_from(as_int(args.get(2).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.map_warp(MapWarpParams { map, x, y })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// woetimer. Calls `ScriptHost::woe_timer` via the host.
+fn cmd_woetimer(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+
+    let type_ = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let time = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.woe_timer(WoeTimerParams { type_, time })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// achievementcomplete. Calls `ScriptHost::achievement_complete` via the host.
+fn cmd_achievementcomplete(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let achievement_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.achievement_complete(AchievementCompleteParams { achievement_id })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// achievementexists. Calls `ScriptHost::achievement_exists` via the host.
+fn cmd_achievementexists(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let achievement_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.achievement_exists(AchievementExistsParams { achievement_id })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// completequest. Calls `ScriptHost::complete_quest` via the host.
+fn cmd_completequest(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let quest_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.complete_quest(CompleteQuestParams { quest_id })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// navigateto. Calls `ScriptHost::navigate_to` via the host.
+fn cmd_navigateto(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+
+    let x = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let y = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.navigate_to(NavigateToParams { x, y })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// open quest ui. Calls `ScriptHost::open_quest_ui` via the host.
+fn cmd_open_quest_ui(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let quest_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.open_quest_ui(OpenQuestUIParams { quest_id })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// openstylist. Calls `ScriptHost::open_stylist` via the host.
+fn cmd_openstylist(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let type_ = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.open_stylist(OpenStylistParams { type_ })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// readbook. Calls `ScriptHost::read_book` via the host.
+fn cmd_readbook(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let book_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.read_book(ReadBookParams { book_id })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// savepoint. Calls `ScriptHost::save_point` via the host.
+fn cmd_savepoint(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let type_ = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.save_point(SavePointParams { type_ })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// waitingroom2bg. Calls `ScriptHost::waiting_room_to_bg` via the host.
+fn cmd_waitingroom2bg(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+
+    let waiting_room_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let bg_id = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.waiting_room_to_bg(WaitingRoomToBgParams { waiting_room_id, bg_id })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// vip status. Calls `ScriptHost::vip_status` via the host.
+fn cmd_vip_status(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let type_ = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.vip_status(VipStatusParams { type_ })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// classchange. Calls `ScriptHost::class_change` via the host.
+fn cmd_classchange(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+
+    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
+        .unwrap_or(0)
+        .cast_unsigned();
+    let class_ = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.class_change(ClassChangeParams { char_id, class_ })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// cloakoffnpc. Calls `ScriptHost::cloak_off_npc` via the host.
+fn cmd_cloakoffnpc(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let npc_name = as_str(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?.to_string();
+
+    let host = require_host(vm, pc)?;
+    let result = host.cloak_off_npc(CloakOffNpcParams { npc_name })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// cloakoffnpcself. Calls `ScriptHost::cloak_off_npc_self` via the host.
+fn cmd_cloakoffnpcself(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
+        .unwrap_or(0)
+        .cast_unsigned();
+
+    let host = require_host(vm, pc)?;
+    let result = host.cloak_off_npc_self(CloakOffNpcSelfParams { char_id })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// cloakonnpc. Calls `ScriptHost::cloak_on_npc` via the host.
+fn cmd_cloakonnpc(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let npc_name = as_str(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?.to_string();
+
+    let host = require_host(vm, pc)?;
+    let result = host.cloak_on_npc(CloakOnNpcParams { npc_name })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// cloakonnpcself. Calls `ScriptHost::cloak_on_npc_self` via the host.
+fn cmd_cloakonnpcself(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
+        .unwrap_or(0)
+        .cast_unsigned();
+
+    let host = require_host(vm, pc)?;
+    let result = host.cloak_on_npc_self(CloakOnNpcSelfParams { char_id })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// consumeitem. Calls `ScriptHost::consume_item` via the host.
+fn cmd_consumeitem(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+
+    let item_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let amount = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.consume_item(ConsumeItemParams { item_id, amount })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// delwall. Calls `ScriptHost::del_wall` via the host.
+fn cmd_delwall(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(5), args.len(), pc)?;
+
+    let map = as_str(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?.to_string();
+    let x1 = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let y1 = i32::try_from(as_int(args.get(2).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let x2 = i32::try_from(as_int(args.get(3).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let y2 = i32::try_from(as_int(args.get(4).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.del_wall(DelWallParams { map, x1, y1, x2, y2 })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// divorce. Calls `ScriptHost::divorce` via the host.
+fn cmd_divorce(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
+        .unwrap_or(0)
+        .cast_unsigned();
+
+    let host = require_host(vm, pc)?;
+    let result = host.divorce(DivorceParams { char_id })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// eldicastes dp. Calls `ScriptHost::eldi_castes_dp` via the host.
+fn cmd_eldicastes_dp(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let type_ = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.eldi_castes_dp(EldiCastesDpParams { type_ })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// equip check. Calls `ScriptHost::equip_check` via the host.
+fn cmd_equip_check(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let item_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.equip_check(EquipCheckParams { item_id })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// kick mob. Calls `ScriptHost::kick_mob` via the host.
+fn cmd_kick_mob(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let mob_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.kick_mob(KickMobParams { mob_id })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// mercenary get faith. Calls `ScriptHost::mercenary_get_faith` via the host.
+fn cmd_mercenary_get_faith(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let mercenary_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.mercenary_get_faith(MercenaryGetFaithParams { mercenary_id })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// movenpc. Calls `ScriptHost::move_npc` via the host.
+fn cmd_movenpc(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(3), args.len(), pc)?;
+
+    let npc_name = as_str(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?.to_string();
+    let x = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let y = i32::try_from(as_int(args.get(2).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.move_npc(MoveNpcParams { npc_name, x, y })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// npcskill. Calls `ScriptHost::npc_skill` via the host.
+fn cmd_npcskill(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(3), args.len(), pc)?;
+
+    let npc_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
+        .unwrap_or(0)
+        .cast_unsigned();
+    let skill_id = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let skill_level = i32::try_from(as_int(args.get(2).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.npc_skill(NpcSkillParams {
+        npc_id,
+        skill_id,
+        skill_level,
+    })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// playbgm. Calls `ScriptHost::play_bgm` via the host.
+fn cmd_playbgm(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let bgm_name = as_str(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?.to_string();
+
+    let host = require_host(vm, pc)?;
+    let result = host.play_bgm(PlayBgmParams { bgm_name })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// playBGMall. Calls `ScriptHost::play_bgm_all` via the host.
+fn cmd_play_bgmall(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let bgm_name = as_str(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?.to_string();
+
+    let host = require_host(vm, pc)?;
+    let result = host.play_bgm_all(PlayBgmAllParams { bgm_name })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// playerattached. Calls `ScriptHost::player_attached` via the host.
+fn cmd_playerattached(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
+        .unwrap_or(0)
+        .cast_unsigned();
+
+    let host = require_host(vm, pc)?;
+    let result = host.player_attached(PlayerAttachedParams { char_id })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// progressbar. Calls `ScriptHost::progressbar_ui` via the host.
+fn cmd_progressbar(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+
+    let msg = as_str(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?.to_string();
+    let ms = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?)
+        .unwrap_or(0)
+        .cast_unsigned();
+
+    let host = require_host(vm, pc)?;
+    let result = host.progressbar_ui(ProgressbarUiParams { msg, ms })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// progressbar npc. Calls `ScriptHost::progressbar_npc` via the host.
+fn cmd_progressbar_npc(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(3), args.len(), pc)?;
+
+    let npc_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
+        .unwrap_or(0)
+        .cast_unsigned();
+    let msg = as_str(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?.to_string();
+    let ms = i32::try_from(as_int(args.get(2).ok_or(VmError::StackUnderflow { pc })?, pc)?)
+        .unwrap_or(0)
+        .cast_unsigned();
+
+    let host = require_host(vm, pc)?;
+    let result = host.progressbar_npc(ProgressbarNpcParams { npc_id, msg, ms })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// pushpc. Calls `ScriptHost::push_pc` via the host.
+fn cmd_pushpc(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(4), args.len(), pc)?;
+
+    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
+        .unwrap_or(0)
+        .cast_unsigned();
+    let map = as_str(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?.to_string();
+    let x = i32::try_from(as_int(args.get(2).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let y = i32::try_from(as_int(args.get(3).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.push_pc(PushPcParams { char_id, map, x, y })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// removespecialeffect. Calls `ScriptHost::remove_special_effect` via the host.
+fn cmd_removespecialeffect(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+
+    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
+        .unwrap_or(0)
+        .cast_unsigned();
+    let effect_type = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.remove_special_effect(RemoveSpecialEffectParams { char_id, effect_type })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// resetlvl. Calls `ScriptHost::reset_level` via the host.
+fn cmd_resetlvl(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
+        .unwrap_or(0)
+        .cast_unsigned();
+
+    let host = require_host(vm, pc)?;
+    let result = host.reset_level(ResetLevelParams { char_id })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// resetskill. Calls `ScriptHost::reset_skill` via the host.
+fn cmd_resetskill(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
+        .unwrap_or(0)
+        .cast_unsigned();
+
+    let host = require_host(vm, pc)?;
+    let result = host.reset_skill(ResetSkillParams { char_id })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// resetstatus. Calls `ScriptHost::reset_status` via the host.
+fn cmd_resetstatus(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
+        .unwrap_or(0)
+        .cast_unsigned();
+
+    let host = require_host(vm, pc)?;
+    let result = host.reset_status(ResetStatusParams { char_id })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// rm. Calls `ScriptHost::rm` via the host.
+fn cmd_rm(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let file = as_str(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?.to_string();
+
+    let host = require_host(vm, pc)?;
+    let result = host.rm(RmParams { file })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// setcell. Calls `ScriptHost::set_cell` via the host.
+fn cmd_setcell(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(4), args.len(), pc)?;
+
+    let map = as_str(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?.to_string();
+    let x = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let y = i32::try_from(as_int(args.get(2).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let cell = i32::try_from(as_int(args.get(3).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.set_cell(SetCellParams { map, x, y, cell })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// setitemscript. Calls `ScriptHost::set_item_script` via the host.
+fn cmd_setitemscript(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+
+    let item_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let script_name = as_str(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?.to_string();
+
+    let host = require_host(vm, pc)?;
+    let result = host.set_item_script(SetItemScriptParams { item_id, script_name })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// setnpcdisplay. Calls `ScriptHost::set_npc_display` via the host.
+fn cmd_setnpcdisplay(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+
+    let npc_name = as_str(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?.to_string();
+    let display_name = as_str(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?.to_string();
+
+    let host = require_host(vm, pc)?;
+    let result = host.set_npc_display(SetNpcDisplayParams { npc_name, display_name })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// setunittitle. Calls `ScriptHost::set_unit_title` via the host.
+fn cmd_setunittitle(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+
+    let unit_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
+        .unwrap_or(0)
+        .cast_unsigned();
+    let title = as_str(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?.to_string();
+
+    let host = require_host(vm, pc)?;
+    let result = host.set_unit_title(SetUnitTitleParams { unit_id, title })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// setwall. Calls `ScriptHost::set_wall` via the host.
+fn cmd_setwall(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(5), args.len(), pc)?;
+
+    let map = as_str(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?.to_string();
+    let x1 = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let y1 = i32::try_from(as_int(args.get(2).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let x2 = i32::try_from(as_int(args.get(3).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let y2 = i32::try_from(as_int(args.get(4).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.set_wall(SetWallParams { map, x1, y1, x2, y2 })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// soundeffect. Calls `ScriptHost::sound_effect` via the host.
+fn cmd_soundeffect(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let effect_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.sound_effect(SoundEffectParams { effect_id })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// soundeffectall. Calls `ScriptHost::sound_effect_all` via the host.
+fn cmd_soundeffectall(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let effect_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.sound_effect_all(SoundEffectAllParams { effect_id })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// strnpcinfo. Calls `ScriptHost::str_npc_info` via the host.
+fn cmd_strnpcinfo(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+
+    let npc_name = as_str(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?.to_string();
+    let info_type = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.str_npc_info(StrNpcInfoParams { npc_name, info_type })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// transform. Calls `ScriptHost::transform` via the host.
+fn cmd_transform(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+
+    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
+        .unwrap_or(0)
+        .cast_unsigned();
+    let mob_id = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.transform(TransformParams { char_id, mob_id })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// unitexists. Calls `ScriptHost::unit_exists` via the host.
+fn cmd_unitexists(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let unit_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
+        .unwrap_or(0)
+        .cast_unsigned();
+
+    let host = require_host(vm, pc)?;
+    let result = host.unit_exists(UnitExistsParams { unit_id })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// unloadnpc. Calls `ScriptHost::unload_npc` via the host.
+fn cmd_unloadnpc(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let npc_name = as_str(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?.to_string();
+
+    let host = require_host(vm, pc)?;
+    let result = host.unload_npc(UnloadNpcParams { npc_name })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// viewpoint. Calls `ScriptHost::viewpoint` via the host.
+fn cmd_viewpoint(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(6), args.len(), pc)?;
+
+    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
+        .unwrap_or(0)
+        .cast_unsigned();
+    let type_ = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let val1 = i32::try_from(as_int(args.get(2).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let val2 = i32::try_from(as_int(args.get(3).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let val3 = i32::try_from(as_int(args.get(4).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let val4 = i32::try_from(as_int(args.get(5).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.viewpoint(ViewpointParams {
+        char_id,
+        type_,
+        val1,
+        val2,
+        val3,
+        val4,
+    })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// disablewaitingroomevent. Calls `ScriptHost::disable_waiting_room_event` via the host.
+fn cmd_disablewaitingroomevent(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let waiting_room_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.disable_waiting_room_event(DisableWaitingRoomEventParams { waiting_room_id })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// enablewaitingroomevent. Calls `ScriptHost::enable_waiting_room_event` via the host.
+fn cmd_enablewaitingroomevent(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let waiting_room_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.enable_waiting_room_event(EnableWaitingRoomEventParams { waiting_room_id })?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+// ============================================================================
 // VM Extension: call_builtin
+// ============================================================================
+
 // ============================================================================
 
 impl Vm {

@@ -5,8 +5,19 @@
 
 use rathena_script::builtin_commands::BuiltinCommands;
 use rathena_script::script_host::{
-    AreaWarpParams, CloneParams, CountItem2Params, InstanceAnnounceParams, InstanceEnterParams, MapAnnounceParams,
-    ScriptHost, ScriptHostResult, ScriptSqlBridge, SpawnMonsterParams,
+    AchievementCompleteParams, AchievementExistsParams, AreaWarpParams, BgGetDataParams, BgMonsterParams,
+    BgReserveParams, BgUnbookParams, BgUpdateScoreParams, ClanJoinParams, ClanLeaveParams, ClassChangeParams,
+    CloakOffNpcParams, CloakOffNpcSelfParams, CloakOnNpcParams, CloakOnNpcSelfParams, CloneParams, CompleteQuestParams,
+    ConsumeItemParams, CountItem2Params, DelWallParams, DisableWaitingRoomEventParams, DivorceParams,
+    EldiCastesDpParams, EnableWaitingRoomEventParams, EquipCheckParams, GetCastleDataParams, GuardianParams,
+    InstanceAnnounceParams, InstanceEnterParams, KickMobParams, MapAnnounceParams, MapWarpParams,
+    MercenaryGetFaithParams, MoveNpcParams, NavigateToParams, NpcSkillParams, OpenQuestUIParams, OpenStylistParams,
+    PlayBgmAllParams, PlayBgmParams, PlayerAttachedParams, ProgressbarNpcParams, ProgressbarUiParams, PushPcParams,
+    ReadBookParams, RemoveSpecialEffectParams, ResetLevelParams, ResetSkillParams, ResetStatusParams, RmParams,
+    SavePointParams, ScriptHost, ScriptHostResult, ScriptSqlBridge, SetCastleDataParams, SetCellParams,
+    SetItemScriptParams, SetNpcDisplayParams, SetUnitTitleParams, SetWallParams, SoundEffectAllParams,
+    SoundEffectParams, SpawnMonsterParams, StrNpcInfoParams, TransformParams, UnitExistsParams, UnloadNpcParams,
+    ViewpointParams, VipStatusParams, WaitingRoomToBgParams, WoeTimerParams,
 };
 use rathena_script::{Value, Vm};
 use std::collections::HashSet;
@@ -1397,6 +1408,325 @@ impl ScriptHost for MockHost {
         self.calls.borrow_mut().push("get_waiting_room_state".to_string());
         Ok(2)
     }
+    fn agit_check(&mut self, _type: i32) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push(format!("agit_check|{_type}"));
+        Ok(0)
+    }
+
+    fn agit_check2(&mut self, _type: i32) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push(format!("agit_check2|{_type}"));
+        Ok(0)
+    }
+
+    fn agit_check3(&mut self, _type: i32) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push(format!("agit_check3|{_type}"));
+        Ok(0)
+    }
+
+    fn bg_get_data(&mut self, _params: BgGetDataParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("bg_get_data".to_string());
+        Ok(0)
+    }
+
+    fn bg_monster(&mut self, _params: BgMonsterParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("bg_monster".to_string());
+        Ok(0)
+    }
+
+    fn bg_reserve(&mut self, _params: BgReserveParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("bg_reserve".to_string());
+        Ok(0)
+    }
+
+    fn bg_unbook(&mut self, _params: BgUnbookParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("bg_unbook".to_string());
+        Ok(0)
+    }
+
+    fn bg_update_score(&mut self, _params: BgUpdateScoreParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("bg_update_score".to_string());
+        Ok(0)
+    }
+
+    fn clan_join(&mut self, _params: ClanJoinParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("clan_join".to_string());
+        Ok(0)
+    }
+
+    fn clan_leave(&mut self, _params: ClanLeaveParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("clan_leave".to_string());
+        Ok(0)
+    }
+
+    fn get_castle_data(&mut self, _params: GetCastleDataParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("get_castle_data".to_string());
+        Ok(0)
+    }
+
+    fn set_castle_data(&mut self, _params: SetCastleDataParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("set_castle_data".to_string());
+        Ok(0)
+    }
+
+    fn guardian(&mut self, _params: GuardianParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("guardian".to_string());
+        Ok(0)
+    }
+
+    fn map_warp(&mut self, _params: MapWarpParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("map_warp".to_string());
+        Ok(0)
+    }
+
+    fn woe_timer(&mut self, _params: WoeTimerParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("woe_timer".to_string());
+        Ok(0)
+    }
+
+    fn complete_quest(&mut self, _params: CompleteQuestParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("complete_quest".to_string());
+        Ok(0)
+    }
+
+    fn achievement_complete(&mut self, _params: AchievementCompleteParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("achievement_complete".to_string());
+        Ok(0)
+    }
+
+    fn achievement_exists(&mut self, _params: AchievementExistsParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("achievement_exists".to_string());
+        Ok(0)
+    }
+
+    fn navigate_to(&mut self, _params: NavigateToParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("navigate_to".to_string());
+        Ok(0)
+    }
+
+    fn open_quest_ui(&mut self, _params: OpenQuestUIParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("open_quest_ui".to_string());
+        Ok(0)
+    }
+
+    fn open_stylist(&mut self, _params: OpenStylistParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("open_stylist".to_string());
+        Ok(0)
+    }
+
+    fn read_book(&mut self, _params: ReadBookParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("read_book".to_string());
+        Ok(0)
+    }
+
+    fn save_point(&mut self, _params: SavePointParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("save_point".to_string());
+        Ok(0)
+    }
+
+    fn waiting_room_to_bg(&mut self, _params: WaitingRoomToBgParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("waiting_room_to_bg".to_string());
+        Ok(0)
+    }
+
+    fn vip_status(&mut self, _params: VipStatusParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("vip_status".to_string());
+        Ok(0)
+    }
+
+    fn class_change(&mut self, _params: ClassChangeParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("class_change".to_string());
+        Ok(0)
+    }
+
+    fn cloak_off_npc(&mut self, _params: CloakOffNpcParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("cloak_off_npc".to_string());
+        Ok(0)
+    }
+
+    fn cloak_off_npc_self(&mut self, _params: CloakOffNpcSelfParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("cloak_off_npc_self".to_string());
+        Ok(0)
+    }
+
+    fn cloak_on_npc(&mut self, _params: CloakOnNpcParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("cloak_on_npc".to_string());
+        Ok(0)
+    }
+
+    fn cloak_on_npc_self(&mut self, _params: CloakOnNpcSelfParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("cloak_on_npc_self".to_string());
+        Ok(0)
+    }
+
+    fn consume_item(&mut self, _params: ConsumeItemParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("consume_item".to_string());
+        Ok(0)
+    }
+
+    fn del_wall(&mut self, _params: DelWallParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("del_wall".to_string());
+        Ok(0)
+    }
+
+    fn divorce(&mut self, _params: DivorceParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("divorce".to_string());
+        Ok(0)
+    }
+
+    fn eldi_castes_dp(&mut self, _params: EldiCastesDpParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("eldi_castes_dp".to_string());
+        Ok(0)
+    }
+
+    fn equip_check(&mut self, _params: EquipCheckParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("equip_check".to_string());
+        Ok(0)
+    }
+
+    fn kick_mob(&mut self, _params: KickMobParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("kick_mob".to_string());
+        Ok(0)
+    }
+
+    fn mercenary_get_faith(&mut self, _params: MercenaryGetFaithParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("mercenary_get_faith".to_string());
+        Ok(0)
+    }
+
+    fn move_npc(&mut self, _params: MoveNpcParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("move_npc".to_string());
+        Ok(0)
+    }
+
+    fn npc_skill(&mut self, _params: NpcSkillParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("npc_skill".to_string());
+        Ok(0)
+    }
+
+    fn play_bgm(&mut self, _params: PlayBgmParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("play_bgm".to_string());
+        Ok(0)
+    }
+
+    fn play_bgm_all(&mut self, _params: PlayBgmAllParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("play_bgm_all".to_string());
+        Ok(0)
+    }
+
+    fn player_attached(&mut self, _params: PlayerAttachedParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("player_attached".to_string());
+        Ok(0)
+    }
+
+    fn progressbar_ui(&mut self, _params: ProgressbarUiParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("progressbar_ui".to_string());
+        Ok(0)
+    }
+
+    fn progressbar_npc(&mut self, _params: ProgressbarNpcParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("progressbar_npc".to_string());
+        Ok(0)
+    }
+
+    fn push_pc(&mut self, _params: PushPcParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("push_pc".to_string());
+        Ok(0)
+    }
+
+    fn remove_special_effect(&mut self, _params: RemoveSpecialEffectParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("remove_special_effect".to_string());
+        Ok(0)
+    }
+
+    fn reset_level(&mut self, _params: ResetLevelParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("reset_level".to_string());
+        Ok(0)
+    }
+
+    fn reset_skill(&mut self, _params: ResetSkillParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("reset_skill".to_string());
+        Ok(0)
+    }
+
+    fn reset_status(&mut self, _params: ResetStatusParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("reset_status".to_string());
+        Ok(0)
+    }
+
+    fn rm(&mut self, _params: RmParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("rm".to_string());
+        Ok(0)
+    }
+
+    fn set_cell(&mut self, _params: SetCellParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("set_cell".to_string());
+        Ok(0)
+    }
+
+    fn set_item_script(&mut self, _params: SetItemScriptParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("set_item_script".to_string());
+        Ok(0)
+    }
+
+    fn set_npc_display(&mut self, _params: SetNpcDisplayParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("set_npc_display".to_string());
+        Ok(0)
+    }
+
+    fn set_unit_title(&mut self, _params: SetUnitTitleParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("set_unit_title".to_string());
+        Ok(0)
+    }
+
+    fn set_wall(&mut self, _params: SetWallParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("set_wall".to_string());
+        Ok(0)
+    }
+
+    fn sound_effect(&mut self, _params: SoundEffectParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("sound_effect".to_string());
+        Ok(0)
+    }
+
+    fn sound_effect_all(&mut self, _params: SoundEffectAllParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("sound_effect_all".to_string());
+        Ok(0)
+    }
+
+    fn str_npc_info(&mut self, _params: StrNpcInfoParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("str_npc_info".to_string());
+        Ok(0)
+    }
+
+    fn transform(&mut self, _params: TransformParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("transform".to_string());
+        Ok(0)
+    }
+
+    fn unit_exists(&mut self, _params: UnitExistsParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("unit_exists".to_string());
+        Ok(0)
+    }
+
+    fn unload_npc(&mut self, _params: UnloadNpcParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("unload_npc".to_string());
+        Ok(0)
+    }
+
+    fn viewpoint(&mut self, _params: ViewpointParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("viewpoint".to_string());
+        Ok(0)
+    }
+
+    fn disable_waiting_room_event(&mut self, _params: DisableWaitingRoomEventParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("disable_waiting_room_event".to_string());
+        Ok(0)
+    }
+
+    fn enable_waiting_room_event(&mut self, _params: EnableWaitingRoomEventParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("enable_waiting_room_event".to_string());
+        Ok(0)
+    }
 }
 
 // --- Mob / Spawn / Kill tests ---
@@ -1671,6 +2001,685 @@ fn cmd_warpwaitingpc_warps_waiting_room() {
     assert_eq!(result.unwrap(), Value::Int(1));
     let log = host_calls(&calls);
     assert!(log.iter().any(|c| c.contains("warp_waiting_pc|prontera|156|191")));
+}
+
+// ============================================================================
+// REM-5.2d: Guild / WoE / Castle / Battleground / Clan / Quest / Misc tests
+// ============================================================================
+
+#[test]
+fn cmd_agitcheck_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "agitcheck", vec![Value::Int(0)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("agit_check")));
+}
+
+#[test]
+fn cmd_agitcheck2_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "agitcheck2", vec![Value::Int(1)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("agit_check2")));
+}
+
+#[test]
+fn cmd_agitcheck3_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "agitcheck3", vec![Value::Int(2)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("agit_check3")));
+}
+
+#[test]
+fn cmd_bg_get_data_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "bg_get_data", vec![Value::Int(1), Value::Int(0)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("bg_get_data")));
+}
+
+#[test]
+fn cmd_bg_monster_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(
+        &builtins,
+        "bg_monster",
+        vec![
+            Value::Str("prontera".to_string()),
+            Value::Int(150),
+            Value::Int(100),
+            Value::Int(1002),
+            Value::Int(5),
+        ],
+    );
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("bg_monster")));
+}
+
+#[test]
+fn cmd_bg_reserve_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "bg_reserve", vec![Value::Int(1), Value::Int(10)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("bg_reserve")));
+}
+
+#[test]
+fn cmd_bg_unbook_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "bg_unbook", vec![Value::Int(1)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("bg_unbook")));
+}
+
+#[test]
+fn cmd_bg_updatescore_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "bg_updatescore", vec![Value::Int(1), Value::Int(100)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("bg_update_score")));
+}
+
+#[test]
+fn cmd_clan_join_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "clan_join", vec![Value::Int(1), Value::Int(7)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("clan_join")));
+}
+
+#[test]
+fn cmd_clan_leave_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "clan_leave", vec![Value::Int(1), Value::Int(7)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("clan_leave")));
+}
+
+#[test]
+fn cmd_getcastledata_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "getcastledata", vec![Value::Int(1), Value::Int(0)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("get_castle_data")));
+}
+
+#[test]
+fn cmd_setcastledata_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(
+        &builtins,
+        "setcastledata",
+        vec![Value::Int(1), Value::Int(0), Value::Int(50)],
+    );
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("set_castle_data")));
+}
+
+#[test]
+fn cmd_guardian_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(
+        &builtins,
+        "guardian",
+        vec![Value::Int(1), Value::Int(1), Value::Int(1000), Value::Int(1000)],
+    );
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("guardian")));
+}
+
+#[test]
+fn cmd_mapwarp_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(
+        &builtins,
+        "mapwarp",
+        vec![Value::Str("prontera".to_string()), Value::Int(150), Value::Int(100)],
+    );
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("map_warp")));
+}
+
+#[test]
+fn cmd_woetimer_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "woetimer", vec![Value::Int(0), Value::Int(60000)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("woe_timer")));
+}
+
+#[test]
+fn cmd_achievementcomplete_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "achievementcomplete", vec![Value::Int(1)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("achievement_complete")));
+}
+
+#[test]
+fn cmd_achievementexists_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "achievementexists", vec![Value::Int(1)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("achievement_exists")));
+}
+
+#[test]
+fn cmd_completequest_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "completequest", vec![Value::Int(1)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("complete_quest")));
+}
+
+#[test]
+fn cmd_navigateto_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "navigateto", vec![Value::Int(150), Value::Int(100)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("navigate_to")));
+}
+
+#[test]
+fn cmd_open_quest_ui_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "open_quest_ui", vec![Value::Int(1)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("open_quest_ui")));
+}
+
+#[test]
+fn cmd_openstylist_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "openstylist", vec![Value::Int(0)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("open_stylist")));
+}
+
+#[test]
+fn cmd_readbook_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "readbook", vec![Value::Int(1)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("read_book")));
+}
+
+#[test]
+fn cmd_savepoint_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "savepoint", vec![Value::Int(0)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("save_point")));
+}
+
+#[test]
+fn cmd_waitingroom2bg_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "waitingroom2bg", vec![Value::Int(1), Value::Int(1)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("waiting_room_to_bg")));
+}
+
+#[test]
+fn cmd_vip_status_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "vip_status", vec![Value::Int(0)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("vip_status")));
+}
+
+#[test]
+fn cmd_classchange_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "classchange", vec![Value::Int(7), Value::Int(1)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("class_change")));
+}
+
+#[test]
+fn cmd_cloakoffnpc_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "cloakoffnpc", vec![Value::Str("NPC1".to_string())]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("cloak_off_npc")));
+}
+
+#[test]
+fn cmd_cloakoffnpcself_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "cloakoffnpcself", vec![Value::Int(7)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("cloak_off_npc_self")));
+}
+
+#[test]
+fn cmd_cloakonnpc_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "cloakonnpc", vec![Value::Str("NPC1".to_string())]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("cloak_on_npc")));
+}
+
+#[test]
+fn cmd_cloakonnpcself_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "cloakonnpcself", vec![Value::Int(7)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("cloak_on_npc_self")));
+}
+
+#[test]
+fn cmd_consumeitem_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "consumeitem", vec![Value::Int(512), Value::Int(10)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("consume_item")));
+}
+
+#[test]
+fn cmd_delwall_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(
+        &builtins,
+        "delwall",
+        vec![
+            Value::Str("prontera".to_string()),
+            Value::Int(150),
+            Value::Int(100),
+            Value::Int(200),
+            Value::Int(200),
+        ],
+    );
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("del_wall")));
+}
+
+#[test]
+fn cmd_divorce_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "divorce", vec![Value::Int(7)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("divorce")));
+}
+
+#[test]
+fn cmd_eldicastes_dp_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "eldicastes_dp", vec![Value::Int(0)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("eldi_castes_dp")));
+}
+
+#[test]
+fn cmd_equip_check_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "equip_check", vec![Value::Int(512)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("equip_check")));
+}
+
+#[test]
+fn cmd_kick_mob_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "kick_mob", vec![Value::Int(1002)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("kick_mob")));
+}
+
+#[test]
+fn cmd_mercenary_get_faith_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "mercenary_get_faith", vec![Value::Int(1)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("mercenary_get_faith")));
+}
+
+#[test]
+fn cmd_movenpc_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(
+        &builtins,
+        "movenpc",
+        vec![Value::Str("NPC1".to_string()), Value::Int(150), Value::Int(100)],
+    );
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("move_npc")));
+}
+
+#[test]
+fn cmd_npcskill_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "npcskill", vec![Value::Int(1), Value::Int(1), Value::Int(1)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("npc_skill")));
+}
+
+#[test]
+fn cmd_playbgm_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "playbgm", vec![Value::Str("town01".to_string())]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("play_bgm")));
+}
+
+#[test]
+fn cmd_play_bgmall_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "playBGMall", vec![Value::Str("town01".to_string())]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("play_bgm_all")));
+}
+
+#[test]
+fn cmd_playerattached_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "playerattached", vec![Value::Int(7)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("player_attached")));
+}
+
+#[test]
+fn cmd_progressbar_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(
+        &builtins,
+        "progressbar",
+        vec![Value::Str("loading".to_string()), Value::Int(3000)],
+    );
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("progressbar_ui")));
+}
+
+#[test]
+fn cmd_progressbar_npc_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(
+        &builtins,
+        "progressbar_npc",
+        vec![Value::Int(1), Value::Str("loading".to_string()), Value::Int(3000)],
+    );
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("progressbar_npc")));
+}
+
+#[test]
+fn cmd_pushpc_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(
+        &builtins,
+        "pushpc",
+        vec![
+            Value::Int(7),
+            Value::Str("prontera".to_string()),
+            Value::Int(150),
+            Value::Int(100),
+        ],
+    );
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("push_pc")));
+}
+
+#[test]
+fn cmd_removespecialeffect_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "removespecialeffect", vec![Value::Int(7), Value::Int(0)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("remove_special_effect")));
+}
+
+#[test]
+fn cmd_resetlvl_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "resetlvl", vec![Value::Int(7)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("reset_level")));
+}
+
+#[test]
+fn cmd_resetskill_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "resetskill", vec![Value::Int(7)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("reset_skill")));
+}
+
+#[test]
+fn cmd_resetstatus_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "resetstatus", vec![Value::Int(7)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("reset_status")));
+}
+
+#[test]
+fn cmd_rm_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "rm", vec![Value::Str("file.txt".to_string())]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("rm")));
+}
+
+#[test]
+fn cmd_setcell_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(
+        &builtins,
+        "setcell",
+        vec![
+            Value::Str("prontera".to_string()),
+            Value::Int(150),
+            Value::Int(100),
+            Value::Int(1),
+        ],
+    );
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("set_cell")));
+}
+
+#[test]
+fn cmd_setitemscript_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(
+        &builtins,
+        "setitemscript",
+        vec![Value::Int(512), Value::Str("script".to_string())],
+    );
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("set_item_script")));
+}
+
+#[test]
+fn cmd_setnpcdisplay_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(
+        &builtins,
+        "setnpcdisplay",
+        vec![Value::Str("NPC1".to_string()), Value::Str("Display".to_string())],
+    );
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("set_npc_display")));
+}
+
+#[test]
+fn cmd_setunittitle_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(
+        &builtins,
+        "setunittitle",
+        vec![Value::Int(1), Value::Str("Hero".to_string())],
+    );
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("set_unit_title")));
+}
+
+#[test]
+fn cmd_setwall_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(
+        &builtins,
+        "setwall",
+        vec![
+            Value::Str("prontera".to_string()),
+            Value::Int(150),
+            Value::Int(100),
+            Value::Int(200),
+            Value::Int(200),
+        ],
+    );
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("set_wall")));
+}
+
+#[test]
+fn cmd_soundeffect_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "soundeffect", vec![Value::Int(1)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("sound_effect")));
+}
+
+#[test]
+fn cmd_soundeffectall_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "soundeffectall", vec![Value::Int(1)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("sound_effect_all")));
+}
+
+#[test]
+fn cmd_strnpcinfo_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(
+        &builtins,
+        "strnpcinfo",
+        vec![Value::Str("NPC1".to_string()), Value::Int(0)],
+    );
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("str_npc_info")));
+}
+
+#[test]
+fn cmd_transform_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "transform", vec![Value::Int(7), Value::Int(1002)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("transform")));
+}
+
+#[test]
+fn cmd_unitexists_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "unitexists", vec![Value::Int(1)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("unit_exists")));
+}
+
+#[test]
+fn cmd_unloadnpc_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "unloadnpc", vec![Value::Str("NPC1".to_string())]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("unload_npc")));
+}
+
+#[test]
+fn cmd_viewpoint_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(
+        &builtins,
+        "viewpoint",
+        vec![
+            Value::Int(7),
+            Value::Int(0),
+            Value::Int(1),
+            Value::Int(2),
+            Value::Int(3),
+            Value::Int(4),
+        ],
+    );
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("viewpoint")));
+}
+
+#[test]
+fn cmd_disablewaitingroomevent_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "disablewaitingroomevent", vec![Value::Int(1)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("disable_waiting_room_event")));
+}
+
+#[test]
+fn cmd_enablewaitingroomevent_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "enablewaitingroomevent", vec![Value::Int(1)]);
+    assert!(result.is_ok());
+    let log = host_calls(&calls);
+    assert!(log.iter().any(|c| c.contains("enable_waiting_room_event")));
 }
 
 #[test]

@@ -31,7 +31,7 @@ Implemented **44** builtin commands across the mob/map/instance/npc categories w
 
 **ScriptHost extension:** 42 new host operations added to `crate::script_host::ScriptHost` (default `NotSupported`, dependency-free from `rathena-map`), e.g. `spawn_monster`, `kill_monster`, `mob_count`, `map_announce`, `area_warp`, `instance_create`, `instance_enter`, `instance_mapname`, `enable_npc`, `do_event`, `init_npc_timer`, `get_npc_id`, `warp_waiting_pc`, …
 
-## REM-5.2c — Completed (this step)
+## REM-5.2c — Completed
 
 Implemented **65** builtin commands with real `ScriptHost`/VM logic (no `Ok(0)` stubs), each verified by unit tests using the shared `MockScriptHost` call log:
 
@@ -49,11 +49,25 @@ Implemented **65** builtin commands with real `ScriptHost`/VM logic (no `Ok(0)` 
 
 **Result:** active builtins 157 → 222; missing builtin commands 194 → 129.
 
-## Next Step (REM-5.2d)
+## REM-5.2d — Completed (this step)
 
-Implement the next ~65 of the remaining 129 missing builtin commands (e.g. agitcheck, areapercentheal, consumeitem, getcastledata, mapwarp, savepoint, soundeffect, strnpcinfo, unloadnpc, viewpoint — see the corpus unknown-command list), then re-run the corpus test to confirm the missing-command count drops further.
+Implemented **64** builtin commands with real `ScriptHost`/VM logic (no `Ok(0)` stubs), each verified by unit tests using the shared `MockScriptHost` call log:
+
+**Guild / WoE / Castle / Battleground / Clan (15):** agitcheck, agitcheck2, agitcheck3, bg_get_data, bg_monster, bg_reserve, bg_unbook, bg_updatescore, clan_join, clan_leave, getcastledata, setcastledata, guardian, mapwarp, woetimer
+
+**Quest / Achievement / Navigation / VIP / Misc (11):** achievementcomplete, achievementexists, completequest, navigateto, open_quest_ui, openstylist, readbook, savepoint, waitingroom2bg, vip_status, classchange
+
+**Misc / Status / Skill / Equip / Pet / Homun / Merc / Elemental (38):** cloakoffnpc, cloakoffnpcself, cloakonnpc, cloakonnpcself, consumeitem, delwall, divorce, eldicastes_dp, equip_check, kick_mob, mercenary_get_faith, movenpc, npcskill, playbgm, playBGMall, playerattached, progressbar, progressbar_npc, pushpc, removespecialeffect, resetlvl, resetskill, resetstatus, rm, setcell, setitemscript, setnpcdisplay, setunittitle, setwall, soundeffect, soundeffectall, strnpcinfo, transform, unitexists, unloadnpc, viewpoint, disablewaitingroomevent, enablewaitingroomevent
+
+**ScriptHost extension:** 64 new host operations added to `crate::script_host::ScriptHost` (default `NotSupported`, dependency-free from `rathena-map`), each with a dedicated parameter struct (e.g. `BgGetDataParams`, `ClanJoinParams`, `GetCastleDataParams`, `ViewpointParams`, …) — no `#[allow(clippy::too_many_arguments)]` suppressions.
+
+**Result:** active builtins 222 → 286; missing builtin commands 129 → 65.
+
+## Next Step (REM-5.2e)
+
+Implement the remaining ~65 missing builtin commands (e.g. agitstart, agitend, gvgon, gvgoff, pvpon, pvpoff, bg_*, clan_*, copyarray, deletearray, cleararray, rand, pow, sqrt, gettimestr, sc_start, sc_end, successrefitem, failedrefitem, downrefitem, delequip, makepet, skilleffect, unitskilluse*, achievement*, laphine_*, open_* — see the corpus unknown-command list), then re-run the corpus test to confirm the missing-command count reaches zero.
 
 ## Method
 
-Same as REM-5.2a / REM-5.2b: every new command must call real `ScriptHost` trait methods or perform real VM logic — no empty `Ok(0)` dummies. Every new command requires unit tests over a `MockScriptHost` verifying argument passing and return values. All quality gates (`check_gates.ps1`) must pass (Exit 0) before committing.
+Same as REM-5.2a / REM-5.2b / REM-5.2c: every new command must call real `ScriptHost` trait methods or perform real VM logic — no empty `Ok(0)` dummies. Every new command requires unit tests over a `MockScriptHost` verifying argument passing and return values. All quality gates (`check_gates.ps1`) must pass (Exit 0) before committing.
 
