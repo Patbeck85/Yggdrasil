@@ -1,6 +1,6 @@
 # REM-5 — Missing Builtin Script Commands
 
-**Status:** REM-5.2b implemented — 44 commands added across mob/map/instance/npc (REM-5.2c remaining).
+**Status:** REM-5.2c implemented — 65 commands added across item/equip/refine/card/shop/storage/string/array/math/misc. REM-5.2d next.
 **Scope:** rathena-script Lexer & AST-Parser + builtin command handlers. `rathena-map` untouched.
 
 ## REM-5.2a — Completed
@@ -31,20 +31,29 @@ Implemented **44** builtin commands across the mob/map/instance/npc categories w
 
 **ScriptHost extension:** 42 new host operations added to `crate::script_host::ScriptHost` (default `NotSupported`, dependency-free from `rathena-map`), e.g. `spawn_monster`, `kill_monster`, `mob_count`, `map_announce`, `area_warp`, `instance_create`, `instance_enter`, `instance_mapname`, `enable_npc`, `do_event`, `init_npc_timer`, `get_npc_id`, `warp_waiting_pc`, …
 
-## REM-5.2c — Remaining (194 commands)
+## REM-5.2c — Completed (this step)
 
-The corpus test (`npc_corpus_test.rs`) parses all script-like NPC files and collects every command identifier called in the AST, comparing it against `BuiltinCommands` in `crates/rathena-script/src/builtin_commands.rs`.
+Implemented **65** builtin commands with real `ScriptHost`/VM logic (no `Ok(0)` stubs), each verified by unit tests using the shared `MockScriptHost` call log:
 
-**Result (after REM-5.2b):**
-- **NPC script files parsed:** 100 %, 0 syntax/parse errors
-- **Unique call identifiers collected:** 310
-- **Active builtins (`BuiltinCommands::len()`):** 157
-- **Missing builtin commands:** 194
+**Items / Equip / Refine / Cards (17):** getiteminfo, getitemname, getitemslots, countitem2, getequipid, getequipname, getequipcardid, getequipcardcnt, getequipisenableref, getequipisequiped, getequiparmorlv, getequipweaponlv, getequiprefinecost, getequiprefinerycnt, getequippercentrefinery, getequiprandomoption, refineui
+
+**Shop / Vending / CashShop / Storage / Barter (9):** callshop, npcshopadditem, npcshopattach, npcshopdelitem, npcshopupdate, searchstores, guildopenstorage, guildopenstorage_log, getgroupitem
+
+**String / Array / Math / Bitwise / Time / Misc-Helper (39):** sprintf, compare, getmapxy, getskilllv, getexp, getcharid, getpartnerid, getguildmaster, getguildalliance, getgdskilllv, getattachedrid, getbrokenid, getfreecell, getsavepoint, getpartyleader, getpartymember, getpartyname, getmercinfo, getnameditem, distance, checkoption, checkre, checkriding, checkcell, checkwall, checkwug, checkfalcon, checkdragon, is_function, is_guild_leader, is_party_leader, ismounting, jobcanentermap, eaclass, roclass, debugmes, logmes, errormes, freeloop
+
+**ScriptHost extension:** 48 new host operations added to `crate::script_host::ScriptHost` (default `NotSupported`, dependency-free from `rathena-map`), e.g. `get_item_info`, `count_item_2`, `get_equip_id`, `get_equip_name`, `get_equip_card_id`, `refine_ui`, `call_shop`, `npc_shop_add_item`, `search_stores`, `guild_open_storage`, `get_group_item`, `get_skill_lv`, `get_exp`, `get_char_id`, `get_map_xy`, `check_option`, `check_cell`, `check_wall`, `is_function`, `job_can_enter_map`, `get_ea_class` …
+
+**Parameter structs (hygiene):** `SpawnMonsterParams`, `CloneParams`, `MapAnnounceParams`, `AreaWarpParams`, `InstanceEnterParams`, `InstanceAnnounceParams`, `CountItem2Params` replace all `#[allow(clippy::too_many_arguments)]` suppressions in `script_host.rs` — the methods now take a single struct instead of 7+ scalar parameters.
+
+**Registry hygiene:** removed duplicate `register` calls for `set`/`getd`/`setd`/`getitem`/`getitem2`/`delitem` (second insertions silently shadowed the first in the `HashMap`).
+
+**Result:** active builtins 157 → 222; missing builtin commands 194 → 129.
+
+## Next Step (REM-5.2d)
+
+Implement the next ~65 of the remaining 129 missing builtin commands (e.g. agitcheck, areapercentheal, consumeitem, getcastledata, mapwarp, savepoint, soundeffect, strnpcinfo, unloadnpc, viewpoint — see the corpus unknown-command list), then re-run the corpus test to confirm the missing-command count drops further.
 
 ## Method
 
 Same as REM-5.2a / REM-5.2b: every new command must call real `ScriptHost` trait methods or perform real VM logic — no empty `Ok(0)` dummies. Every new command requires unit tests over a `MockScriptHost` verifying argument passing and return values. All quality gates (`check_gates.ps1`) must pass (Exit 0) before committing.
 
-## Next Step (REM-5.2c)
-
-Implement the remaining 194 missing builtin commands in `crates/rathena-script/src/builtin_commands.rs` (handlers + registry entries), then re-run the corpus test to confirm the missing-command count drops toward 0.

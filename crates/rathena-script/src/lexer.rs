@@ -2,8 +2,6 @@
 //! Converts source text into a stream of tokens.
 //! Zero unsafe_code, strict clippy, deterministic by default.
 
-#![allow(clippy::indexing_slicing)]
-
 use crate::ast::{SourcePos, Span, VarScope};
 
 /// A single token produced by the lexer.
@@ -136,7 +134,7 @@ impl Lexer {
             };
         }
 
-        let ch = self.source[self.pos];
+        let ch = self.source.get(self.pos).copied().unwrap_or('\0');
 
         // Whitespace already skipped
         // Comments already skipped
@@ -304,7 +302,7 @@ impl Lexer {
 
     fn scan_variable(&mut self) -> Token {
         let start = self.token_start;
-        let (scope, prefix_consumed) = match self.source[self.pos] {
+        let (scope, prefix_consumed) = match self.source.get(self.pos).copied().unwrap_or('\0') {
             '@' => (VarScope::Temp, false),
             '#' => {
                 // Check for ## (double permanent)
@@ -388,7 +386,7 @@ impl Lexer {
                     break;
                 }
             }
-            let value = i64::from_str_radix(&s[2..], 16).unwrap_or(0);
+            let value = i64::from_str_radix(s.get(2..).unwrap_or(""), 16).unwrap_or(0);
             let span = Span::range(
                 start,
                 SourcePos {
@@ -479,7 +477,7 @@ impl Lexer {
 
     fn scan_symbol(&mut self) -> Option<Token> {
         let start = self.token_start;
-        let ch = self.source[self.pos];
+        let ch = self.source.get(self.pos).copied().unwrap_or('\0');
         let next = self.peek_next();
 
         let (kind, consume_count) = match ch {

@@ -72,7 +72,7 @@ $ForbiddenPatterns = @(
     "\.unwrap\(",
     "\.expect\(",
     "panic!",
-    "#\[allow\("
+    '#!?\[allow\('
 )
 
 $AllViolations = @()
