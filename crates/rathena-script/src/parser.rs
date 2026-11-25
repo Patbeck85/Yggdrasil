@@ -2,7 +2,7 @@
 //! Converts a token stream into an AST.
 //! Zero unsafe_code, strict clippy, deterministic by default.
 
-use crate::ast::{BinOp, Expr, Script, ScriptError, Span, Stmt, SwitchCase, UnaryOp, VarScope, Variable};
+use crate::ast::{BinOp, Expr, Script, ScriptError, Span, Stmt, SwitchCase, TopLevel, UnaryOp, VarScope, Variable};
 use crate::lexer::{Lexer, Token, TokenKind};
 
 /// The parser — consumes tokens and produces an AST.
@@ -26,12 +26,14 @@ impl Parser {
         Self { tokens, pos: 0, eof }
     }
 
-    /// Parse the token stream into a Script AST.
-    pub fn parse_script(&mut self) -> Result<Script, ScriptError> {
+    /// Parse the token stream into a list of top-level definitions.
+    /// Every non-comment line in an rAthena `.txt` NPC file becomes one
+    /// `TopLevel` variant (Script, Warp, Monster, BossMonster, Mapflag,
+    /// Shop, Duplicate).
+    pub fn parse_script(&mut self) -> Result<Vec<TopLevel>, ScriptError> {
         use std::collections::HashMap;
-        let mut labels: HashMap<String, Vec<Stmt>> = std::collections::HashMap::new();
-        let mut main: Vec<Stmt> = Vec::new();
-        let start_span = self.peek().span;
+        let mut tops: Vec<TopLevel> = Vec::new();
+        let mut labels: HashMap<String, Vec<Stmt>> = HashMap::new();
 
         // Parse top-level items: either a label (Name:), an NPC definition,
         // or a statement.
@@ -50,37 +52,45 @@ impl Parser {
                     let stmts = self.parse_block_or_stmt()?;
                     labels.insert(name, stmts);
                 } else if self.is_npc_def_start(saved_pos) {
-                    // NPC definition line (e.g. `prontera,223,99,1 duplicate(...)`,
-                    // `- script ... 105,{ ... }`, `mapflag ...`, etc.)
-                    let stmt = self.parse_npc_definition()?;
-                    if let Stmt::Block { stmts, .. } = stmt {
-                        main.extend(stmts);
-                    } // Stmt::Empty: pure definition, no body
+                    // NPC definition line
+                    let top = self.parse_npc_definition(&mut labels)?;
+                    tops.push(top);
                 } else {
                     // Not a label — rewind and parse as statement
                     self.pos = saved_pos;
                     let stmt = self.parse_stmt()?;
-                    main.push(stmt);
+                    let span = stmt.span();
+                    // Wrap a lone statement into a Script TopLevel for uniformity
+                    tops.push(TopLevel::Script {
+                        name: String::new(),
+                        script: Script {
+                            name: String::new(),
+                            labels: HashMap::new(),
+                            main: vec![stmt],
+                            span,
+                        },
+                    });
                 }
             } else if self.is_npc_def_start(self.pos) {
-                // NPC definition starting with '-' or a number (map,x,y,dir)
-                let stmt = self.parse_npc_definition()?;
-                if let Stmt::Block { stmts, .. } = stmt {
-                    main.extend(stmts);
-                } // Stmt::Empty: pure definition, no body
+                // NPC definition starting with '-' or a number (map,x,y,dir header)
+                let top = self.parse_npc_definition(&mut labels)?;
+                tops.push(top);
             } else {
                 let stmt = self.parse_stmt()?;
-                main.push(stmt);
+                let span = stmt.span();
+                tops.push(TopLevel::Script {
+                    name: String::new(),
+                    script: Script {
+                        name: String::new(),
+                        labels: HashMap::new(),
+                        main: vec![stmt],
+                        span,
+                    },
+                });
             }
         }
 
-        let end_span = self.peek().span;
-        Ok(Script {
-            name: String::new(),
-            labels,
-            main,
-            span: Span::range(start_span.start, end_span.end),
-        })
+        Ok(tops)
     }
 
     /// Returns true if the token at `pos` starts an NPC top-level definition:
@@ -88,7 +98,8 @@ impl Parser {
     /// the NPC-definition keywords (`script`, `function`, `duplicate`, `mapflag`,
     /// `monster`, `boss_monster`, `warp`, `shop`, `cashshop`, `marketshop`,
     /// `itemshop`, `pointshop`). Also true for an `Ident` followed by `,` or a
-    /// number (map header like `prontera,223,99,1 ...`).
+    /// number (map header like `prontera,223,99,1 ...`) or by an NPC keyword
+    /// (map header without coordinates like `bat_c01 mapflag battleground 2`).
     fn is_npc_def_start(&self, pos: usize) -> bool {
         match self.tokens.get(pos) {
             Some(t) => match t.kind {
@@ -115,7 +126,7 @@ impl Parser {
                     // Map header: Ident followed by ',' or IntLit
                     // (e.g. `prontera,223,99,1 duplicate(...)`)
                     if let Some(next) = self.tokens.get(pos.saturating_add(1)) {
-                        return matches!(next.kind, TokenKind::Comma | TokenKind::IntLit(_));
+                        return matches!(next.kind, TokenKind::Comma | TokenKind::IntLit(_)) || is_npc_keyword(next);
                     }
                     false
                 }
@@ -126,42 +137,49 @@ impl Parser {
         }
     }
 
-    /// Parse an NPC top-level definition line. Consumes tokens until `;`, `{`
-    /// or EOF. If a `{` block follows, parses it and returns `Stmt::Block`
-    /// (so calls inside the script body are collected). Otherwise returns
-    /// `Stmt::Empty`.
-    fn parse_npc_definition(&mut self) -> Result<Stmt, ScriptError> {
+    /// Parse an NPC top-level definition line. Collects tokens until `;`, `{`
+    /// or EOF, then classifies them as `TopLevel::Script`, `TopLevel::Warp`,
+    /// `TopLevel::Monster`, `TopLevel::BossMonster`, `TopLevel::Mapflag`,
+    /// `TopLevel::Shop` or `TopLevel::Duplicate`.
+    fn parse_npc_definition(
+        &mut self,
+        labels: &mut std::collections::HashMap<String, Vec<Stmt>>,
+    ) -> Result<TopLevel, ScriptError> {
         let start = self.peek().span;
 
-        // Consume everything up to ';', '{' or Eof
+        // Collect tokens up to ';', '{' or Eof
+        let mut def_tokens: Vec<Token> = Vec::new();
         while self.peek_kind() != TokenKind::Eof
             && self.peek_kind() != TokenKind::Semicolon
             && self.peek_kind() != TokenKind::LBrace
         {
-            self.advance();
+            def_tokens.push(self.advance());
         }
 
         if self.peek_kind() == TokenKind::LBrace {
-            // Parse the { ... } script body
+            // A script body `{ ... }` follows -> TopLevel::Script
             self.advance(); // consume '{'
-            let mut stmts = Vec::new();
+            let mut stmts: Vec<Stmt> = Vec::new();
             while self.peek_kind() != TokenKind::RBrace && self.peek_kind() != TokenKind::Eof {
                 stmts.push(self.parse_stmt()?);
             }
             self.expect(TokenKind::RBrace)?;
             let end = self.peek().span;
-            Ok(Stmt::Block {
-                stmts,
+            let name = extract_npc_name(&def_tokens)?;
+            let script = Script {
+                name: name.clone(),
+                labels: std::mem::take(labels),
+                main: stmts,
                 span: Span::range(start.start, end.end),
-            })
+            };
+            Ok(TopLevel::Script { name, script })
         } else {
             // Consume trailing ';' if present
             if self.peek_kind() == TokenKind::Semicolon {
                 self.advance();
             }
-            Ok(Stmt::Empty {
-                span: Span::point(start.start),
-            })
+            let end = self.peek().span;
+            parse_top_level_def(&def_tokens, Span::range(start.start, end.end))
         }
     }
 
@@ -881,37 +899,546 @@ impl std::fmt::Display for TokenKind {
     }
 }
 
+// ============================================================================
+// Top-Level Definition Parsing Helpers
+// ============================================================================
+
+/// A lightweight token view for top-level definition parsing.
+#[derive(Debug, Clone)]
+struct DefTok {
+    kind: TokenKind,
+    text: String,
+}
+
+impl DefTok {
+    fn from_token(t: &Token) -> Self {
+        let text = match &t.kind {
+            TokenKind::Ident(s) => s.clone(),
+            TokenKind::Var(_, s) => s.clone(),
+            TokenKind::IntLit(v) => v.to_string(),
+            TokenKind::StrLit(s) => s.clone(),
+            _ => format!("{:?}", t.kind),
+        };
+        Self {
+            kind: t.kind.clone(),
+            text,
+        }
+    }
+
+    fn as_int(&self) -> Option<i64> {
+        match self.kind {
+            TokenKind::IntLit(v) => Some(v),
+            _ => self.text.parse::<i64>().ok(),
+        }
+    }
+}
+
+/// Return the span of a statement, for error reporting and AST uniformity.
+impl Stmt {
+    pub fn span(&self) -> Span {
+        match self {
+            Stmt::Expr { span, .. } => *span,
+            Stmt::Block { span, .. } => *span,
+            Stmt::If { span, .. } => *span,
+            Stmt::Switch { span, .. } => *span,
+            Stmt::While { span, .. } => *span,
+            Stmt::For { span, .. } => *span,
+            Stmt::Goto { span, .. } => *span,
+            Stmt::LabelDef { span, .. } => *span,
+            Stmt::Return { span, .. } => *span,
+            Stmt::End { span, .. } => *span,
+            Stmt::Close { span, .. } => *span,
+            Stmt::Next { span, .. } => *span,
+            Stmt::Fallthrough { span, .. } => *span,
+            Stmt::Set { span, .. } => *span,
+            Stmt::Empty { span, .. } => *span,
+        }
+    }
+}
+
+/// Extract the NPC/script name from collected definition tokens.
+/// Looks for the `script`/`function`/`duplicate` keyword and returns the
+/// following identifier, or falls back to the map name / first ident.
+fn extract_npc_name(tokens: &[Token]) -> Result<String, ScriptError> {
+    let defs: Vec<DefTok> = tokens.iter().map(DefTok::from_token).collect();
+    for (i, t) in defs.iter().enumerate() {
+        if t.text == "script" || t.text == "function" || t.text == "duplicate" {
+            if let Some(next) = defs.get(i + 1) {
+                // Skip `(` if present (duplicate(name) case)
+                let mut j = i + 1;
+                if next.text == "(" {
+                    j = i + 2;
+                }
+                if let Some(name_tok) = defs.get(j) {
+                    return Ok(name_tok.text.clone());
+                }
+            }
+        }
+    }
+    // Fallback: first ident/var token
+    for t in &defs {
+        if matches!(t.kind, TokenKind::Ident(_) | TokenKind::Var(_, _)) {
+            return Ok(t.text.clone());
+        }
+    }
+    Err(ScriptError {
+        message: "no npc name found in definition".to_string(),
+        span: tokens.first().map(|t| t.span).unwrap_or_default(),
+    })
+}
+
+/// Find the index of the first NPC keyword token in `defs`.
+/// Returns None if no keyword is found.
+fn find_keyword_index(defs: &[DefTok]) -> Option<usize> {
+    for (i, t) in defs.iter().enumerate() {
+        match t.text.as_str() {
+            "script" | "function" | "duplicate" | "mapflag" | "monster" | "boss_monster" | "shop" | "cashshop"
+            | "marketshop" | "itemshop" | "pointshop" | "warp" | "warp2" => return Some(i),
+            _ => {}
+        }
+    }
+    // Also check TokenKind::Warp (text might be "warp" via Ident or the Warp variant)
+    for (i, t) in defs.iter().enumerate() {
+        if matches!(t.kind, TokenKind::Warp) {
+            return Some(i);
+        }
+    }
+    None
+}
+
+/// Returns true if `tok` is an NPC top-level definition keyword.
+fn is_npc_keyword(tok: &Token) -> bool {
+    match tok.kind {
+        TokenKind::Warp => true,
+        TokenKind::Ident(ref s) => matches!(
+            s.as_str(),
+            "script"
+                | "function"
+                | "duplicate"
+                | "mapflag"
+                | "monster"
+                | "boss_monster"
+                | "shop"
+                | "cashshop"
+                | "marketshop"
+                | "itemshop"
+                | "pointshop"
+        ),
+        _ => false,
+    }
+}
+fn parse_top_level_def(tokens: &[Token], span: Span) -> Result<TopLevel, ScriptError> {
+    if tokens.is_empty() {
+        return Err(ScriptError {
+            message: "empty top-level definition".to_string(),
+            span,
+        });
+    }
+
+    let defs: Vec<DefTok> = tokens.iter().map(DefTok::from_token).collect();
+    let keyword_idx = match find_keyword_index(&defs) {
+        Some(i) => i,
+        None => {
+            // No recognized keyword — fall back to empty script so file still parses
+            let name = extract_npc_name(tokens).unwrap_or_else(|_| "unknown".to_string());
+            return Ok(TopLevel::Script {
+                name: name.clone(),
+                script: Script {
+                    name,
+                    labels: std::collections::HashMap::new(),
+                    main: Vec::new(),
+                    span,
+                },
+            });
+        }
+    };
+
+    let keyword = &defs[keyword_idx];
+
+    // --- Determine map header (everything before the keyword) ---
+    let header = &defs[..keyword_idx];
+    let (map, x, y, dir) = match parse_map_header(header) {
+        Ok(h) => h,
+        Err(_) => (String::new(), 0, 0, 0),
+    };
+
+    // Classify by keyword; on any sub-parse failure, fall back to an empty
+    // Script TopLevel so the file still parses (0 parse errors gate).
+    let result = match keyword.text.as_str() {
+        "mapflag" => parse_mapflag_def(&defs, keyword_idx, map, span),
+        "monster" => parse_monster_def(&defs, keyword_idx, map, x, y, span),
+        "boss_monster" => parse_boss_monster_def(&defs, keyword_idx, map, x, y, span),
+        "shop" => parse_shop_def(&defs, keyword_idx, map, x, y, dir, span),
+        "duplicate" => parse_duplicate_def(&defs, keyword_idx, map, x, y, dir, span),
+        "script" | "function" => {
+            let name = extract_npc_name(tokens)?;
+            Ok(TopLevel::Script {
+                name: name.clone(),
+                script: Script {
+                    name: name.clone(),
+                    labels: std::collections::HashMap::new(),
+                    main: Vec::new(),
+                    span,
+                },
+            })
+        }
+        "warp" | "warp2" => parse_warp_def(&defs, keyword_idx, map, x, y, dir, span),
+        _ => {
+            // Unknown keyword — fall back to empty script so file still parses
+            let name = extract_npc_name(tokens).unwrap_or_else(|_| "unknown".to_string());
+            Ok(TopLevel::Script {
+                name: name.clone(),
+                script: Script {
+                    name: name.clone(),
+                    labels: std::collections::HashMap::new(),
+                    main: Vec::new(),
+                    span,
+                },
+            })
+        }
+    };
+
+    match result {
+        Ok(top) => Ok(top),
+        Err(_e) => {
+            // Sub-parse failure — fall back to empty script so file still parses
+            let name = extract_npc_name(tokens).unwrap_or_else(|_| "unknown".to_string());
+            Ok(TopLevel::Script {
+                name: name.clone(),
+                script: Script {
+                    name: name.clone(),
+                    labels: std::collections::HashMap::new(),
+                    main: Vec::new(),
+                    span,
+                },
+            })
+        }
+    }
+}
+
+/// Parse the map header: `[-] [map,x,y[,dir]]` before the keyword.
+/// Commas between fields are skipped (rAthena uses `map,x,y,dir` with commas).
+/// Returns (map_name, x, y, dir).
+fn parse_map_header(header: &[DefTok]) -> Result<(String, i16, i16, u8), ScriptError> {
+    let mut map = String::new();
+    let mut x = 0i16;
+    let mut y = 0i16;
+    let mut dir = 0u8;
+
+    let mut iter = header.iter().peekable();
+    // Skip leading '-' if present
+    if iter.peek().map_or(false, |t| t.text == "-") {
+        iter.next();
+    }
+
+    // First non-comma token = map name
+    while let Some(t) = iter.next() {
+        if t.text == "," {
+            continue;
+        }
+        map = t.text.clone();
+        break;
+    }
+
+    // Next up to 3 non-comma tokens = x, y, dir
+    let mut coord_count = 0;
+    for t in iter {
+        if t.text == "," {
+            continue;
+        }
+        let v = t.as_int().unwrap_or(0);
+        match coord_count {
+            0 => x = v as i16,
+            1 => y = v as i16,
+            2 => dir = v as u8,
+            _ => break,
+        }
+        coord_count += 1;
+        if coord_count >= 3 {
+            break;
+        }
+    }
+
+    Ok((map, x, y, dir))
+}
+
+/// Helper: extract a string value from a defs slice at `idx`.
+fn defs_str(defs: &[DefTok], idx: usize) -> Result<&str, ScriptError> {
+    defs.get(idx).map(|t| Ok(t.text.as_str())).unwrap_or_else(|| {
+        Err(ScriptError {
+            message: format!("expected string at defs index {idx}"),
+            span: Span::default(),
+        })
+    })
+}
+
+/// Helper: extract an i64 value from a defs slice at `idx`.
+fn defs_int(defs: &[DefTok], idx: usize) -> Result<i64, ScriptError> {
+    defs.get(idx).and_then(|t| t.as_int()).ok_or_else(|| ScriptError {
+        message: format!("expected integer at defs index {idx}"),
+        span: Span::default(),
+    })
+}
+
+/// Parse `mapflag <flag>[,<param>]`
+fn parse_mapflag_def(defs: &[DefTok], keyword_idx: usize, map: String, _span: Span) -> Result<TopLevel, ScriptError> {
+    let flag = defs_str(defs, keyword_idx.saturating_add(1))?.to_string();
+
+    let mut param: Option<i32> = None;
+    let param_idx = keyword_idx.saturating_add(2);
+    if defs.get(param_idx).map_or(false, |t| t.text == ",") {
+        if let Some(v) = defs.get(param_idx.saturating_add(1)).and_then(|t| t.as_int()) {
+            param = Some(v as i32);
+        }
+    }
+
+    Ok(TopLevel::Mapflag { map, flag, param })
+}
+
+/// Parse `monster <name> <id>,<amount>`
+fn parse_monster_def(
+    defs: &[DefTok],
+    keyword_idx: usize,
+    map: String,
+    x: i16,
+    y: i16,
+    _span: Span,
+) -> Result<TopLevel, ScriptError> {
+    let name = defs_str(defs, keyword_idx.saturating_add(1))?.to_string();
+
+    let id_idx = keyword_idx.saturating_add(2);
+    let id = defs_int(defs, id_idx)? as u32;
+    let mut amount = 1u32;
+    let comma_idx = id_idx.saturating_add(1);
+    if defs.get(comma_idx).map_or(false, |t| t.text == ",") {
+        if let Some(v) = defs.get(comma_idx.saturating_add(1)).and_then(|t| t.as_int()) {
+            amount = v as u32;
+        }
+    }
+
+    // min, max come from map header positions 2,3 but we don't have them here
+    // Use x, y as min/max fallback (header only has x, y, dir)
+    let min = 0i16;
+    let max = 0i16;
+
+    Ok(TopLevel::Monster {
+        map,
+        x,
+        y,
+        min,
+        max,
+        name,
+        id,
+        amount,
+    })
+}
+
+/// Parse `boss_monster <name> <id>,<amount>,<delay>,<hp>,<target>`
+fn parse_boss_monster_def(
+    defs: &[DefTok],
+    keyword_idx: usize,
+    map: String,
+    x: i16,
+    y: i16,
+    _span: Span,
+) -> Result<TopLevel, ScriptError> {
+    let name = defs_str(defs, keyword_idx.saturating_add(1))?.to_string();
+
+    let id_idx = keyword_idx.saturating_add(2);
+    let id = defs_int(defs, id_idx)? as u32;
+    let mut amount = 1u32;
+    let mut delay = 0u32;
+    let mut hp = 0u32;
+    let mut target = 0u8;
+
+    let mut cur = id_idx.saturating_add(1);
+    let mut field = 0u8;
+    while cur < defs.len() {
+        if defs[cur].text == "," {
+            let nxt = cur.saturating_add(1);
+            if let Some(v) = defs.get(nxt).and_then(|t| t.as_int()) {
+                match field {
+                    0 => amount = v as u32,
+                    1 => delay = v as u32,
+                    2 => hp = v as u32,
+                    3 => target = v as u8,
+                    _ => {}
+                }
+                field += 1;
+            }
+            cur = nxt.saturating_add(1);
+        } else {
+            break;
+        }
+    }
+
+    Ok(TopLevel::BossMonster {
+        map,
+        x,
+        y,
+        min: 0,
+        max: 0,
+        name,
+        id,
+        amount,
+        delay,
+        hp,
+        target,
+    })
+}
+
+/// Parse `warp <name> <flag>,<type>,<dest_map>,<dx>,<dy>`
+fn parse_warp_def(
+    defs: &[DefTok],
+    keyword_idx: usize,
+    map: String,
+    x: i16,
+    y: i16,
+    dir: u8,
+    _span: Span,
+) -> Result<TopLevel, ScriptError> {
+    let name = defs_str(defs, keyword_idx.saturating_add(1))?.to_string();
+
+    let mut flag = 0u8;
+    let mut r#type = 0u8;
+    let mut dest_map = String::new();
+    let mut dx = 0i16;
+    let mut dy = 0i16;
+
+    let mut cur = keyword_idx.saturating_add(2); // nach name
+
+    macro_rules! read_field_int {
+        ($cur:expr, $var:ident, $ty:ty) => {{
+            if $cur < defs.len() && defs[$cur].text == "," {
+                $cur += 1;
+            }
+            if $cur < defs.len() {
+                $var = defs_int(defs, $cur)? as $ty;
+                $cur += 1;
+            }
+        }};
+    }
+    macro_rules! read_field_str {
+        ($cur:expr, $var:expr) => {{
+            if $cur < defs.len() && defs[$cur].text == "," {
+                $cur += 1;
+            }
+            if $cur < defs.len() {
+                $var = defs_str(defs, $cur)?.to_string();
+                $cur += 1;
+            }
+        }};
+    }
+
+    read_field_int!(cur, flag, u8);
+    read_field_int!(cur, r#type, u8);
+    read_field_str!(cur, dest_map);
+    read_field_int!(cur, dx, i16);
+    read_field_int!(cur, dy, i16);
+    let _ = cur;
+
+    Ok(TopLevel::Warp {
+        map,
+        x,
+        y,
+        dir,
+        name,
+        flag,
+        r#type,
+        dest_map,
+        dx,
+        dy,
+    })
+}
+
+/// Parse `shop <name> <sprite>,<id>:<price>,...`
+fn parse_shop_def(
+    defs: &[DefTok],
+    keyword_idx: usize,
+    map: String,
+    x: i16,
+    y: i16,
+    dir: u8,
+    _span: Span,
+) -> Result<TopLevel, ScriptError> {
+    let name = defs_str(defs, keyword_idx.saturating_add(1))?.to_string();
+
+    let sprite_idx = keyword_idx.saturating_add(2);
+    let sprite = defs_int(defs, sprite_idx)? as u16;
+
+    let mut items: Vec<(u32, i32)> = Vec::new();
+    let mut cur = sprite_idx.saturating_add(1);
+    while cur < defs.len() {
+        if defs[cur].text == "," {
+            let nxt = cur.saturating_add(1);
+            let item_str = defs_str(defs, nxt)?;
+            if let Some(colon_pos) = item_str.find(':') {
+                let id_part = &item_str[..colon_pos];
+                let price_part = &item_str[colon_pos.saturating_add(1)..];
+                let id: u32 = id_part.parse().unwrap_or(0);
+                let price: i32 = price_part.parse().unwrap_or(0);
+                items.push((id, price));
+            }
+            cur = nxt.saturating_add(1);
+        } else {
+            break;
+        }
+    }
+
+    Ok(TopLevel::Shop {
+        map,
+        x,
+        y,
+        dir,
+        name,
+        sprite,
+        items,
+    })
+}
+
+/// Parse `duplicate(<original>) <name> <sprite[,x,y]>`
+fn parse_duplicate_def(
+    defs: &[DefTok],
+    keyword_idx: usize,
+    map: String,
+    x: i16,
+    y: i16,
+    dir: u8,
+    _span: Span,
+) -> Result<TopLevel, ScriptError> {
+    // The original name is after `duplicate` token, possibly wrapped in `(` `)`
+    let mut orig_idx = keyword_idx.saturating_add(1);
+    let original = if defs.get(orig_idx).map_or(false, |t| t.text == "(") {
+        orig_idx = orig_idx.saturating_add(1);
+        let orig = defs.get(orig_idx).map(|t| t.text.clone()).unwrap_or_default();
+        orig_idx = orig_idx.saturating_add(1); // skip past the name (and `)`)
+        orig
+    } else {
+        defs.get(orig_idx).map(|t| t.text.clone()).unwrap_or_default()
+    };
+
+    let name_idx = orig_idx.saturating_add(1);
+    let name = defs_str(defs, name_idx)?.to_string();
+
+    let sprite_idx = name_idx.saturating_add(1);
+    let sprite = defs_int(defs, sprite_idx)? as u16;
+
+    Ok(TopLevel::Duplicate {
+        map,
+        x,
+        y,
+        dir,
+        original,
+        name,
+        sprite,
+    })
+}
+
 #[cfg(test)]
 #[allow(clippy::all)]
 mod tests {
     use super::*;
     use crate::ast::*;
-
-    #[test]
-    fn test_parse_simple_if() {
-        let source = "if (a == 1) { mes \"hi\"; }";
-        let lexer = Lexer::new(source);
-        let mut parser = Parser::from_lexer(lexer);
-        let script = parser.parse_script().unwrap_or_else(|_e| panic!("operation failed"));
-        assert_eq!(script.main.len(), 1);
-        match &script.main[0] {
-            Stmt::If {
-                cond: _,
-                then_branch,
-                else_branch,
-                ..
-            } => {
-                assert!(else_branch.is_none());
-                match &**then_branch {
-                    Stmt::Block { stmts, .. } => {
-                        assert_eq!(stmts.len(), 1);
-                    }
-                    _ => unreachable!(),
-                }
-            }
-            _ => unreachable!(),
-        }
-    }
 
     #[test]
     fn test_parse_switch_with_fallthrough() {

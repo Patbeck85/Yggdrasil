@@ -4,6 +4,7 @@
 //! Zero unsafe_code, strict clippy, deterministic by default.
 
 use crate::ast::{Span, VarScope, Variable};
+use crate::script_host::ScriptHost;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use thiserror::Error;
@@ -299,9 +300,12 @@ pub enum VmError {
         actual: usize,
         pc: u32,
     },
+    /// Script host operation failed
+    #[error("script host error: {0}")]
+    ScriptHostError(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// A virtual machine for executing rAthena script bytecode.
 pub struct Vm {
     /// Bytecode to execute
     bytecode: Bytecode,
@@ -317,6 +321,128 @@ pub struct Vm {
     state: ScriptState,
     /// Whether the VM has halted
     halted: bool,
+    /// Optional script host for NPC interaction, SQL, and suspend/resume.
+    /// Not serialized (host is set by the embedding server).
+    script_host: Option<Box<dyn ScriptHost>>,
+}
+
+// Manual trait impls that skip `script_host` (Box<dyn ScriptHost> is not
+// Debug/Clone/PartialEq/Eq). Serialization also skips it via #[serde(skip)].
+impl std::fmt::Debug for Vm {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Vm")
+            .field("bytecode", &self.bytecode)
+            .field("stack", &self.stack)
+            .field("pc", &self.pc)
+            .field("gas", &self.gas)
+            .field("gas_limit", &self.gas_limit)
+            .field("state", &self.state)
+            .field("halted", &self.halted)
+            .field("script_host", &self.script_host.is_some())
+            .finish()
+    }
+}
+
+impl Clone for Vm {
+    fn clone(&self) -> Self {
+        Self {
+            bytecode: self.bytecode.clone(),
+            stack: self.stack.clone(),
+            pc: self.pc,
+            gas: self.gas,
+            gas_limit: self.gas_limit,
+            state: self.state.clone(),
+            halted: self.halted,
+            script_host: None, // host is not cloned
+        }
+    }
+}
+
+impl PartialEq for Vm {
+    fn eq(&self, other: &Self) -> bool {
+        self.bytecode == other.bytecode
+            && self.stack == other.stack
+            && self.pc == other.pc
+            && self.gas == other.gas
+            && self.gas_limit == other.gas_limit
+            && self.state == other.state
+            && self.halted == other.halted
+    }
+}
+
+impl Eq for Vm {}
+
+impl Serialize for Vm {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let mut state = serializer.serialize_struct("Vm", 7)?;
+        state.serialize_field("bytecode", &self.bytecode)?;
+        state.serialize_field("stack", &self.stack)?;
+        state.serialize_field("pc", &self.pc)?;
+        state.serialize_field("gas", &self.gas)?;
+        state.serialize_field("gas_limit", &self.gas_limit)?;
+        state.serialize_field("state", &self.state)?;
+        state.serialize_field("halted", &self.halted)?;
+        state.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for Vm {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use serde::de::{self, Visitor};
+
+        struct VmVisitor;
+        impl<'de> Visitor<'de> for VmVisitor {
+            type Value = Vm;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("struct Vm")
+            }
+
+            fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                let mut bytecode: Option<Bytecode> = None;
+                let mut stack: Option<VmStack> = None;
+                let mut pc: Option<u32> = None;
+                let mut gas: Option<u64> = None;
+                let mut gas_limit: Option<u64> = None;
+                let mut state: Option<ScriptState> = None;
+                let mut halted: Option<bool> = None;
+                while let Some(key) = map.next_key::<String>()? {
+                    match key.as_str() {
+                        "bytecode" => bytecode = Some(map.next_value()?),
+                        "stack" => stack = Some(map.next_value()?),
+                        "pc" => pc = Some(map.next_value()?),
+                        "gas" => gas = Some(map.next_value()?),
+                        "gas_limit" => gas_limit = Some(map.next_value()?),
+                        "state" => state = Some(map.next_value()?),
+                        "halted" => halted = Some(map.next_value()?),
+                        _ => {
+                            map.next_value::<de::IgnoredAny>()?;
+                        }
+                    }
+                }
+                Ok(Vm {
+                    bytecode: bytecode.ok_or_else(|| de::Error::missing_field("bytecode"))?,
+                    stack: stack.ok_or_else(|| de::Error::missing_field("stack"))?,
+                    pc: pc.ok_or_else(|| de::Error::missing_field("pc"))?,
+                    gas: gas.ok_or_else(|| de::Error::missing_field("gas"))?,
+                    gas_limit: gas_limit.ok_or_else(|| de::Error::missing_field("gas_limit"))?,
+                    state: state.ok_or_else(|| de::Error::missing_field("state"))?,
+                    halted: halted.ok_or_else(|| de::Error::missing_field("halted"))?,
+                    script_host: None,
+                })
+            }
+        }
+
+        const FIELDS: &[&str] = &["bytecode", "stack", "pc", "gas", "gas_limit", "state", "halted"];
+        deserializer.deserialize_struct("Vm", FIELDS, VmVisitor)
+    }
+}
+
+impl From<crate::script_host::ScriptHostError> for VmError {
+    fn from(e: crate::script_host::ScriptHostError) -> Self {
+        VmError::ScriptHostError(e.to_string())
+    }
 }
 
 impl Vm {
@@ -349,6 +475,7 @@ impl Vm {
             gas_limit,
             state,
             halted: false,
+            script_host: None,
         }
     }
 
@@ -380,6 +507,11 @@ impl Vm {
     /// Get a mutable reference to the variable scope.
     pub fn scope_mut(&mut self) -> &mut VariableScope {
         &mut self.stack.scope
+    }
+
+    /// Get a mutable reference to the script state.
+    pub fn state_mut(&mut self) -> &mut ScriptState {
+        &mut self.state
     }
 
     /// Execute one step of the VM.
@@ -794,6 +926,7 @@ impl Vm {
         let func_name = self.state.func_name.clone();
         let id = self.state.id;
         let free_loop = self.state.free_loop;
+        let script_host = self.script_host.take();
         self.state = ScriptState {
             pos: 0,
             start: 0,
@@ -809,6 +942,17 @@ impl Vm {
         self.stack.sp = self.stack.def_sp;
         self.stack.stack_data.truncate(self.stack.def_sp);
         self.halted = false;
+        self.script_host = script_host;
+    }
+
+    /// Attach a script host to this VM (enables ScriptHost calls from builtin commands).
+    pub fn set_script_host(&mut self, host: Box<dyn ScriptHost>) {
+        self.script_host = Some(host);
+    }
+
+    /// Get a mutable reference to the script host, if attached.
+    pub fn script_host_mut(&mut self) -> Option<&mut Box<dyn ScriptHost>> {
+        self.script_host.as_mut()
     }
 
     /// Set the sleep data (for sleep2/close2).
@@ -831,6 +975,8 @@ impl Vm {
 mod tests {
     use super::*;
     use crate::ast::*;
+    use crate::script_host::{ScriptHost, ScriptHostResult, ScriptSqlBridge};
+    use std::collections::HashSet;
 
     fn make_bytecode(instructions: Vec<Instruction>) -> Bytecode {
         Bytecode {
@@ -1629,5 +1775,168 @@ mod tests {
         assert_eq!(deserialized.gas(), 500);
         assert_eq!(deserialized.state().state, ScriptStateEnum::Run);
         assert!(!deserialized.halted());
+    }
+
+    // ---- Mock ScriptHost for suspend/resume tests ----
+
+    struct MockScriptHost {
+        attached_rid: Option<u32>,
+        riders: HashSet<u32>,
+        close2_continue: bool,
+        sleep2_tick: i32,
+    }
+
+    impl MockScriptHost {
+        fn new() -> Self {
+            Self {
+                attached_rid: Some(7),
+                riders: HashSet::from([7]),
+                close2_continue: true,
+                sleep2_tick: 1000,
+            }
+        }
+        fn with_riders(mut self, riders: Vec<u32>) -> Self {
+            self.riders = riders.into_iter().collect();
+            self
+        }
+        fn with_close2_continue(mut self, cont: bool) -> Self {
+            self.close2_continue = cont;
+            self
+        }
+        fn with_sleep2_tick(mut self, tick: i32) -> Self {
+            self.sleep2_tick = tick;
+            self
+        }
+    }
+
+    impl ScriptHost for MockScriptHost {
+        fn attached_rid(&self) -> Option<u32> {
+            self.attached_rid
+        }
+        fn rider_exists(&self, rid: u32) -> bool {
+            self.riders.contains(&rid)
+        }
+        fn show_mes(&mut self, _msg: &str) -> ScriptHostResult<Option<u32>> {
+            Ok(None)
+        }
+        fn show_next(&mut self) -> ScriptHostResult<bool> {
+            Ok(false)
+        }
+        fn show_close(&mut self) -> ScriptHostResult<bool> {
+            Ok(true)
+        }
+        fn show_close2(&mut self) -> ScriptHostResult<bool> {
+            Ok(self.close2_continue)
+        }
+        fn show_menu(&mut self, _options: &[&str]) -> ScriptHostResult<usize> {
+            Ok(0)
+        }
+        fn show_select(&mut self, _options: &[&str]) -> ScriptHostResult<usize> {
+            Ok(0)
+        }
+        fn show_prompt(&mut self, _msg: &str) -> ScriptHostResult<String> {
+            Ok(String::new())
+        }
+        fn show_input(&mut self, _var_name: &str) -> ScriptHostResult<String> {
+            Ok(String::new())
+        }
+        fn request_sleep2(&mut self, _ms: u32) -> ScriptHostResult<i32> {
+            Ok(self.sleep2_tick)
+        }
+        fn show_progressbar(&mut self, _msg: &str, _ms: u32) -> ScriptHostResult<()> {
+            Ok(())
+        }
+        fn sql(&mut self) -> &mut dyn ScriptSqlBridge {
+            unimplemented!()
+        }
+    }
+
+    // ---- close2: client dialog closes, server-side script continues ----
+
+    #[test]
+    fn test_vm_close2_continues_server_side() {
+        let bytecode = make_bytecode(vec![]);
+        let mut vm = Vm::new(bytecode, 1000);
+        vm.set_script_host(Box::new(MockScriptHost::new().with_close2_continue(true)));
+
+        // Call close2 builtin directly
+        let result = crate::builtin_commands::cmd_close2(&mut vm, vec![]);
+        assert!(result.is_ok());
+        // Script should be Stopped (yielded) so it can resume server-side
+        assert_eq!(vm.state().state, ScriptStateEnum::Stop);
+        assert!(!vm.halted());
+    }
+
+    #[test]
+    fn test_vm_close2_ends_script() {
+        let bytecode = make_bytecode(vec![]);
+        let mut vm = Vm::new(bytecode, 1000);
+        vm.set_script_host(Box::new(MockScriptHost::new().with_close2_continue(false)));
+
+        let result = crate::builtin_commands::cmd_close2(&mut vm, vec![]);
+        assert!(result.is_ok());
+        // Script should be Closed (ended)
+        assert_eq!(vm.state().state, ScriptStateEnum::Close);
+    }
+
+    // ---- sleep2: suspends and sets sleep data ----
+
+    #[test]
+    fn test_vm_sleep2_sets_stop_state() {
+        let bytecode = make_bytecode(vec![]);
+        let mut vm = Vm::new(bytecode, 1000);
+        vm.set_script_host(Box::new(MockScriptHost::new()));
+
+        let result = crate::builtin_commands::cmd_sleep2(&mut vm, vec![Value::Int(5000)]);
+        assert!(result.is_ok());
+        assert_eq!(vm.state().state, ScriptStateEnum::Stop);
+        assert_eq!(vm.state().sleep.tick, 1000);
+        assert!(!vm.halted());
+    }
+
+    // ---- sleep2 + rider_exists: disconnect detection after wakeup ----
+
+    #[test]
+    fn test_vm_sleep2_rider_disconnected_after_wakeup() {
+        let bytecode = make_bytecode(vec![]);
+        let mut vm = Vm::new(bytecode, 1000);
+        // Rider 7 is attached but does NOT exist after wakeup
+        vm.set_script_host(Box::new(
+            MockScriptHost::new()
+                .with_riders(vec![]) // empty = rider 7 disconnected
+                .with_sleep2_tick(5000),
+        ));
+
+        // Execute sleep2
+        let result = crate::builtin_commands::cmd_sleep2(&mut vm, vec![Value::Int(5000)]);
+        assert!(result.is_ok());
+        assert_eq!(vm.state().state, ScriptStateEnum::Stop);
+        assert_eq!(vm.state().sleep.tick, 5000);
+
+        // After wakeup, embedding server checks rider_exists(attached_rid)
+        let host = vm.script_host_mut().unwrap();
+        let attached = host.attached_rid();
+        assert_eq!(attached, Some(7));
+        assert!(!host.rider_exists(7)); // rider disconnected -> script must terminate
+    }
+
+    // ---- sleep2 + rider_exists: rider still alive after wakeup ----
+
+    #[test]
+    fn test_vm_sleep2_rider_still_alive() {
+        let bytecode = make_bytecode(vec![]);
+        let mut vm = Vm::new(bytecode, 1000);
+        vm.set_script_host(Box::new(
+            MockScriptHost::new()
+                .with_riders(vec![7]) // rider still exists
+                .with_sleep2_tick(5000),
+        ));
+
+        let result = crate::builtin_commands::cmd_sleep2(&mut vm, vec![Value::Int(5000)]);
+        assert!(result.is_ok());
+        assert_eq!(vm.state().state, ScriptStateEnum::Stop);
+
+        let host = vm.script_host_mut().unwrap();
+        assert!(host.rider_exists(7)); // rider still alive -> script can resume
     }
 }

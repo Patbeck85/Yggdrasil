@@ -19,7 +19,7 @@ pub struct SourcePos {
 }
 
 /// A span covering a range of source positions.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 pub struct Span {
     /// Start position (inclusive)
     pub start: SourcePos,
@@ -212,8 +212,81 @@ pub struct Script {
 }
 
 // ============================================================================
-// NPC Definition
+// Top-Level NPC File Definitions
 // ============================================================================
+
+/// A top-level definition found in an rAthena `.txt` NPC file.
+/// Mirrors rAthena's `npc_parse_*` / `txt` line handling: every non-comment
+/// line in an npc file is one of these variants.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TopLevel {
+    /// A full NPC with a script body (`... script Name 123,{ ... }`)
+    Script { name: String, script: Script },
+    /// A warp portal (`... warp <name> <flag>,<type>,<dest_map>,<dx>,<dy>`)
+    Warp {
+        map: String,
+        x: i16,
+        y: i16,
+        dir: u8,
+        name: String,
+        flag: u8,
+        r#type: u8,
+        dest_map: String,
+        dx: i16,
+        dy: i16,
+    },
+    /// A normal monster spawn (`... monster <name> <id>,<amount>`)
+    Monster {
+        map: String,
+        x: i16,
+        y: i16,
+        min: i16,
+        max: i16,
+        name: String,
+        id: u32,
+        amount: u32,
+    },
+    /// A boss monster spawn (`... boss_monster <name> <id>,<amount>,<delay>,<hp>,<target>`)
+    BossMonster {
+        map: String,
+        x: i16,
+        y: i16,
+        min: i16,
+        max: i16,
+        name: String,
+        id: u32,
+        amount: u32,
+        delay: u32,
+        hp: u32,
+        target: u8,
+    },
+    /// A mapflag (`... mapflag <flag>[,<param>]`)
+    Mapflag {
+        map: String,
+        flag: String,
+        param: Option<i32>,
+    },
+    /// A shop (`... shop <name> <sprite>,<id>:<price>,...`)
+    Shop {
+        map: String,
+        x: i16,
+        y: i16,
+        dir: u8,
+        name: String,
+        sprite: u16,
+        items: Vec<(u32, i32)>,
+    },
+    /// A duplicate NPC (`... duplicate(<original>) <name> <sprite[,x,y]>`)
+    Duplicate {
+        map: String,
+        x: i16,
+        y: i16,
+        dir: u8,
+        original: String,
+        name: String,
+        sprite: u16,
+    },
+}
 
 /// NPC definition line parsed from an NPC file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

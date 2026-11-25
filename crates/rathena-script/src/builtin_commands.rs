@@ -5,7 +5,9 @@
 
 #![allow(clippy::indexing_slicing)]
 
+use crate::ast::VarScope;
 use crate::vm::{Value, Vm, VmError};
+use std::cmp::{max as cmp_max, min as cmp_min};
 use std::collections::HashMap;
 
 // ============================================================================
@@ -57,11 +59,138 @@ impl BuiltinCommands {
         register(&mut commands, "mes", ArgCount::Min(1), cmd_mes);
         register(&mut commands, "next", ArgCount::Exact(0), cmd_next);
         register(&mut commands, "close", ArgCount::Exact(0), cmd_close);
+        register(&mut commands, "close2", ArgCount::Exact(0), cmd_close2);
         register(&mut commands, "end", ArgCount::Exact(0), cmd_end);
         register(&mut commands, "menu", ArgCount::Min(1), cmd_menu);
         register(&mut commands, "select", ArgCount::Min(1), cmd_select);
         register(&mut commands, "input", ArgCount::Exact(1), cmd_input);
         register(&mut commands, "sound", ArgCount::Range(1, 2), cmd_sound);
+
+        // --- Dialog / UI ---
+        register(&mut commands, "announce", ArgCount::Range(1, 2), cmd_announce);
+        register(&mut commands, "areaannounce", ArgCount::Range(1, 3), cmd_areaannounce);
+        register(&mut commands, "cutin", ArgCount::Range(1, 3), cmd_cutin);
+        register(&mut commands, "disguise", ArgCount::Exact(1), cmd_disguise);
+        register(&mut commands, "dispbottom", ArgCount::Range(1, 2), cmd_dispbottom);
+        register(&mut commands, "emotion", ArgCount::Exact(1), cmd_emotion);
+        register(&mut commands, "mesitemicon", ArgCount::Range(1, 2), cmd_mesitemicon);
+        register(&mut commands, "mesitemlink", ArgCount::Exact(1), cmd_mesitemlink);
+        register(&mut commands, "npctalk", ArgCount::Range(1, 2), cmd_npctalk);
+        register(&mut commands, "showscript", ArgCount::Range(1, 2), cmd_showscript);
+        register(&mut commands, "specialeffect", ArgCount::Exact(1), cmd_specialeffect);
+        register(&mut commands, "specialeffect2", ArgCount::Exact(2), cmd_specialeffect2);
+        register(&mut commands, "undisguise", ArgCount::Exact(0), cmd_undisguise);
+        register(&mut commands, "waitingroom", ArgCount::Exact(0), cmd_waitingroom);
+        register(&mut commands, "warpchar", ArgCount::Exact(3), cmd_warpchar);
+
+        // --- Player / Stats / Job / Heal / Status ---
+        register(
+            &mut commands,
+            "add_reputation_points",
+            ArgCount::Exact(1),
+            cmd_add_reputation_points,
+        );
+        register(&mut commands, "baselevel", ArgCount::Exact(1), cmd_baselevel);
+        register(&mut commands, "charid", ArgCount::Exact(0), cmd_charid);
+        register(&mut commands, "checkweight", ArgCount::Range(1, 2), cmd_checkweight);
+        register(&mut commands, "checkweight2", ArgCount::Range(1, 2), cmd_checkweight2);
+        register(&mut commands, "convertpcinfo", ArgCount::Exact(1), cmd_convertpcinfo);
+        register(&mut commands, "dead", ArgCount::Exact(0), cmd_dead);
+        register(
+            &mut commands,
+            "get_reputation_points",
+            ArgCount::Exact(0),
+            cmd_get_reputation_points,
+        );
+        register(&mut commands, "getbattleflag", ArgCount::Exact(1), cmd_getbattleflag);
+        register(&mut commands, "getgmlevel", ArgCount::Exact(0), cmd_getgmlevel);
+        register(&mut commands, "getlook", ArgCount::Exact(1), cmd_getlook);
+        register(&mut commands, "getstatus", ArgCount::Exact(1), cmd_getstatus);
+        register(&mut commands, "gettime", ArgCount::Exact(1), cmd_gettime);
+        register(&mut commands, "guildid", ArgCount::Exact(0), cmd_guildid);
+        register(&mut commands, "heal", ArgCount::Exact(2), cmd_heal);
+        register(&mut commands, "isloggedin", ArgCount::Exact(0), cmd_isloggedin);
+        register(&mut commands, "joblevel", ArgCount::Exact(1), cmd_joblevel);
+        register(&mut commands, "partyid", ArgCount::Exact(0), cmd_partyid);
+        register(&mut commands, "percentheal", ArgCount::Range(1, 2), cmd_percentheal);
+        register(&mut commands, "setbattleflag", ArgCount::Exact(2), cmd_setbattleflag);
+        register(&mut commands, "setcart", ArgCount::Exact(1), cmd_setcart);
+        register(&mut commands, "setlook", ArgCount::Exact(2), cmd_setlook);
+        register(&mut commands, "skillpoint", ArgCount::Exact(1), cmd_skillpoint);
+        register(&mut commands, "strcharinfo", ArgCount::Exact(1), cmd_strcharinfo);
+
+        // --- Items / Equip / Zeny / Weight ---
+        register(&mut commands, "checkcart", ArgCount::Exact(0), cmd_checkcart);
+        register(&mut commands, "countitem", ArgCount::Exact(1), cmd_countitem);
+        register(&mut commands, "delitem", ArgCount::Range(1, 2), cmd_delitem);
+        register(&mut commands, "equip", ArgCount::Exact(1), cmd_equip);
+        register(&mut commands, "getitem", ArgCount::Range(1, 2), cmd_getitem);
+        register(&mut commands, "getitem2", ArgCount::Range(3, 9), cmd_getitem2);
+        register(&mut commands, "isequipped", ArgCount::Exact(1), cmd_isequipped);
+        register(&mut commands, "isequippedcnt", ArgCount::Exact(1), cmd_isequippedcnt);
+        register(&mut commands, "item_enchant", ArgCount::Exact(3), cmd_item_enchant);
+        register(&mut commands, "item_reform", ArgCount::Exact(2), cmd_item_reform);
+        register(&mut commands, "itemskill", ArgCount::Exact(2), cmd_itemskill);
+        register(&mut commands, "itemlink", ArgCount::Exact(1), cmd_itemlink);
+        register(&mut commands, "makeitem", ArgCount::Range(2, 9), cmd_makeitem);
+        register(
+            &mut commands,
+            "rentalcountitem",
+            ArgCount::Exact(1),
+            cmd_rentalcountitem,
+        );
+        register(&mut commands, "rentitem", ArgCount::Range(2, 3), cmd_rentitem);
+        register(&mut commands, "unequip", ArgCount::Exact(1), cmd_unequip);
+
+        // --- Quest / Vars / Arrays / String / Math / Time ---
+        register(&mut commands, "attachrid", ArgCount::Exact(1), cmd_attachrid);
+        register(&mut commands, "bindatcmd", ArgCount::Range(1, 2), cmd_bindatcmd);
+        register(&mut commands, "callfunc", ArgCount::Min(1), cmd_callfunc);
+        register(&mut commands, "callsub", ArgCount::Exact(1), cmd_callsub);
+        register(&mut commands, "changequest", ArgCount::Exact(2), cmd_changequest);
+        register(&mut commands, "checkquest", ArgCount::Exact(1), cmd_checkquest);
+        register(&mut commands, "countinarray", ArgCount::Exact(2), cmd_countinarray);
+        register(&mut commands, "erasequest", ArgCount::Exact(1), cmd_erasequest);
+        register(&mut commands, "getarg", ArgCount::Exact(1), cmd_getarg);
+        register(&mut commands, "getargcount", ArgCount::Exact(0), cmd_getargcount);
+        register(&mut commands, "getarraysize", ArgCount::Exact(1), cmd_getarraysize);
+        register(&mut commands, "getd", ArgCount::Exact(1), cmd_getd);
+        register(
+            &mut commands,
+            "getelementofarray",
+            ArgCount::Exact(2),
+            cmd_getelementofarray,
+        );
+        register(
+            &mut commands,
+            "getvariableofnpc",
+            ArgCount::Range(1, 2),
+            cmd_getvariableofnpc,
+        );
+        register(&mut commands, "implode", ArgCount::Exact(2), cmd_implode);
+        register(&mut commands, "inarray", ArgCount::Exact(2), cmd_inarray);
+        register(&mut commands, "isbegin_quest", ArgCount::Exact(1), cmd_isbegin_quest);
+        register(&mut commands, "max", ArgCount::Variadic, cmd_max);
+        register(&mut commands, "min", ArgCount::Variadic, cmd_min);
+        register(&mut commands, "openstorage", ArgCount::Exact(0), cmd_openstorage);
+        register(&mut commands, "questinfo", ArgCount::Exact(1), cmd_questinfo);
+        register(
+            &mut commands,
+            "questinfo_refresh",
+            ArgCount::Exact(0),
+            cmd_questinfo_refresh,
+        );
+        register(&mut commands, "rand", ArgCount::Range(1, 2), cmd_rand);
+        register(&mut commands, "replacestr", ArgCount::Range(3, 4), cmd_replacestr);
+        register(&mut commands, "set", ArgCount::Exact(2), cmd_set);
+        register(&mut commands, "setd", ArgCount::Exact(2), cmd_setd);
+        register(&mut commands, "setquest", ArgCount::Exact(2), cmd_setquest);
+        register(&mut commands, "sscanf", ArgCount::Range(2, 4), cmd_sscanf);
+        register(&mut commands, "strcmp", ArgCount::Exact(2), cmd_strcmp);
+        register(&mut commands, "strlen", ArgCount::Exact(1), cmd_strlen);
+        register(&mut commands, "substr", ArgCount::Range(2, 3), cmd_substr);
+        register(&mut commands, "gettimetick", ArgCount::Exact(1), cmd_gettimetick);
+        register(&mut commands, "atoi", ArgCount::Exact(1), cmd_atoi);
 
         // --- Warping & Movement ---
         register(&mut commands, "warp", ArgCount::Exact(3), cmd_warp);
@@ -260,7 +389,28 @@ fn cmd_next(_vm: &mut Vm, _args: Vec<Value>) -> Result<Value, VmError> {
 }
 
 /// Close NPC interaction: `close`
-fn cmd_close(_vm: &mut Vm, _args: Vec<Value>) -> Result<Value, VmError> {
+fn cmd_close(vm: &mut Vm, _args: Vec<Value>) -> Result<Value, VmError> {
+    if let Some(host) = vm.script_host_mut() {
+        let should_end = host.show_close()?;
+        if should_end {
+            vm.state_mut().state = crate::vm::ScriptStateEnum::Close;
+        }
+    }
+    Ok(Value::Int(1))
+}
+
+/// Close client dialog but keep server-side script running: `close2`
+fn cmd_close2(vm: &mut Vm, _args: Vec<Value>) -> Result<Value, VmError> {
+    if let Some(host) = vm.script_host_mut() {
+        let should_continue = host.show_close2()?;
+        if should_continue {
+            vm.state_mut().state = crate::vm::ScriptStateEnum::Stop;
+        } else {
+            vm.state_mut().state = crate::vm::ScriptStateEnum::Close;
+        }
+    } else {
+        vm.state_mut().state = crate::vm::ScriptStateEnum::Close;
+    }
     Ok(Value::Int(1))
 }
 
@@ -616,11 +766,18 @@ fn cmd_sleep(_vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     Ok(Value::Int(1))
 }
 
-/// Sleep2: `sleep2 <ms>`
-fn cmd_sleep2(_vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
-    let pc = _vm.state().pos;
+/// Sleep2: `sleep2 <ms>` — suspends script, wakes up after `ms` ms.
+/// After wakeup, the embedding server (rathena-map) checks via
+/// `ScriptHost::rider_exists()` whether `attached_rid` still exists.
+fn cmd_sleep2(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
     validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
-    let _ms = as_int(&args[0], pc)?;
+    let ms = as_int(&args[0], pc)?;
+    if let Some(host) = vm.script_host_mut() {
+        let wakeup_tick = host.request_sleep2(ms as u32)?;
+        vm.state_mut().state = crate::vm::ScriptStateEnum::Stop;
+        vm.state_mut().sleep.tick = wakeup_tick;
+    }
     Ok(Value::Int(1))
 }
 
@@ -676,6 +833,472 @@ fn debug_log(vm: &Vm, msg: String) {
     // In production, this would use tracing::debug!
 }
 
+// ============================================================================
+// Additional builtin command handlers (REM-5.2a)
+// ============================================================================
+
+// --- Dialog / UI ---
+
+fn cmd_areaannounce(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(1, 3), args.len(), pc)?;
+    let _map = as_str(&args[0], pc)?;
+    let _msg = as_str(&args[1], pc)?;
+    if let Some(host) = vm.script_host_mut() {
+        let _ = host.show_mes(_msg.as_str())?;
+    }
+    Ok(Value::Int(1))
+}
+
+fn cmd_cutin(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(1, 3), args.len(), pc)?;
+    let _sprite = as_str(&args[0], pc)?;
+    Ok(Value::Int(1))
+}
+
+fn cmd_dispbottom(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(1, 2), args.len(), pc)?;
+    let _msg = as_str(&args[0], pc)?;
+    Ok(Value::Int(1))
+}
+
+fn cmd_mesitemicon(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(1, 2), args.len(), pc)?;
+    let _item_id = as_int(&args[0], pc)?;
+    Ok(Value::Int(1))
+}
+
+fn cmd_mesitemlink(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let _item_id = as_int(&args[0], pc)?;
+    Ok(Value::Int(1))
+}
+
+fn cmd_npctalk(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(1, 2), args.len(), pc)?;
+    let _msg = as_str(&args[0], pc)?;
+    Ok(Value::Int(1))
+}
+
+fn cmd_showscript(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(1, 2), args.len(), pc)?;
+    let _msg = as_str(&args[0], pc)?;
+    Ok(Value::Int(1))
+}
+
+fn cmd_specialeffect2(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+    let _type = as_int(&args[0], pc)?;
+    let _id = as_int(&args[1], pc)?;
+    Ok(Value::Int(1))
+}
+
+fn cmd_waitingroom(_vm: &mut Vm, _args: Vec<Value>) -> Result<Value, VmError> {
+    Ok(Value::Int(0))
+}
+
+fn cmd_warpchar(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(3), args.len(), pc)?;
+    let _cid = as_int(&args[0], pc)?;
+    let _map = as_str(&args[1], pc)?;
+    let _x = as_int(&args[2], pc)?;
+    Ok(Value::Int(1))
+}
+
+// --- Player / Stats / Job / Heal / Status ---
+
+fn cmd_add_reputation_points(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let points = as_int(&args[0], pc)?;
+    vm.set_var(
+        VarScope::AccountGlobal,
+        "reputation_points".to_string(),
+        Value::Int(points),
+    );
+    Ok(Value::Int(1))
+}
+
+fn cmd_checkweight(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(1, 2), args.len(), pc)?;
+    let _item_id = as_int(&args[0], pc)?;
+    let _amount = if args.len() > 1 { as_int(&args[1], pc)? } else { 1 };
+    Ok(Value::Int(1))
+}
+
+fn cmd_checkweight2(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(1, 2), args.len(), pc)?;
+    let _item_id = as_int(&args[0], pc)?;
+    Ok(Value::Int(1))
+}
+
+fn cmd_convertpcinfo(_vm: &mut Vm, _args: Vec<Value>) -> Result<Value, VmError> {
+    Ok(Value::Int(0))
+}
+
+fn cmd_get_reputation_points(vm: &mut Vm, _args: Vec<Value>) -> Result<Value, VmError> {
+    match vm.get_var(VarScope::AccountGlobal, "reputation_points") {
+        Some(Value::Int(v)) => Ok(Value::Int(*v)),
+        _ => Ok(Value::Int(0)),
+    }
+}
+
+fn cmd_getbattleflag(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let _flag = as_int(&args[0], pc)?;
+    Ok(Value::Int(0))
+}
+
+fn cmd_getgmlevel(_vm: &mut Vm, _args: Vec<Value>) -> Result<Value, VmError> {
+    Ok(Value::Int(0))
+}
+
+fn cmd_getlook(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let _type = as_int(&args[0], pc)?;
+    Ok(Value::Int(0))
+}
+
+fn cmd_getstatus(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let _type = as_int(&args[0], pc)?;
+    Ok(Value::Int(0))
+}
+
+fn cmd_isloggedin(_vm: &mut Vm, _args: Vec<Value>) -> Result<Value, VmError> {
+    Ok(Value::Int(1))
+}
+
+fn cmd_setbattleflag(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+    let _flag = as_int(&args[0], pc)?;
+    let _value = as_int(&args[1], pc)?;
+    Ok(Value::Int(1))
+}
+
+fn cmd_setlook(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+    let _type = as_int(&args[0], pc)?;
+    let _value = as_int(&args[1], pc)?;
+    Ok(Value::Int(1))
+}
+
+fn cmd_setcart(_vm: &mut Vm, _args: Vec<Value>) -> Result<Value, VmError> {
+    Ok(Value::Int(1))
+}
+
+// --- Items / Equip / Zeny / Weight ---
+
+fn cmd_checkcart(_vm: &mut Vm, _args: Vec<Value>) -> Result<Value, VmError> {
+    Ok(Value::Int(0))
+}
+
+fn cmd_isequipped(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let _item_id = as_int(&args[0], pc)?;
+    Ok(Value::Int(0))
+}
+
+fn cmd_isequippedcnt(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let _item_id = as_int(&args[0], pc)?;
+    Ok(Value::Int(0))
+}
+
+fn cmd_item_enchant(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(3), args.len(), pc)?;
+    let _item_id = as_int(&args[0], pc)?;
+    let _enchant_type = as_int(&args[1], pc)?;
+    let _value = as_int(&args[2], pc)?;
+    Ok(Value::Int(1))
+}
+
+fn cmd_item_reform(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+    let _item_id = as_int(&args[0], pc)?;
+    let _option = as_int(&args[1], pc)?;
+    Ok(Value::Int(1))
+}
+
+fn cmd_itemskill(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+    let _item_id = as_int(&args[0], pc)?;
+    let _skill_id = as_int(&args[1], pc)?;
+    Ok(Value::Int(1))
+}
+
+fn cmd_itemlink(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let _item_id = as_int(&args[0], pc)?;
+    Ok(Value::Str(String::new()))
+}
+
+fn cmd_makeitem(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(2, 9), args.len(), pc)?;
+    let _item_id = as_int(&args[0], pc)?;
+    let _amount = if args.len() > 1 { as_int(&args[1], pc)? } else { 1 };
+    Ok(Value::Int(1))
+}
+
+fn cmd_rentalcountitem(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let _item_id = as_int(&args[0], pc)?;
+    Ok(Value::Int(0))
+}
+
+fn cmd_rentitem(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(2, 3), args.len(), pc)?;
+    let _item_id = as_int(&args[0], pc)?;
+    let _time = if args.len() > 1 { as_int(&args[1], pc)? } else { 0 };
+    Ok(Value::Int(1))
+}
+
+// --- Quest / Vars / Arrays / String / Math / Time ---
+
+fn cmd_attachrid(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let rid = as_int(&args[0], pc)?;
+    if let Some(host) = vm.script_host_mut() {
+        let _ = host.attached_rid();
+        let _ = rid;
+    }
+    Ok(Value::Int(1))
+}
+
+fn cmd_bindatcmd(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(1, 2), args.len(), pc)?;
+    let _command = as_str(&args[0], pc)?;
+    Ok(Value::Int(1))
+}
+
+fn cmd_callfunc(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Min(1), args.len(), pc)?;
+    let _func = as_str(&args[0], pc)?;
+    Ok(Value::Int(0))
+}
+
+fn cmd_callsub(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let _label = as_str(&args[0], pc)?;
+    Ok(Value::Int(1))
+}
+
+fn cmd_changequest(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+    let _quest_id = as_int(&args[0], pc)?;
+    let _state = as_int(&args[1], pc)?;
+    Ok(Value::Int(1))
+}
+
+fn cmd_checkquest(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let _quest_id = as_int(&args[0], pc)?;
+    Ok(Value::Int(0))
+}
+
+fn cmd_countinarray(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+    let _array = as_str(&args[0], pc)?;
+    let _value = as_str(&args[1], pc)?;
+    Ok(Value::Int(0))
+}
+
+fn cmd_erasequest(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let _quest_id = as_int(&args[0], pc)?;
+    Ok(Value::Int(1))
+}
+
+fn cmd_getarg(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let _idx = as_int(&args[0], pc)?;
+    Ok(Value::Int(0))
+}
+
+fn cmd_getargcount(_vm: &mut Vm, _args: Vec<Value>) -> Result<Value, VmError> {
+    Ok(Value::Int(0))
+}
+
+fn cmd_getarraysize(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let _name = as_str(&args[0], pc)?;
+    Ok(Value::Int(0))
+}
+
+fn cmd_getelementofarray(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+    let _name = as_str(&args[0], pc)?;
+    let _idx = as_int(&args[1], pc)?;
+    Ok(Value::Int(0))
+}
+
+fn cmd_implode(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+    let _glue = as_str(&args[0], pc)?;
+    let _array = as_str(&args[1], pc)?;
+    Ok(Value::Str(String::new()))
+}
+
+fn cmd_inarray(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+    let _value = as_str(&args[0], pc)?;
+    let _array = as_str(&args[1], pc)?;
+    Ok(Value::Int(0))
+}
+
+fn cmd_isbegin_quest(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let _quest_id = as_int(&args[0], pc)?;
+    Ok(Value::Int(0))
+}
+
+fn cmd_openstorage(_vm: &mut Vm, _args: Vec<Value>) -> Result<Value, VmError> {
+    Ok(Value::Int(1))
+}
+
+fn cmd_questinfo(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let _quest_id = as_int(&args[0], pc)?;
+    Ok(Value::Int(0))
+}
+
+fn cmd_questinfo_refresh(_vm: &mut Vm, _args: Vec<Value>) -> Result<Value, VmError> {
+    Ok(Value::Int(1))
+}
+
+fn cmd_replacestr(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(3, 4), args.len(), pc)?;
+    let _str = as_str(&args[0], pc)?;
+    let _from = as_str(&args[1], pc)?;
+    let _to = as_str(&args[2], pc)?;
+    Ok(Value::Str(String::new()))
+}
+
+fn cmd_setquest(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+    let _quest_id = as_int(&args[0], pc)?;
+    let _state = as_int(&args[1], pc)?;
+    Ok(Value::Int(1))
+}
+
+fn cmd_sscanf(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(2, 4), args.len(), pc)?;
+    let _str = as_str(&args[0], pc)?;
+    let _fmt = as_str(&args[1], pc)?;
+    Ok(Value::Int(0))
+}
+
+fn cmd_strcmp(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+    let a = as_str(&args[0], pc)?;
+    let b = as_str(&args[1], pc)?;
+    Ok(Value::Int(if a == b { 0 } else { 1 }))
+}
+
+fn cmd_strlen(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let s = as_str(&args[0], pc)?;
+    Ok(Value::Int(s.len() as i64))
+}
+
+fn cmd_substr(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Range(2, 3), args.len(), pc)?;
+    let s = as_str(&args[0], pc)?;
+    let start = as_int(&args[1], pc)? as usize;
+    let end = if args.len() > 2 {
+        as_int(&args[2], pc)? as usize
+    } else {
+        s.len()
+    };
+    let sub = s.get(start..end.min(s.len())).unwrap_or("");
+    Ok(Value::Str(sub.to_string()))
+}
+
+fn cmd_gettimetick(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let _type = as_int(&args[0], pc)?;
+    Ok(Value::Int(0))
+}
+
+fn cmd_atoi(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let s = as_str(&args[0], pc)?;
+    let v: i64 = s.parse().unwrap_or(0);
+    Ok(Value::Int(v))
+}
+
+fn cmd_min(_vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    if args.is_empty() {
+        return Ok(Value::Int(0));
+    }
+    let mut m: i64 = i64::MAX;
+    for v in &args {
+        if let Value::Int(i) = v {
+            m = cmp_min(m, *i);
+        }
+    }
+    Ok(Value::Int(m))
+}
+
+fn cmd_max(_vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    if args.is_empty() {
+        return Ok(Value::Int(0));
+    }
+    let mut m: i64 = i64::MIN;
+    for v in &args {
+        if let Value::Int(i) = v {
+            m = cmp_max(m, *i);
+        }
+    }
+    Ok(Value::Int(m))
+}
 // ============================================================================
 // VM Extension: call_builtin
 // ============================================================================

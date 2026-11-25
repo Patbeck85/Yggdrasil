@@ -253,7 +253,7 @@ impl Lexer {
         let start = self.token_start;
         let mut s = String::new();
         while let Some(c) = self.peek() {
-            if c.is_alphanumeric() || c == '_' {
+            if c.is_alphanumeric() || c == '_' || c == '#' {
                 s.push(c);
                 self.consume();
             } else {

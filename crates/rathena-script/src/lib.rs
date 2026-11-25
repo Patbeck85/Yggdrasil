@@ -23,10 +23,13 @@ pub mod ast;
 pub mod builtin_commands;
 pub mod lexer;
 pub mod parser;
+pub mod script_host;
 pub mod vm;
 
 // Re-export key types for convenience
-pub use ast::{BinOp, Expr, Script, ScriptError, SourcePos, Span, Stmt, SwitchCase, UnaryOp, VarScope, Variable};
+pub use ast::{
+    BinOp, Expr, Script, ScriptError, SourcePos, Span, Stmt, SwitchCase, TopLevel, UnaryOp, VarScope, Variable,
+};
 pub use builtin_commands::{ArgCount, BuiltinCommand, BuiltinCommands};
 pub use lexer::{Lexer, Token, TokenKind};
 pub use parser::Parser;
