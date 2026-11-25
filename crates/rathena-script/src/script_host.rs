@@ -552,6 +552,18 @@ pub struct EnableWaitingRoomEventParams {
     pub waiting_room_id: i32,
 }
 
+/// Parameters for `areapercentheal`.
+#[derive(Debug, Clone)]
+pub struct AreaPercentHealParams {
+    pub map: String,
+    pub x1: i32,
+    pub y1: i32,
+    pub x2: i32,
+    pub y2: i32,
+    pub percent: i32,
+    pub hp_or_sp: i32,
+}
+
 /// Host interface for the coroutine VM.
 /// The VM calls into this trait at suspend/resume points (mes, next, close,
 /// close2, menu, select, prompt, input, sleep2, progressbar) and for SQL
@@ -1474,6 +1486,51 @@ pub trait ScriptHost {
     fn enable_waiting_room_event(&mut self, _params: EnableWaitingRoomEventParams) -> ScriptHostResult<i32> {
         Err(ScriptHostError::NotSupported("enable_waiting_room_event".to_string()))
     }
+
+    /// Set the riding/mount state of the attached character (`setriding`).
+    fn set_riding(&mut self, _riding: i32) -> ScriptHostResult<()> {
+        Err(ScriptHostError::NotSupported("set_riding".to_string()))
+    }
+
+    /// Heal all players on a rectangular map area (`areapercentheal`).
+    fn area_percent_heal(&mut self, _params: AreaPercentHealParams) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("area_percent_heal".to_string()))
+    }
+
+    /// Open the enchantment grade UI (`enchantgradeui`).
+    fn enchant_grade_ui(&mut self, _item_id: i32) -> ScriptHostResult<()> {
+        Err(ScriptHostError::NotSupported("enchant_grade_ui".to_string()))
+    }
+
+    /// Check whether a guild has a permission (`guild_has_permission`).
+    fn guild_has_permission(&mut self, _guild_id: i32, _permission: i32) -> ScriptHostResult<bool> {
+        Err(ScriptHostError::NotSupported("guild_has_permission".to_string()))
+    }
+
+    /// Check whether a party is inside an instance (`instance_check_party`).
+    fn instance_check_party(&mut self, _instance_id: i32) -> ScriptHostResult<bool> {
+        Err(ScriptHostError::NotSupported("instance_check_party".to_string()))
+    }
+
+    /// Get live information about an instance (`instance_live_info`).
+    fn instance_live_info(&mut self, _instance_id: i32) -> ScriptHostResult<String> {
+        Err(ScriptHostError::NotSupported("instance_live_info".to_string()))
+    }
+
+    /// Marriage-related action (`marriage`).
+    fn marriage(&mut self, _cid: u32) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("marriage".to_string()))
+    }
+
+    /// Get the name of a guild (`getguildname`).
+    fn get_guild_name(&mut self, _guild_id: i32) -> ScriptHostResult<String> {
+        Err(ScriptHostError::NotSupported("get_guild_name".to_string()))
+    }
+
+    /// Get the respawn map of a guild (`maprespawnguildid`).
+    fn map_respawn_guild_id(&mut self, _guild_id: i32) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("map_respawn_guild_id".to_string()))
+    }
 }
 
 /// Blanket implementation so any `T: ScriptHost` can be used where
@@ -1904,5 +1961,32 @@ impl<T: ScriptHost + ?Sized> ScriptHost for &mut T {
     }
     fn enable_waiting_room_event(&mut self, _params: EnableWaitingRoomEventParams) -> ScriptHostResult<i32> {
         (**self).enable_waiting_room_event(_params)
+    }
+    fn set_riding(&mut self, _riding: i32) -> ScriptHostResult<()> {
+        (**self).set_riding(_riding)
+    }
+    fn area_percent_heal(&mut self, _params: AreaPercentHealParams) -> ScriptHostResult<i32> {
+        (**self).area_percent_heal(_params)
+    }
+    fn enchant_grade_ui(&mut self, _item_id: i32) -> ScriptHostResult<()> {
+        (**self).enchant_grade_ui(_item_id)
+    }
+    fn guild_has_permission(&mut self, _guild_id: i32, _permission: i32) -> ScriptHostResult<bool> {
+        (**self).guild_has_permission(_guild_id, _permission)
+    }
+    fn instance_check_party(&mut self, _instance_id: i32) -> ScriptHostResult<bool> {
+        (**self).instance_check_party(_instance_id)
+    }
+    fn instance_live_info(&mut self, _instance_id: i32) -> ScriptHostResult<String> {
+        (**self).instance_live_info(_instance_id)
+    }
+    fn marriage(&mut self, _cid: u32) -> ScriptHostResult<i32> {
+        (**self).marriage(_cid)
+    }
+    fn get_guild_name(&mut self, _guild_id: i32) -> ScriptHostResult<String> {
+        (**self).get_guild_name(_guild_id)
+    }
+    fn map_respawn_guild_id(&mut self, _guild_id: i32) -> ScriptHostResult<i32> {
+        (**self).map_respawn_guild_id(_guild_id)
     }
 }

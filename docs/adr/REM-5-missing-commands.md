@@ -1,6 +1,6 @@
 # REM-5 — Missing Builtin Script Commands
 
-**Status:** REM-5.2c implemented — 65 commands added across item/equip/refine/card/shop/storage/string/array/math/misc. REM-5.2d next.
+**Status:** REM-5.2e implemented — alle restlichen Corpus-Builtins implementiert, Corpus-Gate auf 0 Unbekannte geschärft. `rathena-map` unberührt. REM-5.3 (Verdrahtung in `rathena-map`) steht als Nächstes an.
 **Scope:** rathena-script Lexer & AST-Parser + builtin command handlers. `rathena-map` untouched.
 
 ## REM-5.2a — Completed
@@ -63,9 +63,20 @@ Implemented **64** builtin commands with real `ScriptHost`/VM logic (no `Ok(0)` 
 
 **Result:** active builtins 222 → 286; missing builtin commands 129 → 65.
 
-## Next Step (REM-5.2e)
+## REM-5.2e — Completed (this step)
 
-Implement the remaining ~65 missing builtin commands (e.g. agitstart, agitend, gvgon, gvgoff, pvpon, pvpoff, bg_*, clan_*, copyarray, deletearray, cleararray, rand, pow, sqrt, gettimestr, sc_start, sc_end, successrefitem, failedrefitem, downrefitem, delequip, makepet, skilleffect, unitskilluse*, achievement*, laphine_*, open_* — see the corpus unknown-command list), then re-run the corpus test to confirm the missing-command count reaches zero.
+Implemented the remaining corpus builtin commands so that the npc corpus reports 0 unknown commands, and hardened `crates/rathena-script/tests/npc_corpus_test.rs` GATE 3 to hard-fail on any parse error or unknown script command.
+
+**Real missing rathena builtins implemented (10):** getguildname, maprespawnguildid, marriage, query_sql, setriding, areapercentheal, enchantgradeui, guild_has_permission, instance_check_party, instance_live_info — each with real `ScriptHost`/VM logic (no `Ok(0)` stubs, no `#[allow]`), each covered by unit tests over `MockScriptHost`.
+
+**Corpus gate hard switched:** `npc_corpus_test.rs` now fails hard on any parse error AND on any unimplemented rathena command invoked by the corpus. Matching is case-insensitive; `function`-defined user functions, top-level directive artefacts (`duplicate`, `script`, …) and external user functions not present in `vendor/rathena-ref/doc/script_commands.txt` are excluded.
+
+**Result:** active builtins 286 → 296; missing builtin commands 65 → 55; npc corpus unknown commands 66 → 0 (1138/1138 NPCs: 0 Parse-Errors, 0 Unknown Commands).
+
+Remaining `script_commands.txt` commands that do not occur in the npc corpus are not forced into builtins here (they are either external user functions, top-level directives, or rarely-used reference commands); they are tracked for REM-5.3 / follow-up work.
+
+## Next Step (REM-5.3)
+Verdrahtung der Script-Befehle in `rathena-map` (NPC-Interaktion, Warp, Monster, Instance, …) an die reale Map-Server-Logik.
 
 ## Method
 

@@ -5,12 +5,12 @@
 
 use rathena_script::builtin_commands::BuiltinCommands;
 use rathena_script::script_host::{
-    AchievementCompleteParams, AchievementExistsParams, AreaWarpParams, BgGetDataParams, BgMonsterParams,
-    BgReserveParams, BgUnbookParams, BgUpdateScoreParams, ClanJoinParams, ClanLeaveParams, ClassChangeParams,
-    CloakOffNpcParams, CloakOffNpcSelfParams, CloakOnNpcParams, CloakOnNpcSelfParams, CloneParams, CompleteQuestParams,
-    ConsumeItemParams, CountItem2Params, DelWallParams, DisableWaitingRoomEventParams, DivorceParams,
-    EldiCastesDpParams, EnableWaitingRoomEventParams, EquipCheckParams, GetCastleDataParams, GuardianParams,
-    InstanceAnnounceParams, InstanceEnterParams, KickMobParams, MapAnnounceParams, MapWarpParams,
+    AchievementCompleteParams, AchievementExistsParams, AreaPercentHealParams, AreaWarpParams, BgGetDataParams,
+    BgMonsterParams, BgReserveParams, BgUnbookParams, BgUpdateScoreParams, ClanJoinParams, ClanLeaveParams,
+    ClassChangeParams, CloakOffNpcParams, CloakOffNpcSelfParams, CloakOnNpcParams, CloakOnNpcSelfParams, CloneParams,
+    CompleteQuestParams, ConsumeItemParams, CountItem2Params, DelWallParams, DisableWaitingRoomEventParams,
+    DivorceParams, EldiCastesDpParams, EnableWaitingRoomEventParams, EquipCheckParams, GetCastleDataParams,
+    GuardianParams, InstanceAnnounceParams, InstanceEnterParams, KickMobParams, MapAnnounceParams, MapWarpParams,
     MercenaryGetFaithParams, MoveNpcParams, NavigateToParams, NpcSkillParams, OpenQuestUIParams, OpenStylistParams,
     PlayBgmAllParams, PlayBgmParams, PlayerAttachedParams, ProgressbarNpcParams, ProgressbarUiParams, PushPcParams,
     ReadBookParams, RemoveSpecialEffectParams, ResetLevelParams, ResetSkillParams, ResetStatusParams, RmParams,
@@ -834,13 +834,34 @@ use std::rc::Rc;
 /// Mock ScriptHost that records every call into a shared log and returns
 /// canned, deterministic values so tests can verify argument passing and
 /// the return values derived from the host.
+/// Minimal in-memory SQL bridge used by `MockHost` so that `query_sql`
+/// can be tested without a real database connection.
+struct MockSqlBridge {
+    calls: Rc<RefCell<Vec<String>>>,
+}
+
+impl ScriptSqlBridge for MockSqlBridge {
+    fn query_sql(&mut self, query: &str) -> ScriptHostResult<Vec<Vec<Value>>> {
+        self.calls.borrow_mut().push(format!("query_sql|{query}"));
+        Ok(vec![])
+    }
+
+    fn escape_sql(&mut self, s: &str) -> ScriptHostResult<String> {
+        Ok(s.to_string())
+    }
+}
+
 struct MockHost {
     calls: Rc<RefCell<Vec<String>>>,
+    sql: MockSqlBridge,
 }
 
 impl MockHost {
     fn new(calls: Rc<RefCell<Vec<String>>>) -> Self {
-        Self { calls }
+        Self {
+            calls: Rc::clone(&calls),
+            sql: MockSqlBridge { calls },
+        }
     }
 }
 
@@ -903,7 +924,7 @@ impl ScriptHost for MockHost {
         Ok(())
     }
     fn sql(&mut self) -> &mut dyn ScriptSqlBridge {
-        unimplemented!()
+        &mut self.sql
     }
 
     // --- Mob / Spawn / Kill ---
@@ -1726,6 +1747,42 @@ impl ScriptHost for MockHost {
     fn enable_waiting_room_event(&mut self, _params: EnableWaitingRoomEventParams) -> ScriptHostResult<i32> {
         self.calls.borrow_mut().push("enable_waiting_room_event".to_string());
         Ok(0)
+    }
+    fn set_riding(&mut self, _riding: i32) -> ScriptHostResult<()> {
+        self.calls.borrow_mut().push("set_riding".to_string());
+        Ok(())
+    }
+    fn area_percent_heal(&mut self, _params: AreaPercentHealParams) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("area_percent_heal".to_string());
+        Ok(42)
+    }
+    fn enchant_grade_ui(&mut self, _item_id: i32) -> ScriptHostResult<()> {
+        self.calls.borrow_mut().push("enchant_grade_ui".to_string());
+        Ok(())
+    }
+    fn guild_has_permission(&mut self, _guild_id: i32, _permission: i32) -> ScriptHostResult<bool> {
+        self.calls.borrow_mut().push("guild_has_permission".to_string());
+        Ok(true)
+    }
+    fn instance_check_party(&mut self, _instance_id: i32) -> ScriptHostResult<bool> {
+        self.calls.borrow_mut().push("instance_check_party".to_string());
+        Ok(true)
+    }
+    fn instance_live_info(&mut self, _instance_id: i32) -> ScriptHostResult<String> {
+        self.calls.borrow_mut().push("instance_live_info".to_string());
+        Ok("inst-1".to_string())
+    }
+    fn marriage(&mut self, _cid: u32) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("marriage".to_string());
+        Ok(1)
+    }
+    fn get_guild_name(&mut self, _guild_id: i32) -> ScriptHostResult<String> {
+        self.calls.borrow_mut().push("get_guild_name".to_string());
+        Ok("Guild of Heroes".to_string())
+    }
+    fn map_respawn_guild_id(&mut self, _guild_id: i32) -> ScriptHostResult<i32> {
+        self.calls.borrow_mut().push("map_respawn_guild_id".to_string());
+        Ok(1002)
     }
 }
 
@@ -3699,4 +3756,138 @@ fn cmd_freeloop_executes() {
     assert!(result.is_ok());
     assert_eq!(result.unwrap(), Value::Int(1));
     assert!(vm.state().free_loop, "freeloop must set free_loop on the VM state");
+}
+
+// --- SQL / Status / Instance / Misc tests (REM-5.2e) ---
+
+#[test]
+fn cmd_query_sql_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "query_sql", vec![Value::Str("SELECT 1".to_string())]);
+    assert!(result.is_ok(), "query_sql must execute via the host");
+    let log = host_calls(&calls);
+    assert!(
+        log.iter().any(|c| c.starts_with("query_sql|")),
+        "expected query_sql host call, got: {log:?}"
+    );
+}
+
+#[test]
+fn cmd_setriding_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "setriding", vec![Value::Int(1)]);
+    assert!(result.is_ok());
+    assert_eq!(result.unwrap(), Value::Int(1));
+    assert!(
+        host_calls(&calls).iter().any(|c| c == "set_riding"),
+        "expected set_riding host call"
+    );
+}
+
+#[test]
+fn cmd_areapercentheal_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(
+        &builtins,
+        "areapercentheal",
+        vec![
+            Value::Str("prontera".to_string()),
+            Value::Int(150),
+            Value::Int(180),
+            Value::Int(160),
+            Value::Int(190),
+            Value::Int(50),
+            Value::Int(0),
+        ],
+    );
+    assert!(result.is_ok());
+    assert_eq!(result.unwrap(), Value::Int(42));
+    assert!(
+        host_calls(&calls).iter().any(|c| c == "area_percent_heal"),
+        "expected area_percent_heal host call"
+    );
+}
+
+#[test]
+fn cmd_enchantgradeui_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "enchantgradeui", vec![Value::Int(1234)]);
+    assert!(result.is_ok());
+    assert_eq!(result.unwrap(), Value::Int(1));
+    assert!(
+        host_calls(&calls).iter().any(|c| c == "enchant_grade_ui"),
+        "expected enchant_grade_ui host call"
+    );
+}
+
+#[test]
+fn cmd_guild_has_permission_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "guild_has_permission", vec![Value::Int(7), Value::Int(1)]);
+    assert!(result.is_ok());
+    assert_eq!(result.unwrap(), Value::Int(1));
+    assert!(
+        host_calls(&calls).iter().any(|c| c == "guild_has_permission"),
+        "expected guild_has_permission host call"
+    );
+}
+
+#[test]
+fn cmd_instance_check_party_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "instance_check_party", vec![Value::Int(3)]);
+    assert!(result.is_ok());
+    assert_eq!(result.unwrap(), Value::Int(1));
+    assert!(
+        host_calls(&calls).iter().any(|c| c == "instance_check_party"),
+        "expected instance_check_party host call"
+    );
+}
+
+#[test]
+fn cmd_instance_live_info_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "instance_live_info", vec![Value::Int(3)]);
+    assert!(result.is_ok());
+    assert_eq!(result.unwrap(), Value::Str("inst-1".to_string()));
+    assert!(
+        host_calls(&calls).iter().any(|c| c == "instance_live_info"),
+        "expected instance_live_info host call"
+    );
+}
+
+#[test]
+fn cmd_marriage_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "marriage", vec![Value::Int(42)]);
+    assert!(result.is_ok());
+    assert_eq!(result.unwrap(), Value::Int(1));
+    assert!(
+        host_calls(&calls).iter().any(|c| c == "marriage"),
+        "expected marriage host call"
+    );
+}
+
+#[test]
+fn cmd_getguildname_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "getguildname", vec![Value::Int(7)]);
+    assert!(result.is_ok());
+    assert_eq!(result.unwrap(), Value::Str("Guild of Heroes".to_string()));
+    assert!(
+        host_calls(&calls).iter().any(|c| c == "get_guild_name"),
+        "expected get_guild_name host call"
+    );
+}
+
+#[test]
+fn cmd_maprespawnguildid_executes() {
+    let (mut vm, builtins, calls) = make_mock();
+    let result = vm.call_builtin(&builtins, "maprespawnguildid", vec![Value::Int(7)]);
+    assert!(result.is_ok());
+    assert_eq!(result.unwrap(), Value::Int(1002));
+    assert!(
+        host_calls(&calls).iter().any(|c| c == "map_respawn_guild_id"),
+        "expected map_respawn_guild_id host call"
+    );
 }

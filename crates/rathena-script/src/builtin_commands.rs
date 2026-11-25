@@ -66,8 +66,8 @@ use crate::script_host::VipStatusParams;
 use crate::script_host::WaitingRoomToBgParams;
 use crate::script_host::WoeTimerParams;
 use crate::script_host::{
-    AreaWarpParams, CloneParams, CountItem2Params, InstanceAnnounceParams, InstanceEnterParams, MapAnnounceParams,
-    ScriptHost, SpawnMonsterParams,
+    AreaPercentHealParams, AreaWarpParams, CloneParams, CountItem2Params, InstanceAnnounceParams, InstanceEnterParams,
+    MapAnnounceParams, ScriptHost, SpawnMonsterParams,
 };
 
 use crate::vm::{Value, Vm, VmError};
@@ -662,6 +662,43 @@ impl BuiltinCommands {
             cmd_enablewaitingroomevent,
         );
 
+        // --- SQL / Status / Instance / Misc (REM-5.2e) ---
+        register(&mut commands, "query_sql", ArgCount::Exact(1), cmd_query_sql);
+        register(&mut commands, "setriding", ArgCount::Exact(1), cmd_setriding);
+        register(
+            &mut commands,
+            "areapercentheal",
+            ArgCount::Exact(7),
+            cmd_areapercentheal,
+        );
+        register(&mut commands, "enchantgradeui", ArgCount::Exact(1), cmd_enchantgradeui);
+        register(
+            &mut commands,
+            "guild_has_permission",
+            ArgCount::Exact(2),
+            cmd_guild_has_permission,
+        );
+        register(
+            &mut commands,
+            "instance_check_party",
+            ArgCount::Exact(1),
+            cmd_instance_check_party,
+        );
+        register(
+            &mut commands,
+            "instance_live_info",
+            ArgCount::Exact(1),
+            cmd_instance_live_info,
+        );
+        register(&mut commands, "marriage", ArgCount::Exact(1), cmd_marriage);
+        register(&mut commands, "getguildname", ArgCount::Exact(1), cmd_getguildname);
+        register(
+            &mut commands,
+            "maprespawnguildid",
+            ArgCount::Exact(1),
+            cmd_maprespawnguildid,
+        );
+
         Self { commands }
     }
 
@@ -673,6 +710,14 @@ impl BuiltinCommands {
     /// Check if a command exists.
     pub fn contains(&self, name: &str) -> bool {
         self.commands.contains_key(name)
+    }
+
+    /// Check if a command exists, case-insensitively.
+    /// rAthena scripts invoke commands case-insensitively, so the corpus gate
+    /// normalises both sides before comparing.
+    pub fn contains_ci(&self, name: &str) -> bool {
+        let wanted = name.to_lowercase();
+        self.commands.keys().any(|k| k.to_lowercase() == wanted)
     }
 
     /// Get the number of registered commands.
@@ -4015,6 +4060,146 @@ fn cmd_enablewaitingroomevent(vm: &mut Vm, args: Vec<Value>) -> Result<Value, Vm
     let host = require_host(vm, pc)?;
     let result = host.enable_waiting_room_event(EnableWaitingRoomEventParams { waiting_room_id })?;
     Ok(Value::Int(i64::from(result)))
+}
+
+/// query_sql. Executes a SQL query via `ScriptHost::sql().query_sql` and
+/// returns the number of result rows.
+fn cmd_query_sql(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+    let query = as_str(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?;
+
+    let host = require_host(vm, pc)?;
+    let rows = host.sql().query_sql(&query)?;
+    Ok(Value::Int(i64::try_from(rows.len()).unwrap_or(0)))
+}
+
+/// setriding. Sets the riding/mount state via `ScriptHost::set_riding`.
+fn cmd_setriding(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let riding = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    host.set_riding(riding)?;
+    Ok(Value::Int(1))
+}
+
+/// areapercentheal. Heals all players on a rectangular map area via
+/// `ScriptHost::area_percent_heal`.
+fn cmd_areapercentheal(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(7), args.len(), pc)?;
+
+    let map = as_str(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?;
+    let x1 = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let y1 = i32::try_from(as_int(args.get(2).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let x2 = i32::try_from(as_int(args.get(3).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let y2 = i32::try_from(as_int(args.get(4).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let percent = i32::try_from(as_int(args.get(5).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let hp_or_sp = i32::try_from(as_int(args.get(6).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let params = AreaPercentHealParams {
+        map,
+        x1,
+        y1,
+        x2,
+        y2,
+        percent,
+        hp_or_sp,
+    };
+
+    let host = require_host(vm, pc)?;
+    let healed = host.area_percent_heal(params)?;
+    Ok(Value::Int(i64::from(healed)))
+}
+
+/// enchantgradeui. Opens the enchantment grade UI via `ScriptHost::enchant_grade_ui`.
+fn cmd_enchantgradeui(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let item_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    host.enchant_grade_ui(item_id)?;
+    Ok(Value::Int(1))
+}
+
+/// guild_has_permission. Checks a guild permission via `ScriptHost::guild_has_permission`.
+fn cmd_guild_has_permission(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+
+    let guild_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let permission = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let allowed = host.guild_has_permission(guild_id, permission)?;
+    Ok(Value::Int(i64::from(allowed)))
+}
+
+/// instance_check_party. Checks whether a party is in an instance via
+/// `ScriptHost::instance_check_party`.
+fn cmd_instance_check_party(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let instance_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let in_instance = host.instance_check_party(instance_id)?;
+    Ok(Value::Int(i64::from(in_instance)))
+}
+
+/// instance_live_info. Gets live instance information via `ScriptHost::instance_live_info`.
+fn cmd_instance_live_info(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let instance_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let info = host.instance_live_info(instance_id)?;
+    Ok(Value::Str(info))
+}
+
+/// marriage. Performs a marriage-related action via `ScriptHost::marriage`.
+fn cmd_marriage(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let cid = u32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let result = host.marriage(cid)?;
+    Ok(Value::Int(i64::from(result)))
+}
+
+/// getguildname. Resolves a guild name via `ScriptHost::get_guild_name`.
+fn cmd_getguildname(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let guild_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let name = host.get_guild_name(guild_id)?;
+    Ok(Value::Str(name))
+}
+
+/// maprespawnguildid. Resolves a guild's respawn map via
+/// `ScriptHost::map_respawn_guild_id`.
+fn cmd_maprespawnguildid(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
+
+    let guild_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+
+    let host = require_host(vm, pc)?;
+    let map_id = host.map_respawn_guild_id(guild_id)?;
+    Ok(Value::Int(i64::from(map_id)))
 }
 
 // ============================================================================

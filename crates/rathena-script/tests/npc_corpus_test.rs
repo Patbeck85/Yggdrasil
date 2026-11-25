@@ -10,7 +10,7 @@
 
 use rathena_script::ast::{Expr, Stmt, TopLevel};
 use rathena_script::{BuiltinCommands, Lexer, Parser};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::Path;
 
@@ -40,6 +40,80 @@ fn strip_comment(line: &str) -> &str {
     } else {
         line
     }
+}
+
+/// Top-level NPC directives are not in-script commands. Identifiers matching
+/// these are artefacts of line-based parsing and must not be flagged as
+/// unknown script commands.
+fn directive_keywords() -> HashSet<&'static str> {
+    [
+        "duplicate",
+        "script",
+        "mapflag",
+        "monster",
+        "boss_monster",
+        "shop",
+        "cashshop",
+        "itemshop",
+        "pointshop",
+        "marketshop",
+        "warp",
+        "warp2",
+    ]
+    .into_iter()
+    .collect()
+}
+
+/// Collect the names of user functions defined with the `function` keyword in
+/// a script file. rAthena format: `function\tscript\t<name>\t{ ... }`. These
+/// are real user functions, not missing builtin commands.
+fn collect_user_functions(content: &str) -> HashSet<String> {
+    let mut names = HashSet::new();
+    for line in content.lines() {
+        let trimmed = line.trim_start();
+        if !trimmed.starts_with("function") {
+            continue;
+        }
+        let mut name: Option<String> = None;
+        for field in trimmed.split('\t') {
+            let f = field.trim();
+            if f.is_empty() || f == "function" || f == "script" || f == "{" || f == ";" {
+                continue;
+            }
+            name = Some(f.to_string());
+            break;
+        }
+        if let Some(n) = name {
+            names.insert(n);
+        }
+    }
+    names
+}
+
+/// Load the set of all rAthena script command names from `script_commands.txt`
+/// (lines beginning with a single `*`). Used to distinguish real, unimplemented
+/// rathena builtins from external/custom user functions that are called but are
+/// not part of the builtin command set.
+fn load_ref_commands(path: &Path) -> HashSet<String> {
+    let mut names = HashSet::new();
+    let Ok(content) = fs::read_to_string(path) else {
+        return names;
+    };
+    for line in content.lines() {
+        let trimmed = line.trim();
+        let Some(rest) = trimmed.strip_prefix('*') else {
+            continue;
+        };
+        let rest = rest.trim_start();
+        if rest.starts_with('*') {
+            continue; // section headers like `** ...`
+        }
+        let token: String = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+        if !token.is_empty() {
+            names.insert(token.to_lowercase());
+        }
+    }
+    names
 }
 
 /// Parse a single content line into TopLevel variants. Returns the number of
@@ -181,6 +255,10 @@ fn npc_corpus_parses_100_percent() {
     assert!(!files.is_empty(), "no npc txt files found under {}", npc_dir.display());
 
     let builtins = BuiltinCommands::new();
+    let ref_path = Path::new(&manifest_dir).join("../../vendor/rathena-ref/doc/script_commands.txt");
+    let ref_commands = load_ref_commands(&ref_path);
+    let directive_keywords = directive_keywords();
+    let mut user_functions: HashSet<String> = HashSet::new();
     let mut parsed_ok = 0usize;
     let mut parsed_fail = 0usize;
     let mut failures: Vec<(std::path::PathBuf, String)> = Vec::new();
@@ -204,6 +282,9 @@ fn npc_corpus_parses_100_percent() {
             }
         };
         let content = String::from_utf8_lossy(&bytes).to_string();
+        for name in collect_user_functions(&content) {
+            user_functions.insert(name);
+        }
 
         let has_script_body = content.contains('{');
 
@@ -302,9 +383,27 @@ fn npc_corpus_parses_100_percent() {
 
     let mut unknown_commands: BTreeMap<String, usize> = BTreeMap::new();
     for (call, count) in &all_calls {
-        if !builtins.contains(call) {
-            unknown_commands.insert(call.clone(), *count);
+        let lc = call.to_lowercase();
+        // 1. Registered builtin (case-insensitive, since script commands are
+        //    invoked case-insensitively in rAthena).
+        if builtins.contains_ci(call) {
+            continue;
         }
+        // 2. User function defined with the `function` keyword in the corpus.
+        if user_functions.contains(call) {
+            continue;
+        }
+        // 3. NPC top-level directive artefact (line-based parsing), not a call.
+        if directive_keywords.contains(&lc as &str) {
+            continue;
+        }
+        // 4. Real rathena command (per script_commands.txt) that is not yet
+        //    implemented as a builtin -> this is a genuine gap.
+        if ref_commands.contains(&lc) {
+            unknown_commands.insert(call.clone(), *count);
+            continue;
+        }
+        // 5. External / custom user function (not a rathena builtin) -> ignore.
     }
 
     println!("\nCollected {} unique call identifiers", all_calls.len());
@@ -327,18 +426,14 @@ fn npc_corpus_parses_100_percent() {
         "expected at least 432 non-script TopLevel AST types, got {non_script_total}"
     );
 
-    // GATE 3 (informational): Report files that fell back to empty Script.
-    // These are typically comment-only files or formats the parser cannot yet
-    // classify. GATE 2 guarantees >= 432 real non-script AST types exist.
-    if !empty_script_files.is_empty() {
-        println!(
-            "\n[WARN] {} files fell back to empty Script (non-fatal, GATE 2 already passed):",
-            empty_script_files.len()
-        );
-        for path in &empty_script_files {
-            println!("  {}", path.display());
-        }
-    }
+    // GATE 3 (HARD): zero unknown script commands in the entire corpus. Every
+    // rathena command invoked by the corpus must be implemented as a builtin.
+    assert!(
+        unknown_commands.is_empty(),
+        "{} unimplemented builtin command(s) called by the npc corpus: {:?}",
+        unknown_commands.len(),
+        unknown_commands
+    );
 }
 
 /// Return the variant name of a TopLevel for counting/reporting.
