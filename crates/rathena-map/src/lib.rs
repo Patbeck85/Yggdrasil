@@ -34,6 +34,7 @@ pub mod marketplace;
 pub mod mercenary_ai;
 pub mod mob_ai;
 pub mod navigation;
+pub mod npc_loader;
 pub mod pathfinding;
 pub mod pet_ai;
 pub mod player_entity;
@@ -41,6 +42,7 @@ pub mod player_manager;
 pub mod quest_system;
 pub mod regs;
 pub mod sc_data;
+pub mod script_host_impl;
 pub mod server;
 pub mod skill_factory;
 pub mod slot_map;
@@ -85,6 +87,7 @@ pub use mob_ai::{
     MobSkillState,
 };
 pub use navigation::{NavMode, NavState, NavigationService};
+pub use npc_loader::{MapflagEntry, MonsterEntry, NpcEntry, NpcLoader, WarpEntry};
 pub use pathfinding::{PathResult, Pathfinder};
 pub use pet_ai::{PetCatchFlag, PetController, PetData, PetHungerState, PetIntimacyLevel, PetItemType};
 pub use player_entity::{AbilityPoints, PlayerEntity, PlayerState, TraitStats, VipStatus};
@@ -98,6 +101,7 @@ pub use quest_system::{
 };
 pub use regs::{RegEntry, RegScope, RegValue, RegsManager};
 pub use sc_data::{ScData, ScDataManager, ScEntry, ScType};
+pub use script_host_impl::{MapScriptHost, NpcDialogBuffer, NpcDialogBufferRegistry};
 pub use skill_factory::{
     SkillCastType, SkillCondition, SkillDbEntry, SkillFactory, SkillInf, SkillInf2, SkillNk, SkillRequire,
     SkillRequireFlag, SkillRequireState, SkillUnit, SkillUnitFlag, SkillUnitGroup, Timerskill, MAX_SKILL_LEVEL,
