@@ -299,6 +299,11 @@ impl ScriptHost for MapScriptHost {
         let map_id = MapId(1);
         let mut gids = Vec::new();
         let amount = params.amount.max(1);
+
+        // Map aus WorldDirectory holen (muss bereits registriert sein)
+        let map = futures::executor::block_on(self.world.get_map(map_id))
+            .ok_or_else(|| ScriptHostError::NotSupported(format!("Map {:?} nicht registriert", map_id)))?;
+
         for _ in 0..amount {
             let gid = self.next_entity_id_internal();
             let mut actor = MapActor::new_mob(EntityId(gid), map_id, params.name.clone());
@@ -306,6 +311,7 @@ impl ScriptHost for MapScriptHost {
                 u16::try_from(params.x.clamp(0, i32::from(u16::MAX))).unwrap_or(0),
                 u16::try_from(params.y.clamp(0, i32::from(u16::MAX))).unwrap_or(0),
             ));
+            futures::executor::block_on(map.add_actor(actor));
             gids.push(gid);
         }
         Ok(gids)
@@ -1231,8 +1237,19 @@ mod tests {
     use rathena_script::script_host::SpawnMonsterParams;
 
     fn make_host() -> MapScriptHost {
+        let world = Arc::new(WorldDirectory::new());
+        // Map "prontera" (MapId 1) registrieren, damit spawn_monster die Map finden kann
+        futures::executor::block_on(world.register_map(crate::world_directory::MapConfig {
+            map_id: rathena_common::MapId(1),
+            name: "prontera".to_string(),
+            width: 100,
+            height: 100,
+            cell_size: 16,
+            pvp: false,
+            save_point: false,
+        }));
         MapScriptHost::new(
-            Arc::new(WorldDirectory::new()),
+            world,
             None,
             None,
             None,

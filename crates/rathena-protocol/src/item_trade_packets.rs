@@ -768,7 +768,7 @@ pub struct ZcItemFallEntryPacket {
 }
 
 impl ZcItemFallEntryPacket {
-    pub const PACKET_ID: u16 = 0x0148;
+    pub const PACKET_ID: u16 = 0x009E;
     pub const WIRE_SIZE: usize = 36;
 }
 
@@ -782,7 +782,7 @@ pub struct CzItemPickupPacket {
 }
 
 impl CzItemPickupPacket {
-    pub const PACKET_ID: u16 = 0x0149;
+    pub const PACKET_ID: u16 = 0x009F;
     pub const WIRE_SIZE: usize = 6;
 
     pub fn new(item_gid: u32) -> Self {
@@ -1002,8 +1002,8 @@ mod tests {
         assert_eq!(CzRodexGetAllPacket::PACKET_ID, 0x0145);
         assert_eq!(ZcRodexReceivePacket::PACKET_ID, 0x0146);
         assert_eq!(ZcItemEntryPacket::PACKET_ID, 0x0147);
-        assert_eq!(ZcItemFallEntryPacket::PACKET_ID, 0x0148);
-        assert_eq!(CzItemPickupPacket::PACKET_ID, 0x0149);
+        assert_eq!(ZcItemFallEntryPacket::PACKET_ID, 0x009E);
+        assert_eq!(CzItemPickupPacket::PACKET_ID, 0x009F);
         assert_eq!(ZcNotifyStoreEntryPacket::PACKET_ID, 0x014A);
         assert_eq!(ZcDisappearStoreEntryPacket::PACKET_ID, 0x014B);
         assert_eq!(ZcBroadcastPacket::PACKET_ID, 0x014C);

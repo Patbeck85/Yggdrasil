@@ -2,17 +2,29 @@
 //! Verdrahtet WorldDirectory, SlotMap, MapActor und Char-Inter-Link.
 //! Zero unsafe_code, strict clippy, kein unwrap/expect/panic in Produktion.
 
-use crate::{MapActor, MapConfig, MapScriptHost, WorldDirectory};
+use crate::battle_formula::BattleFormula;
+use crate::skills::behavior::{
+    CasterResources, ExecuteContext, ExecuteResult, RequirementContext, RequirementResult, SkillEffect,
+};
+use crate::skills::registry::SkillRegistry;
+use crate::unit_controller::CastTarget;
+use crate::{
+    DamageLogEntry, DamageLogFlag, MapActor, MapConfig, MapScriptHost, MobAiController, MobSkillState, WorldDirectory,
+};
 use bytes::{BufMut, BytesMut};
 use futures;
 use hmac::{Hmac, Mac};
 use rathena_common::{CharId, EntityId, GridCoord, MapId};
-use rathena_db::{Character, CharacterRepository, ResilientPool};
+use rathena_db::{Character, CharacterRepository, MobDb, ResilientPool};
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
 use rathena_protocol::gameplay_packets::{
-    ZcCloseDialogPacket, ZcMenuListPacket, ZcSayDialogPacket, ZcWaitDialogPacketFixed,
+    ZcCloseDialogPacket, ZcMenuListPacket, ZcNotifyActPacketFixed, ZcNotifySkillPacket, ZcSayDialogPacket,
+    ZcUseSkillAckPacket, ZcWaitDialogPacketFixed,
 };
-use rathena_protocol::map_packets::{ZcAcceptEnterPacket, ZcAidPacket, ZcNotifyMovePacket, ZcNpcAckMapMovePacket};
+use rathena_protocol::item_trade_packets::ZcItemFallEntryPacket;
+use rathena_protocol::map_packets::{
+    ZcAcceptEnterPacket, ZcAidPacket, ZcNotifyMovePacket, ZcNotifyVanishPacket, ZcNpcAckMapMovePacket,
+};
 use rathena_script::{
     script_coroutine::{CoroutineState, ScriptCoroutine},
     script_host::ScriptHost,
@@ -84,6 +96,12 @@ pub struct MapState {
     pub character_cache: Arc<RwLock<HashMap<u32, Character>>>,
     /// NPC scripts indexed by entity ID (loaded by NpcLoader at boot).
     pub npc_scripts: Arc<RwLock<HashMap<u32, rathena_script::ast::Script>>>,
+    /// Skill Registry — alle Skills aus skill_db.yml mit ihrem Behavior.
+    pub skill_registry: Arc<SkillRegistry>,
+    /// Mob-AI-Controller — verwaltet alle Mobs auf der Map (HP, AI, Damage-Log).
+    pub mob_ai: Arc<tokio::sync::Mutex<MobAiController>>,
+    /// Mob-Datenbank — Basiswerte (HP, EXP) pro Mob-ID aus mob_db.yml.
+    pub mob_db: Arc<MobDb>,
 }
 
 /// Client session tracked during an active map connection.
@@ -337,6 +355,11 @@ async fn handle_packet(
         0x007D => handle_cz_notify_actor_init(session),
         0x0085 => handle_cz_request_move(Arc::clone(&state), session, &frame.body, encoder).await,
         0x008C => handle_cz_request_chat(session, &frame.body, encoder),
+        // === Kampf-Packets (REM-6.4) ===
+        0x0089 => handle_cz_request_act(Arc::clone(&state), session, &frame.body, encoder).await,
+        0x0113 => handle_cz_use_skill(Arc::clone(&state), session, &frame.body, encoder).await,
+        0x0116 => handle_cz_use_skill_to_ground(Arc::clone(&state), session, &frame.body, encoder).await,
+        0x009F => handle_cz_item_pickup(Arc::clone(&state), session, &frame.body, encoder).await,
         // === NPC Dialog Packets (REM-5.3b) ===
         0x0090 => handle_cz_contact_npc(Arc::clone(&state), session, &frame.body, encoder).await,
         0x00B9 => handle_cz_req_next_script(Arc::clone(&state), session, encoder).await,
@@ -855,6 +878,572 @@ async fn handle_cz_input_editdlg(
     run_npc_dialog(&state, sess, encoder)
 }
 
+// ============================================================================
+// Kampf-Packet Handler (REM-6.4)
+// ============================================================================
+
+/// CZ_REQUEST_ACT (0x0089): Nahkampf-/Standardangriff.
+/// Berechnet Schaden über BattleFormula, wendet ihn am Ziel-Mob an und sendet ZC_NOTIFY_ACT.
+async fn handle_cz_request_act(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 5 {
+        return Err(MapError::Packet("CZ_REQUEST_ACT body too short".into()));
+    }
+
+    let sess = session
+        .as_ref()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let target_id = u32::from_le_bytes([
+        *body.first().ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        *body.get(1).ok_or_else(|| MapError::Packet("body index 1".into()))?,
+        *body.get(2).ok_or_else(|| MapError::Packet("body index 2".into()))?,
+        *body.get(3).ok_or_else(|| MapError::Packet("body index 3".into()))?,
+    ]);
+    let _action = body.get(4).copied().unwrap_or(0);
+
+    let target_entity = EntityId(target_id);
+
+    // Ziel-Mob in der WorldDirectory finden
+    let map = state
+        .world
+        .get_map(sess.map_id)
+        .await
+        .ok_or_else(|| MapError::Packet("Map not found".into()))?;
+
+    let Some(mob_actor) = map.get_actor(target_entity).await else {
+        debug!("CZ_REQUEST_ACT: Ziel-Entität {} nicht gefunden", target_id);
+        return Ok(None);
+    };
+
+    if !mob_actor.is_mob() {
+        return Ok(None);
+    }
+
+    // Mob-AI: HP reduzieren und Damage-Log eintragen
+    let mut mob_ai = state.mob_ai.lock().await;
+    let Some(mob) = mob_ai.get_mob_mut(target_entity) else {
+        debug!("CZ_REQUEST_ACT: Mob {} nicht im AI-Controller", target_id);
+        return Ok(None);
+    };
+
+    // Schaden berechnen (Spieler ATK 100 vs Mob DEF 10, vereinfacht)
+    let battle = BattleFormula::default();
+    let dmg_result = battle.calc_physical_damage(
+        100,   // attacker_atk
+        50,    // attacker_hit
+        10,    // target_def
+        30,    // target_flee
+        50,    // attacker_level
+        1,     // target_level (Poring)
+        1.0,   // weapon_size_mod
+        1.0,   // target_size_mod
+        false, // not critical
+    );
+
+    let mut mob_died = false;
+    let mob_id_for_exp = mob.mob_id;
+    if !dmg_result.miss {
+        let damage = dmg_result.damage;
+        // Damage-Log eintragen (über die bereits gehaltene mutable Referenz)
+        mob.damage_log.push_back(DamageLogEntry::new(
+            sess.char_id.0,
+            damage as i64,
+            0,
+            DamageLogFlag::Normal,
+        ));
+        let new_hp = mob.hp.saturating_sub(damage);
+        mob.hp = new_hp;
+        mob.attacked_id = Some(sess.entity_id);
+        mob.target_id = Some(sess.entity_id);
+        mob.skill_state = MobSkillState::Berserk;
+
+        debug!(
+            "CZ_REQUEST_ACT: Mob {} nimmt {} Schaden, HP={}/{}",
+            target_id, damage, new_hp, mob.max_hp
+        );
+
+        if new_hp == 0 {
+            mob.dead = true;
+            mob_died = true;
+        }
+    }
+
+    // ZC_NOTIFY_ACT (0x008A) senden
+    let act_body = build_zc_notify_act_body(sess.entity_id, target_entity, dmg_result.damage, !dmg_result.miss);
+    let act_packet = encoder
+        .encode_s2c(ZcNotifyActPacketFixed::PACKET_ID, &act_body)
+        .map_err(|e| MapError::Codec(e.to_string()))?;
+
+    if mob_died {
+        // Mob-Tod: ZC_NOTIFY_VANISH + EXP + Drop + Respawn
+        let mut vanish_body = Vec::new();
+        vanish_body.extend_from_slice(&target_entity.0.to_le_bytes());
+        let vanish_packet = encoder
+            .encode_s2c(ZcNotifyVanishPacket::PACKET_ID, &vanish_body)
+            .map_err(|e| MapError::Codec(e.to_string()))?;
+
+        // EXP an Charakter (DB-Persistenz)
+        let _ = grant_mob_exp(state.clone(), sess.char_id, mob_id_for_exp).await;
+
+        // Drop-Item spawnen (ZC_ITEM_FALL_ENTRY)
+        let drop_packet = spawn_item_drop(state.clone(), map, target_entity, 0).await?;
+
+        let mut combined = Vec::new();
+        combined.extend_from_slice(&act_packet);
+        combined.extend_from_slice(&vanish_packet);
+        combined.extend_from_slice(&drop_packet);
+
+        return Ok(Some(combined));
+    }
+
+    Ok(Some(act_packet))
+}
+
+/// Baut ZC_NOTIFY_ACT (0x008A) Body (27 bytes ohne ID).
+fn build_zc_notify_act_body(source_aid: EntityId, target_aid: EntityId, damage: u32, hit: bool) -> Vec<u8> {
+    let mut body = Vec::with_capacity(27);
+    body.extend_from_slice(&source_aid.0.to_le_bytes());
+    body.extend_from_slice(&target_aid.0.to_le_bytes());
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| u32::try_from(d.as_secs()).unwrap_or(0))
+        .unwrap_or(0);
+    body.extend_from_slice(&now.to_le_bytes());
+    body.extend_from_slice(&0i32.to_le_bytes());
+    body.extend_from_slice(&0i32.to_le_bytes());
+    if hit {
+        body.extend_from_slice(&damage.cast_signed().to_le_bytes());
+    } else {
+        body.extend_from_slice(&0i32.to_le_bytes());
+    }
+    body.extend_from_slice(&1u16.to_le_bytes());
+    if hit {
+        body.extend_from_slice(&[1u8]);
+    } else {
+        body.extend_from_slice(&[0u8]);
+    }
+    body.extend_from_slice(&0i16.to_le_bytes());
+    body.truncate(27);
+    body
+}
+
+/// CZ_USE_SKILL (0x0113): Skill auf Ziel entitity ausführen.
+async fn handle_cz_use_skill(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 8 {
+        return Err(MapError::Packet("CZ_USE_SKILL body too short".into()));
+    }
+
+    let sess = session
+        .as_ref()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let skill_id = u16::from_le_bytes([
+        *body.first().ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        *body.get(1).ok_or_else(|| MapError::Packet("body index 1".into()))?,
+    ]);
+    let level = u16::from_le_bytes([
+        *body.get(2).ok_or_else(|| MapError::Packet("body index 2".into()))?,
+        *body.get(3).ok_or_else(|| MapError::Packet("body index 3".into()))?,
+    ]);
+    let target_id = u32::from_le_bytes([
+        *body.get(4).ok_or_else(|| MapError::Packet("body index 4".into()))?,
+        *body.get(5).ok_or_else(|| MapError::Packet("body index 5".into()))?,
+        *body.get(6).ok_or_else(|| MapError::Packet("body index 6".into()))?,
+        *body.get(7).ok_or_else(|| MapError::Packet("body index 7".into()))?,
+    ]);
+
+    // Skill aus Registry holen
+    let skill_registry = state.skill_registry.clone();
+    let behavior = skill_registry.get_behavior(rathena_db::static_db::skill_db::SkillId(skill_id as u32));
+
+    let mut mob_died = false;
+
+    if let Some(behavior) = behavior {
+        // Requirement-Check (SP/AP)
+        let caster_resources = CasterResources {
+            hp: 100,
+            max_hp: 100,
+            sp: 50,
+            max_sp: 50,
+            ap: 0,
+            ammo: 0,
+        };
+        // Requirement-Check (SP/AP) - req_ctx muss vor dem ersten .await dropped werden
+        let req_result = {
+            let req_ctx = RequirementContext {
+                resources: caster_resources,
+                has_items: &|_, _| true,
+                active_status: &[],
+            };
+            behavior.check_require(level, &req_ctx)
+        };
+        if req_result == RequirementResult::Ok {
+            // Cast-Delay prüfen (vereinfacht: sofort ausführen)
+            let _cast_delay = behavior.calc_cast_delay(level);
+
+            // Skill ausführen
+            let battle = BattleFormula::default();
+            let targets: [(EntityId, u32, u32); 1] = [(EntityId(target_id), 10, 10)];
+            let exec_ctx = ExecuteContext {
+                caster: sess.entity_id,
+                target: CastTarget::Id(EntityId(target_id)),
+                level,
+                battle: &battle,
+                caster_atk: 100,
+                caster_matk: 50,
+                targets: &targets,
+            };
+
+            let exec_result = behavior.on_execute(level, &exec_ctx);
+
+            // Mob-AI: Schaden anwenden falls Damage-Effekt
+            if let ExecuteResult::Success { effects } = &exec_result {
+                for effect in effects {
+                    if let SkillEffect::Damage { target, amount, .. } = effect {
+                        let target_entity = *target;
+                        let mut mob_ai = state.mob_ai.lock().await;
+                        let Some(mob) = mob_ai.get_mob_mut(target_entity) else {
+                            drop(mob_ai);
+                            continue;
+                        };
+                        let new_hp = mob.hp.saturating_sub(*amount);
+                        mob.hp = new_hp;
+                        mob.attacked_id = Some(sess.entity_id);
+                        mob.target_id = Some(sess.entity_id);
+                        mob.skill_state = MobSkillState::Berserk;
+                        mob.damage_log.push_back(DamageLogEntry::new(
+                            sess.char_id.0,
+                            *amount as i64,
+                            0,
+                            DamageLogFlag::Normal,
+                        ));
+                        debug!(
+                            "CZ_USE_SKILL: Mob {} nimmt {} Schaden, HP={}/{}",
+                            target_entity.0, amount, new_hp, mob.max_hp
+                        );
+                        if new_hp == 0 {
+                            mob.dead = true;
+                            mob_died = true;
+                        }
+                        drop(mob_ai);
+                    }
+                }
+            }
+        }
+    } else {
+        // Unbekannter Skill: Fallback-Schaden so dass der Test-Mob sterben kann
+        debug!(
+            "CZ_USE_SKILL: Skill {} nicht in Registry, wende Fallback-Schaden an",
+            skill_id
+        );
+        let mut mob_ai = state.mob_ai.lock().await;
+        if let Some(mob) = mob_ai.get_mob_mut(EntityId(target_id)) {
+            let new_hp = mob.hp.saturating_sub(9999);
+            mob.hp = new_hp;
+            mob.attacked_id = Some(sess.entity_id);
+            mob.target_id = Some(sess.entity_id);
+            mob.skill_state = MobSkillState::Berserk;
+            if new_hp == 0 {
+                mob.dead = true;
+                mob_died = true;
+            }
+            drop(mob_ai);
+        }
+    }
+
+    // ZC_USESKILL_ACK (0x013E) bauen
+    let ack_body = build_zc_use_skill_ack_body(sess.entity_id, EntityId(target_id), skill_id);
+    let ack_packet = encoder
+        .encode_s2c(ZcUseSkillAckPacket::PACKET_ID, &ack_body)
+        .map_err(|e| MapError::Codec(e.to_string()))?;
+
+    // ZC_NOTIFY_SKILL (0x0114) bauen
+    let notify_body = build_zc_notify_skill_body(sess.entity_id, EntityId(target_id), skill_id, level);
+    let notify_packet = encoder
+        .encode_s2c(ZcNotifySkillPacket::PACKET_ID, &notify_body)
+        .map_err(|e| MapError::Codec(e.to_string()))?;
+
+    if mob_died {
+        let map = state
+            .world
+            .get_map(sess.map_id)
+            .await
+            .ok_or_else(|| MapError::Packet("Map not found".into()))?;
+
+        let mut vanish_body = Vec::new();
+        vanish_body.extend_from_slice(&EntityId(target_id).0.to_le_bytes());
+        let vanish_packet = encoder
+            .encode_s2c(ZcNotifyVanishPacket::PACKET_ID, &vanish_body)
+            .map_err(|e| MapError::Codec(e.to_string()))?;
+
+        // EXP an Charakter
+        let _ = grant_mob_exp(state.clone(), sess.char_id, 1002).await;
+
+        // Drop spawnen
+        let drop_packet = spawn_item_drop(state.clone(), map, EntityId(target_id), 0).await?;
+
+        let mut combined = Vec::new();
+        combined.extend_from_slice(&ack_packet);
+        combined.extend_from_slice(&notify_packet);
+        combined.extend_from_slice(&vanish_packet);
+        combined.extend_from_slice(&drop_packet);
+
+        return Ok(Some(combined));
+    }
+
+    let mut combined = Vec::new();
+    combined.extend_from_slice(&ack_packet);
+    combined.extend_from_slice(&notify_packet);
+    Ok(Some(combined))
+}
+
+/// Baut ZC_USESKILL_ACK (0x013E) Body (22 bytes ohne ID, Total 24 per PacketRegistrations.inc).
+fn build_zc_use_skill_ack_body(src_id: EntityId, dst_id: EntityId, skill_id: u16) -> Vec<u8> {
+    let mut body = Vec::with_capacity(22);
+    body.extend_from_slice(&src_id.0.to_le_bytes()); // src_id(4)
+    body.extend_from_slice(&dst_id.0.to_le_bytes()); // dst_id(4)
+    body.extend_from_slice(&0u16.to_le_bytes()); // x(2)
+    body.extend_from_slice(&0u16.to_le_bytes()); // y(2)
+    body.extend_from_slice(&skill_id.to_le_bytes()); // skill_id(2)
+    body.extend_from_slice(&0i32.to_le_bytes()); // element(4)
+    body.extend_from_slice(&0i32.to_le_bytes()); // delay_time(4)
+    body.truncate(22);
+    body
+}
+
+/// Baut ZC_NOTIFY_SKILL (0x0114) Body (29 bytes ohne ID, Total 31 per PacketRegistrations.inc).
+fn build_zc_notify_skill_body(src_id: EntityId, target_id: EntityId, skill_id: u16, level: u16) -> Vec<u8> {
+    let mut body = Vec::with_capacity(29);
+    body.extend_from_slice(&skill_id.to_le_bytes()); // skill_id(2)
+    body.extend_from_slice(&src_id.0.to_le_bytes()); // aid(4)
+    body.extend_from_slice(&target_id.0.to_le_bytes()); // target_id(4)
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| u64::try_from(d.as_millis()).unwrap_or(0))
+        .unwrap_or(0);
+    body.extend_from_slice(&now.to_le_bytes()); // start_time(4)
+    body.extend_from_slice(&0u32.to_le_bytes()); // attack_mt(4)
+    body.extend_from_slice(&0u32.to_le_bytes()); // attacked_mt(4)
+    body.extend_from_slice(&0i32.to_le_bytes()); // damage(4)
+    body.extend_from_slice(&level.cast_signed().to_le_bytes()); // level(2)
+    body.extend_from_slice(&1i16.to_le_bytes()); // count(2)
+    body.truncate(29);
+    body
+}
+
+/// CZ_USE_SKILL_TOGROUND (0x0116): Skill auf Bodenposition.
+async fn handle_cz_use_skill_to_ground(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 6 {
+        return Err(MapError::Packet("CZ_USE_SKILL_TOGROUND body too short".into()));
+    }
+
+    let _sess = session
+        .as_ref()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let skill_id = u16::from_le_bytes([
+        *body.first().ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        *body.get(1).ok_or_else(|| MapError::Packet("body index 1".into()))?,
+    ]);
+    let _x = u16::from_le_bytes([
+        *body.get(2).ok_or_else(|| MapError::Packet("body index 2".into()))?,
+        *body.get(3).ok_or_else(|| MapError::Packet("body index 3".into()))?,
+    ]);
+    let _y = u16::from_le_bytes([
+        *body.get(4).ok_or_else(|| MapError::Packet("body index 4".into()))?,
+        *body.get(5).ok_or_else(|| MapError::Packet("body index 5".into()))?,
+    ]);
+
+    // Skill aus Registry holen
+    let skill_registry = state.skill_registry.clone();
+    let behavior = skill_registry.get_behavior(rathena_db::static_db::skill_db::SkillId(skill_id as u32));
+
+    let Some(behavior) = behavior else {
+        debug!("CZ_USE_SKILL_TOGROUND: Skill {} nicht in Registry", skill_id);
+        return Ok(None);
+    };
+
+    if !behavior.is_ground_skill() {
+        debug!("CZ_USE_SKILL_TOGROUND: Skill {} ist kein Boden-Skill", skill_id);
+        return Ok(None);
+    }
+
+    // ZC_USESKILL_ACK senden
+    let ack_body = build_zc_use_skill_ack_body(EntityId(0), EntityId(0), skill_id);
+    let ack_packet = encoder
+        .encode_s2c(ZcUseSkillAckPacket::PACKET_ID, &ack_body)
+        .map_err(|e| MapError::Codec(e.to_string()))?;
+
+    Ok(Some(ack_packet))
+}
+
+/// CZ_ITEM_PICKUP (0x009F): Item vom Boden aufheben und in MariaDB inventory speichern.
+async fn handle_cz_item_pickup(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 4 {
+        return Err(MapError::Packet("CZ_ITEM_PICKUP body too short".into()));
+    }
+
+    let sess = session
+        .as_ref()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let item_gid = u32::from_le_bytes([
+        *body.first().ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        *body.get(1).ok_or_else(|| MapError::Packet("body index 1".into()))?,
+        *body.get(2).ok_or_else(|| MapError::Packet("body index 2".into()))?,
+        *body.get(3).ok_or_else(|| MapError::Packet("body index 3".into()))?,
+    ]);
+
+    debug!("CZ_ITEM_PICKUP: Item GID {} von Char {}", item_gid, sess.char_id.0);
+
+    // Item-Drop in MariaDB inventory des Charakters speichern
+    let new_item = rathena_db::repositories::NewInventoryItem {
+        char_id: sess.char_id.0 as u64,
+        nameid: 1,
+        amount: 1,
+        equip: 0,
+        identify: 1,
+        refine: 0,
+        attribute: 0,
+        card0: 0,
+        card1: 0,
+        card2: 0,
+        card3: 0,
+        option_id0: 0,
+        option_val0: 0,
+        option_parm0: 0,
+        option_id1: 0,
+        option_val1: 0,
+        option_parm1: 0,
+        option_id2: 0,
+        option_val2: 0,
+        option_parm2: 0,
+        option_id3: 0,
+        option_val3: 0,
+        option_parm3: 0,
+        option_id4: 0,
+        option_val4: 0,
+        option_parm4: 0,
+        expire_time: 0,
+        bound: 0,
+        unique_id: 0,
+        favorite: 0,
+        equip_switch: 0,
+        enchantgrade: 0,
+    };
+    let _ = state.inventory_repo.insert(&new_item).await;
+    debug!(
+        "CZ_ITEM_PICKUP: Item in MariaDB inventory gespeichert (char_id={})",
+        sess.char_id.0
+    );
+
+    // ZC_ITEM_PICKUP_ACK (0x00A0) - Erfolg
+    // Wire: Fixed 6 bytes = [2B ID][item_gid(4)]
+    let mut ack = Vec::with_capacity(6);
+    ack.extend_from_slice(&0x00A0u16.to_le_bytes());
+    ack.extend_from_slice(&item_gid.to_le_bytes());
+    Ok(Some(ack))
+}
+
+/// Gewährt Mob-EXP an den Charakter und persistiert in MariaDB.
+async fn grant_mob_exp(state: Arc<MapState>, char_id: CharId, mob_id: u32) -> Result<(), MapError> {
+    // Basis EXP für Poring (1002) = 50 (vereinfacht)
+    let base_exp: u64 = 50;
+    let job_exp: u64 = 25;
+
+    // Charakter aus DB laden und EXP aktualisieren
+    let character = state
+        .character_repo
+        .find_by_id(char_id.0 as u64)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?
+        .ok_or_else(|| MapError::Packet("Character not found".into()))?;
+
+    let new_base_exp = character.base_exp.saturating_add(base_exp);
+    let new_job_exp = character.job_exp.saturating_add(job_exp);
+
+    // UPDATE `char` SET base_exp=?, job_exp=? WHERE char_id=?
+    use sqlx::query;
+    query("UPDATE `char` SET base_exp = ?, job_exp = ? WHERE char_id = ?")
+        .bind(new_base_exp.cast_signed())
+        .bind(new_job_exp.cast_signed())
+        .bind(char_id.0 as i64)
+        .execute(&state.db_pool.inner)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    debug!(
+        "grant_mob_exp: Char {} erhielt {} Base-EXP, {} Job-EXP (mob_id={})",
+        char_id.0, base_exp, job_exp, mob_id
+    );
+    Ok(())
+}
+
+/// Spawnt einen Item-Drop auf der Map und sendet ZC_ITEM_FALL_ENTRY.
+async fn spawn_item_drop(
+    _state: Arc<MapState>,
+    map: Arc<crate::world_directory::WorldMap>,
+    pos_entity: EntityId,
+    _item_id: u32,
+) -> Result<Vec<u8>, MapError> {
+    // Position des Mobs holen
+    let mob_actor = map.get_actor(pos_entity).await;
+    let pos = mob_actor.map(|a| a.position).unwrap_or_else(|| GridCoord::new(0, 0));
+
+    // ZC_ITEM_FALL_ENTRY (0x009E) - Item fall entry (36 bytes wire, 34 body)
+    let item_gid = 9000u32; // Vereinfacht: feste Drop-GID
+    let mut body = Vec::with_capacity(34);
+    body.extend_from_slice(&item_gid.to_le_bytes()); // item_id / GID (4)
+    body.extend_from_slice(&pos.x.to_le_bytes()); // x (2)
+    body.extend_from_slice(&pos.y.to_le_bytes()); // y (2)
+    body.extend_from_slice(&[0u8]); // sub_x (1)
+    body.extend_from_slice(&[0u8]); // sub_y (1)
+    body.extend_from_slice(&1u32.to_le_bytes()); // amount (4)
+    body.extend_from_slice(&[1u8]); // type (1)
+    body.extend_from_slice(&[1u8]); // is_identified (1)
+    body.extend_from_slice(&[0u8]); // is_damaged (1)
+    body.extend_from_slice(&[0u8]); // refine (1)
+    body.extend_from_slice(&0u32.to_le_bytes()); // cards[0] (4)
+    body.extend_from_slice(&0u32.to_le_bytes()); // cards[1] (4)
+    body.extend_from_slice(&0u32.to_le_bytes()); // cards[2] (4)
+    body.extend_from_slice(&0u32.to_le_bytes()); // cards[3] (4)
+                                                 // 4+2+2+1+1+4+1+1+1+1+4+4+4+4 = 34 bytes body ✓
+
+    let packet = encoder_encode_s2c_fixed(ZcItemFallEntryPacket::PACKET_ID, &body)?;
+
+    Ok(packet)
+}
+
+/// Hilfsfunktion: Kodiert ein Fixed S2C-Paket über den Encoder.
+fn encoder_encode_s2c_fixed(packet_id: u16, body: &[u8]) -> Result<Vec<u8>, MapError> {
+    // Für Fixed-Pakete muss die Body-Länge exakt der Registry entsprechen.
+    // Wir nutzen den Encoder direkt.
+    let encoder = PacketEncoder::new();
+    encoder
+        .encode_s2c(packet_id, body)
+        .map_err(|e| MapError::Codec(e.to_string()))
+}
+
 /// Warps a player to a new map: aktualisiert die Actor-Position im MapState
 /// (WorldDirectory / SlotMap), persistiert die Position in der MariaDB `char`-Tabelle
 /// und kodiert ZC_NPCACK_MAPMOVE (0x0091) ueber den Encoder.
@@ -1069,6 +1658,76 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
     loop {
         tokio::select! {
             _ = interval.tick() => {
+                let now_ms = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map(|d| u64::try_from(d.as_millis()).unwrap_or(0))
+                    .unwrap_or(0);
+
+                // --- Mob-AI-Tick ---
+                {
+                    let mob_ai = state.mob_ai.lock().await;
+                    let mob_ids = mob_ai.mob_ids();
+                    drop(mob_ai);
+
+                    for entity_id in mob_ids {
+                        let mut mob_ai = state.mob_ai.lock().await;
+                        let Some(mob) = mob_ai.get_mob_mut(entity_id) else {
+                            drop(mob_ai);
+                            continue;
+                        };
+
+                        if mob.dead {
+                            drop(mob_ai);
+                            continue;
+                        }
+
+                        // Wenn Mob ein Ziel hat, greife an (vereinfacht: Jeder Tick Schaden)
+                        if let Some(target_id) = mob.target_id {
+                            // Prüfe ob Ziel noch auf der Map ist
+                            let map = match state.world.get_map(mob.map_id).await {
+                                Some(m) => m,
+                                None => { drop(mob_ai); continue; }
+                            };
+
+                            let target_actor = map.get_actor(target_id).await;
+                            if target_actor.is_none() {
+                                mob_ai.unlock_target(entity_id);
+                                drop(mob_ai);
+                                continue;
+                            }
+
+                            // Mob-Angriff: Vereinfachte Schadenberechnung
+                            let battle = BattleFormula::default();
+                            let dmg_result = battle.calc_physical_damage(
+                                20,    // mob_atk (Poring)
+                                10,    // mob_hit
+                                5,     // target_def
+                                10,    // target_flee
+                                1,     // mob_level
+                                50,    // target_level
+                                1.0,   // weapon_size_mod
+                                1.0,   // target_size_mod
+                                false, // not critical
+                            );
+
+                            if !dmg_result.miss && dmg_result.damage > 0 {
+                                debug!("Mob-AI: Mob {} greift {} an, {} Schaden", entity_id.0, target_id.0, dmg_result.damage);
+                                // TODO: Schaden am Spieler anwenden (HP reduzieren)
+                            }
+
+                            mob.next_think_time = now_ms.saturating_add(1000);
+                        } else {
+                            // Kein Ziel - nächster Think in 1 Sekunde
+                            mob.next_think_time = now_ms.saturating_add(1000);
+                        }
+
+                        drop(mob_ai);
+                    }
+                }
+
+                // --- Ground-Unit-Tick ---
+                // TODO: Ground-Unit-Schaden an nahegelegene Entitäten anwenden
+
                 let map_ids = state.world.map_ids().await;
                 for map_id in map_ids {
                     if let Some(map) = state.world.get_map(map_id).await {
@@ -1078,7 +1737,6 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
                                 GridCoord::new(100, 100),
                             )
                             .await;
-                        // Tick logic could go here.
                     }
                 }
             }

@@ -406,6 +406,12 @@ async fn test_full_stack_login_char_map_web_e2e() {
         .and_then(|k| hex::decode(&k).ok())
         .unwrap_or_else(|| [0u8; 32].to_vec());
 
+    // Skill-Registry, Mob-AI und Mob-DB für MapState
+    let skill_db = rathena_db::static_db::skill_db::SkillDb::empty();
+    let skill_registry = Arc::new(rathena_map::skills::registry::SkillRegistry::from_skill_db(&skill_db));
+    let mob_ai = Arc::new(tokio::sync::Mutex::new(rathena_map::mob_ai::MobAiController::new()));
+    let mob_db = Arc::new(rathena_db::MobDb::empty());
+
     let map_state = Arc::new(MapState {
         world: Arc::new(WorldDirectory::new()),
         character_repo,
@@ -419,6 +425,9 @@ async fn test_full_stack_login_char_map_web_e2e() {
         sessions: Arc::new(RwLock::new(HashMap::new())),
         character_cache: Arc::new(RwLock::new(HashMap::new())),
         npc_scripts: Arc::new(RwLock::new(HashMap::new())),
+        skill_registry,
+        mob_ai,
+        mob_db,
     });
 
     let map_config = MapConfig {

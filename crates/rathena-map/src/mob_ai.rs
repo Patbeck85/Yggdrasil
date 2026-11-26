@@ -103,6 +103,8 @@ pub struct MobDbEntry {
     pub boss_type: MobBossType,
     pub class: MobClass,
     pub size: MobSize,
+    /// Basis-HP des Mobs (aus mob_db.yml)
+    pub base_hp: u32,
 }
 
 /// Dynamic mob state — mirrors rAthena `mob_data` (AI-relevant subset).
@@ -114,6 +116,10 @@ pub struct MobData {
     pub position: GridCoord,
     /// Center of the spawn area (for random walk / return)
     pub center: GridCoord,
+    /// Aktuelle HP des Mobs
+    pub hp: u32,
+    /// Maximale HP des Mobs
+    pub max_hp: u32,
     /// Current AI skill state
     pub skill_state: MobSkillState,
     /// Current target (player/entity being attacked)
@@ -143,13 +149,15 @@ pub struct MobData {
 }
 
 impl MobData {
-    pub fn new(entity_id: EntityId, mob_id: u32, map_id: MapId, position: GridCoord) -> Self {
+    pub fn new(entity_id: EntityId, mob_id: u32, map_id: MapId, position: GridCoord, max_hp: u32) -> Self {
         Self {
             entity_id,
             mob_id,
             map_id,
             position,
             center: position,
+            hp: max_hp,
+            max_hp,
             skill_state: MobSkillState::Idle,
             target_id: None,
             attacked_id: None,
@@ -246,6 +254,11 @@ impl MobAiController {
     /// Remove a mob (e.g. on despawn / death cleanup).
     pub fn remove_mob(&mut self, entity_id: EntityId) -> Option<MobData> {
         self.mobs.remove(&entity_id)
+    }
+
+    /// Gibt alle registrierten Mob-Entity-IDs zurück.
+    pub fn mob_ids(&self) -> Vec<EntityId> {
+        self.mobs.keys().copied().collect()
     }
 
     /// Number of tracked mobs.
@@ -452,7 +465,7 @@ mod tests {
     use rathena_common::{EntityId, MapId};
 
     fn test_mob() -> MobData {
-        MobData::new(EntityId(1), 1002, MapId(5), GridCoord { x: 100, y: 100 })
+        MobData::new(EntityId(1), 1002, MapId(5), GridCoord { x: 100, y: 100 }, 500)
     }
 
     #[test]

@@ -54,6 +54,12 @@ async fn start_test_server(db_pool: Arc<ResilientPool>) -> (SocketAddr, Arc<MapS
     let character_repo = Arc::new(CharacterRepository::new((*db_pool).clone()));
     let inventory_repo = Arc::new(InventoryRepository::new((*db_pool).clone()));
 
+    // Skill-Registry und Mob-DB für MapState (leere Fallbacks, da NPC-Test keine Skills/Mobs braucht)
+    let skill_db = rathena_db::static_db::skill_db::SkillDb::empty();
+    let skill_registry = Arc::new(rathena_map::skills::registry::SkillRegistry::from_skill_db(&skill_db));
+    let mob_ai = Arc::new(tokio::sync::Mutex::new(rathena_map::mob_ai::MobAiController::new()));
+    let mob_db = Arc::new(rathena_db::MobDb::empty());
+
     let state = Arc::new(MapState {
         world: Arc::clone(&world),
         character_repo,
@@ -67,6 +73,9 @@ async fn start_test_server(db_pool: Arc<ResilientPool>) -> (SocketAddr, Arc<MapS
         sessions: Arc::new(RwLock::new(HashMap::new())),
         character_cache: Arc::new(RwLock::new(HashMap::new())),
         npc_scripts: Arc::new(RwLock::new(HashMap::new())),
+        skill_registry,
+        mob_ai,
+        mob_db,
     });
 
     // NPC-Script direkt im State registrieren (Dialog-Lookup über entity_id).

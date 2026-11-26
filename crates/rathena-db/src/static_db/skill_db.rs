@@ -53,6 +53,13 @@ impl SkillDb {
     pub fn entries(&self) -> impl Iterator<Item = (&SkillId, &serde_yaml::Value)> {
         self.inner.entries()
     }
+
+    /// Erstellt eine leere SkillDb (für den Fall, dass skill_db.yml nicht verfügbar ist).
+    pub fn empty() -> Self {
+        Self {
+            inner: StaticDb::new_empty(),
+        }
+    }
 }
 
 impl StaticDatabase for SkillDb {

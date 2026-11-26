@@ -97,6 +97,15 @@ impl StaticDatabase for MobDb {
     }
 }
 
+/// Erstellt eine leere MobDb (für den Fall, dass mob_db.yml nicht verfügbar ist).
+impl MobDb {
+    pub fn empty() -> Self {
+        Self {
+            inner: StaticDb::new_empty(),
+        }
+    }
+}
+
 impl FromYamlValue for MobData {
     fn from_yaml_value(value: &serde_yaml::Value) -> DbResult<Self> {
         serde_yaml::from_value(value.clone())

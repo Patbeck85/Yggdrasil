@@ -3,10 +3,12 @@
 
 use axum::{routing::get, Router};
 use rathena_common::observability::{init_tracing, TracingConfig};
-use rathena_db::repositories::{CharacterRepository, InventoryRepository};
-use rathena_db::PoolBuilder;
+use rathena_db::{
+    repositories::{CharacterRepository, InventoryRepository},
+    MobDb, PoolBuilder,
+};
 use rathena_map::server::{start_map_server, MapConfigYaml, MapState, ShutdownCoordinator};
-use rathena_map::{MapConfig, MapScriptHost, NpcLoader, WorldDirectory};
+use rathena_map::{MapConfig, MapScriptHost, MobAiController, NpcLoader, WorldDirectory};
 use rathena_protocol::codec::PacketEncoder;
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -47,6 +49,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let character_repo = Arc::new(CharacterRepository::new((*pool).clone()));
     info!("Character repository initialized");
 
+    // Skill Registry laden — echte skill_db.yml mit allen Skill-Behaviors
+    let skill_db_path = std::env::var("SKILL_DB_PATH").unwrap_or_else(|_| "db/skill_db.yml".to_string());
+    let skill_db = rathena_db::static_db::skill_db::SkillDb::load(&skill_db_path).unwrap_or_else(|e| {
+        warn!("Skill-DB konnte nicht geladen werden ({}), verwende leere Registry", e);
+        rathena_db::static_db::skill_db::SkillDb::empty()
+    });
+    let skill_registry = Arc::new(rathena_map::skills::registry::SkillRegistry::from_skill_db(&skill_db));
+    info!("Skill Registry geladen: {} Skills", skill_registry.len());
+
+    // Mob-Datenbank laden (mob_db.yml für Basiswerte HP, EXP)
+    let mob_db_path = std::env::var("MOB_DB_PATH").unwrap_or_else(|_| "db".to_string());
+    let mob_db = Arc::new(MobDb::load(&mob_db_path).unwrap_or_else(|e| {
+        warn!("Mob-DB konnte nicht geladen werden ({}), verwende leere DB", e);
+        MobDb::empty()
+    }));
+    info!("Mob-DB geladen: {} Einträge", mob_db.len());
+
+    // Mob-AI-Controller initialisieren
+    let mob_ai = Arc::new(tokio::sync::Mutex::new(MobAiController::new()));
+
     let hmac_key = std::env::var("HMAC_KEY")
         .ok()
         .and_then(|k| hex::decode(&k).ok())
@@ -69,6 +91,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         sessions: Arc::new(RwLock::new(HashMap::new())),
         character_cache: Arc::new(RwLock::new(HashMap::new())),
         npc_scripts: Arc::new(RwLock::new(HashMap::new())),
+        skill_registry,
+        mob_ai,
+        mob_db,
     });
 
     // --- NPC Loader: lädt NPC-Scripts beim Boot und registriert sie im MapState ---

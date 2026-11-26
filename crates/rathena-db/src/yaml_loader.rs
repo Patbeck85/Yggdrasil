@@ -472,6 +472,14 @@ where
         Ok(base)
     }
 
+    /// Erstellt eine leere YamlDb (ohne Einträge, ohne Header).
+    pub fn empty() -> Self {
+        Self {
+            entries: HashMap::new(),
+            header: None,
+        }
+    }
+
     /// Returns the header from the highest-precedence file.
     #[must_use]
     pub fn header(&self) -> Option<&YamlHeader> {

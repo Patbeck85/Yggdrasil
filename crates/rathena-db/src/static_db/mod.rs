@@ -87,6 +87,14 @@ where
     T: Clone + Ord + Hash + for<'de> Deserialize<'de> + Serialize + Debug + Default,
     D: for<'de> Deserialize<'de> + Serialize + Debug,
 {
+    /// Erstellt eine leere StaticDb (ohne Einträge).
+    pub fn new_empty() -> Self {
+        Self {
+            inner: YamlDb::empty(),
+            _marker: std::marker::PhantomData,
+        }
+    }
+
     /// Creates a new `StaticDb` by loading from YAML files.
     ///
     /// # Errors
