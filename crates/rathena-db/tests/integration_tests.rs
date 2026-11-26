@@ -301,6 +301,7 @@ async fn login_crud() {
     let repo = AccountRepository::new(pool.clone());
     let acct = mk_test_account();
     let id = repo.insert(&acct).await.expect("insert failed");
+    let id_u32 = id as u32;
     assert!(id > 0);
 
     let found = repo.find_by_id(id).await.expect("find_by_id failed");
@@ -309,7 +310,7 @@ async fn login_crud() {
 
     let by_userid = repo.find_by_userid(&acct.userid).await.expect("find_by_userid failed");
     assert!(by_userid.is_some());
-    assert_eq!(by_userid.unwrap().account_id, id);
+    assert_eq!(by_userid.unwrap().account_id, id_u32);
 
     let updated = repo
         .update_password(id, "newhash456")
@@ -338,9 +339,11 @@ async fn char_crud() {
 
     let acct = mk_test_account();
     let account_id = account_repo.insert(&acct).await.expect("insert account failed");
+    let account_id_u32 = account_id as u32;
 
-    let character = mk_test_character(account_id);
+    let character = mk_test_character(account_id_u32);
     let char_id = char_repo.insert(&character).await.expect("insert char failed");
+    let char_id_u32 = char_id as u32;
     assert!(char_id > 0);
 
     let found = char_repo.find_by_id(char_id).await.expect("find_by_id failed");
@@ -348,11 +351,11 @@ async fn char_crud() {
     assert_eq!(found.unwrap().name, character.name);
 
     let by_account = char_repo
-        .find_by_account(account_id)
+        .find_by_account(account_id_u32)
         .await
         .expect("find_by_account failed");
     assert!(!by_account.is_empty());
-    assert_eq!(by_account[0].char_id, char_id);
+    assert_eq!(by_account[0].char_id, char_id_u32);
 
     let by_name = char_repo
         .find_by_name(&character.name)

@@ -3,10 +3,11 @@
 
 use axum::{routing::get, Router};
 use rathena_common::observability::{init_tracing, TracingConfig};
-use rathena_db::repositories::CharacterRepository;
+use rathena_db::repositories::{CharacterRepository, InventoryRepository};
 use rathena_db::PoolBuilder;
 use rathena_map::server::{start_map_server, MapConfigYaml, MapState, ShutdownCoordinator};
-use rathena_map::{MapConfig, WorldDirectory};
+use rathena_map::{MapConfig, MapScriptHost, NpcLoader, WorldDirectory};
+use rathena_protocol::codec::PacketEncoder;
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -14,7 +15,7 @@ use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::sync::RwLock;
 use tokio_util::sync::CancellationToken;
-use tracing::info;
+use tracing::{info, warn};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -58,6 +59,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let state = Arc::new(MapState {
         world: Arc::new(WorldDirectory::new()),
         character_repo,
+        inventory_repo: Arc::new(InventoryRepository::new((*pool).clone())),
         db_pool: pool,
         hmac_key,
         map_name: map_name.clone(),
@@ -66,7 +68,50 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         shutdown: Arc::new(ShutdownCoordinator::new()),
         sessions: Arc::new(RwLock::new(HashMap::new())),
         character_cache: Arc::new(RwLock::new(HashMap::new())),
+        npc_scripts: Arc::new(RwLock::new(HashMap::new())),
     });
+
+    // --- NPC Loader: lädt NPC-Scripts beim Boot und registriert sie im MapState ---
+    let npc_loader_host = MapScriptHost::new(
+        Arc::clone(&state.world),
+        Some(Arc::clone(&state.character_repo)),
+        Some(Arc::clone(&state.inventory_repo)),
+        Some(Arc::clone(&state.db_pool)),
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        Arc::new(PacketEncoder::new()),
+    );
+    let npc_loader_host = Arc::new(npc_loader_host);
+    let npc_loader = NpcLoader::new(
+        Arc::clone(&state.world),
+        Arc::clone(&npc_loader_host),
+        Arc::new(rathena_map::player_manager::PlayerManager::default()),
+        Arc::new(rathena_map::regs::RegsManager::default()),
+        Arc::new(rathena_map::social_systems::GuildController::default()),
+        Arc::new(rathena_map::social_systems::PartyController::default()),
+        Arc::new(rathena_map::instances::InstanceManager::default()),
+        Arc::new(rathena_map::quest_system::QuestController::default()),
+        Arc::new(PacketEncoder::new()),
+    );
+
+    let npc_conf_path = std::env::var("NPC_CONF_PATH").unwrap_or_else(|_| "conf/scripts_main.conf".to_string());
+    if let Err(e) = npc_loader.load_conf(&npc_conf_path) {
+        warn!("NPC-Loader konnte Config nicht laden: {}", e);
+    } else {
+        info!("NPC-Config geladen: {}", npc_conf_path);
+    }
+
+    // Registriere NPC-Scripts im MapState für Dialog-Lookup
+    let scripts = npc_loader.npc_scripts();
+    {
+        let mut ns = state.npc_scripts.write().await;
+        *ns = scripts;
+    }
+    info!("{} NPC-Scripts registriert", state.npc_scripts.read().await.len());
 
     let map_config = MapConfig {
         map_id: state.map_id,

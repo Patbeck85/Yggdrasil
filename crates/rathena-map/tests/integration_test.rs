@@ -287,6 +287,7 @@ async fn test_map_tcp_mariadb_integration() {
     let map_state = Arc::new(MapState {
         world: Arc::new(WorldDirectory::new()),
         character_repo,
+        inventory_repo: Arc::new(rathena_db::repositories::InventoryRepository::new(pool2.clone())),
         db_pool: Arc::new(pool2.clone()),
         hmac_key,
         map_name: "prontera.gat".to_string(),
@@ -295,6 +296,7 @@ async fn test_map_tcp_mariadb_integration() {
         shutdown: Arc::new(ShutdownCoordinator::new()),
         sessions: Arc::new(RwLock::new(HashMap::new())),
         character_cache: Arc::new(RwLock::new(HashMap::new())),
+        npc_scripts: Arc::new(RwLock::new(HashMap::new())),
     });
 
     // Register map.

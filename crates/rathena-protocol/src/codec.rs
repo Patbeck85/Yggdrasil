@@ -314,6 +314,7 @@ impl Default for PacketDecoder {
 }
 
 /// Packet encoder for outgoing packets.
+#[derive(Debug)]
 pub struct PacketEncoder {
     c2s_registry: C2SPacketLengthRegistry,
     s2c_registry: S2CPacketLengthRegistry,

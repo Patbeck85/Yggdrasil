@@ -116,6 +116,7 @@ pub struct NpcLoader {
     warps: Mutex<Vec<WarpEntry>>,
     monsters: Mutex<Vec<MonsterEntry>>,
     mapflags: Mutex<Vec<MapflagEntry>>,
+    npc_scripts: Mutex<HashMap<u32, rathena_script::ast::Script>>,
 }
 
 impl NpcLoader {
@@ -145,6 +146,7 @@ impl NpcLoader {
             warps: Mutex::new(Vec::new()),
             monsters: Mutex::new(Vec::new()),
             mapflags: Mutex::new(Vec::new()),
+            npc_scripts: Mutex::new(HashMap::new()),
         }
     }
 
@@ -303,6 +305,12 @@ impl NpcLoader {
             script_name: script.name.clone(),
         };
         self.npcs.lock().unwrap_or_else(|e| e.into_inner()).push(entry);
+
+        // Store script for dialog lookup by entity ID
+        self.npc_scripts
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(entity_id.0, script.clone());
 
         debug!(
             "Registriert Script-NPC: {} (script={}, labels={})",
@@ -512,6 +520,11 @@ impl NpcLoader {
 
     pub fn mapflag_count(&self) -> usize {
         self.mapflags.lock().unwrap_or_else(|e| e.into_inner()).len()
+    }
+
+    /// Returns a copy of all registered NPC scripts (entity_id -> Script).
+    pub fn npc_scripts(&self) -> HashMap<u32, rathena_script::ast::Script> {
+        self.npc_scripts.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 }
 

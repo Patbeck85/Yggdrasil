@@ -8,26 +8,26 @@ use sqlx::{query, query_as, Row};
 /// Character entity matching the `char` table.
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Character {
-    pub char_id: u64,
+    pub char_id: u32,
     pub account_id: u32,
     pub char_num: u8,
     pub name: String,
-    pub class: u16,
-    pub base_level: u16,
-    pub job_level: u16,
+    pub class: u32,
+    pub base_level: u32,
+    pub job_level: u32,
     pub base_exp: u64,
     pub job_exp: u64,
     pub zeny: u32,
-    pub str: u16,
-    pub agi: u16,
-    pub vit: u16,
-    pub int: u16,
-    pub dex: u16,
-    pub luk: u16,
-    pub pow: u16,
-    pub sta: u16,
-    pub wis: u16,
-    pub spl: u16,
+    pub str: u8,
+    pub agi: u8,
+    pub vit: u8,
+    pub int: u8,
+    pub dex: u8,
+    pub luk: u8,
+    pub pow: u8,
+    pub sta: u8,
+    pub wis: u8,
+    pub spl: u8,
     pub con: u16,
     pub crt: u16,
     pub max_hp: u32,
@@ -36,11 +36,11 @@ pub struct Character {
     pub sp: u32,
     pub max_ap: u32,
     pub ap: u32,
-    pub status_point: u32,
-    pub skill_point: u32,
-    pub trait_point: u32,
+    pub status_point: u16,
+    pub skill_point: u16,
+    pub trait_point: u16,
     pub option: i32,
-    pub karma: i8,
+    pub karma: i16,
     pub manner: i16,
     pub party_id: u32,
     pub guild_id: u32,
@@ -96,22 +96,22 @@ pub struct NewCharacter {
     pub account_id: u32,
     pub char_num: u8,
     pub name: String,
-    pub class: u16,
-    pub base_level: u16,
-    pub job_level: u16,
+    pub class: u32,
+    pub base_level: u32,
+    pub job_level: u32,
     pub base_exp: u64,
     pub job_exp: u64,
     pub zeny: u32,
-    pub str: u16,
-    pub agi: u16,
-    pub vit: u16,
-    pub int: u16,
-    pub dex: u16,
-    pub luk: u16,
-    pub pow: u16,
-    pub sta: u16,
-    pub wis: u16,
-    pub spl: u16,
+    pub str: u8,
+    pub agi: u8,
+    pub vit: u8,
+    pub int: u8,
+    pub dex: u8,
+    pub luk: u8,
+    pub pow: u8,
+    pub sta: u8,
+    pub wis: u8,
+    pub spl: u8,
     pub con: u16,
     pub crt: u16,
     pub max_hp: u32,
@@ -120,11 +120,11 @@ pub struct NewCharacter {
     pub sp: u32,
     pub max_ap: u32,
     pub ap: u32,
-    pub status_point: u32,
-    pub skill_point: u32,
-    pub trait_point: u32,
+    pub status_point: u16,
+    pub skill_point: u16,
+    pub trait_point: u16,
     pub option: i32,
-    pub karma: i8,
+    pub karma: i16,
     pub manner: i16,
     pub party_id: u32,
     pub guild_id: u32,
@@ -238,17 +238,17 @@ impl CharacterRepository {
         .bind(character.sp as i64)
         .bind(character.max_ap as i64)
         .bind(character.ap as i64)
-        .bind(character.status_point.cast_signed())
-        .bind(character.skill_point.cast_signed())
-        .bind(character.trait_point.cast_signed())
+        .bind(character.status_point as i64)
+        .bind(character.skill_point as i64)
+        .bind(character.trait_point as i64)
         .bind(character.option as i64)
         .bind(character.karma as i64)
         .bind(character.manner as i64)
-        .bind(character.party_id.cast_signed())
-        .bind(character.guild_id.cast_signed())
-        .bind(character.pet_id.cast_signed())
-        .bind(character.homun_id.cast_signed())
-        .bind(character.elemental_id.cast_signed())
+        .bind(character.party_id as i64)
+        .bind(character.guild_id as i64)
+        .bind(character.pet_id as i64)
+        .bind(character.homun_id as i64)
+        .bind(character.elemental_id as i64)
         .bind(character.hair as i64)
         .bind(character.hair_color as i64)
         .bind(character.clothes_color as i64)
@@ -262,28 +262,28 @@ impl CharacterRepository {
         .bind(&character.last_map)
         .bind(character.last_x as i64)
         .bind(character.last_y as i64)
-        .bind(character.last_instanceid.cast_signed())
+        .bind(character.last_instanceid as i64)
         .bind(&character.save_map)
         .bind(character.save_x as i64)
         .bind(character.save_y as i64)
-        .bind(character.partner_id.cast_signed())
+        .bind(character.partner_id as i64)
         .bind(character.online as i64)
-        .bind(character.father.cast_signed())
-        .bind(character.mother.cast_signed())
-        .bind(character.child.cast_signed())
-        .bind(character.fame.cast_signed())
+        .bind(character.father as i64)
+        .bind(character.mother as i64)
+        .bind(character.child as i64)
+        .bind(character.fame as i64)
         .bind(character.rename as i64)
         .bind(character.delete_date)
-        .bind(character.moves.cast_signed())
+        .bind(character.moves as i64)
         .bind(character.unban_time)
         .bind(character.font as i64)
-        .bind(character.uniqueitem_counter.cast_signed())
+        .bind(character.uniqueitem_counter as i64)
         .bind(&character.sex)
         .bind(character.hotkey_rowshift as i64)
         .bind(character.hotkey_rowshift2 as i64)
-        .bind(character.clan_id.cast_signed())
+        .bind(character.clan_id as i64)
         .bind(character.last_login)
-        .bind(character.title_id.cast_signed())
+        .bind(character.title_id as i64)
         .bind(character.show_equip as i64)
         .bind(character.inventory_slots as i64)
         .bind(character.body_direction as i64)
@@ -431,19 +431,19 @@ impl CharacterRepository {
         .bind(stats.option as i64)
         .bind(stats.karma as i64)
         .bind(stats.manner as i64)
-        .bind(stats.party_id.cast_signed())
-        .bind(stats.guild_id.cast_signed())
-        .bind(stats.pet_id.cast_signed())
-        .bind(stats.homun_id.cast_signed())
-        .bind(stats.mercenary_id.cast_signed())
-        .bind(stats.elemental_id.cast_signed())
+        .bind(stats.party_id as i64)
+        .bind(stats.guild_id as i64)
+        .bind(stats.pet_id as i64)
+        .bind(stats.homun_id as i64)
+        .bind(stats.mercenary_id as i64)
+        .bind(stats.elemental_id as i64)
         .bind(stats.hair as i64)
         .bind(stats.hair_color as i64)
         .bind(stats.clothes_color as i64)
         .bind(stats.weapon as i64)
         .bind(stats.shield as i64)
         .bind(stats.head_top as i64)
-        .bind(stats.head_mid.cast_signed())
+        .bind(stats.head_mid as i64)
         .bind(stats.head_bottom as i64)
         .bind(stats.robe as i64)
         .bind(&stats.last_map)
@@ -452,7 +452,7 @@ impl CharacterRepository {
         .bind(&stats.save_map)
         .bind(stats.save_x as i64)
         .bind(stats.save_y as i64)
-        .bind(stats.partner_id.cast_signed())
+        .bind(stats.partner_id as i64)
         .bind(stats.online as i64)
         .bind(stats.fame as i64)
         .bind(stats.rename as i64)
@@ -463,7 +463,7 @@ impl CharacterRepository {
         .bind(stats.mercenary_kill_count as i64)
         .bind(stats.mercenary_faith as i64)
         .bind(stats.mercenary_calls as i64)
-        .bind(stats.evolution_id.cast_signed())
+        .bind(stats.evolution_id as i64)
         .bind(stats.inventory_slots as i64)
         .bind(stats.cart_slots as i64)
         .bind(stats.skill_slots as i64)
@@ -633,25 +633,25 @@ impl CharacterRepository {
 /// Character stats for bulk update.
 #[derive(Debug, Clone, Default)]
 pub struct CharacterStats {
-    pub base_level: u16,
-    pub job_level: u16,
+    pub base_level: u32,
+    pub job_level: u32,
     pub base_exp: u64,
     pub job_exp: u64,
     pub zeny: u64,
-    pub str: u16,
-    pub agi: u16,
-    pub vit: u16,
-    pub int: u16,
-    pub dex: u16,
-    pub luk: u16,
+    pub str: u8,
+    pub agi: u8,
+    pub vit: u8,
+    pub int: u8,
+    pub dex: u8,
+    pub luk: u8,
     pub max_hp: u32,
     pub hp: u32,
     pub max_sp: u32,
     pub sp: u32,
     pub status_point: u16,
     pub skill_point: u16,
-    pub option: u32,
-    pub karma: i32,
+    pub option: i32,
+    pub karma: i16,
     pub manner: i16,
     pub party_id: u32,
     pub guild_id: u32,
@@ -662,39 +662,39 @@ pub struct CharacterStats {
     pub hair: u16,
     pub hair_color: u16,
     pub clothes_color: u16,
-    pub weapon: u32,
-    pub shield: u32,
+    pub weapon: u16,
+    pub shield: u16,
     pub head_top: u16,
     pub head_mid: u16,
     pub head_bottom: u16,
-    pub robe: u32,
+    pub robe: u16,
     pub last_map: String,
     pub last_x: u16,
     pub last_y: u16,
     pub save_map: String,
     pub save_x: u16,
     pub save_y: u16,
-    pub partner_id: u64,
+    pub partner_id: u32,
     pub online: i8,
-    pub fame: i32,
-    pub rename: u8,
-    pub font: u8,
-    pub uniqueitem_counter: u16,
+    pub fame: u32,
+    pub rename: u16,
+    pub font: u16,
+    pub uniqueitem_counter: u32,
     pub hotkeys: String,
     pub mercenary_class: u16,
     pub mercenary_kill_count: u32,
     pub mercenary_faith: i32,
     pub mercenary_calls: u32,
     pub evolution_id: u32,
-    pub inventory_slots: u8,
-    pub cart_slots: u8,
-    pub skill_slots: u8,
+    pub inventory_slots: u16,
+    pub cart_slots: u16,
+    pub skill_slots: u16,
     pub item_favorite: String,
     pub equip_favorite: String,
     pub costume_head_top: u16,
     pub costume_head_mid: u16,
     pub costume_head_bottom: u16,
-    pub costume_robe: u32,
-    pub costume_weapon: u32,
-    pub costume_shield: u32,
+    pub costume_robe: u16,
+    pub costume_weapon: u16,
+    pub costume_shield: u16,
 }

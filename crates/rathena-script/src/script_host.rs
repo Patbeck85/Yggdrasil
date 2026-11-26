@@ -717,6 +717,45 @@ pub trait ScriptHost {
         Err(ScriptHostError::NotSupported("remove_map_flag".to_string()))
     }
 
+    // -----------------------------------------------------------------------
+    // NPC Dialog / Variable / Heal / Warp host operations (REM-5.3b)
+    // -----------------------------------------------------------------------
+
+    /// Heal the attached player (`heal <hp>,<sp>`). Returns the amount healed.
+    fn heal(&mut self, _hp: i32, _sp: i32) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("heal".to_string()))
+    }
+
+    /// Give an item to the attached player (`getitem <id>,<amount>`).
+    fn getitem(&mut self, _item_id: i32, _amount: i32) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("getitem".to_string()))
+    }
+
+    /// Delete an item from the attached player (`delitem <id>,<amount>`).
+    fn delitem(&mut self, _item_id: i32, _amount: i32) -> ScriptHostResult<i32> {
+        Err(ScriptHostError::NotSupported("delitem".to_string()))
+    }
+
+    /// Warp the attached player to a map (`warp <map>,<x>,<y>`).
+    fn warp(&mut self, _map: &str, _x: i32, _y: i32) -> ScriptHostResult<()> {
+        Err(ScriptHostError::NotSupported("warp".to_string()))
+    }
+
+    /// Set a script variable (`set <var>,<value>`).
+    fn set_var(&mut self, _var_name: &str, _value: Value) -> ScriptHostResult<()> {
+        Err(ScriptHostError::NotSupported("set_var".to_string()))
+    }
+
+    /// Get a dynamic variable (`getd <var>`).
+    fn getd(&mut self, _var_name: &str) -> ScriptHostResult<Value> {
+        Err(ScriptHostError::NotSupported("getd".to_string()))
+    }
+
+    /// Set a dynamic variable (`setd <var>,<value>`).
+    fn setd(&mut self, _var_name: &str, _value: Value) -> ScriptHostResult<()> {
+        Err(ScriptHostError::NotSupported("setd".to_string()))
+    }
+
     /// Get a map flag (`getmapflag`).
     fn get_map_flag(&mut self, _map: &str, _flag: i32, _flag_type: Option<i32>) -> ScriptHostResult<i32> {
         Err(ScriptHostError::NotSupported("get_map_flag".to_string()))

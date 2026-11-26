@@ -23,6 +23,7 @@ pub mod ast;
 pub mod builtin_commands;
 pub mod lexer;
 pub mod parser;
+pub mod script_coroutine;
 pub mod script_host;
 pub mod vm;
 

@@ -835,32 +835,64 @@ impl Parser {
                 },
                 span: tok.span,
             },
-            TokenKind::Mes
-            | TokenKind::Warp
+            TokenKind::Warp
             | TokenKind::Countitem
             | TokenKind::Delitem
             | TokenKind::Specialeffect
             | TokenKind::Disablenpc
-            | TokenKind::Enablenpc
-            | TokenKind::Select => {
+            | TokenKind::Enablenpc => {
                 let name = match kind {
-                    TokenKind::Mes => "mes".to_string(),
                     TokenKind::Warp => "warp".to_string(),
                     TokenKind::Countitem => "countitem".to_string(),
                     TokenKind::Delitem => "delitem".to_string(),
                     TokenKind::Specialeffect => "specialeffect".to_string(),
                     TokenKind::Disablenpc => "disablenpc".to_string(),
                     TokenKind::Enablenpc => "enablenpc".to_string(),
-                    TokenKind::Select => "select".to_string(),
                     _ => unreachable!(),
                 };
-                Expr::Var {
-                    variable: Variable {
-                        scope: VarScope::Special,
-                        name,
-                        span: tok.span,
-                    },
-                    span: tok.span,
+                // Parse command arguments directly using parse_primary to avoid
+                // parse_assign's comma-swallowing loop.
+                let mut args = Vec::new();
+                // First argument
+                args.push(self.parse_primary()?);
+                // Additional comma-separated arguments
+                while self.peek_kind() == TokenKind::Comma {
+                    self.advance();
+                    args.push(self.parse_primary()?);
+                }
+                Expr::Call {
+                    name,
+                    args,
+                    span: Span::range(start.start, self.peek().span.start),
+                }
+            }
+            TokenKind::Mes => {
+                // mes can take multiple comma-separated strings, each becomes a separate call
+                // For now, parse as single call with all args; VM will handle splitting
+                let mut args = Vec::new();
+                args.push(self.parse_expr()?);
+                while self.peek_kind() == TokenKind::Comma {
+                    self.advance();
+                    args.push(self.parse_expr()?);
+                }
+                Expr::Call {
+                    name: "mes".to_string(),
+                    args,
+                    span: Span::range(start.start, self.peek().span.start),
+                }
+            }
+            TokenKind::Select => {
+                // select takes multiple comma-separated menu options
+                let mut args = Vec::new();
+                args.push(self.parse_expr()?);
+                while self.peek_kind() == TokenKind::Comma {
+                    self.advance();
+                    args.push(self.parse_expr()?);
+                }
+                Expr::Call {
+                    name: "select".to_string(),
+                    args,
+                    span: Span::range(start.start, self.peek().span.start),
                 }
             }
             TokenKind::LParen => {

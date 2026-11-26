@@ -409,6 +409,7 @@ async fn test_full_stack_login_char_map_web_e2e() {
     let map_state = Arc::new(MapState {
         world: Arc::new(WorldDirectory::new()),
         character_repo,
+        inventory_repo: Arc::new(rathena_db::repositories::InventoryRepository::new(pool2.clone())),
         db_pool: Arc::new(pool2.clone()),
         hmac_key: hmac_key.clone(),
         map_name: "prontera.gat".to_string(),
@@ -417,6 +418,7 @@ async fn test_full_stack_login_char_map_web_e2e() {
         shutdown: Arc::new(ShutdownCoordinator::new()),
         sessions: Arc::new(RwLock::new(HashMap::new())),
         character_cache: Arc::new(RwLock::new(HashMap::new())),
+        npc_scripts: Arc::new(RwLock::new(HashMap::new())),
     });
 
     let map_config = MapConfig {

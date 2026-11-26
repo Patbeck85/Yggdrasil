@@ -30,6 +30,7 @@ pub struct PacketLengthInfo {
 
 /// C2S (Client to Server) packet length registry for PACKETVER 20260219.
 /// Contains 695 packet IDs from PacketRegistrations.inc + PacketId.h (C2S prefixes).
+#[derive(Debug)]
 pub struct C2SPacketLengthRegistry {
     entries: &'static [PacketLengthEntry],
 }
@@ -3575,6 +3576,7 @@ impl Default for C2SPacketLengthRegistry {
 
 /// S2C (Server to Client) packet length registry for PACKETVER 20260219.
 /// Contains 1052 packet IDs from PacketRegistrations.inc + PacketId.h (S2C prefixes).
+#[derive(Debug)]
 pub struct S2CPacketLengthRegistry {
     entries: &'static [PacketLengthEntry],
 }
