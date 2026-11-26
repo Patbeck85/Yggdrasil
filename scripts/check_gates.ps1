@@ -29,6 +29,19 @@ Write-Host "`n=== YGGDRASIL QUALITY GATES ===" -ForegroundColor Cyan
 Write-Host "Project: $ProjectRoot" -ForegroundColor Gray
 
 # ============================================================
+# GATE 0: MariaDB Port 3306 erreichbar
+# ============================================================
+Write-Host "`n[GATE 0] Pruefe MariaDB Port 3306 auf 127.0.0.1..." -ForegroundColor Yellow
+$mariaTest = Test-NetConnection 127.0.0.1 -Port 3306 -WarningAction SilentlyContinue
+if ($mariaTest.TcpTestSucceeded -eq $true) {
+    Write-Host "[GATE 0] PASSED - MariaDB Port 3306 erreichbar" -ForegroundColor Green
+} else {
+    Write-Host "[GATE 0] FAILED - MariaDB Port 3306 NICHT erreichbar!" -ForegroundColor Red
+    Write-Host "Starte MariaDB mit: Get-CimInstance Win32_Service | Where-Object Name -match 'maria'" -ForegroundColor Yellow
+    exit 1
+}
+
+# ============================================================
 # GATE 1A: #[ignore] forbidden ANYWHERE under crates/ (incl. crates/*/tests/)
 # ============================================================
 Write-Host "`n[GATE 1A] Scanning ALL crates/**.rs for #[ignore] (tests included)..." -ForegroundColor Yellow

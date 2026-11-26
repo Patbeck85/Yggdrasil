@@ -6,9 +6,9 @@
 use crate::{
     skill_factory::{SkillInf, SkillNk},
     skills::behavior::*,
-    skills::archetypes::*,
 };
 use crate::{DamageType, ScType};
+#[allow(unused_imports)]
 use rathena_common::{EntityId, GridCoord};
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
@@ -50,7 +50,11 @@ impl SkillBehavior for WzStormGust {
         RequirementResult::Ok
     }
     fn calc_cast_delay(&self, _level: u16) -> CastDelay {
-        CastDelay { cast_time_ms: 1400, delay_ms: 400, walk_delay_ms: 0 }
+        CastDelay {
+            cast_time_ms: 1400,
+            delay_ms: 400,
+            walk_delay_ms: 0,
+        }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
         match ctx.target {
@@ -119,7 +123,11 @@ impl SkillBehavior for WzQuagmire {
         RequirementResult::Ok
     }
     fn calc_cast_delay(&self, _level: u16) -> CastDelay {
-        CastDelay { cast_time_ms: 1000, delay_ms: 300, walk_delay_ms: 0 }
+        CastDelay {
+            cast_time_ms: 1000,
+            delay_ms: 300,
+            walk_delay_ms: 0,
+        }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
         match ctx.target {
@@ -188,7 +196,11 @@ impl SkillBehavior for WzFirePillar {
         RequirementResult::Ok
     }
     fn calc_cast_delay(&self, _level: u16) -> CastDelay {
-        CastDelay { cast_time_ms: 1000, delay_ms: 400, walk_delay_ms: 0 }
+        CastDelay {
+            cast_time_ms: 1000,
+            delay_ms: 400,
+            walk_delay_ms: 0,
+        }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
         match ctx.target {
@@ -245,7 +257,11 @@ impl SkillBehavior for WzFrostNova {
         RequirementResult::Ok
     }
     fn calc_cast_delay(&self, _level: u16) -> CastDelay {
-        CastDelay { cast_time_ms: 1200, delay_ms: 300, walk_delay_ms: 0 }
+        CastDelay {
+            cast_time_ms: 1200,
+            delay_ms: 300,
+            walk_delay_ms: 0,
+        }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
         let power = [0u32, 100, 130, 160, 190, 220, 250, 280, 310, 340, 370, 400, 430]
@@ -305,7 +321,11 @@ impl SkillBehavior for WzWaterBall {
         RequirementResult::Ok
     }
     fn calc_cast_delay(&self, _level: u16) -> CastDelay {
-        CastDelay { cast_time_ms: 800, delay_ms: 200, walk_delay_ms: 0 }
+        CastDelay {
+            cast_time_ms: 800,
+            delay_ms: 200,
+            walk_delay_ms: 0,
+        }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
         let power = [0u32, 110, 140, 170, 200, 230, 260, 290, 320, 350, 380, 410, 440]
@@ -368,7 +388,11 @@ impl SkillBehavior for WzIceWall {
         RequirementResult::Ok
     }
     fn calc_cast_delay(&self, _level: u16) -> CastDelay {
-        CastDelay { cast_time_ms: 1000, delay_ms: 300, walk_delay_ms: 0 }
+        CastDelay {
+            cast_time_ms: 1000,
+            delay_ms: 300,
+            walk_delay_ms: 0,
+        }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
         match ctx.target {
@@ -425,7 +449,11 @@ impl SkillBehavior for WzMeteor {
         RequirementResult::Ok
     }
     fn calc_cast_delay(&self, _level: u16) -> CastDelay {
-        CastDelay { cast_time_ms: 1500, delay_ms: 500, walk_delay_ms: 0 }
+        CastDelay {
+            cast_time_ms: 1500,
+            delay_ms: 500,
+            walk_delay_ms: 0,
+        }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
         let power = [0u32, 200, 240, 280, 320, 360, 400, 440, 480, 520, 560, 600, 640]
@@ -485,7 +513,11 @@ impl SkillBehavior for WzJupitelThunder {
         RequirementResult::Ok
     }
     fn calc_cast_delay(&self, _level: u16) -> CastDelay {
-        CastDelay { cast_time_ms: 1000, delay_ms: 300, walk_delay_ms: 0 }
+        CastDelay {
+            cast_time_ms: 1000,
+            delay_ms: 300,
+            walk_delay_ms: 0,
+        }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
         let power = [0u32, 140, 170, 200, 230, 260, 290, 320, 350, 380, 410, 440, 470]
@@ -548,7 +580,11 @@ impl SkillBehavior for WzSafetyWall {
         RequirementResult::Ok
     }
     fn calc_cast_delay(&self, _level: u16) -> CastDelay {
-        CastDelay { cast_time_ms: 800, delay_ms: 200, walk_delay_ms: 0 }
+        CastDelay {
+            cast_time_ms: 800,
+            delay_ms: 200,
+            walk_delay_ms: 0,
+        }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
         match ctx.target {
@@ -598,7 +634,9 @@ mod tests {
         };
         match skill.on_execute(5, &ctx) {
             ExecuteResult::Success { effects } => match &effects[0] {
-                SkillEffect::CreateGroundUnit { center, radius_cells, .. } => {
+                SkillEffect::CreateGroundUnit {
+                    center, radius_cells, ..
+                } => {
                     assert_eq!(*center, pos);
                     assert_eq!(*radius_cells, 5);
                 }
@@ -642,7 +680,12 @@ mod tests {
         };
         match skill.on_execute(5, &ctx) {
             ExecuteResult::Success { effects } => match &effects[0] {
-                SkillEffect::Damage { target, amount, damage_type, .. } => {
+                SkillEffect::Damage {
+                    target,
+                    amount,
+                    damage_type,
+                    ..
+                } => {
                     assert_eq!(*target, EntityId(20));
                     assert!(*amount > 0);
                     assert_eq!(*damage_type, DamageType::Magical);

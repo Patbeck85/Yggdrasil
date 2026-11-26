@@ -601,6 +601,7 @@ mod tests {
             int: 50,
             dex: 50,
             luk: 50,
+            ..Default::default()
         };
 
         engine.apply_sc(player.entity_id, ScType::StrUp, 5, 60000); // +15 STR

@@ -258,6 +258,38 @@ impl BattleFormula {
         self.calc_magical_damage(matk, target_mdef, _attacker_level, _target_level, is_critical)
     }
 
+    // -----------------------------------------------------------------------
+    // 4th-Job Trait-Skalierung (SPL, POW, CON, CRT, STA, WIS)
+    // -----------------------------------------------------------------------
+
+    /// 4th-Job: POW addiert direkt zur Basis-ATK des Angreifers (P.ATK),
+    /// bevor die physische Schadensformel angewendet wird. Saturierend.
+    pub fn patk_from_pow(&self, base_atk: u32, traits: &TraitStats) -> u32 {
+        base_atk.saturating_add(traits.pow as u32)
+    }
+
+    /// 4th-Job: SPL addiert direkt zur Basis-MATK des Angreifers (S.MATK),
+    /// bevor die magische Schadensformel angewendet wird. Saturierend.
+    pub fn smatk_from_spl(&self, base_matk: u32, traits: &TraitStats) -> u32 {
+        base_matk.saturating_add(traits.spl as u32)
+    }
+
+    /// 4th-Job: CON und STA addieren zur physischen Resistenz (RES).
+    pub fn resistance_from_con_sta(&self, traits: &TraitStats) -> u32 {
+        (traits.con as u32).saturating_add(traits.sta as u32)
+    }
+
+    /// 4th-Job: WIS addiert zur magischen Resistenz (MRES).
+    pub fn magic_resistance_from_wis(&self, traits: &TraitStats) -> u32 {
+        traits.wis as u32
+    }
+
+    /// 4th-Job: CRT liefert die Kritisch-Treffer-Wahrscheinlichkeit
+    /// in Basispunkten (100 = 1 %).
+    pub fn crit_rate_from_crt(&self, traits: &TraitStats) -> u32 {
+        (traits.crt as u32).saturating_mul(100)
+    }
+
     /// Check if attack misses
     #[allow(
         clippy::cast_possible_truncation,
@@ -490,5 +522,62 @@ mod tests {
         assert!(result.damage > 0);
         let result = formula.calc_magical_damage_with_traits(u32::MAX, 20, 50, 50, false, &max_traits);
         assert!(result.damage > 0);
+    }
+
+    #[test]
+    fn test_patk_from_pow_scales_atk() {
+        let formula = BattleFormula::default();
+        let traits = TraitStats {
+            pow: 50,
+            ..Default::default()
+        };
+        assert_eq!(formula.patk_from_pow(100, &traits), 150);
+        // Saturierend bei u32::MAX (kein Overflow/Panic)
+        let max_traits = TraitStats {
+            pow: u16::MAX,
+            ..Default::default()
+        };
+        assert_eq!(formula.patk_from_pow(u32::MAX, &max_traits), u32::MAX);
+    }
+
+    #[test]
+    fn test_smatk_from_spl_scales_matk() {
+        let formula = BattleFormula::default();
+        let traits = TraitStats {
+            spl: 40,
+            ..Default::default()
+        };
+        assert_eq!(formula.smatk_from_spl(100, &traits), 140);
+    }
+
+    #[test]
+    fn test_resistance_from_con_sta() {
+        let formula = BattleFormula::default();
+        let traits = TraitStats {
+            con: 30,
+            sta: 20,
+            ..Default::default()
+        };
+        assert_eq!(formula.resistance_from_con_sta(&traits), 50);
+    }
+
+    #[test]
+    fn test_magic_resistance_from_wis() {
+        let formula = BattleFormula::default();
+        let traits = TraitStats {
+            wis: 25,
+            ..Default::default()
+        };
+        assert_eq!(formula.magic_resistance_from_wis(&traits), 25);
+    }
+
+    #[test]
+    fn test_crit_rate_from_crt() {
+        let formula = BattleFormula::default();
+        let traits = TraitStats {
+            crt: 5,
+            ..Default::default()
+        };
+        assert_eq!(formula.crit_rate_from_crt(&traits), 500);
     }
 }

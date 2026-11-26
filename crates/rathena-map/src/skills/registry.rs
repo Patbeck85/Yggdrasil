@@ -8,7 +8,7 @@
 
 use crate::skill_factory::{SkillDbEntry, SkillFactory};
 use crate::skills::behavior::SkillBehavior;
-use rathena_db::static_db::skill_db::SkillId;
+use rathena_db::static_db::skill_db::{SkillDb, SkillId};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -26,6 +26,21 @@ impl SkillRegistry {
     /// Erstellt eine neue, leere Registry.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Erstellt eine Registry aus der echten `skill_db.yml`:
+    /// (a) Registriert alle expliziten Spezial-Skills (115 IDs aus REM-6.1/6.2/6.2b/6.3a)
+    ///     mit ihrem spezifischen `dyn SkillBehavior`.
+    /// (b) Für jeden übrigen aktiven Eintrag in `skill_db.yml` erzeugt `auto_factory`
+    ///     automatisch anhand der echten `SkillEntry`-Werte das passende echte
+    ///     Archetyp-Behavior (TargetedWeaponSkill, BoltMagicSkill, GroundAreaSkill,
+    ///     StatusBuffSkill, StatusDebuffSkill, HealRecoverySkill, PassiveSkill) —
+    ///     KEIN leerer No-Op-Dummy!
+    pub fn from_skill_db(skill_db: &SkillDb) -> Self {
+        let mut registry = Self::new();
+        let count = crate::skills::auto_factory::AutoFactory::populate(&mut registry, skill_db);
+        tracing::info!("SkillRegistry::from_skill_db: {} Skills registriert", count);
+        registry
     }
 
     /// Registriert einen Skill mit Daten und Verhalten.

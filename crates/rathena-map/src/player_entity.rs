@@ -68,6 +68,18 @@ pub struct TraitStats {
     pub int: u16,
     pub dex: u16,
     pub luk: u16,
+    /// SPL — Magie-Potenz, skaliert S.MATK bei 4th-Job-Magieskills.
+    pub spl: u16,
+    /// POW — Körperkraft, skaliert P.ATK bei 4th-Job-Waffenskills.
+    pub pow: u16,
+    /// CON — Konstitution, erhöht physische/magische Resistenz.
+    pub con: u16,
+    /// CRT — Kritische Trefferwahrscheinlichkeit.
+    pub crt: u16,
+    /// STA — Ausdauer, erhöht physische Resistenz.
+    pub sta: u16,
+    /// WIS — Weisheit, erhöht magische Resistenz (MRES).
+    pub wis: u16,
 }
 
 impl TraitStats {
@@ -79,6 +91,12 @@ impl TraitStats {
             .saturating_add(self.int as u32)
             .saturating_add(self.dex as u32)
             .saturating_add(self.luk as u32)
+            .saturating_add(self.spl as u32)
+            .saturating_add(self.pow as u32)
+            .saturating_add(self.con as u32)
+            .saturating_add(self.crt as u32)
+            .saturating_add(self.sta as u32)
+            .saturating_add(self.wis as u32)
     }
 }
 
@@ -384,6 +402,7 @@ mod tests {
             int: 40,
             dex: 50,
             luk: 60,
+            ..Default::default()
         };
         assert_eq!(stats.total(), 210);
     }

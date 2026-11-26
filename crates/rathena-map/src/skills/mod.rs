@@ -10,6 +10,7 @@ pub mod alchemist;
 pub mod archer;
 pub mod archetypes;
 pub mod assassin;
+pub mod auto_factory;
 pub mod behavior;
 pub mod blacksmith;
 pub mod crusader;
@@ -30,6 +31,7 @@ pub mod special_skills;
 pub mod swordman;
 pub mod thief;
 pub mod third_jobs;
+pub mod wizard;
 
 pub use archetypes::*;
 pub use behavior::*;
