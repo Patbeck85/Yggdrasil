@@ -2,13 +2,22 @@
 //! Verdrahtet WorldDirectory, SlotMap, MapActor und Char-Inter-Link.
 //! Zero unsafe_code, strict clippy, kein unwrap/expect/panic in Produktion.
 
-use crate::{MapActor, MapConfig, WorldDirectory};
+use crate::{MapActor, MapConfig, MapScriptHost, WorldDirectory};
 use bytes::{BufMut, BytesMut};
+use futures;
 use hmac::{Hmac, Mac};
 use rathena_common::{CharId, EntityId, GridCoord, MapId};
 use rathena_db::{Character, CharacterRepository, ResilientPool};
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
-use rathena_protocol::map_packets::{ZcAcceptEnterPacket, ZcAidPacket, ZcNotifyMovePacket};
+use rathena_protocol::gameplay_packets::{
+    ZcCloseDialogPacket, ZcMenuListPacket, ZcSayDialogPacket, ZcWaitDialogPacketFixed,
+};
+use rathena_protocol::map_packets::{ZcAcceptEnterPacket, ZcAidPacket, ZcNotifyMovePacket, ZcNpcAckMapMovePacket};
+use rathena_script::{
+    script_coroutine::{CoroutineState, ScriptCoroutine},
+    script_host::ScriptHost,
+    Value,
+};
 use serde::Deserialize;
 use sha2::Sha256;
 use std::collections::HashMap;
@@ -63,6 +72,7 @@ pub struct MapConfigYaml {
 pub struct MapState {
     pub world: Arc<WorldDirectory>,
     pub character_repo: Arc<CharacterRepository>,
+    pub inventory_repo: Arc<rathena_db::InventoryRepository>,
     pub db_pool: Arc<ResilientPool>,
     pub hmac_key: Vec<u8>,
     pub map_name: String,
@@ -72,6 +82,8 @@ pub struct MapState {
     pub sessions: Arc<RwLock<HashMap<EntityId, ClientSession>>>,
     /// Optional character cache for testing (gid -> Character).
     pub character_cache: Arc<RwLock<HashMap<u32, Character>>>,
+    /// NPC scripts indexed by entity ID (loaded by NpcLoader at boot).
+    pub npc_scripts: Arc<RwLock<HashMap<u32, rathena_script::ast::Script>>>,
 }
 
 /// Client session tracked during an active map connection.
@@ -81,6 +93,10 @@ pub struct ClientSession {
     pub char_id: CharId,
     pub account_id: u32,
     pub map_id: MapId,
+    /// Active NPC dialog coroutine (if the player is in an NPC conversation).
+    pub script_coroutine: Option<ScriptCoroutine<MapScriptHost>>,
+    /// NPC entity ID the player is currently talking to.
+    pub npc_entity_id: Option<u32>,
 }
 
 /// Graceful shutdown coordinator for the map server.
@@ -321,6 +337,12 @@ async fn handle_packet(
         0x007D => handle_cz_notify_actor_init(session),
         0x0085 => handle_cz_request_move(Arc::clone(&state), session, &frame.body, encoder).await,
         0x008C => handle_cz_request_chat(session, &frame.body, encoder),
+        // === NPC Dialog Packets (REM-5.3b) ===
+        0x0090 => handle_cz_contact_npc(Arc::clone(&state), session, &frame.body, encoder).await,
+        0x00B9 => handle_cz_req_next_script(Arc::clone(&state), session, encoder).await,
+        0x00B8 => handle_cz_choose_menu(Arc::clone(&state), session, &frame.body, encoder).await,
+        0x0146 => handle_cz_close_dialog(session).await,
+        0x0143 => handle_cz_input_editdlg(Arc::clone(&state), session, &frame.body, encoder).await,
         _ => {
             debug!("Unhandled client packet 0x{:04X}", frame.packet_id);
             Ok(None)
@@ -399,7 +421,7 @@ async fn handle_cz_enter2(
 
     info!("Found character: {} (id={})", character.name, character.char_id);
 
-    let char_id = CharId(u32::try_from(character.char_id).map_err(|e| MapError::Db(e.to_string()))?);
+    let char_id = CharId(character.char_id);
     let account_id = character.account_id;
     let entity_id = EntityId(aid);
     let map_id = state.map_id;
@@ -421,6 +443,8 @@ async fn handle_cz_enter2(
         char_id,
         account_id,
         map_id,
+        script_coroutine: None,
+        npc_entity_id: None,
     };
     *session = Some(client_session.clone());
     state.sessions.write().await.insert(entity_id, client_session);
@@ -534,6 +558,394 @@ fn handle_cz_request_chat(
 ) -> Result<Option<Vec<u8>>, MapError> {
     debug!("Chat packet received");
     Ok(None)
+}
+
+// ============================================================================
+// NPC Dialog Packet Helpers (REM-5.3b)
+// ============================================================================
+
+/// Encodes ZC_SAY_DIALOG (0x00B4, Variable): body = length(2) + npc_id(4) + text.
+fn encode_say_dialog(encoder: &PacketEncoder, npc_id: i32, text: &str) -> Result<Vec<u8>, MapError> {
+    let mut body = BytesMut::new();
+    let text_bytes = text.as_bytes();
+    let total_body_len = 2usize.saturating_add(4).saturating_add(text_bytes.len());
+    let total_body_len_u16 = u16::try_from(total_body_len).unwrap_or(0);
+    body.put_slice(&total_body_len_u16.to_le_bytes());
+    body.put_slice(&npc_id.cast_unsigned().to_le_bytes());
+    body.extend_from_slice(text_bytes);
+    encoder
+        .encode_s2c(ZcSayDialogPacket::PACKET_ID, &body.freeze())
+        .map_err(|e| MapError::Codec(e.to_string()))
+}
+
+/// Encodes ZC_WAIT_DIALOG (0x00B5, Fixed 6): packet_id(2) + value(4).
+fn encode_wait_dialog(value: i32) -> Vec<u8> {
+    let mut wire = Vec::with_capacity(6);
+    wire.extend_from_slice(&ZcWaitDialogPacketFixed::PACKET_ID.to_le_bytes());
+    wire.extend_from_slice(&value.to_le_bytes());
+    wire
+}
+
+/// Encodes ZC_CLOSE_DIALOG (0x00B6, Fixed 6): packet_id(2) + npc_id(4).
+fn encode_close_dialog(npc_id: i32) -> Vec<u8> {
+    let mut wire = Vec::with_capacity(6);
+    wire.extend_from_slice(&ZcCloseDialogPacket::PACKET_ID.to_le_bytes());
+    wire.extend_from_slice(&npc_id.cast_unsigned().to_le_bytes());
+    wire
+}
+
+/// Encodes ZC_MENU_LIST (0x00B7, Variable): body = length(2) + npc_id(4) + text (newline-separated options).
+fn encode_menu_list(encoder: &PacketEncoder, npc_id: i32, options: &[&str]) -> Result<Vec<u8>, MapError> {
+    let mut body = BytesMut::new();
+    let text = options.join("\n");
+    let text_bytes = text.as_bytes();
+    let total_body_len = 2usize.saturating_add(4).saturating_add(text_bytes.len());
+    let total_body_len_u16 = u16::try_from(total_body_len).unwrap_or(0);
+    body.put_slice(&total_body_len_u16.to_le_bytes());
+    body.put_slice(&npc_id.cast_unsigned().to_le_bytes());
+    body.extend_from_slice(text_bytes);
+    encoder
+        .encode_s2c(ZcMenuListPacket::PACKET_ID, &body.freeze())
+        .map_err(|e| MapError::Codec(e.to_string()))
+}
+
+/// Runs the NPC dialog coroutine until it yields or finishes, collecting
+/// dialog packets to send to the client.
+///
+/// Flow pro Iteration:
+///   1. Say-Dialogs für alle gepufferten Nachrichten senden (und Buffer leeren)
+///   2. Pending Warp ausfuehren: MapState-Actor-Position + MariaDB `char`-Tabelle
+///      aktualisieren + ZC_NPCACK_MAPMOVE über den Encoder senden
+///   3. Bei Finish/Close: ZC_CLOSE_DIALOG senden, Session freigeben
+///   4. Bei Yield: close2/closed -> Close; options -> ZC_MENU_LIST;
+///      ansonsten ZC_WAIT_DIALOG (Client muss CZ_REQ_NEXT_SCRIPT senden)
+fn run_npc_dialog(
+    state: &Arc<MapState>,
+    session: &mut ClientSession,
+    encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    let mut combined = Vec::new();
+
+    loop {
+        match session.script_coroutine.as_mut() {
+            Some(co) => {
+                let cont = co.run().map_err(|e| MapError::Packet(e.to_string()))?;
+
+                // Dialog-Buffer sauber mit if let Some() entpacken (NpcDialogBuffer mit
+                // named fields statt 5er-Tupel). Puffer wird bei Bedarf angelegt.
+                let host = co.host();
+                let rid = host.attached_rid().unwrap_or(0);
+                let buffer = host.dialogs.get_or_create_buffer(rid, |b| b.clone());
+
+                let npc_id = session.npc_entity_id.unwrap_or(0).cast_signed();
+
+                // 1. Say-Dialogs für alle gepufferten Nachrichten senden, Buffer leeren.
+                if !buffer.messages.is_empty() {
+                    for msg in &buffer.messages {
+                        combined.extend_from_slice(&encode_say_dialog(encoder, npc_id, msg)?);
+                    }
+                    let _ = host.dialogs.with_buffer(rid, |b| b.messages.clear());
+                }
+
+                // 2. Pending Warp ausführen (vor Close, damit Warp-Paket vor dem
+                //    Schließen des Dialogs an den Client geht).
+                if let Some((map_name, x, y)) = buffer.pending_warp {
+                    let (new_map_id, warp_packet) = do_warp_player(
+                        state,
+                        session.entity_id,
+                        session.char_id,
+                        session.map_id,
+                        encoder,
+                        &map_name,
+                        x,
+                        y,
+                    )?;
+                    session.map_id = new_map_id;
+                    combined.extend_from_slice(&warp_packet);
+                    let _ = host.dialogs.with_buffer(rid, |b| b.pending_warp = None);
+                    // Coroutine nach dem Warp weiterlaufen lassen
+                    continue;
+                }
+
+                // 3. Coroutine beendet -> Close-Dialog senden und Session freigeben.
+                if !cont {
+                    match co.state() {
+                        CoroutineState::Finished | CoroutineState::Closed => {
+                            combined.extend_from_slice(&encode_close_dialog(npc_id));
+                            session.script_coroutine = None;
+                            session.npc_entity_id = None;
+                            return Ok(Some(combined));
+                        }
+                        _ => return Ok(Some(combined)),
+                    }
+                }
+
+                // 4. Yielded — auf Client-Eingabe warten.
+                if buffer.close2 || buffer.closed {
+                    combined.extend_from_slice(&encode_close_dialog(npc_id));
+                    session.script_coroutine = None;
+                    session.npc_entity_id = None;
+                    return Ok(Some(combined));
+                }
+                if !buffer.options.is_empty() {
+                    // Menü angezeigt -> auf CZ_CHOOSE_MENU warten
+                    let opts: Vec<&str> = buffer.options.iter().map(|s| s.as_str()).collect();
+                    combined.extend_from_slice(&encode_menu_list(encoder, npc_id, &opts)?);
+                    return Ok(Some(combined));
+                }
+                // Keine weitere Ausgabe -> ZC_WAIT_DIALOG senden, Coroutine ruht bis
+                // der Client CZ_REQ_NEXT_SCRIPT sendet.
+                combined.extend_from_slice(&encode_wait_dialog(1));
+                return Ok(Some(combined));
+            }
+            None => return Ok(None),
+        }
+    }
+}
+
+/// Handles CZ_CONTACTNPC (0x0090): starts an NPC dialog coroutine.
+async fn handle_cz_contact_npc(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 5 {
+        return Err(MapError::Packet("CZ_CONTACTNPC body too short".into()));
+    }
+    let npc_id = u32::from_le_bytes([
+        body.first()
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        body.get(1)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 1".into()))?,
+        body.get(2)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 2".into()))?,
+        body.get(3)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 3".into()))?,
+    ]);
+    let _contact_type = body
+        .get(4)
+        .copied()
+        .ok_or_else(|| MapError::Packet("body index 4".into()))?;
+
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    // Look up NPC script by entity ID
+    let scripts = state.npc_scripts.read().await;
+    let script = scripts.get(&npc_id).cloned();
+    drop(scripts);
+
+    let script = match script {
+        Some(s) => s,
+        None => {
+            debug!("No script for NPC entity {}", npc_id);
+            return Ok(None);
+        }
+    };
+
+    // Create MapScriptHost for this session
+    let host = MapScriptHost::new(
+        Arc::clone(&state.world),
+        Some(Arc::clone(&state.character_repo)),
+        Some(Arc::clone(&state.inventory_repo)),
+        Some(Arc::clone(&state.db_pool)),
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        Arc::new(PacketEncoder::new()),
+    );
+    let mut host = host;
+    host.attach_rid(sess.entity_id.0);
+
+    // Create coroutine and run it
+    let co = ScriptCoroutine::new(host, &script);
+    sess.script_coroutine = Some(co);
+    sess.npc_entity_id = Some(npc_id);
+
+    run_npc_dialog(&state, sess, encoder)
+}
+
+/// Handles CZ_REQ_NEXT_SCRIPT (0x00B9): resumes a paused NPC dialog coroutine.
+async fn handle_cz_req_next_script(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+    run_npc_dialog(&state, sess, encoder)
+}
+
+/// Handles CZ_CHOOSE_MENU (0x00B8): resumes coroutine with menu selection.
+async fn handle_cz_choose_menu(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 5 {
+        return Err(MapError::Packet("CZ_CHOOSE_MENU body too short".into()));
+    }
+    let _npc_id = u32::from_le_bytes([
+        body.first()
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        body.get(1)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 1".into()))?,
+        body.get(2)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 2".into()))?,
+        body.get(3)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 3".into()))?,
+    ]);
+    let selection = body
+        .get(4)
+        .copied()
+        .ok_or_else(|| MapError::Packet("body index 4".into()))?;
+
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    if let Some(co) = sess.script_coroutine.as_mut() {
+        co.resume(Some(Value::Int(selection as i64)));
+    }
+
+    run_npc_dialog(&state, sess, encoder)
+}
+
+/// Handles CZ_CLOSE_DIALOG (0x00BA): ends the NPC dialog.
+async fn handle_cz_close_dialog(session: &mut Option<ClientSession>) -> Result<Option<Vec<u8>>, MapError> {
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+    sess.script_coroutine = None;
+    sess.npc_entity_id = None;
+    Ok(Some(encode_close_dialog(0)))
+}
+
+/// Handles CZ_INPUT_EDITDLG (0x00BB): resumes coroutine with input value.
+async fn handle_cz_input_editdlg(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    let _input = String::from_utf8_lossy(body);
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    if let Some(co) = sess.script_coroutine.as_mut() {
+        co.resume(Some(Value::Str(_input.to_string())));
+    }
+
+    run_npc_dialog(&state, sess, encoder)
+}
+
+/// Warps a player to a new map: aktualisiert die Actor-Position im MapState
+/// (WorldDirectory / SlotMap), persistiert die Position in der MariaDB `char`-Tabelle
+/// und kodiert ZC_NPCACK_MAPMOVE (0x0091) ueber den Encoder.
+fn do_warp_player(
+    state: &Arc<MapState>,
+    entity_id: EntityId,
+    char_id: CharId,
+    current_map_id: MapId,
+    encoder: &PacketEncoder,
+    map_name: &str,
+    x: i32,
+    y: i32,
+) -> Result<(MapId, Vec<u8>), MapError> {
+    let char_id_u64 = char_id.0 as u64;
+    let new_pos = GridCoord::new(
+        u16::try_from(x).map_err(|_| MapError::Packet("Warp-Koordinate X außerhalb des Bereichs".into()))?,
+        u16::try_from(y).map_err(|_| MapError::Packet("Warp-Koordinate Y außerhalb des Bereichs".into()))?,
+    );
+    let map_name_owned = map_name.to_string();
+
+    // Alle Map-/DB-Zugriffe sind async; auf dem Tokio-Runtime ausführen (block_in_place,
+    // da do_warp_player aus dem synchronen Dialog-Loop heraus aufgerufen wird).
+    let (target_map_id, packet) = tokio::task::block_in_place(|| {
+        futures::executor::block_on(async {
+            // 1. Ziel-Map-ID anhand des Namens auflösen.
+            let target_map_id = {
+                let mut found: Option<MapId> = None;
+                for mid in state.world.map_ids().await {
+                    if let Some(m) = state.world.get_map(mid).await {
+                        if m.config.name == map_name_owned {
+                            found = Some(mid);
+                            break;
+                        }
+                    }
+                }
+                found.ok_or_else(|| MapError::Packet(format!("Ziel-Map '{map_name_owned}' nicht gefunden")))?
+            };
+
+            // 2. Actor-Position im MapState aktualisieren (SlotMap / WorldDirectory).
+            // Bei Map-Wechsel: vom alten Map entfernen, auf Ziel-Map einfuegen.
+            if target_map_id != current_map_id {
+                if let Some(old_map) = state.world.get_map(current_map_id).await {
+                    if let Some(mut actor) = old_map.get_actor(entity_id).await {
+                        old_map.remove_actor(entity_id).await;
+                        actor.set_position(new_pos);
+                        actor.map_id = target_map_id;
+                        if let Some(target_map) = state.world.get_map(target_map_id).await {
+                            target_map.add_actor(actor).await;
+                        }
+                    }
+                }
+            } else {
+                // Gleiche Map: Actor entfernen, mit neuer Position wieder einfuegen.
+                if let Some(map) = state.world.get_map(current_map_id).await {
+                    if let Some(mut actor) = map.get_actor(entity_id).await {
+                        map.remove_actor(entity_id).await;
+                        actor.set_position(new_pos);
+                        map.add_actor(actor).await;
+                    }
+                }
+            }
+
+            // 3. Position in der MariaDB `char`-Tabelle persistieren.
+            state
+                .character_repo
+                .update_position(char_id_u64, &map_name_owned, new_pos.x, new_pos.y, 1)
+                .await
+                .map_err(|e| MapError::Db(e.to_string()))?;
+
+            // 4. ZC_NPCACK_MAPMOVE (0x0091) ueber den Encoder kodieren.
+            // Wire (Fixed 22): [2B ID][Body]; Body = map_name[16] + x(2) + y(2) = 20 Bytes.
+            let mut body = BytesMut::new();
+            let mut map_bytes = [0u8; 16];
+            let nb = map_name_owned.as_bytes();
+            let n = nb.len().min(16);
+            map_bytes
+                .get_mut(..n)
+                .ok_or_else(|| MapError::Packet("map_bytes slice".into()))?
+                .copy_from_slice(nb.get(..n).ok_or_else(|| MapError::Packet("nb slice".into()))?);
+            body.put_slice(&map_bytes);
+            body.put_slice(&new_pos.x.to_le_bytes());
+            body.put_slice(&new_pos.y.to_le_bytes());
+            let packet = encoder
+                .encode_s2c(ZcNpcAckMapMovePacket::PACKET_ID, &body.freeze())
+                .map_err(|e| MapError::Codec(e.to_string()))?;
+
+            Ok::<(MapId, Vec<u8>), MapError>((target_map_id, packet))
+        })
+    })?;
+
+    Ok((target_map_id, packet))
 }
 
 /// Persists character position to MariaDB on disconnect.

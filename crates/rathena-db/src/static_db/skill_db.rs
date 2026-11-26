@@ -2,6 +2,7 @@
 
 use crate::error::{DbError, DbResult};
 use crate::static_db::{FromYamlValue, StaticDatabase, StaticDb};
+use crate::yaml_loader::{YamlDb, YamlDbConfig};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -29,7 +30,12 @@ pub struct SkillDb {
 
 impl SkillDb {
     pub fn load(db_root: impl Into<PathBuf>) -> DbResult<Self> {
-        StaticDb::<SkillId, SkillData>::load(db_root).map(|inner| Self { inner })
+        // Nur die eigentliche skill_db.yml aus den Layern (pre-re -> re -> import)
+        // laden – nicht alle *.yml-Dateien des Layer-Verzeichnisses.
+        let config = YamlDbConfig::new(db_root);
+        let yaml_db = YamlDb::<SkillId>::load_named(config, "skill_db.yml")?;
+        let inner: StaticDb<SkillId, SkillData> = StaticDb::from_yaml_db(yaml_db);
+        Ok(Self { inner })
     }
 
     pub fn header(&self) -> Option<&crate::yaml_loader::YamlHeader> {

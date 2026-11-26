@@ -146,6 +146,7 @@ impl BuiltinCommands {
         register(&mut commands, "undisguise", ArgCount::Exact(0), cmd_undisguise);
         register(&mut commands, "waitingroom", ArgCount::Exact(0), cmd_waitingroom);
         register(&mut commands, "warpchar", ArgCount::Exact(3), cmd_warpchar);
+        register(&mut commands, "charat", ArgCount::Exact(2), cmd_charat);
 
         // --- Player / Stats / Job / Heal / Status ---
         register(
@@ -823,12 +824,17 @@ fn cmd_mes(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     let pc = vm.state().pos;
     validate_arg_count(ArgCount::Min(1), args.len(), pc)?;
     let msg = as_str(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?;
-    debug_log(vm, format!("mes: {}", msg));
+    if let Some(host) = vm.script_host_mut() {
+        host.show_mes(&msg)?;
+    }
     Ok(Value::Int(1))
 }
 
 /// Show next page: `next`
-fn cmd_next(_vm: &mut Vm, _args: Vec<Value>) -> Result<Value, VmError> {
+fn cmd_next(vm: &mut Vm, _args: Vec<Value>) -> Result<Value, VmError> {
+    if let Some(host) = vm.script_host_mut() {
+        host.show_next()?;
+    }
     Ok(Value::Int(1))
 }
 
@@ -864,11 +870,17 @@ fn cmd_end(_vm: &mut Vm, _args: Vec<Value>) -> Result<Value, VmError> {
 }
 
 /// Menu selection: `menu <option1>,<option2>,...`
-fn cmd_menu(_vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
-    let pc = _vm.state().pos;
+fn cmd_menu(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
     validate_arg_count(ArgCount::Min(1), args.len(), pc)?;
-    let _options: Vec<String> = args.iter().map(|v| as_str(v, pc)).collect::<Result<Vec<_>, _>>()?;
-    Ok(Value::Int(0)) // Returns selected index (0 = first option)
+    let options: Vec<String> = args.iter().map(|v| as_str(v, pc)).collect::<Result<Vec<_>, _>>()?;
+    if let Some(host) = vm.script_host_mut() {
+        let selected = host.show_menu(&options.iter().map(|s| s.as_str()).collect::<Vec<_>>())?;
+        let selected_i64 = i64::try_from(selected).unwrap_or(0);
+        Ok(Value::Int(selected_i64))
+    } else {
+        Ok(Value::Int(0))
+    }
 }
 
 /// Select from list: `select <option1>,...`
@@ -911,13 +923,15 @@ fn cmd_sound(_vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
 }
 
 /// Warp to map: `warp <map>,<x>,<y>`
-fn cmd_warp(_vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
-    let pc = _vm.state().pos;
+fn cmd_warp(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
     validate_arg_count(ArgCount::Exact(3), args.len(), pc)?;
-    let _map = as_str(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?;
-    let _x = as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?;
-    let _y = as_int(args.get(2).ok_or(VmError::StackUnderflow { pc })?, pc)?;
-    debug_log(_vm, format!("warp: {} {} {}", _map, _x, _y));
+    let map = as_str(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?;
+    let x = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let y = i32::try_from(as_int(args.get(2).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    if let Some(host) = vm.script_host_mut() {
+        host.warp(&map, x, y)?;
+    }
     Ok(Value::Int(1))
 }
 
@@ -974,23 +988,27 @@ fn cmd_set(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
 }
 
 /// Get dynamic variable: `getd <variable_name>`
-fn cmd_getd(_vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
-    let pc = _vm.state().pos;
+fn cmd_getd(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
     validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
     let name = as_str(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?;
-    debug_log(_vm, format!("getd: {}", name));
-    Ok(Value::Int(0)) // Returns 0 if not found
+    if let Some(host) = vm.script_host_mut() {
+        let val = host.getd(&name)?;
+        Ok(val)
+    } else {
+        Ok(Value::Int(0))
+    }
 }
 
 /// Set dynamic variable: `setd <variable_name>, <value>`
-fn cmd_setd(_vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
-    let pc = _vm.state().pos;
+fn cmd_setd(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
     validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
     let name = as_str(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?;
-    debug_log(
-        _vm,
-        format!("setd: {} = {:?}", name, args.get(1).cloned().unwrap_or(Value::Nil)),
-    );
+    let value = args.get(1).cloned().unwrap_or(Value::Nil);
+    if let Some(host) = vm.script_host_mut() {
+        host.setd(&name, value)?;
+    }
     Ok(Value::Int(1))
 }
 
@@ -1011,11 +1029,20 @@ fn cmd_setvariableofnpc(_vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError
 }
 
 /// Get item: `getitem <item_id>,<amount>`
-fn cmd_getitem(_vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
-    let pc = _vm.state().pos;
+fn cmd_getitem(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
     validate_arg_count(ArgCount::Range(1, 2), args.len(), pc)?;
-    let _item_id = as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?;
-    Ok(Value::Int(1))
+    let item_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let amount = match args.get(1) {
+        Some(v) => i32::try_from(as_int(v, pc)?).unwrap_or(1),
+        None => 1,
+    };
+    if let Some(host) = vm.script_host_mut() {
+        let given = host.getitem(item_id, amount)?;
+        Ok(Value::Int(given.into()))
+    } else {
+        Ok(Value::Int(0))
+    }
 }
 
 /// Get item 2: `getitem2 <id>,<amount>,<identify>,<refine>,<attr>,<card1>,<card2>,<card3>,<card4>`
@@ -1027,11 +1054,20 @@ fn cmd_getitem2(_vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
 }
 
 /// Delete item: `delitem <item_id>,<amount>`
-fn cmd_delitem(_vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
-    let pc = _vm.state().pos;
+fn cmd_delitem(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
     validate_arg_count(ArgCount::Range(1, 2), args.len(), pc)?;
-    let _item_id = as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?;
-    Ok(Value::Int(1))
+    let item_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let amount = match args.get(1) {
+        Some(v) => i32::try_from(as_int(v, pc)?).unwrap_or(1),
+        None => 1,
+    };
+    if let Some(host) = vm.script_host_mut() {
+        let deleted = host.delitem(item_id, amount)?;
+        Ok(Value::Int(deleted.into()))
+    } else {
+        Ok(Value::Int(0))
+    }
 }
 
 /// Count item: `countitem <item_id>`
@@ -1076,12 +1112,17 @@ fn cmd_statusup2(_vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
 }
 
 /// Heal: `heal <hp>,<sp>`
-fn cmd_heal(_vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
-    let pc = _vm.state().pos;
+fn cmd_heal(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
     validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
-    let _hp = as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?;
-    let _sp = as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?;
-    Ok(Value::Int(1))
+    let hp = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let sp = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    if let Some(host) = vm.script_host_mut() {
+        let healed = host.heal(hp, sp)?;
+        Ok(Value::Int(healed.into()))
+    } else {
+        Ok(Value::Int(0))
+    }
 }
 
 /// Percent heal: `percentheal <hp_percent>,<sp_percent>`
@@ -1701,6 +1742,14 @@ fn cmd_strcmp(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     let a = as_str(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?;
     let b = as_str(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?;
     Ok(Value::Int(if a == b { 0 } else { 1 }))
+}
+
+fn cmd_charat(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+    let pc = vm.state().pos;
+    validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
+    let s = as_str(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?;
+    let idx = usize::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    Ok(Value::Str(s.chars().nth(idx).map_or(String::new(), |c| c.to_string())))
 }
 
 fn cmd_strlen(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {

@@ -42,7 +42,7 @@ use rathena_script::{
 use sqlx::Row;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use tracing::debug;
 
 // ============================================================================
@@ -58,8 +58,11 @@ pub struct NpcDialogBuffer {
     pub prompt_msg: Option<String>,
     pub close2: bool,
     pub closed: bool,
+    /// Pending warp target set by the `warp` script command: (map, x, y).
+    pub pending_warp: Option<(String, i32, i32)>,
 }
 
+#[derive(Debug)]
 pub struct NpcDialogBufferRegistry {
     buffers: RwLock<HashMap<u32, NpcDialogBuffer>>,
 }
@@ -77,12 +80,7 @@ impl NpcDialogBufferRegistry {
         Self::default()
     }
 
-    fn ensure_buffer(&self, entity_id: u32) {
-        let mut buffers = self.buffers.write().unwrap_or_else(|e| e.into_inner());
-        buffers.entry(entity_id).or_default();
-    }
-
-    fn with_buffer<F, R>(&self, entity_id: u32, f: F) -> Option<R>
+    pub(crate) fn with_buffer<F, R>(&self, entity_id: u32, f: F) -> Option<R>
     where
         F: FnOnce(&mut NpcDialogBuffer) -> R,
     {
@@ -90,9 +88,17 @@ impl NpcDialogBufferRegistry {
         let buffer = buffers.get_mut(&entity_id)?;
         Some(f(buffer))
     }
-}
 
-// ============================================================================
+    /// Liefert den existierenden Buffer oder legt einen leeren neu an.
+    pub(crate) fn get_or_create_buffer<F, R>(&self, entity_id: u32, f: F) -> R
+    where
+        F: FnOnce(&mut NpcDialogBuffer) -> R,
+    {
+        let mut buffers = self.buffers.write().unwrap_or_else(|e| e.into_inner());
+        let buffer = buffers.entry(entity_id).or_default();
+        f(buffer)
+    }
+}
 // MapScriptHost struct
 // ============================================================================
 
@@ -108,9 +114,11 @@ pub struct MapScriptHost {
     party_controller: Option<Arc<PartyController>>,
     instance_manager: Option<Arc<InstanceManager>>,
     quest_controller: Option<Arc<QuestController>>,
-    dialogs: Arc<NpcDialogBufferRegistry>,
+    pub(crate) dialogs: Arc<NpcDialogBufferRegistry>,
     encoder: Arc<PacketEncoder>,
     next_entity_id: AtomicU32,
+    /// Dynamic variables (`getd`/`setd`) keyed by variable name.
+    dyn_vars: Arc<Mutex<HashMap<String, Value>>>,
 }
 
 impl Clone for MapScriptHost {
@@ -130,7 +138,17 @@ impl Clone for MapScriptHost {
             dialogs: Arc::clone(&self.dialogs),
             encoder: Arc::clone(&self.encoder),
             next_entity_id: AtomicU32::new(10_000),
+            dyn_vars: Arc::clone(&self.dyn_vars),
         }
+    }
+}
+
+impl std::fmt::Debug for MapScriptHost {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MapScriptHost")
+            .field("attached_rid", &self.attached_rid)
+            .field("next_entity_id", &self.next_entity_id)
+            .finish_non_exhaustive()
     }
 }
 
@@ -163,6 +181,7 @@ impl MapScriptHost {
             dialogs: Arc::new(NpcDialogBufferRegistry::new()),
             encoder,
             next_entity_id: AtomicU32::new(10_000),
+            dyn_vars: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -198,7 +217,9 @@ impl ScriptHost for MapScriptHost {
 
     fn show_mes(&mut self, msg: &str) -> ScriptHostResult<Option<u32>> {
         if self.attached_rid != 0 {
-            self.dialogs.ensure_buffer(self.attached_rid);
+            self.dialogs.get_or_create_buffer(self.attached_rid, |b| {
+                b.messages.push(msg.to_string());
+            });
         }
         debug!("mes: {}", msg);
         Ok(None)
@@ -210,7 +231,7 @@ impl ScriptHost for MapScriptHost {
 
     fn show_close(&mut self) -> ScriptHostResult<bool> {
         if self.attached_rid != 0 {
-            let _ = self.dialogs.with_buffer(self.attached_rid, |b| {
+            self.dialogs.get_or_create_buffer(self.attached_rid, |b| {
                 b.closed = true;
             });
         }
@@ -219,7 +240,7 @@ impl ScriptHost for MapScriptHost {
 
     fn show_close2(&mut self) -> ScriptHostResult<bool> {
         if self.attached_rid != 0 {
-            let _ = self.dialogs.with_buffer(self.attached_rid, |b| {
+            self.dialogs.get_or_create_buffer(self.attached_rid, |b| {
                 b.close2 = true;
             });
         }
@@ -228,7 +249,7 @@ impl ScriptHost for MapScriptHost {
 
     fn show_menu(&mut self, options: &[&str]) -> ScriptHostResult<usize> {
         if self.attached_rid != 0 {
-            let _ = self.dialogs.with_buffer(self.attached_rid, |b| {
+            self.dialogs.get_or_create_buffer(self.attached_rid, |b| {
                 b.options = options.iter().map(|s| s.to_string()).collect();
             });
         }
@@ -237,7 +258,7 @@ impl ScriptHost for MapScriptHost {
 
     fn show_select(&mut self, options: &[&str]) -> ScriptHostResult<usize> {
         if self.attached_rid != 0 {
-            let _ = self.dialogs.with_buffer(self.attached_rid, |b| {
+            self.dialogs.get_or_create_buffer(self.attached_rid, |b| {
                 b.options = options.iter().map(|s| s.to_string()).collect();
             });
         }
@@ -250,7 +271,7 @@ impl ScriptHost for MapScriptHost {
 
     fn show_input(&mut self, var_name: &str) -> ScriptHostResult<String> {
         if self.attached_rid != 0 {
-            let _ = self.dialogs.with_buffer(self.attached_rid, |b| {
+            self.dialogs.get_or_create_buffer(self.attached_rid, |b| {
                 b.awaiting_input = true;
                 b.input_var = Some(var_name.to_string());
             });
@@ -366,6 +387,155 @@ impl ScriptHost for MapScriptHost {
 
     fn get_map_flag(&mut self, _map: &str, _flag: i32, _flag_type: Option<i32>) -> ScriptHostResult<i32> {
         Ok(0)
+    }
+
+    // -----------------------------------------------------------------------
+    // REM-5.3b: heal / getitem / delitem / warp / set_var / getd / setd
+    // -----------------------------------------------------------------------
+
+    fn heal(&mut self, hp: i32, sp: i32) -> ScriptHostResult<i32> {
+        let db_pool = match &self.db_pool {
+            Some(p) => p.clone(),
+            None => return Err(ScriptHostError::NotSupported("heal: no db_pool configured".to_string())),
+        };
+        let rid = self.attached_rid;
+        let result = tokio::task::block_in_place(|| {
+            futures::executor::block_on(async move {
+                sqlx::query(
+                    "UPDATE `char` SET `hp` = LEAST(`hp` + ?, `max_hp`), `sp` = LEAST(`sp` + ?, `max_sp`) WHERE `char_id` = ?",
+                )
+                .bind(hp as i64)
+                .bind(sp as i64)
+                .bind(rid as i64)
+                .execute(&db_pool.inner)
+                .await
+                .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+                Ok::<i32, ScriptHostError>(hp.saturating_add(sp))
+            })
+        })?;
+        debug!("heal: rid={} hp={} sp={}", rid, hp, sp);
+        Ok(result)
+    }
+
+    fn getitem(&mut self, item_id: i32, amount: i32) -> ScriptHostResult<i32> {
+        let inv_repo = match &self.inventory_repo {
+            Some(r) => r.clone(),
+            None => {
+                return Err(ScriptHostError::NotSupported(
+                    "getitem: no inventory_repo configured".to_string(),
+                ))
+            }
+        };
+        let rid = self.attached_rid;
+        let result = tokio::task::block_in_place(|| {
+            futures::executor::block_on(async move {
+                let item = rathena_db::repositories::NewInventoryItem {
+                    char_id: rid as u64,
+                    nameid: item_id.cast_unsigned(),
+                    amount: amount.cast_unsigned(),
+                    equip: 0,
+                    identify: 1,
+                    refine: 0,
+                    attribute: 0,
+                    card0: 0,
+                    card1: 0,
+                    card2: 0,
+                    card3: 0,
+                    option_id0: 0,
+                    option_val0: 0,
+                    option_parm0: 0,
+                    option_id1: 0,
+                    option_val1: 0,
+                    option_parm1: 0,
+                    option_id2: 0,
+                    option_val2: 0,
+                    option_parm2: 0,
+                    option_id3: 0,
+                    option_val3: 0,
+                    option_parm3: 0,
+                    option_id4: 0,
+                    option_val4: 0,
+                    option_parm4: 0,
+                    expire_time: 0,
+                    bound: 0,
+                    unique_id: 0,
+                    favorite: 0,
+                    equip_switch: 0,
+                    enchantgrade: 0,
+                };
+                inv_repo
+                    .insert(&item)
+                    .await
+                    .map(|_| amount)
+                    .map_err(|e| ScriptHostError::SqlError(e.to_string()))
+            })
+        })?;
+        debug!("getitem: rid={} item_id={} amount={}", rid, item_id, amount);
+        Ok(result)
+    }
+
+    fn delitem(&mut self, item_id: i32, amount: i32) -> ScriptHostResult<i32> {
+        let inv_repo = match &self.inventory_repo {
+            Some(r) => r.clone(),
+            None => {
+                return Err(ScriptHostError::NotSupported(
+                    "delitem: no inventory_repo configured".to_string(),
+                ))
+            }
+        };
+        let rid = self.attached_rid;
+        let result = tokio::task::block_in_place(|| {
+            futures::executor::block_on(async move {
+                let items = inv_repo
+                    .find_by_char_and_nameid(rid as u64, item_id.cast_unsigned())
+                    .await
+                    .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+                let mut remaining = amount.cast_unsigned();
+                for item in items {
+                    if remaining == 0 {
+                        break;
+                    }
+                    let take = remaining.min(item.amount);
+                    inv_repo
+                        .update_amount(item.id, item.amount.saturating_sub(take))
+                        .await
+                        .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+                    remaining = remaining.saturating_sub(take);
+                }
+                Ok::<i32, ScriptHostError>(amount.saturating_sub(remaining.cast_signed()))
+            })
+        })?;
+        debug!("delitem: rid={} item_id={} amount={}", rid, item_id, amount);
+        Ok(result)
+    }
+
+    fn warp(&mut self, map: &str, x: i32, y: i32) -> ScriptHostResult<()> {
+        if self.attached_rid != 0 {
+            self.dialogs.get_or_create_buffer(self.attached_rid, |b| {
+                b.pending_warp = Some((map.to_string(), x, y));
+            });
+        }
+        debug!("warp: rid={} -> {}:{},{}", self.attached_rid, map, x, y);
+        Ok(())
+    }
+
+    fn set_var(&mut self, var_name: &str, value: Value) -> ScriptHostResult<()> {
+        let mut vars = self.dyn_vars.lock().unwrap_or_else(|e| e.into_inner());
+        debug!("set_var: {} = {:?}", var_name, value);
+        vars.insert(var_name.to_string(), value);
+        Ok(())
+    }
+
+    fn getd(&mut self, var_name: &str) -> ScriptHostResult<Value> {
+        let vars = self.dyn_vars.lock().unwrap_or_else(|e| e.into_inner());
+        Ok(vars.get(var_name).cloned().unwrap_or(Value::Nil))
+    }
+
+    fn setd(&mut self, var_name: &str, value: Value) -> ScriptHostResult<()> {
+        let mut vars = self.dyn_vars.lock().unwrap_or_else(|e| e.into_inner());
+        debug!("setd: {} = {:?}", var_name, value);
+        vars.insert(var_name.to_string(), value);
+        Ok(())
     }
 
     fn get_map_users(&mut self, _map: &str) -> ScriptHostResult<i32> {
@@ -1019,11 +1189,13 @@ impl rathena_script::script_host::ScriptSqlBridge for MapScriptHost {
                 ))
             }
         };
-        let rows = futures::executor::block_on(async {
-            sqlx::query(query)
-                .fetch_all(&db_pool.inner)
-                .await
-                .map_err(|e| ScriptHostError::SqlError(e.to_string()))
+        let rows = tokio::task::block_in_place(|| {
+            futures::executor::block_on(async {
+                sqlx::query(query)
+                    .fetch_all(&db_pool.inner)
+                    .await
+                    .map_err(|e| ScriptHostError::SqlError(e.to_string()))
+            })
         })?;
         let mut result: Vec<Vec<Value>> = Vec::new();
         for row in rows {

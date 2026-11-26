@@ -12,7 +12,7 @@ enterprise_policy:
   require_dual_parity_oracle: true
   require_sqlx_offline_sync: true
 
-current_active_wp: "REM-5"
+current_active_wp: "REM-6"
 
 remediation_plan:
   - id: "REM-1"

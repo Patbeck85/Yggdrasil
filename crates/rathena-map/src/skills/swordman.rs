@@ -1,0 +1,408 @@
+//! Swordsman-Skills (`SM_`).
+#![allow(unused_imports)]
+
+use crate::{
+    battle_formula::{BattleFormula, DamageType},
+    sc_data::ScType,
+    skill_factory::{SkillInf, SkillNk},
+    skills::behavior::*,
+};
+use rathena_common::{EntityId, GridCoord};
+use serde::{Deserialize, Serialize};
+use std::fmt::Debug;
+
+// ---------------------------------------------------------------------------
+// SM_BASH (5) — Physische Einzelschaden
+// ---------------------------------------------------------------------------
+
+const BASH_SP: [u32; 11] = [0, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8];
+const BASH_POWER: [u32; 11] = [0, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SmBash;
+
+impl SkillBehavior for SmBash {
+    fn skill_id(&self) -> u16 {
+        5
+    }
+    fn max_level(&self) -> u16 {
+        10
+    }
+    fn is_attack_skill(&self) -> bool {
+        true
+    }
+    fn nk(&self) -> SkillNk {
+        SkillNk::Nodamage
+    }
+    fn inf(&self) -> SkillInf {
+        SkillInf::ATTACK
+    }
+    fn check_require(&self, level: u16, ctx: &RequirementContext<'_>) -> RequirementResult {
+        let idx = level as usize;
+        let sp = BASH_SP.get(idx).copied().unwrap_or(0);
+        if ctx.resources.sp < sp {
+            return RequirementResult::MissingSp;
+        }
+        if ctx.resources.hp == 0 {
+            return RequirementResult::Dead;
+        }
+        RequirementResult::Ok
+    }
+    fn calc_cast_delay(&self, _level: u16) -> CastDelay {
+        CastDelay {
+            cast_time_ms: 0,
+            delay_ms: 700,
+            walk_delay_ms: 0,
+        }
+    }
+    fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
+        let idx = level as usize;
+        let power = BASH_POWER.get(idx).copied().unwrap_or(100);
+        let mut effects = Vec::new();
+        for &(target, def, _mdef) in ctx.targets {
+            let dmg = ctx
+                .battle
+                .calc_physical_damage(ctx.caster_atk, 95, def, 80, 1, 1, 1.0, 1.0, false)
+                .damage
+                .saturating_mul(power)
+                .saturating_div(100);
+            effects.push(SkillEffect::Damage {
+                target,
+                amount: dmg,
+                critical: false,
+                damage_type: DamageType::Physical,
+            });
+        }
+        ExecuteResult::Success { effects }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// SM_PROVOKE (6) — Provokation (Ziel greift Caster an; Status-Skill)
+// ---------------------------------------------------------------------------
+
+const PROVOKE_SP: [u32; 11] = [0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SmProvoke;
+
+impl SkillBehavior for SmProvoke {
+    fn skill_id(&self) -> u16 {
+        6
+    }
+    fn max_level(&self) -> u16 {
+        10
+    }
+    fn is_attack_skill(&self) -> bool {
+        false
+    }
+    fn check_require(&self, level: u16, ctx: &RequirementContext<'_>) -> RequirementResult {
+        let sp = PROVOKE_SP.get(level as usize).copied().unwrap_or(0);
+        if ctx.resources.sp < sp {
+            return RequirementResult::MissingSp;
+        }
+        RequirementResult::Ok
+    }
+    fn calc_cast_delay(&self, _level: u16) -> CastDelay {
+        CastDelay {
+            cast_time_ms: 0,
+            delay_ms: 500,
+            walk_delay_ms: 0,
+        }
+    }
+    fn on_execute(&self, _level: u16, _ctx: &ExecuteContext<'_>) -> ExecuteResult {
+        // Provokation hat keinen direkten Schaden/Heil-Effekt; die Zielbindung
+        // (Target-Lock) wird auf Server-Seite durch die KI aufgelöst. Hier
+        // melden wir erfolgreiche Ausführung ohne Welt-Effekt.
+        ExecuteResult::Success { effects: vec![] }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// SM_RECOVERY (4) — Erholung (HP-Regeneration, Selbst-Buff)
+// ---------------------------------------------------------------------------
+
+const RECOVERY_SP: [u32; 11] = [0, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SmRecovery;
+
+impl SkillBehavior for SmRecovery {
+    fn skill_id(&self) -> u16 {
+        4
+    }
+    fn max_level(&self) -> u16 {
+        10
+    }
+    fn is_attack_skill(&self) -> bool {
+        false
+    }
+    fn check_require(&self, level: u16, ctx: &RequirementContext<'_>) -> RequirementResult {
+        let sp = RECOVERY_SP.get(level as usize).copied().unwrap_or(0);
+        if ctx.resources.sp < sp {
+            return RequirementResult::MissingSp;
+        }
+        RequirementResult::Ok
+    }
+    fn calc_cast_delay(&self, _level: u16) -> CastDelay {
+        CastDelay {
+            cast_time_ms: 0,
+            delay_ms: 0,
+            walk_delay_ms: 0,
+        }
+    }
+    fn on_execute(&self, level: u16, _ctx: &ExecuteContext<'_>) -> ExecuteResult {
+        // Selbst-Buff auf den Caster (Regeneration).
+        let duration = 60000u32.saturating_add(level as u32 * 10000);
+        ExecuteResult::Success {
+            effects: vec![SkillEffect::SelfBuff {
+                sc_type: ScType::Regeneration,
+                level,
+                duration_ms: duration,
+                value: 1,
+            }],
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// SM_MAGNUM (7) — Magnum Break (physische Area, Feuer-Element)
+// ---------------------------------------------------------------------------
+
+const MAGNUM_SP: [u32; 11] = [0, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42];
+const MAGNUM_POWER: [u32; 11] = [0, 150, 170, 190, 210, 230, 250, 270, 290, 310, 330];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SmMagnum;
+
+impl SkillBehavior for SmMagnum {
+    fn skill_id(&self) -> u16 {
+        7
+    }
+    fn max_level(&self) -> u16 {
+        10
+    }
+    fn is_attack_skill(&self) -> bool {
+        true
+    }
+    fn nk(&self) -> SkillNk {
+        SkillNk::Nodamage
+    }
+    fn inf(&self) -> SkillInf {
+        SkillInf::ATTACK
+    }
+    fn check_require(&self, level: u16, ctx: &RequirementContext<'_>) -> RequirementResult {
+        let sp = MAGNUM_SP.get(level as usize).copied().unwrap_or(0);
+        if ctx.resources.sp < sp {
+            return RequirementResult::MissingSp;
+        }
+        RequirementResult::Ok
+    }
+    fn calc_cast_delay(&self, _level: u16) -> CastDelay {
+        CastDelay {
+            cast_time_ms: 0,
+            delay_ms: 900,
+            walk_delay_ms: 0,
+        }
+    }
+    fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
+        let idx = level as usize;
+        let power = MAGNUM_POWER.get(idx).copied().unwrap_or(150);
+        let mut effects = Vec::new();
+        for &(target, def, _mdef) in ctx.targets {
+            let dmg = ctx
+                .battle
+                .calc_physical_damage(ctx.caster_atk, 95, def, 80, 1, 1, 1.0, 1.0, false)
+                .damage
+                .saturating_mul(power)
+                .saturating_div(100);
+            effects.push(SkillEffect::Damage {
+                target,
+                amount: dmg,
+                critical: false,
+                damage_type: DamageType::Physical,
+            });
+        }
+        ExecuteResult::Success { effects }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+mod tests {
+    use super::*;
+    use crate::{BattleConfig, BattleFormula};
+
+    fn battle() -> &'static BattleFormula {
+        Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))
+    }
+
+    fn targets() -> &'static [(EntityId, u32, u32)] {
+        &[(EntityId(10), 20, 0)]
+    }
+
+    #[test]
+    fn test_bash_ids() {
+        let skill = SmBash;
+        assert_eq!(skill.skill_id(), 5);
+        assert_eq!(skill.max_level(), 10);
+        assert!(skill.is_attack_skill());
+    }
+
+    #[test]
+    fn test_bash_require_ok() {
+        let skill = SmBash;
+        let ctx = RequirementContext {
+            resources: CasterResources {
+                hp: 100,
+                max_hp: 100,
+                sp: 20,
+                max_sp: 100,
+                ap: 0,
+                ammo: 0,
+            },
+            has_items: &|_id, _amt| true,
+            active_status: &[],
+        };
+        assert_eq!(skill.check_require(5, &ctx), RequirementResult::Ok);
+    }
+
+    #[test]
+    fn test_bash_require_missing_sp() {
+        let skill = SmBash;
+        let ctx = RequirementContext {
+            resources: CasterResources {
+                hp: 100,
+                max_hp: 100,
+                sp: 5,
+                max_sp: 100,
+                ap: 0,
+                ammo: 0,
+            },
+            has_items: &|_id, _amt| true,
+            active_status: &[],
+        };
+        assert_eq!(skill.check_require(5, &ctx), RequirementResult::MissingSp);
+    }
+
+    #[test]
+    fn test_bash_damage() {
+        let skill = SmBash;
+        let ctx = ExecuteContext {
+            caster: EntityId(1),
+            target: crate::unit_controller::CastTarget::Id(EntityId(10)),
+            level: 5,
+            battle: battle(),
+            caster_atk: 100,
+            caster_matk: 0,
+            targets: targets(),
+        };
+        match skill.on_execute(5, &ctx) {
+            ExecuteResult::Success { effects } => {
+                assert_eq!(effects.len(), 1);
+                match &effects[0] {
+                    SkillEffect::Damage {
+                        target,
+                        amount,
+                        damage_type,
+                        ..
+                    } => {
+                        assert_eq!(*target, EntityId(10));
+                        assert!(*amount > 0);
+                        assert_eq!(*damage_type, DamageType::Physical);
+                    }
+                    other => panic!("erwartete Damage, bekam {:?}", other),
+                }
+            }
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        }
+    }
+
+    #[test]
+    fn test_provoke_returns_success() {
+        let skill = SmProvoke;
+        let ctx = ExecuteContext {
+            caster: EntityId(1),
+            target: crate::unit_controller::CastTarget::Id(EntityId(10)),
+            level: 5,
+            battle: battle(),
+            caster_atk: 0,
+            caster_matk: 0,
+            targets: targets(),
+        };
+        match skill.on_execute(5, &ctx) {
+            ExecuteResult::Success { effects } => assert!(effects.is_empty()),
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        }
+    }
+
+    #[test]
+    fn test_recovery_selfbuff() {
+        let skill = SmRecovery;
+        let ctx = RequirementContext {
+            resources: CasterResources {
+                hp: 100,
+                max_hp: 100,
+                sp: 30,
+                max_sp: 100,
+                ap: 0,
+                ammo: 0,
+            },
+            has_items: &|_id, _amt| true,
+            active_status: &[],
+        };
+        assert_eq!(skill.check_require(5, &ctx), RequirementResult::Ok);
+        let exec_ctx = ExecuteContext {
+            caster: EntityId(1),
+            target: crate::unit_controller::CastTarget::Id(EntityId(1)),
+            level: 5,
+            battle: battle(),
+            caster_atk: 0,
+            caster_matk: 0,
+            targets: targets(),
+        };
+        match skill.on_execute(5, &exec_ctx) {
+            ExecuteResult::Success { effects } => {
+                assert_eq!(effects.len(), 1);
+                match &effects[0] {
+                    SkillEffect::SelfBuff {
+                        sc_type,
+                        level,
+                        duration_ms,
+                        ..
+                    } => {
+                        assert_eq!(*sc_type, ScType::Regeneration);
+                        assert_eq!(*level, 5);
+                        assert!(*duration_ms > 0);
+                    }
+                    other => panic!("erwartete SelfBuff, bekam {:?}", other),
+                }
+            }
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        }
+    }
+
+    #[test]
+    fn test_magnum_damage() {
+        let skill = SmMagnum;
+        let ctx = ExecuteContext {
+            caster: EntityId(1),
+            target: crate::unit_controller::CastTarget::Id(EntityId(10)),
+            level: 5,
+            battle: battle(),
+            caster_atk: 120,
+            caster_matk: 0,
+            targets: targets(),
+        };
+        match skill.on_execute(5, &ctx) {
+            ExecuteResult::Success { effects } => {
+                assert!(!effects.is_empty());
+                match &effects[0] {
+                    SkillEffect::Damage { amount, .. } => assert!(*amount > 0),
+                    other => panic!("erwartete Damage, bekam {:?}", other),
+                }
+            }
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        }
+    }
+}

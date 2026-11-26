@@ -45,6 +45,7 @@ pub mod sc_data;
 pub mod script_host_impl;
 pub mod server;
 pub mod skill_factory;
+pub mod skills;
 pub mod slot_map;
 pub mod social_systems;
 pub mod spatial_grid;

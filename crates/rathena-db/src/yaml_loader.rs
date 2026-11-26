@@ -182,11 +182,27 @@ where
     T: Clone + Ord + std::hash::Hash + for<'de> Deserialize<'de> + Serialize + std::fmt::Debug + Default,
 {
     /// Loads a YAML database from the configured directory layers.
+    /// All `*.yml` files in every layer directory are merged (rückwärtskompatibel).
     ///
     /// # Errors
     /// Returns `DbError::Serialization` if any file cannot be parsed,
     /// or `DbError::Config` if the db root doesn't exist.
     pub fn load(config: YamlDbConfig) -> DbResult<Self> {
+        Self::load_layers(config, None)
+    }
+
+    /// Loads eine einzelne benannte Datenbank-Datei (z. B. `skill_db.yml`) aus jedem
+    /// Layer-Verzeichnis mit Precedence (letzter Layer gewinnt). Layer, die die
+    /// Datei nicht enthalten, werden übersprungen.
+    ///
+    /// # Errors
+    /// Returns `DbError::Serialization` if any file cannot be parsed,
+    /// or `DbError::Config` if the db root doesn't exist.
+    pub fn load_named(config: YamlDbConfig, file_name: &str) -> DbResult<Self> {
+        Self::load_layers(config, Some(file_name))
+    }
+
+    fn load_layers(config: YamlDbConfig, file_name: Option<&str>) -> DbResult<Self> {
         info!("Loading YAML database from: {}", config.db_root.display());
 
         if !config.db_root.exists() {
@@ -207,7 +223,12 @@ where
             }
 
             debug!("Processing layer: {}", layer);
-            let entries = Self::load_layer(&layer_dir, &config.extension)?;
+            let entries = Self::load_layer(&layer_dir, &config.extension, file_name)?;
+
+            // Layer ohne die angeforderte Datei überspringen (nur bei load_named relevant)
+            if file_name.is_some() && entries.body.is_empty() {
+                continue;
+            }
 
             // Merge entries - later layers override earlier ones (raw values with Copy/Clear)
             for (id, entry_value) in entries.body {
@@ -245,8 +266,11 @@ where
         })
     }
 
-    /// Loads a single layer directory (all .yml files).
-    fn load_layer(dir: &Path, extension: &str) -> DbResult<YamlDatabase<T>> {
+    /// Loads a single layer directory.
+    ///
+    /// If `file_name` is `Some(...)`, only that file is loaded; otherwise every
+    /// `*.{extension}` file in the directory is loaded.
+    fn load_layer(dir: &Path, extension: &str, file_name: Option<&str>) -> DbResult<YamlDatabase<T>> {
         let mut all_entries = BTreeMap::new();
         let mut header = None;
 
@@ -256,17 +280,23 @@ where
             let entry = entry.map_err(|e| DbError::Config(format!("Failed to read directory entry: {}", e)))?;
             let path = entry.path();
 
-            if path.extension().and_then(|s| s.to_str()) == Some(extension) {
-                debug!("Loading file: {}", path.display());
-                let (file_header, file_entries) = Self::load_file(&path)?;
-
-                if header.is_none() {
-                    header = Some(file_header);
+            if let Some(name) = file_name {
+                if path.file_name().and_then(|s| s.to_str()) != Some(name) {
+                    continue;
                 }
+            } else if path.extension().and_then(|s| s.to_str()) != Some(extension) {
+                continue;
+            }
 
-                for (id, yaml_entry) in file_entries {
-                    all_entries.insert(id, yaml_entry);
-                }
+            debug!("Loading file: {}", path.display());
+            let (file_header, file_entries) = Self::load_file(&path)?;
+
+            if header.is_none() {
+                header = Some(file_header);
+            }
+
+            for (id, yaml_entry) in file_entries {
+                all_entries.insert(id, yaml_entry);
             }
         }
 
@@ -281,6 +311,11 @@ where
     }
 
     /// Loads a single YAML file.
+    ///
+    /// The `Body` section accepts two shapes, matching real rAthena YAML DBs:
+    ///   * ID-keyed mapping: `Body: { 1001: { Name: "Apple", ... } }`
+    ///   * Sequence of entries with an explicit `Id` field:
+    ///     `Body: [ { Id: 1001, Name: "Apple", ... }, ... ]`
     fn load_file(path: &Path) -> DbResult<(YamlHeader, BTreeMap<T, Value>)> {
         let content = std::fs::read_to_string(path)
             .map_err(|e| DbError::Serialization(format!("Failed to read {}: {}", path.display(), e)))?;
@@ -292,13 +327,61 @@ where
         let header: YamlHeader = serde_yaml::from_value(value.get("Header").cloned().unwrap_or_default())
             .map_err(|e| DbError::Serialization(format!("Invalid Header in {}: {}", path.display(), e)))?;
 
-        // Extract body - deserialize as HashMap<T, Value> where key is ID and value is entry data (with Copy/Clear)
+        // Extract body - support both ID-keyed mapping and Id-field sequence
         let body_value = value.get("Body").cloned().unwrap_or_default();
-        let body_map: HashMap<T, Value> = serde_yaml::from_value(body_value)
-            .map_err(|e| DbError::Serialization(format!("Invalid Body in {}: {}", path.display(), e)))?;
-        let body: BTreeMap<T, Value> = body_map.into_iter().collect();
+        let mut body = BTreeMap::new();
+        match body_value {
+            Value::Sequence(items) => {
+                for item in items {
+                    let (id, data) = Self::sequence_entry_to_id_value(&item)?;
+                    body.insert(id, data);
+                }
+            }
+            Value::Mapping(map) => {
+                for (key, val) in map {
+                    let id: T = serde_yaml::from_value(key)
+                        .map_err(|e| DbError::Serialization(format!("Invalid Body ID in {}: {}", path.display(), e)))?;
+                    body.insert(id, val);
+                }
+            }
+            Value::Null => {}
+            other => {
+                return Err(DbError::Serialization(format!(
+                    "Invalid Body shape in {}: expected mapping or sequence, got {:?}",
+                    path.display(),
+                    other
+                )));
+            }
+        }
 
         Ok((header, body))
+    }
+
+    /// Converts a sequence entry `{ Id: <key>, Name: ..., Copy?, Clear? ... }` into
+    /// `(id, data)` where `data` is the entry without its `Id` field.
+    fn sequence_entry_to_id_value(item: &Value) -> DbResult<(T, Value)> {
+        let map = item
+            .as_mapping()
+            .ok_or_else(|| DbError::Serialization("Invalid Body sequence entry: expected a mapping".to_string()))?;
+        let id_value = map
+            .iter()
+            .find_map(|(k, v)| {
+                if k.as_str() == Some("Id") {
+                    Some(v.clone())
+                } else {
+                    None
+                }
+            })
+            .ok_or_else(|| DbError::Serialization("Invalid Body sequence entry: missing 'Id' field".to_string()))?;
+        let id: T = serde_yaml::from_value(id_value)
+            .map_err(|e| DbError::Serialization(format!("Invalid Body sequence entry 'Id': {e}")))?;
+        let mut data = serde_yaml::Mapping::new();
+        for (k, v) in map {
+            if k.as_str() != Some("Id") {
+                data.insert(k.clone(), v.clone());
+            }
+        }
+        Ok((id, Value::Mapping(data)))
     }
 
     /// Resolves Copy references across all entries.

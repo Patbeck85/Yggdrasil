@@ -438,6 +438,7 @@ pub struct SkillUnitGroup {
 
 /// Skill Factory — zentrale Registry für alle Skill-IDs aus skill_db.yml.
 /// Bietet Lookup, Registrierung und den 100%-Coverage-Check gegen skill_db.yml.
+#[derive(Debug, Clone)]
 pub struct SkillFactory {
     /// Registrierte Skills, keyed by SkillId
     skills: HashMap<SkillId, SkillDbEntry>,

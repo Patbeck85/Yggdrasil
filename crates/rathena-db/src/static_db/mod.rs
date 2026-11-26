@@ -100,6 +100,15 @@ where
         })
     }
 
+    /// Creates a `StaticDb` from an already-loaded `YamlDb` (e.g. when only a
+    /// single named database file such as `skill_db.yml` shall be loaded).
+    pub fn from_yaml_db(inner: YamlDb<T>) -> Self {
+        Self {
+            inner,
+            _marker: std::marker::PhantomData,
+        }
+    }
+
     /// Returns the header from the highest-precedence file.
     pub fn header(&self) -> Option<&crate::yaml_loader::YamlHeader> {
         self.inner.header()

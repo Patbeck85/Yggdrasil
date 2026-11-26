@@ -82,6 +82,27 @@ impl ScriptHost for TestHost {
     fn show_progressbar(&mut self, _msg: &str, _ms: u32) -> ScriptHostResult<()> {
         Ok(())
     }
+    fn heal(&mut self, _hp: i32, _sp: i32) -> ScriptHostResult<i32> {
+        Ok(1)
+    }
+    fn getitem(&mut self, _item_id: i32, _amount: i32) -> ScriptHostResult<i32> {
+        Ok(1)
+    }
+    fn delitem(&mut self, _item_id: i32, _amount: i32) -> ScriptHostResult<i32> {
+        Ok(1)
+    }
+    fn warp(&mut self, _map: &str, _x: i32, _y: i32) -> ScriptHostResult<()> {
+        Ok(())
+    }
+    fn set_var(&mut self, _var_name: &str, _value: Value) -> ScriptHostResult<()> {
+        Ok(())
+    }
+    fn getd(&mut self, _var_name: &str) -> ScriptHostResult<Value> {
+        Ok(Value::Nil)
+    }
+    fn setd(&mut self, _var_name: &str, _value: Value) -> ScriptHostResult<()> {
+        Ok(())
+    }
     fn sql(&mut self) -> &mut dyn ScriptSqlBridge {
         unimplemented!()
     }
