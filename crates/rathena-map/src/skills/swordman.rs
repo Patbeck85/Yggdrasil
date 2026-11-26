@@ -5,6 +5,7 @@ use crate::{
     battle_formula::{BattleFormula, DamageType},
     sc_data::ScType,
     skill_factory::{SkillInf, SkillNk},
+    skills::archetypes::{PassiveSkill, StatusBuffSkill},
     skills::behavior::*,
 };
 use rathena_common::{EntityId, GridCoord};
@@ -227,6 +228,44 @@ impl SkillBehavior for SmMagnum {
     }
 }
 
+// ---------------------------------------------------------------------------
+// SM_ENDURE (8) — Durchhalten (Schadensreduktion, Selbst-Buff)
+// ---------------------------------------------------------------------------
+pub const SM_ENDURE: StatusBuffSkill = StatusBuffSkill {
+    skill_id: 8,
+    max_level: 10,
+    sp_cost: [0, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64],
+    cast_time_ms: 0,
+    delay_ms: 0,
+    walk_delay_ms: 0,
+    sc_type: ScType::Custom(8),
+    base_duration_ms: 600000,
+    duration_per_level: 60000,
+    value: 1,
+    self_only: true,
+};
+
+// ---------------------------------------------------------------------------
+// SM_AUTOBERSERK (146) — Autoberserk (Buff, ScType existiert bereits)
+// ---------------------------------------------------------------------------
+pub const SM_AUTOBERSERK: StatusBuffSkill = StatusBuffSkill {
+    skill_id: 146,
+    max_level: 10,
+    sp_cost: [0, 30, 34, 38, 42, 46, 50, 54, 58, 62, 66, 70, 74],
+    cast_time_ms: 0,
+    delay_ms: 0,
+    walk_delay_ms: 0,
+    sc_type: ScType::AutoBerserk,
+    base_duration_ms: 600000,
+    duration_per_level: 60000,
+    value: 1,
+    self_only: true,
+};
+
+// ---------------------------------------------------------------------------
+// Passive-Skills (Meisterschaften etc.) als PassiveSkill-Archetyp
+// ---------------------------------------------------------------------------
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 mod tests {
@@ -402,6 +441,68 @@ mod tests {
                     other => panic!("erwartete Damage, bekam {:?}", other),
                 }
             }
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        }
+    }
+}
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+mod sm_extra_tests {
+    use super::*;
+    use crate::skills::behavior::*;
+    use crate::{BattleConfig, BattleFormula};
+    use rathena_common::EntityId;
+
+    fn battle() -> &'static BattleFormula {
+        Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))
+    }
+
+    #[test]
+    fn test_endure_selfbuff() {
+        let skill = SM_ENDURE;
+        assert_eq!(skill.skill_id(), 8);
+        let targets: &[(EntityId, u32, u32)] = &[];
+        let ctx = ExecuteContext {
+            caster: EntityId(1),
+            target: crate::unit_controller::CastTarget::Id(EntityId(1)),
+            level: 5,
+            battle: battle(),
+            caster_atk: 0,
+            caster_matk: 0,
+            targets,
+        };
+        match skill.on_execute(5, &ctx) {
+            ExecuteResult::Success { effects } => match &effects[0] {
+                SkillEffect::SelfBuff { sc_type, .. } => {
+                    assert_eq!(*sc_type, ScType::Custom(8));
+                }
+                other => panic!("erwartete SelfBuff, bekam {:?}", other),
+            },
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        }
+    }
+
+    #[test]
+    fn test_autoberserk_ids_and_sc() {
+        let skill = SM_AUTOBERSERK;
+        assert_eq!(skill.skill_id(), 146);
+        let targets: &[(EntityId, u32, u32)] = &[];
+        let ctx = ExecuteContext {
+            caster: EntityId(1),
+            target: crate::unit_controller::CastTarget::Id(EntityId(1)),
+            level: 5,
+            battle: battle(),
+            caster_atk: 0,
+            caster_matk: 0,
+            targets,
+        };
+        match skill.on_execute(5, &ctx) {
+            ExecuteResult::Success { effects } => match &effects[0] {
+                SkillEffect::SelfBuff { sc_type, .. } => {
+                    assert_eq!(*sc_type, ScType::AutoBerserk);
+                }
+                other => panic!("erwartete SelfBuff, bekam {:?}", other),
+            },
             ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
         }
     }

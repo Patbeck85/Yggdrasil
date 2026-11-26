@@ -4,7 +4,8 @@
 use crate::{
     battle_formula::{BattleFormula, DamageType},
     sc_data::ScType,
-    skill_factory::{SkillInf, SkillNk},
+    skill_factory::{SkillInf, SkillNk, MAX_SKILL_LEVEL},
+    skills::archetypes::{GroundAreaSkill, StatusBuffSkill},
     skills::behavior::*,
 };
 use rathena_common::EntityId;
@@ -199,6 +200,91 @@ impl SkillBehavior for AlCure {
     }
 }
 
+// ---------------------------------------------------------------------------
+// AL_PNEUMA (25) — Pneuma (Bodenbereich, blockiert Fernangriffe)
+// ---------------------------------------------------------------------------
+pub const AL_PNEUMA: GroundAreaSkill = GroundAreaSkill {
+    skill_id: 25,
+    max_level: 10,
+    sp_cost: [0, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64],
+    cast_time_ms: 0,
+    delay_ms: 0,
+    walk_delay_ms: 0,
+    unit_id: 25,
+    duration_ms: 300000,
+    duration_per_level: 60000,
+    radius_cells: 7,
+    tick_damage: [0; MAX_SKILL_LEVEL as usize],
+};
+
+// ---------------------------------------------------------------------------
+// AL_RUWACH (24) — Ruwach (Sichtweite/Flucht, Buff)
+// ---------------------------------------------------------------------------
+pub const AL_RUWACH: StatusBuffSkill = StatusBuffSkill {
+    skill_id: 24,
+    max_level: 10,
+    sp_cost: [0, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32],
+    cast_time_ms: 0,
+    delay_ms: 0,
+    walk_delay_ms: 0,
+    sc_type: ScType::Custom(24),
+    base_duration_ms: 600000,
+    duration_per_level: 60000,
+    value: 5,
+    self_only: false,
+};
+
+// ---------------------------------------------------------------------------
+// AL_TELEPORT (26) — Teleport (Versetzen des Casters, Nutzfertigkeit)
+// ---------------------------------------------------------------------------
+pub const AL_TELEPORT: StatusBuffSkill = StatusBuffSkill {
+    skill_id: 26,
+    max_level: 10,
+    sp_cost: [0, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48],
+    cast_time_ms: 0,
+    delay_ms: 0,
+    walk_delay_ms: 0,
+    sc_type: ScType::Custom(26),
+    base_duration_ms: 5000,
+    duration_per_level: 0,
+    value: 0,
+    self_only: true,
+};
+
+// ---------------------------------------------------------------------------
+// AL_WARP (27) — Warp (Gruppenversetzen, Nutzfertigkeit)
+// ---------------------------------------------------------------------------
+pub const AL_WARP: StatusBuffSkill = StatusBuffSkill {
+    skill_id: 27,
+    max_level: 10,
+    sp_cost: [0, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84],
+    cast_time_ms: 0,
+    delay_ms: 0,
+    walk_delay_ms: 0,
+    sc_type: ScType::Custom(27),
+    base_duration_ms: 5000,
+    duration_per_level: 0,
+    value: 0,
+    self_only: false,
+};
+
+// ---------------------------------------------------------------------------
+// AL_ANGELUS (33) — Angelus (Schadensreduktion, Buff)
+// ---------------------------------------------------------------------------
+pub const AL_ANGELUS: StatusBuffSkill = StatusBuffSkill {
+    skill_id: 33,
+    max_level: 10,
+    sp_cost: [0, 25, 28, 31, 34, 37, 40, 43, 46, 49, 52, 55, 58],
+    cast_time_ms: 0,
+    delay_ms: 0,
+    walk_delay_ms: 0,
+    sc_type: ScType::Custom(33),
+    base_duration_ms: 600000,
+    duration_per_level: 60000,
+    value: 1,
+    self_only: false,
+};
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 mod tests {
@@ -323,6 +409,87 @@ mod tests {
                     assert_eq!(*sc_type, ScType::Poison);
                 }
                 other => panic!("erwartete RemoveStatus, bekam {:?}", other),
+            },
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        }
+    }
+}
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+mod al_extra_tests {
+    use super::*;
+    use crate::skills::behavior::*;
+    use crate::{BattleConfig, BattleFormula};
+    use rathena_common::EntityId;
+
+    fn battle() -> &'static BattleFormula {
+        Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))
+    }
+
+    #[test]
+    fn test_pneuma_ground() {
+        let skill = AL_PNEUMA;
+        assert_eq!(skill.skill_id(), 25);
+        assert!(skill.is_ground_skill());
+    }
+
+    #[test]
+    fn test_ruwach_buff() {
+        let skill = AL_RUWACH;
+        assert_eq!(skill.skill_id(), 24);
+        let targets: &[(EntityId, u32, u32)] = &[];
+        let ctx = ExecuteContext {
+            caster: EntityId(1),
+            target: crate::unit_controller::CastTarget::Id(EntityId(2)),
+            level: 5,
+            battle: battle(),
+            caster_atk: 0,
+            caster_matk: 0,
+            targets,
+        };
+        match skill.on_execute(5, &ctx) {
+            ExecuteResult::Success { effects } => match &effects[0] {
+                SkillEffect::ApplyStatus { sc_type, .. } => {
+                    assert_eq!(*sc_type, ScType::Custom(24));
+                }
+                other => panic!("erwartete ApplyStatus, bekam {:?}", other),
+            },
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        }
+    }
+
+    #[test]
+    fn test_teleport_ids() {
+        let skill = AL_TELEPORT;
+        assert_eq!(skill.skill_id(), 26);
+    }
+
+    #[test]
+    fn test_warp_ids() {
+        let skill = AL_WARP;
+        assert_eq!(skill.skill_id(), 27);
+    }
+
+    #[test]
+    fn test_angelus_buff() {
+        let skill = AL_ANGELUS;
+        assert_eq!(skill.skill_id(), 33);
+        let targets: &[(EntityId, u32, u32)] = &[];
+        let ctx = ExecuteContext {
+            caster: EntityId(1),
+            target: crate::unit_controller::CastTarget::Id(EntityId(2)),
+            level: 5,
+            battle: battle(),
+            caster_atk: 0,
+            caster_matk: 0,
+            targets,
+        };
+        match skill.on_execute(5, &ctx) {
+            ExecuteResult::Success { effects } => match &effects[0] {
+                SkillEffect::ApplyStatus { sc_type, .. } => {
+                    assert_eq!(*sc_type, ScType::Custom(33));
+                }
+                other => panic!("erwartete ApplyStatus, bekam {:?}", other),
             },
             ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
         }

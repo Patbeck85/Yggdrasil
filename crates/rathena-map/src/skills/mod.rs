@@ -7,15 +7,22 @@
 
 pub mod acolyte;
 pub mod archer;
+pub mod archetypes;
 pub mod behavior;
+pub mod crusader;
 pub mod executor;
+pub mod knight;
 pub mod mage;
 pub mod merchant;
+pub mod monk;
 pub mod novice;
+pub mod priest;
 pub mod registry;
+pub mod sage;
 pub mod swordman;
 pub mod thief;
 
+pub use archetypes::*;
 pub use behavior::*;
 pub use executor::SkillExecutor;
 pub use registry::*;

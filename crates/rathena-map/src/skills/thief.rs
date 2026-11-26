@@ -5,6 +5,7 @@ use crate::{
     battle_formula::{BattleFormula, DamageType},
     sc_data::ScType,
     skill_factory::{SkillInf, SkillNk},
+    skills::archetypes::{StatusBuffSkill, TargetedWeaponSkill},
     skills::behavior::*,
 };
 use rathena_common::EntityId;
@@ -210,6 +211,36 @@ impl SkillBehavior for TfPoison {
     }
 }
 
+// ---------------------------------------------------------------------------
+// TF_BACKSLIDING (150) — Rückzugssprung (Ausweichen, Selbst-Buff)
+// ---------------------------------------------------------------------------
+pub const TF_BACKSLIDING: StatusBuffSkill = StatusBuffSkill {
+    skill_id: 150,
+    max_level: 10,
+    sp_cost: [0, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32],
+    cast_time_ms: 0,
+    delay_ms: 0,
+    walk_delay_ms: 0,
+    sc_type: ScType::Custom(150),
+    base_duration_ms: 300000,
+    duration_per_level: 60000,
+    value: 1,
+    self_only: true,
+};
+
+// ---------------------------------------------------------------------------
+// TF_THROWSTONE (152) — Steinwurf (physische Einzelschaden)
+// ---------------------------------------------------------------------------
+pub const TF_THROWSTONE: TargetedWeaponSkill = TargetedWeaponSkill {
+    skill_id: 152,
+    max_level: 10,
+    power: [0, 80, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280, 300],
+    sp_cost: [0, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+    cast_time_ms: 0,
+    delay_ms: 400,
+    walk_delay_ms: 0,
+};
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 mod tests {
@@ -322,6 +353,67 @@ mod tests {
                     assert_eq!(*sc_type, ScType::Poison);
                 }
                 other => panic!("erwartete ApplyStatus, bekam {:?}", other),
+            },
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        }
+    }
+}
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+mod tf_extra_tests {
+    use super::*;
+    use crate::skills::behavior::*;
+    use crate::{BattleConfig, BattleFormula};
+    use rathena_common::EntityId;
+
+    fn battle() -> &'static BattleFormula {
+        Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))
+    }
+
+    #[test]
+    fn test_backsliding_selfbuff() {
+        let skill = TF_BACKSLIDING;
+        assert_eq!(skill.skill_id(), 150);
+        let targets: &[(EntityId, u32, u32)] = &[];
+        let ctx = ExecuteContext {
+            caster: EntityId(1),
+            target: crate::unit_controller::CastTarget::Id(EntityId(1)),
+            level: 5,
+            battle: battle(),
+            caster_atk: 0,
+            caster_matk: 0,
+            targets,
+        };
+        match skill.on_execute(5, &ctx) {
+            ExecuteResult::Success { effects } => match &effects[0] {
+                SkillEffect::SelfBuff { sc_type, .. } => {
+                    assert_eq!(*sc_type, ScType::Custom(150));
+                }
+                other => panic!("erwartete SelfBuff, bekam {:?}", other),
+            },
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        }
+    }
+
+    #[test]
+    fn test_throwstone_ids_and_damage() {
+        let skill = TF_THROWSTONE;
+        assert_eq!(skill.skill_id(), 152);
+        assert!(skill.is_attack_skill());
+        let targets = [(EntityId(40), 0, 30)];
+        let ctx = ExecuteContext {
+            caster: EntityId(1),
+            target: crate::unit_controller::CastTarget::Id(EntityId(40)),
+            level: 5,
+            battle: battle(),
+            caster_atk: 80,
+            caster_matk: 0,
+            targets: &targets,
+        };
+        match skill.on_execute(5, &ctx) {
+            ExecuteResult::Success { effects } => match &effects[0] {
+                SkillEffect::Damage { amount, .. } => assert!(*amount > 0),
+                other => panic!("erwartete Damage, bekam {:?}", other),
             },
             ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
         }

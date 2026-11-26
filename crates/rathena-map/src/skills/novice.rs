@@ -60,6 +60,41 @@ impl SkillBehavior for NvFirstAid {
     }
 }
 
+// ---------------------------------------------------------------------------
+// NV_TRICKDEAD (143) — Totstellen (Utility, simuliert Tod)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NvTrickDead;
+
+impl SkillBehavior for NvTrickDead {
+    fn skill_id(&self) -> u16 {
+        143
+    }
+    fn max_level(&self) -> u16 {
+        1
+    }
+    fn is_attack_skill(&self) -> bool {
+        false
+    }
+    fn check_require(&self, _level: u16, ctx: &RequirementContext<'_>) -> RequirementResult {
+        if ctx.resources.sp < 5 {
+            return RequirementResult::MissingSp;
+        }
+        RequirementResult::Ok
+    }
+    fn calc_cast_delay(&self, _level: u16) -> CastDelay {
+        CastDelay {
+            cast_time_ms: 1000,
+            delay_ms: 0,
+            walk_delay_ms: 0,
+        }
+    }
+    fn on_execute(&self, _level: u16, _ctx: &ExecuteContext<'_>) -> ExecuteResult {
+        ExecuteResult::Success { effects: vec![] }
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 mod tests {
@@ -158,6 +193,67 @@ mod tests {
                     other => panic!("erwartete Heal, bekam {:?}", other),
                 }
             }
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        }
+    }
+}
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+mod nv_trickdead_tests {
+    use super::*;
+    use crate::skills::behavior::*;
+    use crate::{BattleConfig, BattleFormula};
+    use rathena_common::EntityId;
+
+    fn battle() -> &'static BattleFormula {
+        Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))
+    }
+
+    fn resources(sp: u32, hp: u32) -> CasterResources {
+        CasterResources {
+            hp,
+            max_hp: hp,
+            sp,
+            max_sp: sp,
+            ap: 0,
+            ammo: 0,
+        }
+    }
+    fn req_ctx(resources: CasterResources) -> RequirementContext<'static> {
+        RequirementContext {
+            resources,
+            has_items: &|_id, _amt| true,
+            active_status: &[],
+        }
+    }
+
+    #[test]
+    fn test_trick_dead_ids_and_require() {
+        let skill = NvTrickDead;
+        assert_eq!(skill.skill_id(), 143);
+        assert_eq!(skill.max_level(), 1);
+        assert!(!skill.is_attack_skill());
+        let ctx = req_ctx(resources(5, 100));
+        assert_eq!(skill.check_require(1, &ctx), RequirementResult::Ok);
+        let ctx = req_ctx(resources(0, 100));
+        assert_eq!(skill.check_require(1, &ctx), RequirementResult::MissingSp);
+    }
+
+    #[test]
+    fn test_trick_dead_execute_ok() {
+        let skill = NvTrickDead;
+        let targets = [(EntityId(2), 0, 30)];
+        let ctx = ExecuteContext {
+            caster: EntityId(1),
+            target: crate::unit_controller::CastTarget::Id(EntityId(2)),
+            level: 1,
+            battle: battle(),
+            caster_atk: 0,
+            caster_matk: 0,
+            targets: &targets,
+        };
+        match skill.on_execute(1, &ctx) {
+            ExecuteResult::Success { effects } => assert!(effects.is_empty()),
             ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
         }
     }

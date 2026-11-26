@@ -5,6 +5,7 @@ use crate::{
     battle_formula::{BattleFormula, DamageType},
     sc_data::ScType,
     skill_factory::{SkillInf, SkillNk},
+    skills::archetypes::{BoltMagicSkill, GroundAreaSkill, StatusBuffSkill},
     skills::behavior::*,
 };
 use rathena_common::{EntityId, GridCoord};
@@ -238,6 +239,110 @@ impl SkillBehavior for MgStoneCurse {
     }
 }
 
+// ---------------------------------------------------------------------------
+// MG_COLDBOLT (14) — Kälteblitz (magischer Einzelschaden, Wasser-Element)
+// ---------------------------------------------------------------------------
+pub const MG_COLDBOLT: BoltMagicSkill = BoltMagicSkill {
+    skill_id: 14,
+    max_level: 10,
+    power: [0, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280, 300, 320],
+    sp_cost: [0, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34],
+    cast_time_ms: 1000,
+    delay_ms: 200,
+    walk_delay_ms: 0,
+    element: 1,
+};
+
+// ---------------------------------------------------------------------------
+// MG_LIGHTNINGBOLT (20) — Blitzschlag (magischer Einzelschaden, Wind-Element)
+// ---------------------------------------------------------------------------
+pub const MG_LIGHTNINGBOLT: BoltMagicSkill = BoltMagicSkill {
+    skill_id: 20,
+    max_level: 10,
+    power: [0, 110, 140, 170, 200, 230, 260, 290, 320, 350, 380, 410, 440],
+    sp_cost: [0, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36],
+    cast_time_ms: 1200,
+    delay_ms: 200,
+    walk_delay_ms: 0,
+    element: 2,
+};
+
+// ---------------------------------------------------------------------------
+// MG_FROSTDIVER (15) — Eistaucher (magischer Einzelschaden, friert ein)
+// ---------------------------------------------------------------------------
+pub const MG_FROSTDIVER: BoltMagicSkill = BoltMagicSkill {
+    skill_id: 15,
+    max_level: 10,
+    power: [0, 130, 160, 190, 220, 250, 280, 310, 340, 370, 400, 430, 460],
+    sp_cost: [0, 16, 19, 22, 25, 28, 31, 34, 37, 40, 43, 46, 49],
+    cast_time_ms: 1400,
+    delay_ms: 400,
+    walk_delay_ms: 0,
+    element: 1,
+};
+
+// ---------------------------------------------------------------------------
+// MG_THUNDERSTORM (21) — Donnersturm (magischer Boden-Flächenschaden)
+// ---------------------------------------------------------------------------
+pub const MG_THUNDERSTORM: GroundAreaSkill = GroundAreaSkill {
+    skill_id: 21,
+    max_level: 10,
+    sp_cost: [0, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100],
+    cast_time_ms: 1500,
+    delay_ms: 600,
+    walk_delay_ms: 0,
+    unit_id: 21,
+    duration_ms: 20000,
+    duration_per_level: 4000,
+    radius_cells: 5,
+    tick_damage: [0, 45, 55, 65, 75, 85, 95, 105, 115, 125, 135, 145, 155],
+};
+
+// ---------------------------------------------------------------------------
+// MG_NAPALMBEAT (11) — Napalmschlag (magischer Einzelschaden, Feuer-Element)
+// ---------------------------------------------------------------------------
+pub const MG_NAPALMBEAT: BoltMagicSkill = BoltMagicSkill {
+    skill_id: 11,
+    max_level: 10,
+    power: [0, 120, 150, 180, 210, 240, 270, 300, 330, 360, 390, 420, 450],
+    sp_cost: [0, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48],
+    cast_time_ms: 1300,
+    delay_ms: 300,
+    walk_delay_ms: 0,
+    element: 3,
+};
+
+// ---------------------------------------------------------------------------
+// MG_SOULSTRIKE (13) — Seelenhieb (magischer Einzelschaden)
+// ---------------------------------------------------------------------------
+pub const MG_SOULSTRIKE: BoltMagicSkill = BoltMagicSkill {
+    skill_id: 13,
+    max_level: 10,
+    power: [0, 140, 170, 200, 230, 260, 290, 320, 350, 380, 410, 440, 470],
+    sp_cost: [0, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51],
+    cast_time_ms: 1400,
+    delay_ms: 400,
+    walk_delay_ms: 0,
+    element: 4,
+};
+
+// ---------------------------------------------------------------------------
+// MG_ENERGYCOAT (157) — Energiemantel (SP-Schutz, Selbst-Buff)
+// ---------------------------------------------------------------------------
+pub const MG_ENERGYCOAT: StatusBuffSkill = StatusBuffSkill {
+    skill_id: 157,
+    max_level: 10,
+    sp_cost: [0, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84],
+    cast_time_ms: 0,
+    delay_ms: 0,
+    walk_delay_ms: 0,
+    sc_type: ScType::Custom(157),
+    base_duration_ms: 600000,
+    duration_per_level: 60000,
+    value: 1,
+    self_only: true,
+};
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 mod tests {
@@ -448,6 +553,119 @@ mod tests {
                     other => panic!("erwartete ApplyStatus, bekam {:?}", other),
                 }
             }
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        }
+    }
+}
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+mod mg_extra_tests {
+    use super::*;
+    use crate::skills::behavior::*;
+    use crate::{BattleConfig, BattleFormula};
+    use rathena_common::EntityId;
+
+    fn battle() -> &'static BattleFormula {
+        Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))
+    }
+
+    #[test]
+    fn test_coldbolt_ids_and_damage() {
+        let skill = MG_COLDBOLT;
+        assert_eq!(skill.skill_id(), 14);
+        assert!(skill.is_attack_skill());
+        let targets = [(EntityId(20), 0, 30)];
+        let ctx = ExecuteContext {
+            caster: EntityId(1),
+            target: crate::unit_controller::CastTarget::Id(EntityId(20)),
+            level: 5,
+            battle: battle(),
+            caster_atk: 0,
+            caster_matk: 120,
+            targets: &targets,
+        };
+        match skill.on_execute(5, &ctx) {
+            ExecuteResult::Success { effects } => match &effects[0] {
+                SkillEffect::Damage { target, amount, .. } => {
+                    assert_eq!(*target, EntityId(20));
+                    assert!(*amount > 0);
+                }
+                other => panic!("erwartete Damage, bekam {:?}", other),
+            },
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        }
+    }
+
+    #[test]
+    fn test_lightningbolt_ids_and_damage() {
+        let skill = MG_LIGHTNINGBOLT;
+        assert_eq!(skill.skill_id(), 20);
+        let targets = [(EntityId(20), 0, 30)];
+        let ctx = ExecuteContext {
+            caster: EntityId(1),
+            target: crate::unit_controller::CastTarget::Id(EntityId(20)),
+            level: 5,
+            battle: battle(),
+            caster_atk: 0,
+            caster_matk: 130,
+            targets: &targets,
+        };
+        match skill.on_execute(5, &ctx) {
+            ExecuteResult::Success { effects } => match &effects[0] {
+                SkillEffect::Damage { amount, .. } => assert!(*amount > 0),
+                other => panic!("erwartete Damage, bekam {:?}", other),
+            },
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        }
+    }
+
+    #[test]
+    fn test_frostdiver_ids() {
+        let skill = MG_FROSTDIVER;
+        assert_eq!(skill.skill_id(), 15);
+        assert!(skill.is_attack_skill());
+    }
+
+    #[test]
+    fn test_thunderstorm_ground() {
+        let skill = MG_THUNDERSTORM;
+        assert_eq!(skill.skill_id(), 21);
+        assert!(skill.is_ground_skill());
+    }
+
+    #[test]
+    fn test_napalmbeat_ids() {
+        let skill = MG_NAPALMBEAT;
+        assert_eq!(skill.skill_id(), 11);
+    }
+
+    #[test]
+    fn test_soulstrike_ids() {
+        let skill = MG_SOULSTRIKE;
+        assert_eq!(skill.skill_id(), 13);
+    }
+
+    #[test]
+    fn test_energycoat_selfbuff() {
+        let skill = MG_ENERGYCOAT;
+        assert_eq!(skill.skill_id(), 157);
+        let targets: &[(EntityId, u32, u32)] = &[];
+        let ctx = ExecuteContext {
+            caster: EntityId(1),
+            target: crate::unit_controller::CastTarget::Id(EntityId(1)),
+            level: 5,
+            battle: battle(),
+            caster_atk: 0,
+            caster_matk: 0,
+            targets,
+        };
+        match skill.on_execute(5, &ctx) {
+            ExecuteResult::Success { effects } => match &effects[0] {
+                SkillEffect::SelfBuff { sc_type, .. } => {
+                    assert_eq!(*sc_type, ScType::Custom(157));
+                }
+                other => panic!("erwartete SelfBuff, bekam {:?}", other),
+            },
             ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
         }
     }
