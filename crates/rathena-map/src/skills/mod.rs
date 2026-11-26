@@ -14,6 +14,7 @@ pub mod behavior;
 pub mod blacksmith;
 pub mod crusader;
 pub mod executor;
+pub mod fourth_jobs;
 pub mod hunter;
 pub mod knight;
 pub mod mage;
@@ -25,8 +26,10 @@ pub mod priest;
 pub mod registry;
 pub mod rogue;
 pub mod sage;
+pub mod special_skills;
 pub mod swordman;
 pub mod thief;
+pub mod third_jobs;
 
 pub use archetypes::*;
 pub use behavior::*;

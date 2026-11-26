@@ -70,6 +70,16 @@ pub struct RequirementContext<'a> {
     pub active_status: &'a [ScType],
 }
 
+/// Prüft, ob der AP-Vorrat des Casters für Kosten `cost` ausreicht.
+/// Liefert `RequirementResult::MissingAp` bei zu wenig AP, sonst `RequirementResult::Ok`.
+pub fn ap_require_ok(cost: u32, ctx: &RequirementContext<'_>) -> RequirementResult {
+    if ctx.resources.ap < cost {
+        RequirementResult::MissingAp
+    } else {
+        RequirementResult::Ok
+    }
+}
+
 // ============================================================================
 // Cast-Verzögerung
 // ============================================================================
@@ -242,6 +252,18 @@ pub trait SkillBehavior: Debug + Send + Sync {
     /// Skill-Inf-Flags.
     fn inf(&self) -> SkillInf {
         SkillInf::empty()
+    }
+
+    /// AP-Kosten pro Level für diesen Skill (`Requires.ApCost` aus `skill_db.yml`).
+    /// Gibt `0` zurück, wenn der Skill keine AP kostet (Default).
+    fn ap_cost(&self, _level: u16) -> u32 {
+        0
+    }
+
+    /// AP-Gewinn bei erfolgreichem Cast (`GiveAp` aus `skill_db.yml`).
+    /// Gibt `0` zurück, wenn der Skill keinen AP gewährt (Default).
+    fn give_ap(&self, _level: u16) -> u32 {
+        0
     }
 
     /// Prüft die Cast-Voraussetzungen (SP/HP/AP/Items/Ammo/Status) für `level`.

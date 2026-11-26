@@ -2,6 +2,7 @@
 //! Provides damage computation for physical and magical attacks with
 //! rAthena-compatible formulas for both Pre-Renewal and Renewal clients.
 
+use crate::player_entity::TraitStats;
 use serde::{Deserialize, Serialize};
 use tracing::debug;
 
@@ -211,6 +212,52 @@ impl BattleFormula {
         (base as f32 * 0.75).round() as u32
     }
 
+    /// Physische Schadensformel mit Trait-Stat-Skalierung (POW..CRT).
+    /// `traits.str` (POW) addiert direkt zur Basis-ATK des Angreifers, bevor die
+    /// normale Formel angewendet wird. Saturierend, kein Overflow.
+    pub fn calc_physical_damage_with_traits(
+        &self,
+        attacker_atk: u32,
+        attacker_hit: u32,
+        target_def: u32,
+        target_flee: u32,
+        attacker_level: u32,
+        target_level: u32,
+        weapon_size_mod: f32,
+        target_size_mod: f32,
+        is_critical: bool,
+        traits: &TraitStats,
+    ) -> DamageResult {
+        let atk = attacker_atk.saturating_add(traits.str as u32);
+        self.calc_physical_damage(
+            atk,
+            attacker_hit,
+            target_def,
+            target_flee,
+            attacker_level,
+            target_level,
+            weapon_size_mod,
+            target_size_mod,
+            is_critical,
+        )
+    }
+
+    /// Magische Schadensformel mit Trait-Stat-Skalierung (POW..CRT).
+    /// `traits.int` (INT / Magiepotenz) addiert direkt zur Basis-MATK des
+    /// Angreifers, bevor die normale Formel angewendet wird. Saturierend.
+    pub fn calc_magical_damage_with_traits(
+        &self,
+        attacker_matk: u32,
+        target_mdef: u32,
+        _attacker_level: u32,
+        _target_level: u32,
+        is_critical: bool,
+        traits: &TraitStats,
+    ) -> DamageResult {
+        let matk = attacker_matk.saturating_add(traits.int as u32);
+        self.calc_magical_damage(matk, target_mdef, _attacker_level, _target_level, is_critical)
+    }
+
     /// Check if attack misses
     #[allow(
         clippy::cast_possible_truncation,
@@ -238,6 +285,7 @@ impl Default for BattleFormula {
 #[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::cast_possible_truncation)]
 mod tests {
     use super::*;
+    use crate::player_entity::TraitStats;
 
     #[test]
     fn test_battle_config_default() {
@@ -398,5 +446,49 @@ mod tests {
         let deserialized: DamageResult = serde_json::from_str(&json).unwrap();
         assert_eq!(deserialized.damage, 100);
         assert!(deserialized.critical);
+    }
+
+    #[test]
+    fn test_physical_damage_with_traits_str_scaling() {
+        let formula = BattleFormula::default();
+        let traits = TraitStats {
+            str: 100,
+            ..Default::default()
+        };
+        let base = formula.calc_physical_damage(100, 50, 20, 30, 50, 50, 1.0, 1.0, false);
+        assert_eq!(base.damage, 60); // 100 - 20 * 2
+        let scaled = formula.calc_physical_damage_with_traits(100, 50, 20, 30, 50, 50, 1.0, 1.0, false, &traits);
+        // STR 100 addiert direkt zur ATK: (200 - 40) = 160
+        assert_eq!(scaled.damage, 160);
+    }
+
+    #[test]
+    fn test_magical_damage_with_traits_int_scaling() {
+        let formula = BattleFormula::default();
+        let traits = TraitStats {
+            int: 40,
+            ..Default::default()
+        };
+        let base = formula.calc_magical_damage(100, 20, 50, 50, false);
+        assert_eq!(base.damage, 45); // (100 - 40) * 0.75
+        let scaled = formula.calc_magical_damage_with_traits(100, 20, 50, 50, false, &traits);
+        // MATK 140: (140 - 40) * 0.75 = 75
+        assert_eq!(scaled.damage, 75);
+    }
+
+    #[test]
+    fn test_traits_saturate_on_overflow() {
+        let formula = BattleFormula::default();
+        let max_traits = TraitStats {
+            str: u16::MAX,
+            int: u16::MAX,
+            ..Default::default()
+        };
+        // Darf nicht paniken / überlaufen, sondern saturiert
+        let result =
+            formula.calc_physical_damage_with_traits(u32::MAX, 50, 20, 30, 50, 50, 1.0, 1.0, false, &max_traits);
+        assert!(result.damage > 0);
+        let result = formula.calc_magical_damage_with_traits(u32::MAX, 20, 50, 50, false, &max_traits);
+        assert!(result.damage > 0);
     }
 }
