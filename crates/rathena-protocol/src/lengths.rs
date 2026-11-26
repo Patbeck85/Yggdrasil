@@ -342,7 +342,7 @@ impl C2SPacketLengthRegistry {
             },
             PacketLengthEntry {
                 packet_id: 0x0113,
-                kind: PacketLengthKind::Fixed(25),
+                kind: PacketLengthKind::Fixed(35),
                 recorded: true,
             },
             PacketLengthEntry {

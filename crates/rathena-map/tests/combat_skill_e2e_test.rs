@@ -99,6 +99,7 @@ async fn read_s2c_packet(stream: &mut TcpStream) -> Option<(u16, Vec<u8>)> {
 #[tokio::test]
 async fn combat_skill_e2e() {
     // Prüfe ob DATABASE_URL gesetzt ist (von .env via check_gates.ps1 geladen)
+    let _ = dotenvy::dotenv().ok();
     let database_url =
         std::env::var("DATABASE_URL").expect("DATABASE_URL Umgebungsvariable erforderlich für Combat-Skill-E2E-Test");
     eprintln!("[combat-e2e] DATABASE_URL = ***");
@@ -366,8 +367,8 @@ async fn combat_skill_e2e() {
             skill_body.target_id.to_le_bytes()[2],
             skill_body.target_id.to_le_bytes()[3],
         ]);
-        // 15 Bytes Padding auf 23 Body-Bytes (Total 25 = PacketRegistrations.inc für 0x0113)
-        wire.extend_from_slice(&[0u8; 15]);
+        // 25 Bytes Padding auf 33 Body-Bytes (Total 35 = PacketRegistrations.inc für 0x0113 = 35 Bytes)
+        wire.extend_from_slice(&[0u8; 25]);
         stream.write_all(&wire).await.expect("Failed to send CZ_USE_SKILL");
         stream.flush().await.expect("Failed to flush");
         eprintln!("[combat-e2e] MG_FIREBOLT Versuch {} gesendet", attempt);
