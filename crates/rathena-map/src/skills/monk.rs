@@ -4,6 +4,7 @@
 
 use crate::{
     skill_factory::{SkillInf, SkillNk},
+    skills::archetypes::GroundAreaSkill,
     skills::behavior::*,
 };
 use crate::{DamageType, ScType};
@@ -571,8 +572,62 @@ mod tests {
         };
         match skill.on_execute(5, &ctx) {
             ExecuteResult::Success { effects } => match &effects[0] {
-                SkillEffect::SelfBuff { value, .. } => assert_eq!(*value, 40), // Level 5
+                SkillEffect::SelfBuff { value, .. } => assert_eq!(*value, 40), // Level 5,
                 other => panic!("erwartete SelfBuff, bekam {:?}", other),
+            },
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// MO_BODYRELOCATION (264) — Snap (Boden-Teleport, Monk/Champion)
+// ---------------------------------------------------------------------------
+pub const MO_BODYRELOCATION: GroundAreaSkill = GroundAreaSkill {
+    skill_id: 264,
+    max_level: 1,
+    sp_cost: [0, 14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    cast_time_ms: 0,
+    delay_ms: 0,
+    walk_delay_ms: 0,
+    unit_id: 264,
+    duration_ms: 5000,
+    duration_per_level: 0,
+    radius_cells: 1,
+    tick_damage: [0; 13],
+};
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+mod mo_bodyrelocation_tests {
+    use super::*;
+    use crate::{BattleConfig, BattleFormula};
+    use rathena_common::{EntityId, GridCoord};
+
+    fn battle() -> &'static BattleFormula {
+        Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))
+    }
+
+    #[test]
+    fn test_bodyrelocation_ids_and_ground() {
+        let skill = MO_BODYRELOCATION;
+        assert_eq!(skill.skill_id(), 264);
+        assert_eq!(skill.max_level(), 1);
+        assert!(skill.is_ground_skill());
+        let pos = GridCoord { x: 10, y: 10 };
+        let ctx = ExecuteContext {
+            caster: EntityId(1),
+            target: crate::unit_controller::CastTarget::Position(pos),
+            level: 1,
+            battle: battle(),
+            caster_atk: 0,
+            caster_matk: 0,
+            targets: &[],
+        };
+        match skill.on_execute(1, &ctx) {
+            ExecuteResult::Success { effects } => match &effects[0] {
+                SkillEffect::CreateGroundUnit { center, .. } => assert_eq!(*center, pos),
+                other => panic!("erwartete CreateGroundUnit, bekam {:?}", other),
             },
             ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
         }

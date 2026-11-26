@@ -6,18 +6,24 @@
 //! (`novice`, `swordman`, `mage`, `archer`, `acolyte`, `merchant`, `thief`).
 
 pub mod acolyte;
+pub mod alchemist;
 pub mod archer;
 pub mod archetypes;
+pub mod assassin;
 pub mod behavior;
+pub mod blacksmith;
 pub mod crusader;
 pub mod executor;
+pub mod hunter;
 pub mod knight;
 pub mod mage;
 pub mod merchant;
 pub mod monk;
 pub mod novice;
+pub mod performer;
 pub mod priest;
 pub mod registry;
+pub mod rogue;
 pub mod sage;
 pub mod swordman;
 pub mod thief;

@@ -5,6 +5,7 @@
 
 use crate::{
     skill_factory::{SkillInf, SkillNk},
+    skills::archetypes::{BoltMagicSkill, StatusBuffSkill, StatusDebuffSkill},
     skills::behavior::*,
 };
 use crate::{DamageType, ScType};
@@ -411,6 +412,125 @@ impl SkillBehavior for AllResurrection {
                     value: level as i32,
                 },
             ],
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// PR_LEXAETERNA (78) — Lex Aeterna (Buff, Ziel zaubert sofort weiter)
+// ---------------------------------------------------------------------------
+pub const PR_LEXAETERNA: StatusBuffSkill = StatusBuffSkill {
+    skill_id: 78,
+    max_level: 1,
+    sp_cost: [0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    cast_time_ms: 0,
+    delay_ms: 3000,
+    walk_delay_ms: 0,
+    sc_type: ScType::Custom(78),
+    base_duration_ms: 600000,
+    duration_per_level: 0,
+    value: 1,
+    self_only: false,
+};
+
+// ---------------------------------------------------------------------------
+// PF_SOULBURN (375) — Soul Siphon (magischer Einzelangriff, ignoriert Karten/Element)
+// ---------------------------------------------------------------------------
+pub const PF_SOULBURN: BoltMagicSkill = BoltMagicSkill {
+    skill_id: 375,
+    max_level: 5,
+    power: [0, 150, 200, 250, 300, 350, 0, 0, 0, 0, 0, 0, 0],
+    sp_cost: [0, 25, 30, 35, 40, 45, 0, 0, 0, 0, 0, 0, 0],
+    cast_time_ms: 3000,
+    delay_ms: 5000,
+    walk_delay_ms: 0,
+    element: 0, // neutral (ignoriert Element per skill_db.yml)
+};
+
+// ---------------------------------------------------------------------------
+// PF_SPIDERWEB (405) — Fiber Lock (Spinnennetz, immobilisierender Debuff)
+// ---------------------------------------------------------------------------
+pub const PF_SPIDERWEB: StatusDebuffSkill = StatusDebuffSkill {
+    skill_id: 405,
+    max_level: 1,
+    sp_cost: [0, 50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    cast_time_ms: 0,
+    delay_ms: 0,
+    walk_delay_ms: 0,
+    sc_type: ScType::Custom(405),
+    base_duration_ms: 16000,
+    duration_per_level: 0,
+    value: 1,
+};
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+mod priest_extra_tests {
+    use super::*;
+    use crate::{BattleConfig, BattleFormula};
+    use rathena_common::EntityId;
+
+    fn battle() -> &'static BattleFormula {
+        Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))
+    }
+
+    #[test]
+    fn test_lex_aeterna_ids_and_buff() {
+        let skill = PR_LEXAETERNA;
+        assert_eq!(skill.skill_id(), 78);
+        assert_eq!(skill.max_level(), 1);
+        let targets: &[(EntityId, u32, u32)] = &[];
+        let ctx = ExecuteContext {
+            caster: EntityId(1),
+            target: crate::unit_controller::CastTarget::Id(EntityId(9)),
+            level: 1,
+            battle: battle(),
+            caster_atk: 0,
+            caster_matk: 0,
+            targets,
+        };
+        match skill.on_execute(1, &ctx) {
+            ExecuteResult::Success { effects } => match &effects[0] {
+                SkillEffect::ApplyStatus { sc_type, .. } => {
+                    assert_eq!(*sc_type, ScType::Custom(78));
+                }
+                other => panic!("erwartete ApplyStatus, bekam {:?}", other),
+            },
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        }
+    }
+
+    #[test]
+    fn test_soulburn_ids_and_magic() {
+        let skill = PF_SOULBURN;
+        assert_eq!(skill.skill_id(), 375);
+        assert_eq!(skill.max_level(), 5);
+        assert!(skill.is_attack_skill());
+    }
+
+    #[test]
+    fn test_spiderweb_debuff() {
+        let skill = PF_SPIDERWEB;
+        assert_eq!(skill.skill_id(), 405);
+        assert_eq!(skill.max_level(), 1);
+        let targets: &[(EntityId, u32, u32)] = &[];
+        let ctx = ExecuteContext {
+            caster: EntityId(1),
+            target: crate::unit_controller::CastTarget::Id(EntityId(9)),
+            level: 1,
+            battle: battle(),
+            caster_atk: 0,
+            caster_matk: 0,
+            targets,
+        };
+        match skill.on_execute(1, &ctx) {
+            ExecuteResult::Success { effects } => match &effects[0] {
+                SkillEffect::ApplyStatus { sc_type, .. } => {
+                    assert_eq!(*sc_type, ScType::Custom(405));
+                }
+                other => panic!("erwartete ApplyStatus, bekam {:?}", other),
+            },
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
         }
     }
 }

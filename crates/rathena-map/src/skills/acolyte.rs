@@ -5,7 +5,7 @@ use crate::{
     battle_formula::{BattleFormula, DamageType},
     sc_data::ScType,
     skill_factory::{SkillInf, SkillNk, MAX_SKILL_LEVEL},
-    skills::archetypes::{GroundAreaSkill, StatusBuffSkill},
+    skills::archetypes::{GroundAreaSkill, StatusBuffSkill, StatusDebuffSkill},
     skills::behavior::*,
 };
 use rathena_common::EntityId;
@@ -284,6 +284,60 @@ pub const AL_ANGELUS: StatusBuffSkill = StatusBuffSkill {
     value: 1,
     self_only: false,
 };
+
+// ---------------------------------------------------------------------------
+// AL_DECAGI (30) — Decrease AGI (AGI-Senkung, Debuff, Magic/Attack NoDamage)
+// ---------------------------------------------------------------------------
+pub const AL_DECAGI: StatusDebuffSkill = StatusDebuffSkill {
+    skill_id: 30,
+    max_level: 10,
+    sp_cost: [0, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48],
+    cast_time_ms: 1000,
+    delay_ms: 1000,
+    walk_delay_ms: 0,
+    sc_type: ScType::Custom(30),
+    base_duration_ms: 40000,
+    duration_per_level: 10000,
+    value: 1,
+};
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+mod al_decagi_tests {
+    use super::*;
+    use crate::{BattleConfig, BattleFormula};
+    use rathena_common::EntityId;
+
+    fn battle() -> &'static BattleFormula {
+        Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))
+    }
+
+    #[test]
+    fn test_decagi_ids_and_debuff() {
+        let skill = AL_DECAGI;
+        assert_eq!(skill.skill_id(), 30);
+        assert_eq!(skill.max_level(), 10);
+        assert!(!skill.is_attack_skill());
+        let ctx = ExecuteContext {
+            caster: EntityId(1),
+            target: crate::unit_controller::CastTarget::Id(EntityId(5)),
+            level: 5,
+            battle: battle(),
+            caster_atk: 0,
+            caster_matk: 0,
+            targets: &[],
+        };
+        match skill.on_execute(5, &ctx) {
+            ExecuteResult::Success { effects } => match &effects[0] {
+                SkillEffect::ApplyStatus { sc_type, .. } => {
+                    assert_eq!(*sc_type, ScType::Custom(30));
+                }
+                other => panic!("erwartete ApplyStatus, bekam {:?}", other),
+            },
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        }
+    }
+}
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]

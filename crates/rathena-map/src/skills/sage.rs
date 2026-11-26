@@ -4,6 +4,7 @@
 
 use crate::{
     skill_factory::{SkillInf, SkillNk},
+    skills::archetypes::GroundAreaSkill,
     skills::behavior::*,
 };
 use crate::{DamageType, ScType};
@@ -905,6 +906,60 @@ mod tests {
             targets: &[],
         };
         match skill.on_execute(1, &ctx) {
+            ExecuteResult::Success { effects } => match &effects[0] {
+                SkillEffect::CreateGroundUnit { center, .. } => assert_eq!(*center, pos),
+                other => panic!("erwartete CreateGroundUnit, bekam {:?}", other),
+            },
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// WZ_VERMILION (85) — Lord of Vermilion (Wind-Bodenmagie, Multi-Hit)
+// ---------------------------------------------------------------------------
+pub const WZ_VERMILION: GroundAreaSkill = GroundAreaSkill {
+    skill_id: 85,
+    max_level: 10,
+    sp_cost: [0, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95],
+    cast_time_ms: 8000,
+    delay_ms: 2000,
+    walk_delay_ms: 0,
+    unit_id: 85,
+    duration_ms: 180000,
+    duration_per_level: 60000,
+    radius_cells: 7,
+    tick_damage: [0, 80, 120, 160, 200, 240, 280, 320, 360, 400, 440, 480, 520],
+};
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+mod wz_tests {
+    use super::*;
+    use crate::{BattleConfig, BattleFormula};
+    use rathena_common::{EntityId, GridCoord};
+
+    fn battle() -> &'static BattleFormula {
+        Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))
+    }
+
+    #[test]
+    fn test_vermilion_ids_and_ground() {
+        let skill = WZ_VERMILION;
+        assert_eq!(skill.skill_id(), 85);
+        assert_eq!(skill.max_level(), 10);
+        assert!(skill.is_ground_skill());
+        let pos = GridCoord { x: 4, y: 4 };
+        let ctx = ExecuteContext {
+            caster: EntityId(1),
+            target: crate::unit_controller::CastTarget::Position(pos),
+            level: 5,
+            battle: battle(),
+            caster_atk: 0,
+            caster_matk: 0,
+            targets: &[],
+        };
+        match skill.on_execute(5, &ctx) {
             ExecuteResult::Success { effects } => match &effects[0] {
                 SkillEffect::CreateGroundUnit { center, .. } => assert_eq!(*center, pos),
                 other => panic!("erwartete CreateGroundUnit, bekam {:?}", other),

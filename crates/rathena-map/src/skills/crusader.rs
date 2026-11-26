@@ -4,6 +4,7 @@
 
 use crate::{
     skill_factory::{SkillInf, SkillNk},
+    skills::archetypes::StatusBuffSkill,
     skills::behavior::*,
 };
 use crate::{DamageType, ScType};
@@ -474,6 +475,61 @@ mod tests {
             ExecuteResult::Success { effects } => match &effects[0] {
                 SkillEffect::Damage { amount, .. } => assert!(*amount > 0),
                 other => panic!("erwartete Damage, bekam {:?}", other),
+            },
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// PA_SACRIFICE (368) — Martyr's Reckoning (Opfer, Selbst-Buff, Paladin)
+// ---------------------------------------------------------------------------
+pub const PA_SACRIFICE: StatusBuffSkill = StatusBuffSkill {
+    skill_id: 368,
+    max_level: 5,
+    sp_cost: [0, 100, 100, 100, 100, 100, 0, 0, 0, 0, 0, 0, 0],
+    cast_time_ms: 0,
+    delay_ms: 2000,
+    walk_delay_ms: 0,
+    sc_type: ScType::Custom(368),
+    base_duration_ms: 60000,
+    duration_per_level: 0,
+    value: 1,
+    self_only: true,
+};
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+mod pa_sacrifice_tests {
+    use super::*;
+    use crate::{BattleConfig, BattleFormula};
+    use rathena_common::EntityId;
+
+    fn battle() -> &'static BattleFormula {
+        Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))
+    }
+
+    #[test]
+    fn test_sacrifice_ids_and_selfbuff() {
+        let skill = PA_SACRIFICE;
+        assert_eq!(skill.skill_id(), 368);
+        assert_eq!(skill.max_level(), 5);
+        assert!(!skill.is_attack_skill());
+        let ctx = ExecuteContext {
+            caster: EntityId(1),
+            target: crate::unit_controller::CastTarget::Id(EntityId(1)),
+            level: 3,
+            battle: battle(),
+            caster_atk: 0,
+            caster_matk: 0,
+            targets: &[],
+        };
+        match skill.on_execute(3, &ctx) {
+            ExecuteResult::Success { effects } => match &effects[0] {
+                SkillEffect::SelfBuff { sc_type, .. } => {
+                    assert_eq!(*sc_type, ScType::Custom(368));
+                }
+                other => panic!("erwartete SelfBuff, bekam {:?}", other),
             },
             ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
         }

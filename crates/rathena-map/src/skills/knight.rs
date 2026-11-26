@@ -6,6 +6,7 @@
 
 use crate::{
     skill_factory::{SkillInf, SkillNk},
+    skills::archetypes::StatusBuffSkill,
     skills::behavior::*,
 };
 use crate::{DamageType, ScType};
@@ -526,5 +527,60 @@ mod tests {
             active_status: &[],
         };
         assert_eq!(skill.check_require(5, &ctx), RequirementResult::Ok);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// LK_BERSERK (359) — Frenzy / Berserk (Selbst-Buff, Lord Knight)
+// ---------------------------------------------------------------------------
+pub const LK_BERSERK: StatusBuffSkill = StatusBuffSkill {
+    skill_id: 359,
+    max_level: 1,
+    sp_cost: [0, 200, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    cast_time_ms: 0,
+    delay_ms: 0,
+    walk_delay_ms: 0,
+    sc_type: ScType::Custom(359),
+    base_duration_ms: 300000,
+    duration_per_level: 0,
+    value: 1,
+    self_only: true,
+};
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+mod lk_berserk_tests {
+    use super::*;
+    use crate::{BattleConfig, BattleFormula};
+    use rathena_common::EntityId;
+
+    fn battle() -> &'static BattleFormula {
+        Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))
+    }
+
+    #[test]
+    fn test_berserk_ids_and_selfbuff() {
+        let skill = LK_BERSERK;
+        assert_eq!(skill.skill_id(), 359);
+        assert_eq!(skill.max_level(), 1);
+        assert!(!skill.is_attack_skill());
+        let ctx = ExecuteContext {
+            caster: EntityId(1),
+            target: crate::unit_controller::CastTarget::Id(EntityId(1)),
+            level: 1,
+            battle: battle(),
+            caster_atk: 0,
+            caster_matk: 0,
+            targets: &[],
+        };
+        match skill.on_execute(1, &ctx) {
+            ExecuteResult::Success { effects } => match &effects[0] {
+                SkillEffect::SelfBuff { sc_type, .. } => {
+                    assert_eq!(*sc_type, ScType::Custom(359));
+                }
+                other => panic!("erwartete SelfBuff, bekam {:?}", other),
+            },
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        }
     }
 }
