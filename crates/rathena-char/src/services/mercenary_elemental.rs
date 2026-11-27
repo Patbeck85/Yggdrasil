@@ -1,7 +1,6 @@
 //! Mercenary / Elemental Service
 //!
 //! Implements mercenary and elemental management for characters.
-
 use crate::services::ServiceResult;
 use parking_lot::Mutex;
 use rathena_db::ResilientPool;
@@ -72,16 +71,17 @@ impl MercenaryElementalService {
         let merc_id = {
             let mut next_id = self.next_merc_id.lock();
             let id = *next_id;
-            *next_id += 1;
+            *next_id = next_id.saturating_add(1);
             id
         };
 
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
-            .as_secs() as i64;
+            .as_secs()
+            .cast_signed();
         let expire_time = if expire_hours > 0 {
-            now + (expire_hours as i64 * 3600)
+            now.saturating_add(expire_hours.saturating_mul(3600u32).into())
         } else {
             0 // permanent
         };
@@ -106,9 +106,9 @@ impl MercenaryElementalService {
             "INSERT INTO `mercenary` (`merc_id`, `char_id`, `nameid`, `name`, `level`, `hp`, `max_hp`, `sp`, `max_sp`, `expire_time`, `is_summoned`, `loyalty`) \
              VALUES (?, ?, ?, ?, 1, 50, 50, 10, 10, ?, 0, 100)",
         )
-        .bind(merc_id as i32)
-        .bind(char_id as i32)
-        .bind(nameid as i32)
+        .bind(merc_id.cast_signed())
+        .bind(char_id.cast_signed())
+        .bind(nameid.cast_signed())
         .bind(name)
         .bind(expire_time)
         .execute(self.pool.pool())
@@ -136,8 +136,8 @@ impl MercenaryElementalService {
     /// Dismiss a mercenary
     pub async fn dismiss_mercenary(&self, char_id: u32, merc_id: u32) -> ServiceResult<()> {
         sqlx::query("DELETE FROM `mercenary` WHERE `merc_id` = ? AND `char_id` = ?")
-            .bind(merc_id as i32)
-            .bind(char_id as i32)
+            .bind(merc_id.cast_signed())
+            .bind(char_id.cast_signed())
             .execute(self.pool.pool())
             .await?;
 
@@ -157,8 +157,8 @@ impl MercenaryElementalService {
     pub async fn summon_mercenary(&self, char_id: u32, merc_id: u32, is_summoned: bool) -> ServiceResult<()> {
         sqlx::query("UPDATE `mercenary` SET `is_summoned` = ? WHERE `merc_id` = ? AND `char_id` = ?")
             .bind(if is_summoned { 1 } else { 0 })
-            .bind(merc_id as i32)
-            .bind(char_id as i32)
+            .bind(merc_id.cast_signed())
+            .bind(char_id.cast_signed())
             .execute(self.pool.pool())
             .await?;
 
@@ -192,16 +192,17 @@ impl MercenaryElementalService {
         let elemental_id = {
             let mut next_id = self.next_elemental_id.lock();
             let id = *next_id;
-            *next_id += 1;
+            *next_id = next_id.saturating_add(1);
             id
         };
 
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
-            .as_secs() as i64;
+            .as_secs()
+            .cast_signed();
         let expire_time = if expire_hours > 0 {
-            now + (expire_hours as i64 * 3600)
+            now.saturating_add(expire_hours.saturating_mul(3600u32).into())
         } else {
             0 // permanent
         };
@@ -226,9 +227,9 @@ impl MercenaryElementalService {
             "INSERT INTO `elemental` (`elemental_id`, `char_id`, `nameid`, `name`, `level`, `hp`, `max_hp`, `sp`, `max_sp`, `expire_time`, `is_summoned`, `loyalty`) \
              VALUES (?, ?, ?, ?, 1, 50, 50, 10, 10, ?, 0, 100)",
         )
-        .bind(elemental_id as i32)
-        .bind(char_id as i32)
-        .bind(nameid as i32)
+        .bind(elemental_id.cast_signed())
+        .bind(char_id.cast_signed())
+        .bind(nameid.cast_signed())
         .bind(name)
         .bind(expire_time)
         .execute(self.pool.pool())
@@ -256,8 +257,8 @@ impl MercenaryElementalService {
     /// Dismiss an elemental
     pub async fn dismiss_elemental(&self, char_id: u32, elemental_id: u32) -> ServiceResult<()> {
         sqlx::query("DELETE FROM `elemental` WHERE `elemental_id` = ? AND `char_id` = ?")
-            .bind(elemental_id as i32)
-            .bind(char_id as i32)
+            .bind(elemental_id.cast_signed())
+            .bind(char_id.cast_signed())
             .execute(self.pool.pool())
             .await?;
 
@@ -280,8 +281,8 @@ impl MercenaryElementalService {
     pub async fn summon_elemental(&self, char_id: u32, elemental_id: u32, is_summoned: bool) -> ServiceResult<()> {
         sqlx::query("UPDATE `elemental` SET `is_summoned` = ? WHERE `elemental_id` = ? AND `char_id` = ?")
             .bind(if is_summoned { 1 } else { 0 })
-            .bind(elemental_id as i32)
-            .bind(char_id as i32)
+            .bind(elemental_id.cast_signed())
+            .bind(char_id.cast_signed())
             .execute(self.pool.pool())
             .await?;
 

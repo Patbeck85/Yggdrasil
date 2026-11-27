@@ -75,7 +75,10 @@ impl Zone {
 
     /// Get the zone's area in grid units
     pub fn area(&self) -> u32 {
-        (self.width() as u32).saturating_mul(self.height() as u32)
+        (self.width().cast_signed())
+            .saturating_mul(self.height().cast_signed())
+            .try_into()
+            .unwrap_or(0)
     }
 }
 
@@ -215,9 +218,8 @@ impl ZoneManager {
         }
     }
 }
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, unused_imports)]
 mod tests {
     use super::*;
     use rathena_common::GridCoord;

@@ -9,7 +9,7 @@ use crate::{
 };
 use bytes::{BufMut, BytesMut};
 use rathena_common::crypto::auth_hash::{md5_digest, verify_md5_hex};
-use rathena_protocol::{obfuscation::SRPacketR2Engine, C2sPacketLengthRegistry, S2cPacketLengthRegistry};
+use rathena_protocol::obfuscation::SRPacketR2Engine;
 use std::net::Ipv4Addr;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -84,10 +84,6 @@ pub struct LoginClifHandler {
     login_log: Arc<LoginLogService>,
     shared_state: Arc<SharedLoginState>,
     sro_engine: Arc<SRPacketR2Engine>,
-    #[expect(dead_code)]
-    c2s_registry: C2sPacketLengthRegistry,
-    #[expect(dead_code)]
-    s2c_registry: S2cPacketLengthRegistry,
 }
 
 impl LoginClifHandler {
@@ -107,8 +103,6 @@ impl LoginClifHandler {
             login_log,
             shared_state,
             sro_engine,
-            c2s_registry: C2sPacketLengthRegistry::new(),
-            s2c_registry: S2cPacketLengthRegistry::new(),
         }
     }
 
@@ -276,7 +270,7 @@ impl LoginClifHandler {
 
         let timestamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .expect("operation failed")
+            .map_err(|e| LoginClifError::Internal(e.to_string()))?
             .as_secs();
         let mut seed = [0u8; 16];
         seed[..8].copy_from_slice(&timestamp.to_le_bytes());
@@ -401,8 +395,9 @@ impl LoginClifHandler {
         if account.expiration_time > 0 {
             let now = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
-                .expect("operation failed")
-                .as_secs() as i64;
+                .map_err(|e| LoginClifError::Internal(e.to_string()))?
+                .as_secs()
+                .cast_signed();
             if i64::from(account.expiration_time) <= now {
                 self.log_failed_login(session, AuthResult::IdExpired).await?;
                 return self.send_auth_failed(session, AuthResult::IdExpired).await;
@@ -527,10 +522,10 @@ impl LoginClifHandler {
         buf[len_pos..len_pos + 2].copy_from_slice(&total_len.to_le_bytes());
 
         // Create auth node
-        self.add_auth_node(session, client_ip).await;
+        self.add_auth_node(session, client_ip).await?;
 
         // Add to online database
-        self.add_online_user(session.account_id).await;
+        self.add_online_user(session.account_id).await?;
 
         Ok(vec![buf.freeze().to_vec()])
     }
@@ -579,11 +574,11 @@ impl LoginClifHandler {
     }
 
     /// Add auth node (temporary authentication entry)
-    async fn add_auth_node(&self, session: &LoginClientSession, client_ip: u32) {
+    async fn add_auth_node(&self, session: &LoginClientSession, client_ip: u32) -> Result<(), LoginClifError> {
         let mut auth_db = self.shared_state.auth_db.write();
         let expiry = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .expect("operation failed")
+            .map_err(|e| LoginClifError::Internal(e.to_string()))?
             .as_secs()
             + 30; // 30 second timeout
 
@@ -599,6 +594,7 @@ impl LoginClifHandler {
                 expiry,
             },
         );
+        Ok(())
     }
 
     /// Remove auth node
@@ -607,7 +603,7 @@ impl LoginClifHandler {
     }
 
     /// Add online user
-    async fn add_online_user(&self, account_id: u32) {
+    async fn add_online_user(&self, account_id: u32) -> Result<(), LoginClifError> {
         let mut online_db = self.shared_state.online_db.write();
         online_db.insert(
             account_id,
@@ -617,12 +613,13 @@ impl LoginClifHandler {
                 waiting_disconnect: Some(
                     SystemTime::now()
                         .duration_since(UNIX_EPOCH)
-                        .expect("operation failed")
+                        .map_err(|e| LoginClifError::Internal(e.to_string()))?
                         .as_secs()
                         + 30,
                 ),
             },
         );
+        Ok(())
     }
 
     /// Remove online user
@@ -641,17 +638,6 @@ fn sex_str2num(sex: char) -> u8 {
     }
 }
 
-/// Convert sex number to char
-#[allow(dead_code)]
-fn sex_num2str(num: u8) -> char {
-    match num {
-        0 => 'M',
-        1 => 'F',
-        2 => 'S',
-        _ => 'S',
-    }
-}
-
 /// Format timestamp for unblock time display
 fn format_time(timestamp: u64) -> String {
     use chrono::{Local, TimeZone};
@@ -659,7 +645,7 @@ fn format_time(timestamp: u64) -> String {
         return "Unknown".to_string();
     }
     Local
-        .timestamp_opt(timestamp as i64, 0)
+        .timestamp_opt(timestamp.cast_signed(), 0)
         .single()
         .map(|dt| dt.format("%Y-%m-%d %H:%M:%S").to_string())
         .unwrap_or_else(|| "Unknown".to_string())
@@ -686,10 +672,11 @@ pub enum LoginClifError {
     LoginLog(#[from] crate::loginlog::LoginLogError),
     #[error("IP ban error: {0}")]
     IpBan(#[from] crate::ipban::IpBanError),
+    #[error("Internal error: {0}")]
+    Internal(String),
 }
 
 #[cfg(test)]
-#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -698,9 +685,6 @@ mod tests {
         assert_eq!(sex_str2num('M'), 0);
         assert_eq!(sex_str2num('F'), 1);
         assert_eq!(sex_str2num('S'), 2);
-        assert_eq!(sex_num2str(0), 'M');
-        assert_eq!(sex_num2str(1), 'F');
-        assert_eq!(sex_num2str(2), 'S');
     }
 
     #[test]

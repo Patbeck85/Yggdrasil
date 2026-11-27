@@ -83,12 +83,13 @@ pub enum MobClass {
 }
 
 /// Mob size — mirrors rAthena `e_size`.
+#[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum MobSize {
-    Small,
-    Medium,
-    Big,
-    All,
+    Small = 0,
+    Medium = 1,
+    Big = 2,
+    All = 3,
 }
 
 /// Permanent mob data — mirrors rAthena `s_mob_db` (subset).
@@ -457,9 +458,14 @@ impl Default for LootOwnership {
         Self::new()
     }
 }
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::cast_possible_truncation)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod tests {
     use super::*;
     use rathena_common::{EntityId, MapId};

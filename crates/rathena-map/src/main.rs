@@ -7,6 +7,8 @@ use rathena_db::{
     repositories::{CharacterRepository, InventoryRepository},
     MobDb, PoolBuilder,
 };
+use rathena_map::npc_loader::NpcLoaderParams;
+use rathena_map::script_host_impl::MapScriptHostParams;
 use rathena_map::server::{start_map_server, MapConfigYaml, MapState, ShutdownCoordinator};
 use rathena_map::{MapConfig, MapScriptHost, MobAiController, NpcLoader, WorldDirectory};
 use rathena_protocol::codec::PacketEncoder;
@@ -97,31 +99,31 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     });
 
     // --- NPC Loader: lädt NPC-Scripts beim Boot und registriert sie im MapState ---
-    let npc_loader_host = MapScriptHost::new(
-        Arc::clone(&state.world),
-        Some(Arc::clone(&state.character_repo)),
-        Some(Arc::clone(&state.inventory_repo)),
-        Some(Arc::clone(&state.db_pool)),
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        Arc::new(PacketEncoder::new()),
-    );
+    let npc_loader_host = MapScriptHost::new(MapScriptHostParams {
+        world: Arc::clone(&state.world),
+        character_repo: Some(Arc::clone(&state.character_repo)),
+        inventory_repo: Some(Arc::clone(&state.inventory_repo)),
+        db_pool: Some(Arc::clone(&state.db_pool)),
+        player_manager: None,
+        regs: None,
+        guild_controller: None,
+        party_controller: None,
+        instance_manager: None,
+        quest_controller: None,
+        encoder: Arc::new(PacketEncoder::new()),
+    });
     let npc_loader_host = Arc::new(npc_loader_host);
-    let npc_loader = NpcLoader::new(
-        Arc::clone(&state.world),
-        Arc::clone(&npc_loader_host),
-        Arc::new(rathena_map::player_manager::PlayerManager::default()),
-        Arc::new(rathena_map::regs::RegsManager::default()),
-        Arc::new(rathena_map::social_systems::GuildController::default()),
-        Arc::new(rathena_map::social_systems::PartyController::default()),
-        Arc::new(rathena_map::instances::InstanceManager::default()),
-        Arc::new(rathena_map::quest_system::QuestController::default()),
-        Arc::new(PacketEncoder::new()),
-    );
+    let npc_loader = NpcLoader::new(NpcLoaderParams {
+        world: Arc::clone(&state.world),
+        map_script_host: Arc::clone(&npc_loader_host),
+        player_manager: Arc::new(rathena_map::player_manager::PlayerManager::default()),
+        regs: Arc::new(rathena_map::regs::RegsManager::default()),
+        guild_controller: Arc::new(rathena_map::social_systems::GuildController::default()),
+        party_controller: Arc::new(rathena_map::social_systems::PartyController::default()),
+        instance_manager: Arc::new(rathena_map::instances::InstanceManager::default()),
+        quest_controller: Arc::new(rathena_map::quest_system::QuestController::default()),
+        encoder: Arc::new(PacketEncoder::new()),
+    });
 
     let npc_conf_path = std::env::var("NPC_CONF_PATH").unwrap_or_else(|_| "conf/scripts_main.conf".to_string());
     if let Err(e) = npc_loader.load_conf(&npc_conf_path) {

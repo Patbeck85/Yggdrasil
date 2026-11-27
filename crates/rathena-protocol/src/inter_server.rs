@@ -3,12 +3,6 @@
 //! Defines the packet structures for Login <-> Char <-> Map server communication.
 //! Based on RODecomp 20260219 and rAthena reference implementation.
 
-#![allow(
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    clippy::cast_possible_truncation
-)]
-
 use crate::{PacketLengthEntry, PacketLengthKind};
 use bytes::{BufMut, BytesMut};
 use serde::{Deserialize, Serialize};
@@ -237,7 +231,10 @@ impl InterPacketHeader {
             return None;
         }
         let mut arr = [0u8; 2];
-        arr.copy_from_slice(&buf[..2]);
+        let Some(slice) = buf.get(..2) else {
+            return None; // unreachable: buf.len() >= 2 checked above
+        };
+        arr.copy_from_slice(slice);
         Some(Self {
             packet_id: u16::from_le_bytes(arr),
         })
@@ -268,9 +265,15 @@ impl InterPacketHeaderVar {
             return None;
         }
         let mut packet_id_arr = [0u8; 2];
-        packet_id_arr.copy_from_slice(&buf[..2]);
+        let Some(packet_id_slice) = buf.get(..2) else {
+            return None; // unreachable: buf.len() >= 4 checked above
+        };
+        packet_id_arr.copy_from_slice(packet_id_slice);
         let mut length_arr = [0u8; 2];
-        length_arr.copy_from_slice(&buf[2..4]);
+        let Some(length_slice) = buf.get(2..4) else {
+            return None; // unreachable: buf.len() >= 4 checked above
+        };
+        length_arr.copy_from_slice(length_slice);
         Some(Self {
             packet_id: u16::from_le_bytes(packet_id_arr),
             length: u16::from_le_bytes(length_arr),

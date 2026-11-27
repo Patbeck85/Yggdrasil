@@ -10,6 +10,7 @@ use crate::{
 };
 use crate::{DamageType, ScType};
 use rathena_common::EntityId;
+
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
 
@@ -59,7 +60,11 @@ impl SkillBehavior for PrSanctuary {
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
         match ctx.target {
             crate::unit_controller::CastTarget::Position(pos) => {
-                let duration = 300000u32.saturating_add(level as u32 * 60000);
+                let duration = 300000u32.saturating_add(
+                    ((level.cast_signed() as i32).saturating_mul(60000i32))
+                        .try_into()
+                        .unwrap_or(0),
+                );
                 ExecuteResult::Success {
                     effects: vec![SkillEffect::CreateGroundUnit {
                         center: pos,
@@ -81,7 +86,7 @@ impl SkillBehavior for PrSanctuary {
             .copied()
             .unwrap_or(40);
         UnitTickResult::Damage {
-            targets: vec![(EntityId(unit.unit_id as u32), heal)],
+            targets: vec![(EntityId(unit.unit_id.cast_signed().try_into().unwrap_or(0)), heal)],
         }
     }
 }
@@ -185,7 +190,11 @@ impl SkillBehavior for PrAspersio {
         }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
-        let duration = 600000u32.saturating_add(level as u32 * 60000);
+        let duration = 600000u32.saturating_add(
+            ((level.cast_signed() as i32).saturating_mul(60000i32))
+                .try_into()
+                .unwrap_or(0),
+        );
         let target = match ctx.target {
             crate::unit_controller::CastTarget::Id(id) => id,
             crate::unit_controller::CastTarget::Position(_) => ctx.caster,
@@ -237,7 +246,11 @@ impl SkillBehavior for PrBenedictio {
         }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
-        let duration = 600000u32.saturating_add(level as u32 * 60000);
+        let duration = 600000u32.saturating_add(
+            ((level.cast_signed() as i32).saturating_mul(60000i32))
+                .try_into()
+                .unwrap_or(0),
+        );
         let target = match ctx.target {
             crate::unit_controller::CastTarget::Id(id) => id,
             crate::unit_controller::CastTarget::Position(_) => ctx.caster,
@@ -248,7 +261,7 @@ impl SkillBehavior for PrBenedictio {
                 sc_type: ScType::Custom(69), // Benedictio (Schutz vor Untoten)
                 level,
                 duration_ms: duration,
-                value: level as i32,
+                value: <i16 as std::convert::Into<i32>>::into(level.cast_signed()),
             }],
         }
     }
@@ -340,7 +353,11 @@ impl SkillBehavior for HpAssumptio {
         }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
-        let duration = 600000u32.saturating_add(level as u32 * 60000);
+        let duration = 600000u32.saturating_add(
+            ((level.cast_signed() as i32).saturating_mul(60000i32))
+                .try_into()
+                .unwrap_or(0),
+        );
         let target = match ctx.target {
             crate::unit_controller::CastTarget::Id(id) => id,
             crate::unit_controller::CastTarget::Position(_) => ctx.caster,
@@ -409,7 +426,7 @@ impl SkillBehavior for AllResurrection {
                     sc_type: ScType::Custom(54),
                     level,
                     duration_ms: 60000,
-                    value: level as i32,
+                    value: <i16 as std::convert::Into<i32>>::into(level.cast_signed()),
                 },
             ],
         }
@@ -462,13 +479,18 @@ pub const PF_SPIDERWEB: StatusDebuffSkill = StatusDebuffSkill {
     duration_per_level: 0,
     value: 1,
 };
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod priest_extra_tests {
     use super::*;
     use crate::{BattleConfig, BattleFormula};
-    use rathena_common::EntityId;
+    use rathena_common::{EntityId, GridCoord};
 
     fn battle() -> &'static BattleFormula {
         Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))
@@ -534,14 +556,18 @@ mod priest_extra_tests {
         }
     }
 }
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod tests {
     use super::*;
     use crate::{BattleConfig, BattleFormula};
-    use rathena_common::EntityId;
-    use rathena_common::GridCoord;
+    use rathena_common::{EntityId, GridCoord};
 
     fn battle() -> &'static BattleFormula {
         Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))

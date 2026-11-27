@@ -107,9 +107,14 @@ pub const ASC_METEORASSAULT: TargetedWeaponSkill = TargetedWeaponSkill {
     delay_ms: 1000,
     walk_delay_ms: 0,
 };
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod assassin_tests {
     use super::*;
     use crate::skills::behavior::*;

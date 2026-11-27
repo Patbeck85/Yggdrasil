@@ -184,7 +184,7 @@ impl LoginLogService {
 
         let count: (i64,) = sqlx::query_as(&query)
             .bind(&ip_str)
-            .bind(minutes as i64)
+            .bind(i64::from(minutes))
             .fetch_one(self.pool.pool())
             .await
             .map_err(LoginLogError::Database)?;
@@ -207,7 +207,7 @@ impl LoginLogService {
 
         let count: (i64,) = sqlx::query_as(&query)
             .bind(account_id)
-            .bind(minutes as i64)
+            .bind(i64::from(minutes))
             .fetch_one(self.pool.pool())
             .await
             .map_err(LoginLogError::Database)?;
@@ -230,7 +230,7 @@ impl LoginLogService {
 
         let entries = sqlx::query_as::<_, LoginLogEntry>(&query)
             .bind(&ip_str)
-            .bind(limit as i64)
+            .bind(i64::from(limit))
             .fetch_all(self.pool.pool())
             .await
             .map_err(LoginLogError::Database)?;
@@ -252,7 +252,7 @@ impl LoginLogService {
 
         let entries = sqlx::query_as::<_, LoginLogEntry>(&query)
             .bind(account_id)
-            .bind(limit as i64)
+            .bind(i64::from(limit))
             .fetch_all(self.pool.pool())
             .await
             .map_err(LoginLogError::Database)?;
@@ -272,7 +272,7 @@ impl LoginLogService {
         );
 
         let result = sqlx::query(&query)
-            .bind(days as i64)
+            .bind(i64::from(days))
             .execute(self.pool.pool())
             .await
             .map_err(LoginLogError::Database)?;
@@ -300,7 +300,7 @@ impl LoginLogService {
         );
 
         let row = sqlx::query(&query)
-            .bind(minutes as i64)
+            .bind(i64::from(minutes))
             .fetch_one(self.pool.pool())
             .await
             .map_err(LoginLogError::Database)?;

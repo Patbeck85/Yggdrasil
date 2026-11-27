@@ -100,17 +100,16 @@ pub struct MapflagEntry {
 // NpcLoader
 // ============================================================================
 
-#[allow(dead_code)]
 pub struct NpcLoader {
     world: Arc<WorldDirectory>,
     map_script_host: Arc<MapScriptHost>,
-    player_manager: Arc<PlayerManager>,
-    regs: Arc<RegsManager>,
-    guild_controller: Arc<GuildController>,
-    party_controller: Arc<PartyController>,
-    instance_manager: Arc<InstanceManager>,
-    quest_controller: Arc<QuestController>,
-    encoder: Arc<PacketEncoder>,
+    _player_manager: Arc<PlayerManager>,
+    _regs: Arc<RegsManager>,
+    _guild_controller: Arc<GuildController>,
+    _party_controller: Arc<PartyController>,
+    _instance_manager: Arc<InstanceManager>,
+    _quest_controller: Arc<QuestController>,
+    _encoder: Arc<PacketEncoder>,
     loaded_files: Mutex<HashMap<PathBuf, ()>>,
     npcs: Mutex<Vec<NpcEntry>>,
     warps: Mutex<Vec<WarpEntry>>,
@@ -119,28 +118,44 @@ pub struct NpcLoader {
     npc_scripts: Mutex<HashMap<u32, rathena_script::ast::Script>>,
 }
 
+#[derive(Clone)]
+pub struct NpcLoaderParams {
+    pub world: Arc<WorldDirectory>,
+    pub map_script_host: Arc<MapScriptHost>,
+    pub player_manager: Arc<PlayerManager>,
+    pub regs: Arc<RegsManager>,
+    pub guild_controller: Arc<GuildController>,
+    pub party_controller: Arc<PartyController>,
+    pub instance_manager: Arc<InstanceManager>,
+    pub quest_controller: Arc<QuestController>,
+    pub encoder: Arc<PacketEncoder>,
+}
+
+#[derive(Clone, Debug)]
+pub struct WarpParams {
+    pub map: String,
+    pub x: i16,
+    pub y: i16,
+    pub dir: u8,
+    pub name: String,
+    pub dest_map: String,
+    pub dest_x: i16,
+    pub dest_y: i16,
+    pub source_file: String,
+}
+
 impl NpcLoader {
-    pub fn new(
-        world: Arc<WorldDirectory>,
-        map_script_host: Arc<MapScriptHost>,
-        player_manager: Arc<PlayerManager>,
-        regs: Arc<RegsManager>,
-        guild_controller: Arc<GuildController>,
-        party_controller: Arc<PartyController>,
-        instance_manager: Arc<InstanceManager>,
-        quest_controller: Arc<QuestController>,
-        encoder: Arc<PacketEncoder>,
-    ) -> Self {
+    pub fn new(params: NpcLoaderParams) -> Self {
         Self {
-            world,
-            map_script_host,
-            player_manager,
-            regs,
-            guild_controller,
-            party_controller,
-            instance_manager,
-            quest_controller,
-            encoder,
+            world: params.world,
+            map_script_host: params.map_script_host,
+            _player_manager: params.player_manager,
+            _regs: params.regs,
+            _guild_controller: params.guild_controller,
+            _party_controller: params.party_controller,
+            _instance_manager: params.instance_manager,
+            _quest_controller: params.quest_controller,
+            _encoder: params.encoder,
             loaded_files: Mutex::new(HashMap::new()),
             npcs: Mutex::new(Vec::new()),
             warps: Mutex::new(Vec::new()),
@@ -228,7 +243,17 @@ impl NpcLoader {
                 dx,
                 dy,
             } => {
-                self.register_warp(&map, x, y, dir, &name, &dest_map, dx, dy, source_file)?;
+                self.register_warp(WarpParams {
+                    map: map.to_string(),
+                    x,
+                    y,
+                    dir,
+                    name: name.to_string(),
+                    dest_map: dest_map.to_string(),
+                    dest_x: dx,
+                    dest_y: dy,
+                    source_file: source_file.to_string(),
+                })?;
             }
             TopLevel::Monster {
                 map,
@@ -240,7 +265,17 @@ impl NpcLoader {
                 id,
                 amount,
             } => {
-                self.register_monster(&map, x, y, &name, id, amount, source_file)?;
+                self.register_monster(SpawnMonsterParams {
+                    map: map.to_string(),
+                    x: x as i32,
+                    y: y as i32,
+                    name: name.to_string(),
+                    mob_id: id.cast_signed(),
+                    amount: amount.cast_signed(),
+                    event_label: None,
+                    size: 0,
+                    ai: 0,
+                })?;
             }
             TopLevel::BossMonster {
                 map,
@@ -255,7 +290,17 @@ impl NpcLoader {
                 hp: _,
                 target: _,
             } => {
-                self.register_monster(&map, x, y, &name, id, amount, source_file)?;
+                self.register_monster(SpawnMonsterParams {
+                    map: map.to_string(),
+                    x: x as i32,
+                    y: y as i32,
+                    name: name.to_string(),
+                    mob_id: id.cast_signed(),
+                    amount: amount.cast_signed(),
+                    event_label: None,
+                    size: 0,
+                    ai: 0,
+                })?;
             }
             TopLevel::Mapflag { map, flag, param } => {
                 self.register_mapflag(&map, &flag, param, source_file)?;
@@ -322,20 +367,20 @@ impl NpcLoader {
         Ok(())
     }
 
-    fn register_warp(
-        &self,
-        map: &str,
-        x: i16,
-        y: i16,
-        _dir: u8,
-        name: &str,
-        dest_map: &str,
-        dest_x: i16,
-        dest_y: i16,
-        _source_file: &str,
-    ) -> Result<(), NpcLoaderError> {
+    fn register_warp(&self, params: WarpParams) -> Result<(), NpcLoaderError> {
+        let WarpParams {
+            map,
+            x,
+            y,
+            dir: _,
+            name,
+            dest_map,
+            dest_x,
+            dest_y,
+            source_file: _,
+        } = params;
         let map_id = MapId(1);
-        let _map = self.get_or_create_map(map_id, map)?;
+        let _map = self.get_or_create_map(map_id, &map)?;
 
         let entry = WarpEntry {
             map: map.to_string(),
@@ -353,45 +398,37 @@ impl NpcLoader {
         Ok(())
     }
 
-    fn register_monster(
-        &self,
-        map: &str,
-        x: i16,
-        y: i16,
-        name: &str,
-        mob_id: u32,
-        amount: u32,
-        _source_file: &str,
-    ) -> Result<(), NpcLoaderError> {
+    fn register_monster(&self, params: SpawnMonsterParams) -> Result<(), NpcLoaderError> {
         let map_id = MapId(1);
-        let _map = self.get_or_create_map(map_id, map)?;
+        let _map = self.get_or_create_map(map_id, &params.map)?;
 
         let mut host = (*self.map_script_host).clone();
-        let params = SpawnMonsterParams {
-            map: map.to_string(),
-            x: i32::from(x),
-            y: i32::from(y),
-            name: name.to_string(),
-            mob_id: i32::try_from(mob_id).unwrap_or(0),
-            amount: i32::try_from(amount).unwrap_or(0),
-            event_label: None,
-            size: 0,
-            ai: 0,
+
+        // Clone values needed for MonsterEntry before params is moved into spawn_monster
+        let entry = MonsterEntry {
+            map: params.map.clone(),
+            x: params.x.try_into().unwrap_or(0),
+            y: params.y.try_into().unwrap_or(0),
+            name: params.name.clone(),
+            mob_id: params.mob_id.try_into().unwrap_or(0),
+            amount: params.amount.try_into().unwrap_or(0),
         };
+
+        self.monsters.lock().unwrap_or_else(|e| e.into_inner()).push(entry);
+
+        let debug_name = params.name.clone();
+        let debug_amount = params.amount;
+        let debug_map = params.map.clone();
+        let debug_x = params.x;
+        let debug_y = params.y;
+
         host.spawn_monster(params)
             .map_err(|e| NpcLoaderError::HostError(format!("spawn_monster: {e}")))?;
 
-        let entry = MonsterEntry {
-            map: map.to_string(),
-            x,
-            y,
-            name: name.to_string(),
-            mob_id,
-            amount,
-        };
-        self.monsters.lock().unwrap_or_else(|e| e.into_inner()).push(entry);
-
-        debug!("Registriert Monster: {} x{} auf {}:({}, {})", name, amount, map, x, y);
+        debug!(
+            "Registriert Monster: {} x{} auf {}:({}, {})",
+            debug_name, debug_amount, debug_map, debug_x, debug_y
+        );
         Ok(())
     }
 
@@ -531,40 +568,46 @@ impl NpcLoader {
 // ============================================================================
 // Tests
 // ============================================================================
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod tests {
     use super::*;
+    use crate::script_host_impl::MapScriptHostParams;
     use std::path::Path;
 
     fn test_loader() -> (NpcLoader, Arc<WorldDirectory>, Arc<MapScriptHost>) {
         let world = Arc::new(WorldDirectory::new());
-        let host = MapScriptHost::new(
-            Arc::clone(&world),
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            Arc::new(PacketEncoder::new()),
-        );
+        let host = MapScriptHost::new(MapScriptHostParams {
+            world: Arc::clone(&world),
+            character_repo: None,
+            inventory_repo: None,
+            db_pool: None,
+            player_manager: None,
+            regs: None,
+            guild_controller: None,
+            party_controller: None,
+            instance_manager: None,
+            quest_controller: None,
+            encoder: Arc::new(PacketEncoder::new()),
+        });
         let host = Arc::new(host);
-        let loader = NpcLoader::new(
-            Arc::clone(&world),
-            Arc::clone(&host),
-            Arc::new(PlayerManager::default()),
-            Arc::new(RegsManager::default()),
-            Arc::new(GuildController::default()),
-            Arc::new(PartyController::default()),
-            Arc::new(InstanceManager::default()),
-            Arc::new(QuestController::default()),
-            Arc::new(PacketEncoder::new()),
-        );
+        let loader = NpcLoader::new(NpcLoaderParams {
+            world: Arc::clone(&world),
+            map_script_host: Arc::clone(&host),
+            player_manager: Arc::new(PlayerManager::default()),
+            regs: Arc::new(RegsManager::default()),
+            guild_controller: Arc::new(GuildController::default()),
+            party_controller: Arc::new(PartyController::default()),
+            instance_manager: Arc::new(InstanceManager::default()),
+            quest_controller: Arc::new(QuestController::default()),
+            encoder: Arc::new(PacketEncoder::new()),
+        });
         (loader, world, host)
     }
 

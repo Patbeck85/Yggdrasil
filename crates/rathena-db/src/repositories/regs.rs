@@ -169,7 +169,7 @@ impl RegsRepository {
         )
         .bind(reg.account_id.cast_signed())
         .bind(&reg.key)
-        .bind(reg.index as i64)
+        .bind(i64::from(reg.index))
         .bind(reg.value)
         .execute(&self.pool.inner)
         .await
@@ -183,7 +183,7 @@ impl RegsRepository {
         let row = query("SELECT `value` FROM `acc_reg_num` WHERE `account_id` = ? AND `key` = ? AND `index` = ?")
             .bind(account_id.cast_signed())
             .bind(key)
-            .bind(index as i64)
+            .bind(i64::from(index))
             .fetch_optional(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -196,7 +196,7 @@ impl RegsRepository {
         let result = query("DELETE FROM `acc_reg_num` WHERE `account_id` = ? AND `key` = ? AND `index` = ?")
             .bind(account_id.cast_signed())
             .bind(key)
-            .bind(index as i64)
+            .bind(i64::from(index))
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -230,7 +230,7 @@ impl RegsRepository {
         )
         .bind(reg.account_id.cast_signed())
         .bind(&reg.key)
-        .bind(reg.index as i64)
+        .bind(i64::from(reg.index))
         .bind(&reg.value)
         .execute(&self.pool.inner)
         .await
@@ -244,7 +244,7 @@ impl RegsRepository {
         let row = query("SELECT `value` FROM `acc_reg_str` WHERE `account_id` = ? AND `key` = ? AND `index` = ?")
             .bind(account_id.cast_signed())
             .bind(key)
-            .bind(index as i64)
+            .bind(i64::from(index))
             .fetch_optional(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -257,7 +257,7 @@ impl RegsRepository {
         let result = query("DELETE FROM `acc_reg_str` WHERE `account_id` = ? AND `key` = ? AND `index` = ?")
             .bind(account_id.cast_signed())
             .bind(key)
-            .bind(index as i64)
+            .bind(i64::from(index))
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -294,7 +294,7 @@ impl RegsRepository {
             val_0
         })
         .bind(&reg.key)
-        .bind(reg.index as i64)
+        .bind(i64::from(reg.index))
         .bind(reg.value)
         .execute(&self.pool.inner)
         .await
@@ -311,7 +311,7 @@ impl RegsRepository {
                 val_1
             })
             .bind(key)
-            .bind(index as i64)
+            .bind(i64::from(index))
             .fetch_optional(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -327,7 +327,7 @@ impl RegsRepository {
                 val_2
             })
             .bind(key)
-            .bind(index as i64)
+            .bind(i64::from(index))
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -367,7 +367,7 @@ impl RegsRepository {
             val_4
         })
         .bind(&reg.key)
-        .bind(reg.index as i64)
+        .bind(i64::from(reg.index))
         .bind(&reg.value)
         .execute(&self.pool.inner)
         .await
@@ -384,7 +384,7 @@ impl RegsRepository {
                 val_5
             })
             .bind(key)
-            .bind(index as i64)
+            .bind(i64::from(index))
             .fetch_optional(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -400,7 +400,7 @@ impl RegsRepository {
                 val_6
             })
             .bind(key)
-            .bind(index as i64)
+            .bind(i64::from(index))
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -437,7 +437,7 @@ impl RegsRepository {
         )
         .bind(reg.account_id.cast_signed())
         .bind(&reg.key)
-        .bind(reg.index as i64)
+        .bind(i64::from(reg.index))
         .bind(reg.value)
         .execute(&self.pool.inner)
         .await
@@ -452,7 +452,7 @@ impl RegsRepository {
             query("SELECT `value` FROM `global_acc_reg_num` WHERE `account_id` = ? AND `key` = ? AND `index` = ?")
                 .bind(account_id.cast_signed())
                 .bind(key)
-                .bind(index as i64)
+                .bind(i64::from(index))
                 .fetch_optional(&self.pool.inner)
                 .await
                 .map_err(|e| DbError::Query(e.to_string()))?;
@@ -465,7 +465,7 @@ impl RegsRepository {
         let result = query("DELETE FROM `global_acc_reg_num` WHERE `account_id` = ? AND `key` = ? AND `index` = ?")
             .bind(account_id.cast_signed())
             .bind(key)
-            .bind(index as i64)
+            .bind(i64::from(index))
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -499,7 +499,7 @@ impl RegsRepository {
         )
         .bind(reg.account_id.cast_signed())
         .bind(&reg.key)
-        .bind(reg.index as i64)
+        .bind(i64::from(reg.index))
         .bind(&reg.value)
         .execute(&self.pool.inner)
         .await
@@ -514,7 +514,7 @@ impl RegsRepository {
             query("SELECT `value` FROM `global_acc_reg_str` WHERE `account_id` = ? AND `key` = ? AND `index` = ?")
                 .bind(account_id.cast_signed())
                 .bind(key)
-                .bind(index as i64)
+                .bind(i64::from(index))
                 .fetch_optional(&self.pool.inner)
                 .await
                 .map_err(|e| DbError::Query(e.to_string()))?;
@@ -527,7 +527,7 @@ impl RegsRepository {
         let result = query("DELETE FROM `global_acc_reg_str` WHERE `account_id` = ? AND `key` = ? AND `index` = ?")
             .bind(account_id.cast_signed())
             .bind(key)
-            .bind(index as i64)
+            .bind(i64::from(index))
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -560,7 +560,7 @@ impl RegsRepository {
             "#,
         )
         .bind(&reg.varname)
-        .bind(reg.index as i64)
+        .bind(i64::from(reg.index))
         .bind(&reg.value)
         .execute(&self.pool.inner)
         .await
@@ -573,7 +573,7 @@ impl RegsRepository {
     pub async fn get_map_var(&self, varname: &str, index: u32) -> DbResult<Option<String>> {
         let row = query("SELECT `value` FROM `mapreg` WHERE `varname` = ? AND `index` = ?")
             .bind(varname)
-            .bind(index as i64)
+            .bind(i64::from(index))
             .fetch_optional(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -585,7 +585,7 @@ impl RegsRepository {
     pub async fn delete_map_var(&self, varname: &str, index: u32) -> DbResult<bool> {
         let result = query("DELETE FROM `mapreg` WHERE `varname` = ? AND `index` = ?")
             .bind(varname)
-            .bind(index as i64)
+            .bind(i64::from(index))
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;

@@ -2,9 +2,8 @@
 //! web endpoints (Emblem, UserConfig, CharConfig, MerchantStore, PartyBooking).
 //! Zero unsafe_code, strict clippy, sqlx parameterised queries throughout.
 //!
-//! Note: Response type is large (axum::body::Body), so result_large_err is allowed
-//! at module level to avoid boxing every Response.
-#![allow(clippy::result_large_err)]
+//! Note: Response type is large (axum::body::Body).
+//! result_large_err is avoided by boxing large Responses where needed.
 
 use axum::extract::{Multipart, State};
 use axum::response::{IntoResponse, Response};
@@ -43,6 +42,17 @@ pub enum WebError {
 impl From<std::io::Error> for WebError {
     fn from(e: std::io::Error) -> Self {
         WebError::Bind(e.to_string())
+    }
+}
+
+/// A boxed HTTP response error. Boxing keeps the `Err` variant small
+/// (a pointer) so `clippy::result_large_err` does not fire, since
+/// `axum::body::Body` makes `http::Response<Body>` large.
+struct WebResponseErr(Box<Response>);
+
+impl IntoResponse for WebResponseErr {
+    fn into_response(self) -> Response {
+        *self.0
     }
 }
 
@@ -160,7 +170,7 @@ struct FormData {
     img: Option<Vec<u8>>,
 }
 
-async fn collect_form(mut multipart: Multipart) -> Result<FormData, Response> {
+async fn collect_form(mut multipart: Multipart) -> Result<FormData, WebResponseErr> {
     let mut fields = HashMap::new();
     let mut img = None;
     while let Some(field) = multipart.next_field().await.map_err(|e| {
@@ -186,7 +196,7 @@ async fn collect_form(mut multipart: Multipart) -> Result<FormData, Response> {
 }
 
 impl FormData {
-    fn get(&self, name: &str) -> Result<&str, Response> {
+    fn get(&self, name: &str) -> Result<&str, WebResponseErr> {
         self.fields
             .get(name)
             .map(|s| s.as_str())
@@ -203,14 +213,14 @@ impl FormData {
 // ============================================================================
 
 /// JSON error response with a status code.
-fn json_error(status: StatusCode, message: impl Into<String>) -> Response {
+fn json_error(status: StatusCode, message: impl Into<String>) -> WebResponseErr {
     let body = serde_json::json!({ "error": message.into(), "code": status.as_u16() });
-    (status, Json(body)).into_response()
+    WebResponseErr(Box::new((status, Json(body)).into_response()))
 }
 
 /// Auth check: verifies `web_auth_token` against the `login` table and returns the
 /// account_id. Returns 401 on missing/invalid token.
-async fn auth_check(state: &WebState, token: &str) -> Result<u32, Response> {
+async fn auth_check(state: &WebState, token: &str) -> Result<u32, WebResponseErr> {
     if token.is_empty() {
         return Err(json_error(StatusCode::UNAUTHORIZED, "missing authentication token"));
     }
@@ -231,9 +241,9 @@ async fn auth_check(state: &WebState, token: &str) -> Result<u32, Response> {
 }
 
 /// Guild member check: the account must have a character that is a member of the guild.
-async fn guild_member_check(pool: &ResilientPool, account_id: u32, guild_id: u32) -> Result<(), Response> {
+async fn guild_member_check(pool: &ResilientPool, account_id: u32, guild_id: u32) -> Result<(), WebResponseErr> {
     let guild_exists: Option<(u32,)> = sqlx::query_as("SELECT `guild_id` FROM `guild` WHERE `guild_id` = ?")
-        .bind(guild_id as i64)
+        .bind(i64::from(guild_id))
         .fetch_optional(&pool.inner)
         .await
         .map_err(|e| {
@@ -248,8 +258,8 @@ async fn guild_member_check(pool: &ResilientPool, account_id: u32, guild_id: u32
         "SELECT `char_id` FROM `guild_member` WHERE `guild_id` = ? AND `char_id` IN \
          (SELECT `char_id` FROM `char` WHERE `account_id` = ?) LIMIT 1",
     )
-    .bind(guild_id as i64)
-    .bind(account_id as i64)
+    .bind(i64::from(guild_id))
+    .bind(i64::from(account_id))
     .fetch_optional(&pool.inner)
     .await
     .map_err(|e| {
@@ -263,8 +273,7 @@ async fn guild_member_check(pool: &ResilientPool, account_id: u32, guild_id: u32
 }
 
 /// Validate BMP magic bytes, header size and optional transparency limit.
-#[allow(clippy::indexing_slicing)]
-fn validate_bemblem(bytes: &[u8], max_size: usize, transparency_limit: u8) -> Result<(), Response> {
+fn validate_bemblem(bytes: &[u8], max_size: usize, transparency_limit: u8) -> Result<(), WebResponseErr> {
     if bytes.len() > max_size {
         warn!("Emblem too big: {} > {}", bytes.len(), max_size);
         return Err(json_error(StatusCode::PAYLOAD_TOO_LARGE, "emblem too large"));
@@ -312,7 +321,9 @@ fn validate_bemblem(bytes: &[u8], max_size: usize, transparency_limit: u8) -> Re
         let mut i = offset;
         while i.saturating_add(2) < bytes.len() {
             let idx = i % 3;
-            tmp[idx] = bytes.get(i).copied().unwrap_or(0);
+            if let Some(slot) = tmp.get_mut(idx) {
+                *slot = bytes.get(i).copied().unwrap_or(0);
+            }
             if idx == 2 && tmp[0] == 0xFF && tmp[1] == 0x00 && tmp[2] == 0xFF {
                 trans_count = trans_count.saturating_add(1);
             }
@@ -324,12 +335,10 @@ fn validate_bemblem(bytes: &[u8], max_size: usize, transparency_limit: u8) -> Re
         }
         let pixel_len_u32: u32 = u32::try_from(pixel_len).unwrap_or(u32::MAX);
         let ratio = {
-            #[allow(clippy::arithmetic_side_effects)]
-            {
-                trans_count.saturating_mul(300).saturating_div(pixel_len_u32)
-            }
+            let product = trans_count.saturating_mul(300);
+            product.checked_div(pixel_len_u32).unwrap_or(0)
         };
-        if ratio > transparency_limit as u32 {
+        if ratio > transparency_limit.into() {
             warn!("Emblem transparency check failed: {ratio} > {transparency_limit}");
             return Err(json_error(
                 StatusCode::BAD_REQUEST,
@@ -341,7 +350,7 @@ fn validate_bemblem(bytes: &[u8], max_size: usize, transparency_limit: u8) -> Re
 }
 
 /// Validate GIF magic bytes and size.
-fn validate_gif(bytes: &[u8], max_size: usize, allow_gifs: bool) -> Result<(), Response> {
+fn validate_gif(bytes: &[u8], max_size: usize, allow_gifs: bool) -> Result<(), WebResponseErr> {
     if !allow_gifs {
         return Err(json_error(StatusCode::BAD_REQUEST, "GIF emblems are disabled"));
     }
@@ -383,7 +392,7 @@ struct ReadinessResponse {
     database: String,
 }
 
-async fn readiness_check(State(state): State<Arc<WebState>>) -> Result<Response, Response> {
+async fn readiness_check(State(state): State<Arc<WebState>>) -> Result<Response, WebResponseErr> {
     let db_status = sqlx::query("SELECT 1")
         .fetch_one(&state.pool.inner)
         .await
@@ -414,7 +423,7 @@ async fn metrics() -> impl IntoResponse {
 // Emblem
 // ============================================================================
 
-async fn emblem_upload(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, Response> {
+async fn emblem_upload(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, WebResponseErr> {
     let form = collect_form(multipart).await?;
     // Copy out text fields as owned Strings before moving `form.img` out of `form`.
     let world_name = form.get("WorldName")?.to_string();
@@ -450,7 +459,7 @@ async fn emblem_upload(State(state): State<Arc<WebState>>, multipart: Multipart)
 
     let current: Option<(u32,)> =
         sqlx::query_as("SELECT `version` FROM `guild_emblems` WHERE `guild_id` = ? AND `world_name` = ?")
-            .bind(guild_id as i64)
+            .bind(i64::from(guild_id))
             .bind(&world_name)
             .fetch_optional(&state.pool.inner)
             .await
@@ -466,10 +475,10 @@ async fn emblem_upload(State(state): State<Arc<WebState>>, multipart: Multipart)
          ON DUPLICATE KEY UPDATE `file_type` = VALUES(`file_type`), `file_data` = VALUES(`file_data`), `version` = VALUES(`version`)",
     )
     .bind(&world_name)
-    .bind(guild_id as i64)
+    .bind(i64::from(guild_id))
     .bind(img_type.as_str())
     .bind(&img_bytes)
-    .bind(version as i64)
+    .bind(i64::from(version))
     .execute(&state.pool.inner)
     .await
     .map_err(|e| {
@@ -483,7 +492,7 @@ async fn emblem_upload(State(state): State<Arc<WebState>>, multipart: Multipart)
     ))
 }
 
-async fn emblem_download(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, Response> {
+async fn emblem_download(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, WebResponseErr> {
     let form = collect_form(multipart).await?;
     let world_name = form.get("WorldName")?.to_string();
     let guild_id_str = form.get("GDID")?.to_string();
@@ -497,7 +506,7 @@ async fn emblem_download(State(state): State<Arc<WebState>>, multipart: Multipar
     let emblem: Option<(String, Vec<u8>)> = sqlx::query_as(
         "SELECT `file_type`, `file_data` FROM `guild_emblems` WHERE `guild_id` = ? AND `world_name` = ?",
     )
-    .bind(guild_id as i64)
+    .bind(i64::from(guild_id))
     .bind(&world_name)
     .fetch_optional(&state.pool.inner)
     .await
@@ -523,7 +532,7 @@ async fn emblem_download(State(state): State<Arc<WebState>>, multipart: Multipar
         .status(StatusCode::OK)
         .header(http::header::CONTENT_TYPE, content_type)
         .body(axum::body::Body::from(file_data))
-        .unwrap_or_else(|_| json_error(StatusCode::INTERNAL_SERVER_ERROR, "build response")))
+        .unwrap_or_else(|_| json_error(StatusCode::INTERNAL_SERVER_ERROR, "build response").into_response()))
 }
 
 // ============================================================================
@@ -536,11 +545,11 @@ async fn merge_json(
     account_id: u32,
     world_name: &str,
     new_data: &str,
-) -> Result<String, Response> {
+) -> Result<String, WebResponseErr> {
     let existing: Option<String> = sqlx::query_as::<_, (String,)>(&format!(
         "SELECT `data` FROM `{table}` WHERE `account_id` = ? AND `world_name` = ? LIMIT 1"
     ))
-    .bind(account_id as i64)
+    .bind(i64::from(account_id))
     .bind(world_name)
     .fetch_optional(&pool.inner)
     .await
@@ -577,7 +586,7 @@ async fn merge_json(
 // UserConfig
 // ============================================================================
 
-async fn userconfig_save(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, Response> {
+async fn userconfig_save(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, WebResponseErr> {
     let form = collect_form(multipart).await?;
     let account_id_str = form.get("AID")?.to_string();
     let world_name = form.get("WorldName")?.to_string();
@@ -595,7 +604,7 @@ async fn userconfig_save(State(state): State<Arc<WebState>>, multipart: Multipar
         "INSERT INTO `user_configs` (`account_id`, `world_name`, `data`) VALUES (?, ?, ?)
          ON DUPLICATE KEY UPDATE `data` = VALUES(`data`)",
     )
-    .bind(account_id as i64)
+    .bind(i64::from(account_id))
     .bind(&world_name)
     .bind(&merged)
     .execute(&state.pool.inner)
@@ -611,7 +620,7 @@ async fn userconfig_save(State(state): State<Arc<WebState>>, multipart: Multipar
     ))
 }
 
-async fn userconfig_load(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, Response> {
+async fn userconfig_load(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, WebResponseErr> {
     let form = collect_form(multipart).await?;
     let account_id_str = form.get("AID")?.to_string();
     let world_name = form.get("WorldName")?.to_string();
@@ -622,7 +631,7 @@ async fn userconfig_load(State(state): State<Arc<WebState>>, multipart: Multipar
 
     let row: Option<(String,)> =
         sqlx::query_as("SELECT `data` FROM `user_configs` WHERE `account_id` = ? AND `world_name` = ? LIMIT 1")
-            .bind(account_id as i64)
+            .bind(i64::from(account_id))
             .bind(&world_name)
             .fetch_optional(&state.pool.inner)
             .await
@@ -643,7 +652,7 @@ async fn userconfig_load(State(state): State<Arc<WebState>>, multipart: Multipar
         None => {
             let default = r#"{"Type": 1}"#;
             sqlx::query("INSERT INTO `user_configs` (`account_id`, `world_name`, `data`) VALUES (?, ?, ?)")
-                .bind(account_id as i64)
+                .bind(i64::from(account_id))
                 .bind(&world_name)
                 .bind(default)
                 .execute(&state.pool.inner)
@@ -664,7 +673,7 @@ async fn userconfig_load(State(state): State<Arc<WebState>>, multipart: Multipar
 // CharConfig
 // ============================================================================
 
-async fn charconfig_save(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, Response> {
+async fn charconfig_save(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, WebResponseErr> {
     let form = collect_form(multipart).await?;
     let account_id_str = form.get("AID")?.to_string();
     let char_id_str = form.get("GID")?.to_string();
@@ -686,8 +695,8 @@ async fn charconfig_save(State(state): State<Arc<WebState>>, multipart: Multipar
         "INSERT INTO `char_configs` (`account_id`, `char_id`, `world_name`, `data`) VALUES (?, ?, ?, ?)
          ON DUPLICATE KEY UPDATE `data` = VALUES(`data`)",
     )
-    .bind(account_id as i64)
-    .bind(char_id as i64)
+    .bind(i64::from(account_id))
+    .bind(i64::from(char_id))
     .bind(&world_name)
     .bind(&merged)
     .execute(&state.pool.inner)
@@ -703,7 +712,7 @@ async fn charconfig_save(State(state): State<Arc<WebState>>, multipart: Multipar
     ))
 }
 
-async fn charconfig_load(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, Response> {
+async fn charconfig_load(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, WebResponseErr> {
     let form = collect_form(multipart).await?;
     let account_id_str = form.get("AID")?.to_string();
     let char_id_str = form.get("GID")?.to_string();
@@ -719,8 +728,8 @@ async fn charconfig_load(State(state): State<Arc<WebState>>, multipart: Multipar
     let row: Option<(String,)> = sqlx::query_as(
         "SELECT `data` FROM `char_configs` WHERE `account_id` = ? AND `char_id` = ? AND `world_name` = ? LIMIT 1",
     )
-    .bind(account_id as i64)
-    .bind(char_id as i64)
+    .bind(i64::from(account_id))
+    .bind(i64::from(char_id))
     .bind(&world_name)
     .fetch_optional(&state.pool.inner)
     .await
@@ -743,8 +752,8 @@ async fn charconfig_load(State(state): State<Arc<WebState>>, multipart: Multipar
             sqlx::query(
                 "INSERT INTO `char_configs` (`account_id`, `char_id`, `world_name`, `data`) VALUES (?, ?, ?, ?)",
             )
-            .bind(account_id as i64)
-            .bind(char_id as i64)
+            .bind(i64::from(account_id))
+            .bind(i64::from(char_id))
             .bind(&world_name)
             .bind(default)
             .execute(&state.pool.inner)
@@ -765,7 +774,10 @@ async fn charconfig_load(State(state): State<Arc<WebState>>, multipart: Multipar
 // MerchantStore
 // ============================================================================
 
-async fn merchantstore_save(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, Response> {
+async fn merchantstore_save(
+    State(state): State<Arc<WebState>>,
+    multipart: Multipart,
+) -> Result<Response, WebResponseErr> {
     let form = collect_form(multipart).await?;
     let account_id_str = form.get("AID")?.to_string();
     let char_id_str = form.get("GID")?.to_string();
@@ -788,10 +800,10 @@ async fn merchantstore_save(State(state): State<Arc<WebState>>, multipart: Multi
     let exists: Option<(i64,)> = sqlx::query_as(
         "SELECT `account_id` FROM `merchant_configs` WHERE `account_id` = ? AND `char_id` = ? AND `world_name` = ? AND `store_type` = ? LIMIT 1",
     )
-    .bind(account_id as i64)
-    .bind(char_id as i64)
+    .bind(i64::from(account_id))
+    .bind(i64::from(char_id))
     .bind(&world_name)
-    .bind(store_type as i64)
+    .bind(i64::from(store_type))
     .fetch_optional(&state.pool.inner)
     .await
     .map_err(|e| {
@@ -803,10 +815,10 @@ async fn merchantstore_save(State(state): State<Arc<WebState>>, multipart: Multi
         sqlx::query(
             "INSERT INTO `merchant_configs` (`account_id`, `char_id`, `world_name`, `store_type`, `data`) VALUES (?, ?, ?, ?, ?)",
         )
-        .bind(account_id as i64)
-        .bind(char_id as i64)
+        .bind(i64::from(account_id))
+        .bind(i64::from(char_id))
         .bind(&world_name)
-        .bind(store_type as i64)
+        .bind(i64::from(store_type))
         .bind(&data)
         .execute(&state.pool.inner)
         .await
@@ -819,10 +831,10 @@ async fn merchantstore_save(State(state): State<Arc<WebState>>, multipart: Multi
             "UPDATE `merchant_configs` SET `data` = ? WHERE `account_id` = ? AND `char_id` = ? AND `world_name` = ? AND `store_type` = ?",
         )
         .bind(&data)
-        .bind(account_id as i64)
-        .bind(char_id as i64)
+        .bind(i64::from(account_id))
+        .bind(i64::from(char_id))
         .bind(&world_name)
-        .bind(store_type as i64)
+        .bind(i64::from(store_type))
         .execute(&state.pool.inner)
         .await
         .map_err(|e| {
@@ -834,7 +846,10 @@ async fn merchantstore_save(State(state): State<Arc<WebState>>, multipart: Multi
     Ok((StatusCode::OK, axum::body::Body::from(data)).into_response())
 }
 
-async fn merchantstore_load(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, Response> {
+async fn merchantstore_load(
+    State(state): State<Arc<WebState>>,
+    multipart: Multipart,
+) -> Result<Response, WebResponseErr> {
     let form = collect_form(multipart).await?;
     let account_id_str = form.get("AID")?.to_string();
     let char_id_str = form.get("GID")?.to_string();
@@ -854,10 +869,10 @@ async fn merchantstore_load(State(state): State<Arc<WebState>>, multipart: Multi
     let row: Option<(String,)> = sqlx::query_as(
         "SELECT `data` FROM `merchant_configs` WHERE `account_id` = ? AND `char_id` = ? AND `world_name` = ? AND `store_type` = ? LIMIT 1",
     )
-    .bind(account_id as i64)
-    .bind(char_id as i64)
+    .bind(i64::from(account_id))
+    .bind(i64::from(char_id))
     .bind(&world_name)
-    .bind(store_type as i64)
+    .bind(i64::from(store_type))
     .fetch_optional(&state.pool.inner)
     .await
     .map_err(|e| {
@@ -884,20 +899,6 @@ async fn merchantstore_load(State(state): State<Arc<WebState>>, multipart: Multi
 const WORLD_NAME_LENGTH: usize = 32;
 const COMMENT_LENGTH: usize = 255;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(u16)]
-#[allow(dead_code)]
-enum BookingPurpose {
-    All = 0,
-    Quest = 1,
-    Field = 2,
-    Dungeon = 3,
-    Mvp = 4,
-    Paradise = 5,
-    Other = 6,
-    Max = 7,
-}
-
 /// A party booking row decoded from the database into JSON-friendly values.
 struct PartyBookingRow {
     char_id: u32,
@@ -912,7 +913,10 @@ struct PartyBookingRow {
     comment: String,
 }
 
-async fn partybooking_add(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, Response> {
+async fn partybooking_add(
+    State(state): State<Arc<WebState>>,
+    multipart: Multipart,
+) -> Result<Response, WebResponseErr> {
     let form = collect_form(multipart).await?;
     let account_id_str = form.get("AID")?.to_string();
     let char_id_str = form.get("GID")?.to_string();
@@ -938,8 +942,8 @@ async fn partybooking_add(State(state): State<Arc<WebState>>, multipart: Multipa
 
     let party: Option<(u32,)> =
         sqlx::query_as("SELECT `party_id` FROM `party` WHERE `leader_id` = ? AND `leader_char` = ? LIMIT 1")
-            .bind(account_id as i64)
-            .bind(char_id as i64)
+            .bind(i64::from(account_id))
+            .bind(i64::from(char_id))
             .fetch_optional(&state.pool.inner)
             .await
             .map_err(|e| {
@@ -960,7 +964,7 @@ async fn partybooking_add(State(state): State<Arc<WebState>>, multipart: Multipa
     let purpose: u16 = purpose_str
         .parse()
         .map_err(|_| json_error(StatusCode::BAD_REQUEST, "Type must be a number"))?;
-    if purpose >= BookingPurpose::Max as u16 {
+    if purpose >= 7 {
         return Err(json_error(StatusCode::BAD_REQUEST, "invalid purpose"));
     }
     let assist = assist_str.parse::<u8>().unwrap_or(0) != 0;
@@ -982,16 +986,16 @@ async fn partybooking_add(State(state): State<Arc<WebState>>, multipart: Multipa
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(world_name)
-    .bind(account_id as i64)
-    .bind(char_id as i64)
+    .bind(i64::from(account_id))
+    .bind(i64::from(char_id))
     .bind(char_name)
-    .bind(purpose as i64)
-    .bind(assist as i64)
-    .bind(damagedealer as i64)
-    .bind(healer as i64)
-    .bind(tanker as i64)
-    .bind(minimum_level as i64)
-    .bind(maximum_level as i64)
+    .bind(i64::from(purpose))
+    .bind(i64::from(assist))
+    .bind(i64::from(damagedealer))
+    .bind(i64::from(healer))
+    .bind(i64::from(tanker))
+    .bind(i64::from(minimum_level))
+    .bind(i64::from(maximum_level))
     .bind(comment)
     .execute(&state.pool.inner)
     .await
@@ -1003,7 +1007,10 @@ async fn partybooking_add(State(state): State<Arc<WebState>>, multipart: Multipa
     Ok(json(StatusCode::OK, serde_json::json!({ "Type": 1 })))
 }
 
-async fn partybooking_delete(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, Response> {
+async fn partybooking_delete(
+    State(state): State<Arc<WebState>>,
+    multipart: Multipart,
+) -> Result<Response, WebResponseErr> {
     let form = collect_form(multipart).await?;
     let world_name = form.get("WorldName")?.to_string();
     let account_id_str = form.get("AID")?.to_string();
@@ -1020,7 +1027,7 @@ async fn partybooking_delete(State(state): State<Arc<WebState>>, multipart: Mult
 
     sqlx::query("DELETE FROM `party_bookings` WHERE `world_name` = ? AND `account_id` = ?")
         .bind(world_name)
-        .bind(account_id as i64)
+        .bind(i64::from(account_id))
         .execute(&state.pool.inner)
         .await
         .map_err(|e| {
@@ -1031,7 +1038,10 @@ async fn partybooking_delete(State(state): State<Arc<WebState>>, multipart: Mult
     Ok(json(StatusCode::OK, serde_json::json!({ "Type": 1 })))
 }
 
-async fn partybooking_get(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, Response> {
+async fn partybooking_get(
+    State(state): State<Arc<WebState>>,
+    multipart: Multipart,
+) -> Result<Response, WebResponseErr> {
     let form = collect_form(multipart).await?;
     let world_name = form.get("WorldName")?.to_string();
     let account_id_str = form.get("AID")?.to_string();
@@ -1050,7 +1060,7 @@ async fn partybooking_get(State(state): State<Arc<WebState>>, multipart: Multipa
         "SELECT `char_id`, `char_name`, `purpose`, `assist`, `damagedealer`, `healer`, `tanker`, `minimum_level`, `maximum_level`, `comment` FROM `party_bookings` WHERE `world_name` = ? AND `account_id` = ? LIMIT 1",
     )
     .bind(world_name)
-    .bind(account_id as i64)
+    .bind(i64::from(account_id))
     .fetch_optional(&state.pool.inner)
     .await
     .map_err(|e| {
@@ -1067,7 +1077,10 @@ async fn partybooking_get(State(state): State<Arc<WebState>>, multipart: Multipa
     }
 }
 
-async fn partybooking_info(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, Response> {
+async fn partybooking_info(
+    State(state): State<Arc<WebState>>,
+    multipart: Multipart,
+) -> Result<Response, WebResponseErr> {
     let form = collect_form(multipart).await?;
     let world_name = form.get("WorldName")?.to_string();
     let query_aid_str = form.get("QueryAID")?.to_string();
@@ -1086,7 +1099,7 @@ async fn partybooking_info(State(state): State<Arc<WebState>>, multipart: Multip
         "SELECT `char_id`, `char_name`, `purpose`, `assist`, `damagedealer`, `healer`, `tanker`, `minimum_level`, `maximum_level`, `comment` FROM `party_bookings` WHERE `world_name` = ? AND `account_id` = ? LIMIT 1",
     )
     .bind(world_name)
-    .bind(query_aid as i64)
+    .bind(i64::from(query_aid))
     .fetch_optional(&state.pool.inner)
     .await
     .map_err(|e| {
@@ -1103,7 +1116,10 @@ async fn partybooking_info(State(state): State<Arc<WebState>>, multipart: Multip
     }
 }
 
-async fn partybooking_list(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, Response> {
+async fn partybooking_list(
+    State(state): State<Arc<WebState>>,
+    multipart: Multipart,
+) -> Result<Response, WebResponseErr> {
     let form = collect_form(multipart).await?;
     let world_name = form.get("WorldName")?.to_string();
     let auth_token = form.get_opt("AuthToken").unwrap_or("").to_string();
@@ -1133,7 +1149,10 @@ async fn partybooking_list(State(state): State<Arc<WebState>>, multipart: Multip
     ))
 }
 
-async fn partybooking_search(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, Response> {
+async fn partybooking_search(
+    State(state): State<Arc<WebState>>,
+    multipart: Multipart,
+) -> Result<Response, WebResponseErr> {
     let form = collect_form(multipart).await?;
     let world_name = form.get("WorldName")?.to_string();
     let min_lv_str = form.get("MinLV")?.to_string();
@@ -1175,8 +1194,8 @@ async fn partybooking_search(State(state): State<Arc<WebState>>, multipart: Mult
         json_error(StatusCode::INTERNAL_SERVER_ERROR, "database error")
     })?;
 
-    let min_lv = minimum_level as i64;
-    let max_lv = maximum_level as i64;
+    let min_lv = minimum_level.cast_signed();
+    let max_lv = maximum_level.cast_signed();
     let purpose_opt: Option<u16> = purpose_str.as_deref().and_then(|s| s.parse().ok());
     let assist_opt: Option<bool> = assist_str.as_deref().and_then(|s| s.parse::<u8>().ok().map(|v| v != 0));
     let dealer_opt: Option<bool> = dealer_str.as_deref().and_then(|s| s.parse::<u8>().ok().map(|v| v != 0));
@@ -1186,7 +1205,7 @@ async fn partybooking_search(State(state): State<Arc<WebState>>, multipart: Mult
     let filtered: Vec<serde_json::Value> = all
         .into_iter()
         .filter(|e| {
-            if e.minimum_level as i64 != min_lv || e.maximum_level as i64 != max_lv {
+            if e.minimum_level.cast_signed() != min_lv || e.maximum_level.cast_signed() != max_lv {
                 return false;
             }
             if let Some(p) = purpose_opt {
@@ -1295,10 +1314,5 @@ mod tests {
     fn test_validate_gif_accepts_valid() {
         let bytes = b"GIF89a".to_vec();
         assert!(validate_gif(&bytes, 50_000, true).is_ok());
-    }
-
-    #[test]
-    fn test_booking_purpose_max() {
-        assert_eq!(BookingPurpose::Max as u16, 7);
     }
 }

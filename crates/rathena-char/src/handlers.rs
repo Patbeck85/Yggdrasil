@@ -1,15 +1,5 @@
 //! Char server packet handlers for WP-5.1.
 //! Handles character select, create, delete, rename, pincode operations.
-
-#![allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_possible_wrap,
-    clippy::cast_sign_loss,
-    clippy::unnecessary_cast,
-    clippy::arithmetic_side_effects,
-    clippy::indexing_slicing
-)]
-
 use bytes::{BufMut, BytesMut};
 use rathena_db::ResilientPool;
 use tracing::debug;
@@ -36,17 +26,14 @@ pub enum CharResultCode {
 pub struct CharHandler {
     repo: CharacterRepository,
     slot_manager: SlotManager,
-    #[allow(dead_code)]
-    pincode_enabled: bool,
 }
 
 impl CharHandler {
     /// Create a new CharHandler
-    pub fn new(pool: ResilientPool, pincode_enabled: bool) -> Self {
+    pub fn new(pool: ResilientPool) -> Self {
         Self {
             repo: CharacterRepository::new(pool),
             slot_manager: SlotManager::default(),
-            pincode_enabled,
         }
     }
 
@@ -70,7 +57,7 @@ impl CharHandler {
         let character = characters
             .iter()
             .find(|c| c.char_num == char_slot)
-            .ok_or_else(|| CharError::CharacterNotFound(char_slot as u32))?;
+            .ok_or_else(|| CharError::CharacterNotFound(char_slot.cast_signed().try_into().unwrap_or(0)))?;
 
         // Check if character is being deleted
         if character.delete_date > 0 {
@@ -112,7 +99,7 @@ impl CharHandler {
         // Check available slots
         let used = self.repo.count_characters(account_id).await?;
         let total = self.slot_manager.total_char_slots(false);
-        if used >= total as u32 {
+        if used >= total.cast_signed().try_into().unwrap_or(0) {
             return Err(CharError::MaxCharactersReached);
         }
 
@@ -221,8 +208,10 @@ impl CharHandler {
         buf.put_u8(char_info.sex);
 
         // Fill in length
-        let total_len = buf.len() as u16;
-        buf[len_pos..len_pos + 2].copy_from_slice(&total_len.to_le_bytes());
+        let total_len = u16::try_from(buf.len()).unwrap_or(0);
+        buf.get_mut(len_pos..len_pos.saturating_add(2))
+            .unwrap_or_default()
+            .copy_from_slice(&total_len.to_le_bytes());
 
         Ok(buf)
     }
@@ -236,7 +225,7 @@ impl CharHandler {
     pub async fn get_available_slots(&self, account_id: u32, is_vip: bool) -> CharResult<u8> {
         let used = self.repo.count_characters(account_id).await?;
         let total = self.slot_manager.total_char_slots(is_vip);
-        Ok(total.saturating_sub(used as u8))
+        Ok(total.saturating_sub(u8::try_from(used).unwrap_or(0)))
     }
 }
 
@@ -299,8 +288,10 @@ mod tests {
         buf.put_i32_le(char_info.slot_change_count);
         buf.put_i32_le(char_info.name_change_count);
         buf.put_u8(char_info.sex);
-        let total_len = buf.len() as u16;
-        buf[len_pos..len_pos + 2].copy_from_slice(&total_len.to_le_bytes());
+        let total_len = u16::try_from(buf.len()).unwrap_or(0);
+        buf.get_mut(len_pos..len_pos + 2)
+            .unwrap_or(&mut [])
+            .copy_from_slice(&total_len.to_le_bytes());
         // Packet header (2B id + 2B len) + CharacterInfo (175 bytes) = 179
         assert_eq!(buf.len(), 179);
     }

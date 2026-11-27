@@ -1,7 +1,6 @@
 //! Auction Service
 //!
 //! Implements auction house functionality for buying/selling items.
-
 use crate::services::ServiceResult;
 use parking_lot::Mutex;
 use rathena_db::ResilientPool;
@@ -60,15 +59,16 @@ impl AuctionService {
         let auction_id = {
             let mut next_id = self.next_auction_id.lock();
             let id = *next_id;
-            *next_id += 1;
+            *next_id = next_id.saturating_add(1);
             id
         };
 
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
-            .as_secs() as i64;
-        let expires_at = now + (duration_hours as i64 * 3600);
+            .as_secs()
+            .cast_signed();
+        let expires_at = now.saturating_add(duration_hours.saturating_mul(3600u32).into());
 
         let item = AuctionItem {
             id: auction_id,
@@ -89,12 +89,12 @@ impl AuctionService {
             "INSERT INTO `auction` (`id`, `seller_char_id`, `seller_name`, `buyer_char_id`, `buyer_name`, `nameid`, `amount`, `price`, `status`, `listed_at`, `expires_at`) \
              VALUES (?, ?, ?, NULL, NULL, ?, ?, ?, 0, ?, ?)",
         )
-        .bind(auction_id as i32)
-        .bind(seller_char_id as i32)
+        .bind(auction_id.cast_signed())
+        .bind(seller_char_id.cast_signed())
         .bind(seller_name)
-        .bind(nameid as i32)
-        .bind(amount as i32)
-        .bind(price as i32)
+        .bind(nameid.cast_signed())
+        .bind(amount.cast_signed())
+        .bind(price.cast_signed())
         .bind(now)
         .bind(expires_at)
         .execute(self.pool.pool())
@@ -132,7 +132,7 @@ impl AuctionService {
                 ));
             }
 
-            let total_price = item.price * item.amount;
+            let total_price = item.price.saturating_mul(item.amount);
 
             item.buyer_char_id = Some(buyer_char_id);
             item.buyer_name = Some(buyer_name.to_string());
@@ -145,9 +145,9 @@ impl AuctionService {
 
         // Persist to database
         sqlx::query("UPDATE `auction` SET `buyer_char_id` = ?, `buyer_name` = ?, `status` = 1 WHERE `id` = ?")
-            .bind(buyer_char_id as i32)
+            .bind(buyer_char_id.cast_signed())
             .bind(buyer_name)
-            .bind(auction_id as i32)
+            .bind(auction_id.cast_signed())
             .execute(self.pool.pool())
             .await?;
 
@@ -187,7 +187,7 @@ impl AuctionService {
 
         // Persist to database
         sqlx::query("UPDATE `auction` SET `status` = 2 WHERE `id` = ?")
-            .bind(auction_id as i32)
+            .bind(auction_id.cast_signed())
             .execute(self.pool.pool())
             .await?;
 
@@ -200,7 +200,8 @@ impl AuctionService {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
-            .as_secs() as i64;
+            .as_secs()
+            .cast_signed();
 
         let auctions = self.auctions.lock();
         Ok(auctions

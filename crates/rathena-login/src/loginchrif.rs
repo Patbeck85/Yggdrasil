@@ -21,9 +21,6 @@ pub struct LoginCharHandler {
     account_reg2: Arc<AccountReg2Service>,
     login_log: Arc<LoginLogService>,
     shared_state: Arc<SharedLoginState>,
-    // IP sync timer
-    #[expect(dead_code)]
-    ip_sync_interval: u32,
 }
 
 impl LoginCharHandler {
@@ -34,7 +31,6 @@ impl LoginCharHandler {
         account_reg2: Arc<AccountReg2Service>,
         login_log: Arc<LoginLogService>,
         shared_state: Arc<SharedLoginState>,
-        ip_sync_interval: u32,
     ) -> Self {
         Self {
             config,
@@ -42,7 +38,6 @@ impl LoginCharHandler {
             account_reg2,
             login_log,
             shared_state,
-            ip_sync_interval,
         }
     }
 
@@ -202,7 +197,7 @@ impl LoginCharHandler {
 
         let mut responses = Vec::new();
 
-        if auth_result && server_id_req < self.shared_state.char_servers.read().len() as u32 {
+        if auth_result && server_id_req < self.shared_state.char_servers.read().len().try_into().unwrap_or(0) {
             // Success
             let mut char_servers = self.shared_state.char_servers.write();
             if let Some(cs) = char_servers.get_mut(server_id_req as usize) {
@@ -284,7 +279,7 @@ impl LoginCharHandler {
 
         // Check account_id is valid server index
         let server_count = self.shared_state.char_sessions.read().len();
-        if account.account_id >= server_count as u32 {
+        if account.account_id >= server_count.try_into().unwrap_or(0) {
             return Ok(false);
         }
 
@@ -403,8 +398,8 @@ impl LoginCharHandler {
         info!("Char server {} requests account data for aid={}", server_id, account_id);
 
         // Send account data (0x2717)
-        let packet_data = self.build_acc_data_packet(account_id).await.ok();
-        Ok(vec![packet_data.expect("packet_data should be present")])
+        let packet_data = self.build_acc_data_packet(account_id).await?;
+        Ok(vec![packet_data])
     }
 
     /// Build account data packet (0x2717)
@@ -428,7 +423,7 @@ impl LoginCharHandler {
             buf.put_u8(0);
         }
 
-        buf.put_u32_le(account.expiration_time as u32);
+        buf.put_u32_le(account.expiration_time);
         buf.put_u8(account.group_id as u8);
 
         // Char slots
@@ -464,14 +459,14 @@ impl LoginCharHandler {
         buf.put_slice(account.pincode.as_bytes());
         buf.put_u8(0); // null terminator
 
-        buf.put_u32_le(account.pincode_change as u32);
+        buf.put_u32_le(account.pincode_change);
 
         // VIP info
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .expect("operation failed")
+            .map_err(|e| LoginCharError::InvalidData(e.to_string()))?
             .as_secs();
-        let is_vip = i64::from(account.vip_time) > 0 && i64::from(account.vip_time) <= now as i64;
+        let is_vip = i64::from(account.vip_time) > 0 && i64::from(account.vip_time) <= now.cast_signed();
         let vip_slots = if is_vip { self.config.vip_sys.char_increase } else { 0 };
         let _char_vip = if is_vip { 1 } else { 0 };
         let max_billing = 0; // MAX_CHAR_BILLING
@@ -541,9 +536,9 @@ impl LoginCharHandler {
         buf.put_u32_le(u_aid);
         buf.put_u32_le(account_id);
         buf.put_u8(1); // success
-        buf.put_u32_le(account.group_id as u32);
-        buf.put_u32_le(account.logincount as u32);
-        buf.put_u32_le(account.state as u32);
+        buf.put_u32_le(account.group_id.cast_unsigned().into());
+        buf.put_u32_le(account.logincount);
+        buf.put_u32_le(account.state);
         buf.put_slice(account.email.as_bytes());
         buf.put_u8(0);
         // Pad email to 40 bytes
@@ -703,7 +698,7 @@ impl LoginCharHandler {
             }
         };
 
-        if account.state as i32 == state as i32 {
+        if account.state.cast_signed() == state.cast_signed() {
             warn!(
                 "Char server {}: account {} state already {}",
                 server_id, account_id, state
@@ -755,17 +750,17 @@ impl LoginCharHandler {
 
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .expect("operation failed")
+            .map_err(|e| LoginCharError::InvalidData(e.to_string()))?
             .as_secs();
-        let mut timestamp = if account.unban_time == 0 || i64::from(account.unban_time) < now as i64 {
-            now as i64 // new ban
+        let mut timestamp = if account.unban_time == 0 || i64::from(account.unban_time) < now.cast_signed() {
+            now.cast_signed() // new ban
         } else {
             i64::from(account.unban_time) // extend existing ban
         };
 
         timestamp = timestamp.saturating_add(timediff as i64);
 
-        if timestamp == 0 || timestamp <= now as i64 {
+        if timestamp == 0 || timestamp <= now.cast_signed() {
             warn!(
                 "Char server {}: invalid ban timestamp for account {}",
                 server_id, account_id
@@ -778,11 +773,11 @@ impl LoginCharHandler {
             server_id, account_id, timestamp
         );
 
-        account.unban_time = timestamp as u32;
+        account.unban_time = timestamp.try_into().unwrap_or(0);
         self.account_repo.save(&account, false).await.ok();
 
         // Broadcast ban notification (0x2731)
-        self.broadcast_acc_ban_notification(account_id, 1, timestamp as u32)
+        self.broadcast_acc_ban_notification(account_id, 1, timestamp.try_into().unwrap_or(0))
             .await
             .ok();
 
@@ -933,7 +928,8 @@ impl LoginCharHandler {
         let mut cursor = std::io::Cursor::new(&packet[2..]);
         let account_id = cursor.get_u32_le();
 
-        self.add_online_user(server_id as i32, account_id).await;
+        self.add_online_user(server_id.cast_signed().try_into().unwrap_or(0), account_id)
+            .await;
 
         Ok(vec![])
     }
@@ -984,7 +980,8 @@ impl LoginCharHandler {
                 break;
             }
             let account_id = cursor.get_u32_le();
-            self.add_online_user(server_id as i32, account_id).await;
+            self.add_online_user(server_id.cast_signed().try_into().unwrap_or(0), account_id)
+                .await;
         }
 
         info!("Char server {} updated online db: {} accounts", server_id, user_count);
@@ -1011,8 +1008,8 @@ impl LoginCharHandler {
             server_id, account_id
         );
 
-        let packet_data = self.account_reg2.request_global_regs_for_char(account_id, 0).await.ok();
-        Ok(vec![packet_data.expect("packet_data should be present")])
+        let packet_data = self.account_reg2.request_global_regs_for_char(account_id, 0).await?;
+        Ok(vec![packet_data])
     }
 
     /// Handle 0x2736: Char server updates its IP
@@ -1083,7 +1080,7 @@ impl LoginCharHandler {
         account.pincode = pincode;
         account.pincode_change = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .expect("operation failed")
+            .map_err(|e| LoginCharError::InvalidData(e.to_string()))?
             .as_secs() as u32;
         self.account_repo.save(&account, false).await.ok();
 
@@ -1141,7 +1138,7 @@ impl LoginCharHandler {
 
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .expect("operation failed")
+            .map_err(|e| LoginCharError::InvalidData(e.to_string()))?
             .as_secs();
         let mut vip_time = account.vip_time;
         let mut is_vip = false;
@@ -1158,7 +1155,7 @@ impl LoginCharHandler {
             if vip_time == 0 {
                 vip_time = now as u32;
             }
-            vip_time = vip_time.saturating_add(timediff as u32);
+            vip_time = vip_time.saturating_add(timediff.cast_unsigned());
         }
 
         if i64::from(vip_time) > now as i64 {
@@ -1175,7 +1172,7 @@ impl LoginCharHandler {
 
                 // Enable VIP monitoring
                 self.account_repo
-                    .enable_monitor_vip(account_id, vip_time as i64)
+                    .enable_monitor_vip(account_id, vip_time.into())
                     .await
                     .ok();
                 is_vip = true;
@@ -1222,16 +1219,13 @@ impl LoginCharHandler {
         buf.put_u32_le(account.account_id);
         buf.put_u32_le(account.vip_time);
         buf.put_u8(flag);
-        buf.put_u32_le(account.group_id as u32);
+        buf.put_u32_le(account.group_id.cast_unsigned().into());
         buf.put_u32_le(map_fd);
 
         // Also send updated account data
-        let acc_data = self.build_acc_data_packet(account.account_id).await.ok();
+        let acc_data = self.build_acc_data_packet(account.account_id).await?;
 
-        Ok(vec![
-            buf.freeze().to_vec(),
-            acc_data.expect("acc_data should be present"),
-        ])
+        Ok(vec![buf.freeze().to_vec(), acc_data])
     }
 
     /// Broadcast account ban/state change notification (0x2731)
@@ -1282,7 +1276,8 @@ impl LoginCharHandler {
     /// Set all accounts from a char server offline
     async fn set_offline_for_char_server(&self, server_id: usize) {
         let mut online_db = self.shared_state.online_db.write();
-        online_db.retain(|_, v| v.char_server != server_id as i32);
+        let sid: i32 = server_id.cast_signed().try_into().unwrap_or(0);
+        online_db.retain(|_, v| v.char_server != sid);
     }
 
     /// Sync IP addresses (timer function)
@@ -1301,8 +1296,8 @@ fn is_valid_email(email: &str) -> bool {
     if !email.contains('@') || !email.contains('.') || email.len() < 5 {
         return false;
     }
-    let at_pos = email.find('@').expect("operation failed");
-    let dot_pos = email.rfind('.').expect("operation failed");
+    let Some(at_pos) = email.find('@') else { return false };
+    let Some(dot_pos) = email.rfind('.') else { return false };
     if at_pos == 0 || dot_pos <= at_pos + 1 || dot_pos >= email.len() - 1 {
         return false;
     }
@@ -1368,7 +1363,6 @@ pub enum LoginClifError {
 }
 
 #[cfg(test)]
-#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod tests {
     use super::*;
 

@@ -71,15 +71,15 @@ impl AccountRepository {
         .bind(&account.user_pass)
         .bind(&account.sex)
         .bind(&account.email)
-        .bind(account.group_id as i64)
+        .bind(i64::from(account.group_id))
         .bind(account.state.cast_signed())
         .bind(account.unban_time.cast_signed())
         .bind(account.expiration_time.cast_signed())
-        .bind(account.logincount as i64)
+        .bind(i64::from(account.logincount))
         .bind(account.lastlogin)
         .bind(&account.last_ip)
         .bind(account.vip_time.cast_signed())
-        .bind(account.old_group as i64)
+        .bind(i64::from(account.old_group))
         .execute(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -210,7 +210,7 @@ impl AccountRepository {
 
     pub async fn update_character_slots(&self, account_id: u32, slots: u8) -> DbResult<bool> {
         let result = query("UPDATE `login` SET `character_slots` = ? WHERE `account_id` = ?")
-            .bind(slots as i64)
+            .bind(i64::from(slots))
             .bind(account_id.cast_signed())
             .execute(&self.pool.inner)
             .await
@@ -240,8 +240,8 @@ impl AccountRepository {
             LIMIT ? OFFSET ?
             "#,
         )
-        .bind(limit as i64)
-        .bind(offset as i64)
+        .bind(i64::from(limit))
+        .bind(i64::from(offset))
         .fetch_all(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -256,7 +256,7 @@ impl AccountRepository {
             .map_err(|e| DbError::Query(e.to_string()))?;
 
         let count: i64 = row.get::<i64, _>("count");
-        Ok(count.cast_unsigned())
+        Ok(u64::try_from(count).unwrap_or(0))
     }
 
     pub async fn find_by_group(&self, group_id: i32, limit: u32, offset: u32) -> DbResult<Vec<Account>> {
@@ -272,8 +272,8 @@ impl AccountRepository {
             "#,
         )
         .bind(group_id)
-        .bind(limit as i64)
-        .bind(offset as i64)
+        .bind(i64::from(limit))
+        .bind(i64::from(offset))
         .fetch_all(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -293,8 +293,8 @@ impl AccountRepository {
             LIMIT ? OFFSET ?
             "#,
         )
-        .bind(limit as i64)
-        .bind(offset as i64)
+        .bind(i64::from(limit))
+        .bind(i64::from(offset))
         .fetch_all(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;

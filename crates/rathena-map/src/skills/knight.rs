@@ -4,6 +4,7 @@
 //! Fehlende IDs in der DB (z. B. `KN_FRENZY`) werden hier nicht erfunden,
 //! sondern als REM-6.2b-Remainder gemeldet.
 
+use crate::battle_formula::DamageCalcParams;
 use crate::{
     skill_factory::{SkillInf, SkillNk},
     skills::archetypes::StatusBuffSkill,
@@ -67,7 +68,17 @@ impl SkillBehavior for KnBowlingBash {
         for &(target, def, _mdef) in ctx.targets {
             let dmg = ctx
                 .battle
-                .calc_physical_damage(ctx.caster_atk, 95, def, 80, 1, 1, 1.0, 1.0, false)
+                .calc_physical_damage(DamageCalcParams {
+                    attacker_atk: ctx.caster_atk,
+                    attacker_hit: 95,
+                    target_def: def,
+                    target_flee: 80,
+                    attacker_level: 1,
+                    target_level: 1,
+                    weapon_size_mod: 1.0,
+                    target_size_mod: 1.0,
+                    is_critical: false,
+                })
                 .damage
                 .saturating_mul(power)
                 .saturating_div(100);
@@ -117,7 +128,11 @@ impl SkillBehavior for KnTwohandQuicken {
         }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
-        let duration = 300000u32.saturating_add(level as u32 * 60000);
+        let duration = 300000u32.saturating_add(
+            ((level.cast_signed() as i32).saturating_mul(60000i32))
+                .try_into()
+                .unwrap_or(0),
+        );
         let target = match ctx.target {
             crate::unit_controller::CastTarget::Id(id) => id,
             crate::unit_controller::CastTarget::Position(_) => ctx.caster,
@@ -183,7 +198,17 @@ impl SkillBehavior for KnSpearStab {
         for &(target, def, _mdef) in ctx.targets {
             let dmg = ctx
                 .battle
-                .calc_physical_damage(ctx.caster_atk, 95, def, 80, 1, 1, 1.0, 1.0, false)
+                .calc_physical_damage(DamageCalcParams {
+                    attacker_atk: ctx.caster_atk,
+                    attacker_hit: 95,
+                    target_def: def,
+                    target_flee: 80,
+                    attacker_level: 1,
+                    target_level: 1,
+                    weapon_size_mod: 1.0,
+                    target_size_mod: 1.0,
+                    is_critical: false,
+                })
                 .damage
                 .saturating_mul(power)
                 .saturating_div(100);
@@ -247,7 +272,17 @@ impl SkillBehavior for KnSpearBoomerang {
         for &(target, def, _mdef) in ctx.targets {
             let dmg = ctx
                 .battle
-                .calc_physical_damage(ctx.caster_atk, 95, def, 80, 1, 1, 1.0, 1.0, false)
+                .calc_physical_damage(DamageCalcParams {
+                    attacker_atk: ctx.caster_atk,
+                    attacker_hit: 95,
+                    target_def: def,
+                    target_flee: 80,
+                    attacker_level: 1,
+                    target_level: 1,
+                    weapon_size_mod: 1.0,
+                    target_size_mod: 1.0,
+                    is_critical: false,
+                })
                 .damage
                 .saturating_mul(power)
                 .saturating_div(100);
@@ -342,7 +377,17 @@ impl SkillBehavior for KnChargeAtk {
         for &(target, def, _mdef) in ctx.targets {
             let dmg = ctx
                 .battle
-                .calc_physical_damage(ctx.caster_atk, 95, def, 80, 1, 1, 1.0, 1.0, false)
+                .calc_physical_damage(DamageCalcParams {
+                    attacker_atk: ctx.caster_atk,
+                    attacker_hit: 95,
+                    target_def: def,
+                    target_flee: 80,
+                    attacker_level: 1,
+                    target_level: 1,
+                    weapon_size_mod: 1.0,
+                    target_size_mod: 1.0,
+                    is_critical: false,
+                })
                 .damage
                 .saturating_mul(power)
                 .saturating_div(100);
@@ -406,7 +451,17 @@ impl SkillBehavior for LkSpiralPierce {
         for &(target, def, _mdef) in ctx.targets {
             let dmg = ctx
                 .battle
-                .calc_physical_damage(ctx.caster_atk, 95, def, 80, 1, 1, 1.0, 1.0, false)
+                .calc_physical_damage(DamageCalcParams {
+                    attacker_atk: ctx.caster_atk,
+                    attacker_hit: 95,
+                    target_def: def,
+                    target_flee: 80,
+                    attacker_level: 1,
+                    target_level: 1,
+                    weapon_size_mod: 1.0,
+                    target_size_mod: 1.0,
+                    is_critical: false,
+                })
                 .damage
                 .saturating_mul(power)
                 .saturating_div(100);
@@ -420,13 +475,18 @@ impl SkillBehavior for LkSpiralPierce {
         ExecuteResult::Success { effects }
     }
 }
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod tests {
     use super::*;
     use crate::{BattleConfig, BattleFormula};
-    use rathena_common::EntityId;
+    use rathena_common::{EntityId, GridCoord};
 
     fn battle() -> &'static BattleFormula {
         Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))
@@ -546,13 +606,18 @@ pub const LK_BERSERK: StatusBuffSkill = StatusBuffSkill {
     value: 1,
     self_only: true,
 };
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod lk_berserk_tests {
     use super::*;
     use crate::{BattleConfig, BattleFormula};
-    use rathena_common::EntityId;
+    use rathena_common::{EntityId, GridCoord};
 
     fn battle() -> &'static BattleFormula {
         Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))

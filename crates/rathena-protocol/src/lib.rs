@@ -140,9 +140,10 @@ impl PacketLengthKind {
 }
 
 #[cfg(test)]
-#[allow(clippy::expect_used)]
 mod tests {
     use super::*;
+    use crate::C2sPacketId::CZRequestMove;
+    use crate::S2cPacketId::ZCNotifyChat;
     use rathena_common::TARGET_PACKETVER;
 
     #[test]
@@ -157,12 +158,12 @@ mod tests {
 
     #[test]
     fn c2s_request_move_opcode() {
-        assert_eq!(C2sPacketId::CZRequestMove as u16, 0x0085);
+        assert_eq!(CZRequestMove as u16, 0x0085);
     }
 
     #[test]
     fn s2c_notify_chat_opcode() {
-        assert_eq!(S2cPacketId::ZCNotifyChat as u16, 0x008D);
+        assert_eq!(ZCNotifyChat as u16, 0x008D);
     }
 
     #[test]
@@ -199,10 +200,11 @@ mod tests {
     }
 
     #[test]
-    fn registry_lookup_known_packet() {
+    fn registry_lookup_known_packet() -> Result<(), String> {
         let reg = PacketLengthRegistry::new();
-        let entry = reg.get(0x0085).expect("0x0085 should exist");
+        let entry = reg.get(0x0085).ok_or("0x0085 should exist".to_string())?;
         assert_eq!(entry.packet_id, 0x0085);
+        Ok(())
     }
 
     #[test]

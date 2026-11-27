@@ -31,9 +31,9 @@ impl SlotManager {
     /// Get total storage slots for an account (base + VIP bonus)
     pub fn total_storage_slots(&self, is_vip: bool) -> u16 {
         if is_vip {
-            (self.base_config.normal_slots as u16).saturating_add(self.vip_config.storage_slot_increase)
+            (u16::from(self.base_config.normal_slots)).saturating_add(self.vip_config.storage_slot_increase)
         } else {
-            self.base_config.normal_slots as u16
+            u16::from(self.base_config.normal_slots)
         }
     }
 

@@ -10,15 +10,22 @@
     clippy::panic,
     clippy::indexing_slicing,
     clippy::arithmetic_side_effects,
-    clippy::float_arithmetic,
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     clippy::cast_possible_wrap,
     clippy::too_many_arguments,
     rust_2018_idioms
 )]
-#![allow(clippy::too_many_arguments)]
-
+#![cfg_attr(
+    test,
+    allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::indexing_slicing,
+        clippy::expect_fun_call
+    )
+)]
 pub mod battle_formula;
 pub mod channels;
 pub mod delayed_damage_queue;

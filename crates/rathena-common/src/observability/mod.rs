@@ -82,7 +82,6 @@ impl MetricsExporter for NoopMetricsExporter {
 mod tests {
     use super::*;
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn tracing_config_default_values() {
         let config = TracingConfig::default();
@@ -90,14 +89,12 @@ mod tests {
         assert!(config.json);
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn init_tracing_returns_ok() {
         let config = TracingConfig::default();
         assert!(init_tracing(config).is_ok());
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn noop_metrics_exporter_returns_empty_string() {
         let exporter = NoopMetricsExporter;

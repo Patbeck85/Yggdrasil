@@ -138,14 +138,19 @@ pub const CR_SLIMPITCHER: TargetedWeaponSkill = TargetedWeaponSkill {
     delay_ms: 600,
     walk_delay_ms: 0,
 };
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod alchemist_tests {
     use super::*;
     use crate::skills::behavior::*;
     use crate::{BattleConfig, BattleFormula};
-    use rathena_common::EntityId;
+    use rathena_common::{EntityId, GridCoord};
 
     fn battle() -> &'static BattleFormula {
         Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))

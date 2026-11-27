@@ -12,13 +12,6 @@
 //! SRPacketR2 handshake packets (0x02BD/0x02BE/0x02BF/0x02C0) are NEVER encrypted.
 //! After handshake, ALL packets (header + body) are XOR-encrypted per direction.
 
-#![allow(
-    clippy::indexing_slicing,
-    clippy::manual_range_contains,
-    clippy::arithmetic_side_effects,
-    clippy::cast_possible_truncation
-)]
-
 use crate::lengths::{C2SPacketLengthRegistry, PacketLengthInfo, PacketLengthLookup, S2CPacketLengthRegistry};
 use crate::obfuscation::SRPacketR2Engine;
 use crate::{PacketHeader, PacketLengthKind};
@@ -161,7 +154,10 @@ impl PacketDecoder {
         }
 
         // Peek packet ID (first 2 bytes, little-endian)
-        let packet_id = u16::from_le_bytes([buffer[0], buffer[1]]);
+        let [Some(b0), Some(b1)] = [buffer.first(), buffer.get(1)] else {
+            return Ok(None); // unreachable: buffer.len() >= 2 checked above
+        };
+        let packet_id = u16::from_le_bytes([*b0, *b1]);
 
         // Look up length info from registry
         let length_info = registry.lookup(packet_id);
@@ -171,7 +167,7 @@ impl PacketDecoder {
             // FIXED (kind=1): wire = [2B ID] + [Body (len-2)] — NO length field!
             PacketLengthKind::Fixed(len) => {
                 let total_len = len as usize;
-                if total_len < 2 || total_len > MAX_PACKET_SIZE {
+                if !(2..=MAX_PACKET_SIZE).contains(&total_len) {
                     return Err(CodecError::InvalidLength(format!(
                         "fixed packet 0x{packet_id:04X} length {total_len} out of range [2, {MAX_PACKET_SIZE}]"
                     )));
@@ -184,8 +180,11 @@ impl PacketDecoder {
                     return Ok(None); // need 4 bytes for ID+Length
                 }
                 // Variable length is in header bytes 2-3 (little-endian u16)
-                let total_len = u16::from_le_bytes([buffer[2], buffer[3]]) as usize;
-                if total_len < 4 || total_len > MAX_PACKET_SIZE {
+                let [Some(b2), Some(b3)] = [buffer.get(2), buffer.get(3)] else {
+                    return Ok(None); // unreachable: buffer.len() >= 4 checked above
+                };
+                let total_len = u16::from_le_bytes([*b2, *b3]) as usize;
+                if !(4..=MAX_PACKET_SIZE).contains(&total_len) {
                     return Err(CodecError::InvalidLength(format!(
                         "variable packet 0x{packet_id:04X} length {total_len} out of range [4, {MAX_PACKET_SIZE}]"
                     )));
@@ -197,8 +196,11 @@ impl PacketDecoder {
                 if buffer.len() < 4 {
                     return Ok(None);
                 }
-                let total_len = u16::from_le_bytes([buffer[2], buffer[3]]) as usize;
-                if total_len < 4 || total_len > MAX_PACKET_SIZE {
+                let [Some(b2), Some(b3)] = [buffer.get(2), buffer.get(3)] else {
+                    return Ok(None); // unreachable: buffer.len() >= 4 checked above
+                };
+                let total_len = u16::from_le_bytes([*b2, *b3]) as usize;
+                if !(4..=MAX_PACKET_SIZE).contains(&total_len) {
                     return Err(CodecError::InvalidLength(format!(
                         "unknown packet 0x{packet_id:04X} length {total_len} out of range [4, {MAX_PACKET_SIZE}]"
                     )));
@@ -235,13 +237,16 @@ impl PacketDecoder {
         // For variable: packet_vec = [2B ID][2B Len][Body] → already has 4-byte header
         let (header, body) = match length_info.kind {
             PacketLengthKind::Fixed(_) => {
-                // Reconstruct 4-byte header: [2B ID][2B TotalLen]
-                let mut header_bytes = [0u8; 4];
-                header_bytes[0..2].copy_from_slice(&packet_vec[0..2]);
-                header_bytes[2..4].copy_from_slice(&(total_len as u16).to_le_bytes());
-                let header = PacketHeader::from_le_bytes(&header_bytes);
-                let body = if total_len > 2 {
-                    packet_vec[2..total_len].to_vec()
+                let header = PacketHeader::new(
+                    packet_id,
+                    u16::try_from(total_len).map_err(|_| {
+                        CodecError::InvalidLength(format!(
+                            "fixed packet 0x{packet_id:04X} length {total_len} out of u16 range"
+                        ))
+                    })?,
+                );
+                let body = if let Some(slice) = packet_vec.get(2..total_len) {
+                    slice.to_vec()
                 } else {
                     Vec::new()
                 };
@@ -249,13 +254,16 @@ impl PacketDecoder {
             }
             PacketLengthKind::Variable | PacketLengthKind::Unknown => {
                 // Already has 4-byte header
+                let header_bytes = packet_vec
+                    .get(0..4)
+                    .ok_or(CodecError::InvalidLength("variable header too short".into()))?;
                 let header = PacketHeader::from_le_bytes(
-                    packet_vec[0..4]
+                    header_bytes
                         .try_into()
                         .map_err(|_| CodecError::InvalidLength("variable header parse failed".into()))?,
                 );
-                let body = if total_len > 4 {
-                    packet_vec[4..total_len].to_vec()
+                let body = if let Some(slice) = packet_vec.get(4..total_len) {
+                    slice.to_vec()
                 } else {
                     Vec::new()
                 };
@@ -384,7 +392,7 @@ impl PacketEncoder {
                 (wire, expected)
             }
             PacketLengthKind::Variable | PacketLengthKind::Unknown => {
-                let total_len = 4 + body.len(); // 2B ID + 2B Len + Body
+                let total_len = 4usize.saturating_add(body.len()); // 2B ID + 2B Len + Body
                 if total_len > MAX_PACKET_SIZE {
                     return Err(CodecError::TooLarge {
                         size: total_len,
@@ -394,7 +402,9 @@ impl PacketEncoder {
                 // Wire format: [2B ID] + [2B TotalLen] + [Body]
                 let mut wire = Vec::with_capacity(total_len);
                 wire.extend_from_slice(&packet_id.to_le_bytes());
-                wire.extend_from_slice(&(total_len as u16).to_le_bytes());
+                let total_len_u16 = u16::try_from(total_len)
+                    .map_err(|_| CodecError::InvalidLength("variable packet length exceeds u16".into()))?;
+                wire.extend_from_slice(&total_len_u16.to_le_bytes());
                 wire.extend_from_slice(body);
                 (wire, total_len)
             }
@@ -418,7 +428,7 @@ impl PacketEncoder {
     /// ZC_SRPACKETR2_INIT (0x02BF): 12 bytes total
     /// CZ_SRPACKETR2_START (0x02C0): 4 bytes total
     pub fn encode_handshake(&self, packet_id: u16, body: &[u8]) -> CodecResult<Vec<u8>> {
-        let total_len = 4 + body.len();
+        let total_len = 4usize.saturating_add(body.len());
         if total_len > MAX_PACKET_SIZE {
             return Err(CodecError::TooLarge {
                 size: total_len,
@@ -427,7 +437,9 @@ impl PacketEncoder {
         }
         let mut wire = Vec::with_capacity(total_len);
         wire.extend_from_slice(&packet_id.to_le_bytes());
-        wire.extend_from_slice(&(total_len as u16).to_le_bytes());
+        let total_len_u16 = u16::try_from(total_len)
+            .map_err(|_| CodecError::InvalidLength("handshake packet length exceeds u16".into()))?;
+        wire.extend_from_slice(&total_len_u16.to_le_bytes());
         wire.extend_from_slice(body);
         // Handshake packets are NEVER encrypted
         Ok(wire)
@@ -441,14 +453,6 @@ impl Default for PacketEncoder {
 }
 
 #[cfg(test)]
-#[allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    clippy::cast_possible_truncation
-)]
 mod tests {
     use super::*;
     // use crate::lengths::{C2SPacketLengthRegistry, S2CPacketLengthRegistry};
@@ -458,84 +462,88 @@ mod tests {
     }
 
     #[test]
-    fn encode_decode_s2c_fixed_packet() {
+    fn encode_decode_s2c_fixed_packet() -> CodecResult<()> {
         // ZC_NOTIFY_MOVE (0x0086) - fixed 16 bytes total (2B ID + 14 body)
         // Registry: kind=1 (Fixed), length=16 → wire = [2B ID][14 body bytes]
         let (encoder, mut decoder) = setup_codec();
         let body = [0x42u8; 14]; // 14 body bytes for fixed-16 packet
-        let encoded = encoder.encode_s2c(0x0086, &body).expect("encode failed");
+        let encoded = encoder.encode_s2c(0x0086, &body)?;
 
         // Wire should be: [2B ID=0x0086] + [14 body bytes] = 16 bytes total, NO length field
         assert_eq!(encoded.len(), 16);
-        assert_eq!(&encoded[0..2], &0x0086u16.to_le_bytes());
-        assert_eq!(&encoded[2..], &body[..]);
+        assert_eq!(encoded.get(0..2), Some(&0x0086u16.to_le_bytes()[..]));
+        assert_eq!(encoded.get(2..), Some(&body[..]));
 
-        decoder.feed(&encoded).expect("feed failed");
-        let frames = decoder.decode_all_s2c().expect("decode failed");
+        decoder.feed(&encoded)?;
+        let frames = decoder.decode_all_s2c()?;
         assert_eq!(frames.len(), 1);
-        assert_eq!(frames[0].packet_id, 0x0086);
-        assert_eq!(frames[0].body, body);
+        assert_eq!(frames.first().map(|f| f.packet_id), Some(0x0086));
+        assert_eq!(frames.first().map(|f| f.body.as_slice()), Some(body.as_slice()));
+        Ok(())
     }
 
     #[test]
-    fn encode_decode_c2s_fixed_packet() {
+    fn encode_decode_c2s_fixed_packet() -> CodecResult<()> {
         // CZ_REQUEST_MOVE (0x0085) - fixed 10 bytes total (2B ID + 8 body)
         let (encoder, mut decoder) = setup_codec();
         let body = [0x01u8; 8]; // 8 body bytes for fixed-10 packet
-        let encoded = encoder.encode_c2s(0x0085, &body).expect("encode failed");
+        let encoded = encoder.encode_c2s(0x0085, &body)?;
 
         // Wire should be: [2B ID=0x0085] + [8 body bytes] = 10 bytes total, NO length field
         assert_eq!(encoded.len(), 10);
-        assert_eq!(&encoded[0..2], &0x0085u16.to_le_bytes());
-        assert_eq!(&encoded[2..], &body[..]);
+        assert_eq!(encoded.get(0..2), Some(&0x0085u16.to_le_bytes()[..]));
+        assert_eq!(encoded.get(2..), Some(&body[..]));
 
-        decoder.feed(&encoded).expect("feed failed");
-        let frames = decoder.decode_all_c2s().expect("decode failed");
+        decoder.feed(&encoded)?;
+        let frames = decoder.decode_all_c2s()?;
         assert_eq!(frames.len(), 1);
-        assert_eq!(frames[0].packet_id, 0x0085);
-        assert_eq!(frames[0].body, body);
+        assert_eq!(frames.first().map(|f| f.packet_id), Some(0x0085));
+        assert_eq!(frames.first().map(|f| f.body.as_slice()), Some(body.as_slice()));
+        Ok(())
     }
 
     #[test]
-    fn encode_decode_s2c_variable_packet() {
+    fn encode_decode_s2c_variable_packet() -> CodecResult<()> {
         // ZC_BROADCAST (0x014C) - variable length S2C packet
         // From PacketRegistrations.inc: {1, 4, -1, 332} - record=1 (S2C), variable=4, length=-1
         let (encoder, mut decoder) = setup_codec();
         let body = vec![0x01, 0x02, 0x03, 0x04, 0x05]; // 5 body bytes
-        let encoded = encoder.encode_s2c(0x014C, &body).expect("encode failed");
+        let encoded = encoder.encode_s2c(0x014C, &body)?;
 
         // Wire should be: [2B ID=0x014C] + [2B TotalLen=9] + [5 body bytes] = 9 bytes
         assert_eq!(encoded.len(), 9);
-        assert_eq!(&encoded[0..2], &0x014Cu16.to_le_bytes());
-        assert_eq!(&encoded[2..4], &9u16.to_le_bytes()); // TotalLen = 9
-        assert_eq!(&encoded[4..], &body[..]);
+        assert_eq!(encoded.get(0..2), Some(&0x014Cu16.to_le_bytes()[..]));
+        assert_eq!(encoded.get(2..4), Some(&9u16.to_le_bytes()[..])); // TotalLen = 9
+        assert_eq!(encoded.get(4..), Some(&body[..]));
 
-        decoder.feed(&encoded).expect("feed failed");
-        let frames = decoder.decode_all_s2c().expect("decode failed");
+        decoder.feed(&encoded)?;
+        let frames = decoder.decode_all_s2c()?;
         assert_eq!(frames.len(), 1);
-        assert_eq!(frames[0].packet_id, 0x014C);
-        assert_eq!(frames[0].body, body);
+        assert_eq!(frames.first().map(|f| f.packet_id), Some(0x014C));
+        assert_eq!(frames.first().map(|f| f.body.as_slice()), Some(body.as_slice()));
+        Ok(())
     }
 
     #[test]
-    fn encode_decode_c2s_variable_packet() {
+    fn encode_decode_c2s_variable_packet() -> CodecResult<()> {
         // CZ_NPC_TRADE_QUIT (0x00F3) - variable length C2S packet
         // From PacketRegistrations.inc: {0, 4, -1, 243} - record=0 (C2S), variable=4, length=-1
         let (encoder, mut decoder) = setup_codec();
         let body = vec![0x01, 0x02, 0x03, 0x04]; // 4 body bytes
-        let encoded = encoder.encode_c2s(0x00F3, &body).expect("encode failed");
+        let encoded = encoder.encode_c2s(0x00F3, &body)?;
 
         // Wire should be: [2B ID=0x00F3] + [2B TotalLen=8] + [4 body bytes] = 8 bytes
         assert_eq!(encoded.len(), 8);
-        assert_eq!(&encoded[0..2], &0x00F3u16.to_le_bytes());
-        assert_eq!(&encoded[2..4], &8u16.to_le_bytes()); // TotalLen = 8
-        assert_eq!(&encoded[4..], &body[..]);
+        assert_eq!(encoded.get(0..2), Some(&0x00F3u16.to_le_bytes()[..]));
+        assert_eq!(encoded.get(2..4), Some(&8u16.to_le_bytes()[..])); // TotalLen = 8
+        assert_eq!(encoded.get(4..), Some(&body[..]));
 
-        decoder.feed(&encoded).expect("feed failed");
-        let frames = decoder.decode_all_c2s().expect("decode failed");
+        decoder.feed(&encoded)?;
+        let frames = decoder.decode_all_c2s()?;
         assert_eq!(frames.len(), 1);
-        assert_eq!(frames[0].packet_id, 0x00F3);
-        assert_eq!(frames[0].body, body);
+        assert_eq!(frames.first().map(|f| f.packet_id), Some(0x00F3));
+        assert_eq!(frames.first().map(|f| f.body.as_slice()), Some(body.as_slice()));
+        Ok(())
     }
 
     #[test]
@@ -547,47 +555,59 @@ mod tests {
     }
 
     #[test]
-    fn decode_partial_packet_returns_none() {
+    fn decode_partial_packet_returns_none() -> CodecResult<()> {
         let (encoder, mut decoder) = setup_codec();
         let body = [0x42u8; 14];
-        let encoded = encoder.encode_s2c(0x0086, &body).expect("encode failed"); // fixed-16
+        let encoded = encoder.encode_s2c(0x0086, &body)?; // fixed-16
 
         // Feed only half the packet
-        decoder.feed(&encoded[..encoded.len() / 2]).expect("feed failed");
-        let frames = decoder.decode_all_s2c().expect("decode failed");
+        let half = encoded.len() / 2;
+        decoder.feed(
+            encoded
+                .get(..half)
+                .ok_or(CodecError::InvalidLength("partial slice".into()))?,
+        )?;
+        let frames = decoder.decode_all_s2c()?;
         assert_eq!(frames.len(), 0);
 
         // Feed the rest
-        decoder.feed(&encoded[encoded.len() / 2..]).expect("feed failed");
-        let frames = decoder.decode_all_s2c().expect("decode failed");
+        decoder.feed(
+            encoded
+                .get(half..)
+                .ok_or(CodecError::InvalidLength("rest slice".into()))?,
+        )?;
+        let frames = decoder.decode_all_s2c()?;
         assert_eq!(frames.len(), 1);
+        Ok(())
     }
 
     #[test]
-    fn multiple_packets_in_buffer() {
+    fn multiple_packets_in_buffer() -> CodecResult<()> {
         let (encoder, mut decoder) = setup_codec();
         let body1 = [0x42u8; 14];
         let body2 = [0x10u8; 14];
-        let pkt1 = encoder.encode_s2c(0x0086, &body1).expect("encode failed"); // fixed-16
-        let pkt2 = encoder.encode_s2c(0x0086, &body2).expect("encode failed"); // fixed-16
+        let pkt1 = encoder.encode_s2c(0x0086, &body1)?; // fixed-16
+        let pkt2 = encoder.encode_s2c(0x0086, &body2)?; // fixed-16
 
-        decoder.feed(&pkt1).expect("feed failed");
-        decoder.feed(&pkt2).expect("feed failed");
+        decoder.feed(&pkt1)?;
+        decoder.feed(&pkt2)?;
 
-        let frames = decoder.decode_all_s2c().expect("decode failed");
+        let frames = decoder.decode_all_s2c()?;
         assert_eq!(frames.len(), 2);
-        assert_eq!(frames[0].packet_id, 0x0086);
-        assert_eq!(frames[1].packet_id, 0x0086);
+        assert_eq!(frames.first().map(|f| f.packet_id), Some(0x0086));
+        assert_eq!(frames.get(1).map(|f| f.packet_id), Some(0x0086));
+        Ok(())
     }
 
     #[test]
-    fn handshake_packets_not_obfuscated() {
+    fn handshake_packets_not_obfuscated() -> CodecResult<()> {
         let encoder = PacketEncoder::new();
         let body = 0xDEADBEEFu32.to_le_bytes(); // Seed for ZC_SRCRYPTOR2_INIT
-        let encoded = encoder.encode_handshake(0x02BD, &body).expect("encode failed");
+        let encoded = encoder.encode_handshake(0x02BD, &body)?;
 
         // Handshake should not be encrypted (plaintext seed)
-        assert_eq!(&encoded[4..8], &body);
+        assert_eq!(encoded.get(4..8), Some(&body[..]));
+        Ok(())
     }
 
     #[test]
@@ -599,38 +619,40 @@ mod tests {
     }
 
     #[test]
-    fn buffer_shrinks_after_large_packet() {
+    fn buffer_shrinks_after_large_packet() -> CodecResult<()> {
         let (encoder, mut decoder) = setup_codec();
         let body = [0x42u8; 14];
-        let encoded = encoder.encode_s2c(0x0086, &body).expect("encode failed");
+        let encoded = encoder.encode_s2c(0x0086, &body)?;
 
         // Fill buffer with many packets (1025 * 16 = 16400 bytes > 16KB)
         for _ in 0..1025 {
-            decoder.feed(&encoded).expect("feed failed");
+            decoder.feed(&encoded)?;
         }
         assert!(decoder.buffered() > 0x4000); // 16KB
 
         // Decode all
-        decoder.decode_all_s2c().expect("decode failed");
+        decoder.decode_all_s2c()?;
 
         // Buffer should be empty after decoding all packets
         assert_eq!(decoder.buffered(), 0);
+        Ok(())
     }
 
     #[test]
-    fn c2s_s2c_separate_registries() {
+    fn c2s_s2c_separate_registries() -> CodecResult<()> {
         let (encoder, mut decoder) = setup_codec();
 
         // Same packet ID (0x0085) could theoretically exist in both registries
         // but with different meanings/lengths
         let c2s_body = [0x01u8; 8]; // CZ_REQUEST_MOVE (C2S): fixed 10 total (2B ID + 8 body)
-        let encoded = encoder.encode_c2s(0x0085, &c2s_body).expect("encode failed");
+        let encoded = encoder.encode_c2s(0x0085, &c2s_body)?;
         assert_eq!(encoded.len(), 10);
 
-        decoder.feed(&encoded).expect("feed failed");
-        let frames = decoder.decode_all_c2s().expect("decode failed");
+        decoder.feed(&encoded)?;
+        let frames = decoder.decode_all_c2s()?;
         assert_eq!(frames.len(), 1);
-        assert_eq!(frames[0].packet_id, 0x0085);
+        assert_eq!(frames.first().map(|f| f.packet_id), Some(0x0085));
+        Ok(())
     }
 
     // =====================================================================
@@ -648,9 +670,11 @@ mod tests {
     fn fuzz_feed_chunks(decoder: &mut PacketDecoder, data: &[u8], chunk_size: usize) {
         let mut offset = 0usize;
         while offset < data.len() {
-            let end = (offset + chunk_size).min(data.len());
+            let end = offset.saturating_add(chunk_size).min(data.len());
             // data ist <= 8 KB, der Cap liegt bei 128 KB → nie überschritten
-            let _ = decoder.feed(&data[offset..end]);
+            if let Some(slice) = data.get(offset..end) {
+                let _ = decoder.feed(slice);
+            }
             offset = end;
         }
     }
@@ -660,7 +684,7 @@ mod tests {
     fn fuzz_drain_c2s(decoder: &mut PacketDecoder) -> usize {
         let mut frames = 0usize;
         while let Ok(Some(_frame)) = decoder.decode_next_c2s() {
-            frames += 1;
+            frames = frames.saturating_add(1);
             assert!(frames < 100_000, "decode_next_c2s lief nicht terminierend");
         }
         frames
@@ -670,7 +694,7 @@ mod tests {
     fn fuzz_drain_s2c(decoder: &mut PacketDecoder) -> usize {
         let mut frames = 0usize;
         while let Ok(Some(_frame)) = decoder.decode_next_s2c() {
-            frames += 1;
+            frames = frames.saturating_add(1);
             assert!(frames < 100_000, "decode_next_s2c lief nicht terminierend");
         }
         frames

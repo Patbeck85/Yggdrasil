@@ -1,7 +1,6 @@
 //! Party Service
 //!
 //! Implements party management: create, join, leave, disband, exp distribution.
-
 use crate::services::ServiceResult;
 use parking_lot::Mutex;
 use rathena_db::ResilientPool;
@@ -132,7 +131,7 @@ impl PartyService {
         let party_id = {
             let mut next_id = self.next_party_id.lock();
             let id = *next_id;
-            *next_id += 1;
+            *next_id = next_id.saturating_add(1);
             id
         };
 
@@ -148,7 +147,8 @@ impl PartyService {
         let created_at = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
-            .as_secs() as i64;
+            .as_secs()
+            .cast_signed();
 
         let party = PartyData::new(party_id, leader_name, leader, created_at);
 
@@ -157,7 +157,7 @@ impl PartyService {
             "INSERT INTO `party` (`party_id`, `name`, `created_at`, `item_share`, `exp_share`) \
              VALUES (?, ?, ?, 1, 1)",
         )
-        .bind(party_id as i32)
+        .bind(party_id.cast_signed())
         .bind(party.name.as_str())
         .bind(party.created_at)
         .execute(self.pool.pool())
@@ -168,12 +168,12 @@ impl PartyService {
             "INSERT INTO `party_member` (`party_id`, `char_id`, `account_id`, `name`, `class`, `level`, `is_leader`, `online`) \
              VALUES (?, ?, ?, ?, ?, ?, 1, 1)",
         )
-        .bind(party_id as i32)
-        .bind(leader_char_id as i32)
-        .bind(leader_account_id as i32)
+        .bind(party_id.cast_signed())
+        .bind(leader_char_id.cast_signed())
+        .bind(leader_account_id.cast_signed())
         .bind(leader_name)
-        .bind(leader_class as i32)
-        .bind(leader_level as i32)
+        .bind(leader_class.cast_signed())
+        .bind(leader_level.cast_signed())
         .execute(self.pool.pool())
         .await?;
 
@@ -235,12 +235,12 @@ impl PartyService {
             "INSERT INTO `party_member` (`party_id`, `char_id`, `account_id`, `name`, `class`, `level`, `is_leader`, `online`) \
              VALUES (?, ?, ?, ?, ?, ?, 0, 1)",
         )
-        .bind(party_id as i32)
-        .bind(char_id as i32)
-        .bind(account_id as i32)
+        .bind(party_id.cast_signed())
+        .bind(char_id.cast_signed())
+        .bind(account_id.cast_signed())
         .bind(name)
-        .bind(class as i32)
-        .bind(level as i32)
+        .bind(class.cast_signed())
+        .bind(level.cast_signed())
         .execute(self.pool.pool())
         .await?;
 
@@ -282,7 +282,7 @@ impl PartyService {
 
         // Persist to database
         sqlx::query("DELETE FROM `party_member` WHERE `char_id` = ?")
-            .bind(char_id as i32)
+            .bind(char_id.cast_signed())
             .execute(self.pool.pool())
             .await?;
 
@@ -295,7 +295,7 @@ impl PartyService {
 
             if should_delete {
                 sqlx::query("DELETE FROM `party` WHERE `party_id` = ?")
-                    .bind(party_id as i32)
+                    .bind(party_id.cast_signed())
                     .execute(self.pool.pool())
                     .await?;
 
@@ -369,13 +369,13 @@ impl PartyService {
 
         // Remove all members from database
         sqlx::query("DELETE FROM `party_member` WHERE `party_id` = ?")
-            .bind(party_id as i32)
+            .bind(party_id.cast_signed())
             .execute(self.pool.pool())
             .await?;
 
         // Delete party from database
         sqlx::query("DELETE FROM `party` WHERE `party_id` = ?")
-            .bind(party_id as i32)
+            .bind(party_id.cast_signed())
             .execute(self.pool.pool())
             .await?;
 
@@ -418,9 +418,9 @@ mod tests {
         let mut party = PartyData::new(1, "TestParty", leader, 1000);
 
         // Add 11 more members to reach 12
-        for i in 2..=12 {
-            let member = PartyMember::new(i as u32, i as u32, &format!("Member{}", i), 1, 1, false);
-            party.members.insert(i as u32, member);
+        for i in 2..=12u32 {
+            let member = PartyMember::new(i, i, &format!("Member{}", i), 1, 1, false);
+            party.members.insert(i, member);
         }
         assert!(party.is_full());
     }

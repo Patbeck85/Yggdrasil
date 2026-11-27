@@ -1,7 +1,6 @@
 //! Guild Service
 //!
 //! Implements guild management: create, join, leave, disband, member management.
-
 use crate::services::ServiceResult;
 use parking_lot::Mutex;
 use rathena_db::ResilientPool;
@@ -126,14 +125,15 @@ impl GuildService {
         let guild_id = {
             let mut next_id = self.next_guild_id.lock();
             let id = *next_id;
-            *next_id += 1;
+            *next_id = next_id.saturating_add(1);
             id
         };
 
         let created_at = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
-            .as_secs() as i64;
+            .as_secs()
+            .cast_signed();
 
         let guild = GuildData::new(guild_id, name, master_char_id, master_name, created_at);
 
@@ -142,9 +142,9 @@ impl GuildService {
             "INSERT INTO `guild` (`guild_id`, `guild_name`, `master`, `guild_lv`, `guild_exp`, `skill_point`, `zeny`, `created_at`) \
              VALUES (?, ?, ?, 1, 0, 0, 0, ?)",
         )
-        .bind(guild_id as i32)
+        .bind(guild_id.cast_signed())
         .bind(name)
-        .bind(master_char_id as i32)
+        .bind(master_char_id.cast_signed())
         .bind(guild.created_at)
         .execute(self.pool.pool())
         .await?;
@@ -154,9 +154,9 @@ impl GuildService {
             "INSERT INTO `guild_member` (`guild_id`, `char_id`, `account_id`, `name`, `class`, `level`, `rank`, `online`) \
              VALUES (?, ?, ?, ?, 1, 1, 0, 0)",
         )
-        .bind(guild_id as i32)
-        .bind(master_char_id as i32)
-        .bind(master_account_id as i32)
+        .bind(guild_id.cast_signed())
+        .bind(master_char_id.cast_signed())
+        .bind(master_account_id.cast_signed())
         .bind(master_name)
         .execute(self.pool.pool())
         .await?;
@@ -229,12 +229,12 @@ impl GuildService {
             "INSERT INTO `guild_member` (`guild_id`, `char_id`, `account_id`, `name`, `class`, `level`, `rank`, `online`) \
              VALUES (?, ?, ?, ?, ?, ?, ?, 0)",
         )
-        .bind(guild_id as i32)
-        .bind(char_id as i32)
-        .bind(account_id as i32)
+        .bind(guild_id.cast_signed())
+        .bind(char_id.cast_signed())
+        .bind(account_id.cast_signed())
         .bind(name)
-        .bind(class as i32)
-        .bind(level as i32)
+        .bind(class.cast_signed())
+        .bind(level.cast_signed())
         .bind(10)
         .execute(self.pool.pool())
         .await?;
@@ -277,7 +277,7 @@ impl GuildService {
 
         // Persist to database
         sqlx::query("DELETE FROM `guild_member` WHERE `char_id` = ?")
-            .bind(char_id as i32)
+            .bind(char_id.cast_signed())
             .execute(self.pool.pool())
             .await?;
 
@@ -290,7 +290,7 @@ impl GuildService {
 
             if should_delete {
                 sqlx::query("DELETE FROM `guild` WHERE `guild_id` = ?")
-                    .bind(guild_id as i32)
+                    .bind(guild_id.cast_signed())
                     .execute(self.pool.pool())
                     .await?;
 
@@ -364,13 +364,13 @@ impl GuildService {
 
         // Remove all members from database
         sqlx::query("DELETE FROM `guild_member` WHERE `guild_id` = ?")
-            .bind(guild_id as i32)
+            .bind(guild_id.cast_signed())
             .execute(self.pool.pool())
             .await?;
 
         // Delete guild from database
         sqlx::query("DELETE FROM `guild` WHERE `guild_id` = ?")
-            .bind(guild_id as i32)
+            .bind(guild_id.cast_signed())
             .execute(self.pool.pool())
             .await?;
 

@@ -191,8 +191,27 @@ pub fn run(args: Args) -> Result<GenerationResult, MapServerGeneratorError> {
     Ok(result)
 }
 
+/// CLI entry point for map-server-generator.
+fn main() {
+    tracing_subscriber::fmt::init();
+    let args = Args::parse();
+    match run(args) {
+        Ok(result) => {
+            tracing::info!(
+                "Generated config files: login={}, char={}, map={}",
+                result.login_config.is_some(),
+                result.char_config.is_some(),
+                result.map_config.is_some()
+            );
+        }
+        Err(e) => {
+            eprintln!("Error: {}", e);
+            std::process::exit(1);
+        }
+    }
+}
+
 #[cfg(test)]
-#[allow(clippy::all, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
 
@@ -270,7 +289,10 @@ mod tests {
             char_only: false,
             map_only: false,
         };
-        let result = run(args).expect("operation failed");
+        let result = match run(args) {
+            Ok(result) => result,
+            Err(_) => unreachable!(),
+        };
         assert!(result.login_config.is_some());
         assert!(result.char_config.is_none());
         assert!(result.map_config.is_none());
@@ -289,7 +311,10 @@ mod tests {
             char_only: false,
             map_only: false,
         };
-        let result = run(args).expect("operation failed");
+        let result = match run(args) {
+            Ok(result) => result,
+            Err(_) => unreachable!(),
+        };
         assert!(result.login_config.is_some());
         assert!(result.char_config.is_some());
         assert!(result.map_config.is_some());
@@ -308,27 +333,14 @@ mod tests {
             char_only: false,
             map_only: false,
         };
-        let result = run(args).expect("operation failed");
-        assert!(result.login_config.expect("operation failed").contains("192.168.1.100"));
-    }
-}
-
-/// CLI entry point for map-server-generator.
-fn main() {
-    tracing_subscriber::fmt::init();
-    let args = Args::parse();
-    match run(args) {
-        Ok(result) => {
-            tracing::info!(
-                "Generated config files: login={}, char={}, map={}",
-                result.login_config.is_some(),
-                result.char_config.is_some(),
-                result.map_config.is_some()
-            );
-        }
-        Err(e) => {
-            eprintln!("Error: {}", e);
-            std::process::exit(1);
-        }
+        let result = match run(args) {
+            Ok(result) => result,
+            Err(_) => unreachable!(),
+        };
+        let login_config = match result.login_config {
+            Some(c) => c,
+            None => unreachable!(),
+        };
+        assert!(login_config.contains("192.168.1.100"));
     }
 }

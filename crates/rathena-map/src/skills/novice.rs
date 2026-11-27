@@ -1,13 +1,7 @@
-//! Novice-Skills (`NV_`).
-#![allow(unused_imports)]
+//! Novice-Skills (`NO_`).
 
-use crate::{
-    battle_formula::{BattleFormula, DamageType},
-    sc_data::ScType,
-    skill_factory::{SkillInf, SkillNk},
-    skills::behavior::*,
-};
-use rathena_common::{EntityId, GridCoord};
+use crate::skills::behavior::*;
+
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
 
@@ -94,12 +88,18 @@ impl SkillBehavior for NvTrickDead {
         ExecuteResult::Success { effects: vec![] }
     }
 }
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod tests {
     use super::*;
     use crate::{BattleConfig, BattleFormula};
+    use rathena_common::{EntityId, GridCoord};
 
     fn make_ctx() -> (NvFirstAid, ExecuteContext<'static>, CasterResources) {
         let skill = NvFirstAid;
@@ -198,12 +198,18 @@ mod tests {
     }
 }
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod nv_trickdead_tests {
     use super::*;
     use crate::skills::behavior::*;
     use crate::{BattleConfig, BattleFormula};
-    use rathena_common::EntityId;
+    use rathena_common::{EntityId, GridCoord};
 
     fn battle() -> &'static BattleFormula {
         Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))

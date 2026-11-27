@@ -125,7 +125,6 @@ impl HealthChecker for StaticHealthChecker {
 mod tests {
     use super::*;
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn health_status_default_is_healthy() {
         assert_eq!(HealthStatus::default(), HealthStatus::Healthy);
@@ -133,7 +132,6 @@ mod tests {
         assert!(!HealthStatus::Unhealthy.is_healthy());
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn health_status_severity_ordering() {
         assert_eq!(HealthStatus::Healthy.severity(), 0);
@@ -141,7 +139,6 @@ mod tests {
         assert_eq!(HealthStatus::Unhealthy.severity(), 2);
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn health_status_worst_returns_unhealthy() {
         assert_eq!(
@@ -154,7 +151,6 @@ mod tests {
         );
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn health_status_worst_returns_degraded() {
         assert_eq!(
@@ -167,7 +163,6 @@ mod tests {
         );
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn composite_health_returns_healthy_with_no_checks() {
         let checker = CompositeHealthChecker::new();
@@ -175,7 +170,6 @@ mod tests {
         assert_eq!(checker.check_all(), HealthStatus::Healthy);
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn composite_health_returns_healthy_if_all_healthy() {
         let mut checker = CompositeHealthChecker::new();
@@ -186,7 +180,6 @@ mod tests {
         assert_eq!(checker.check_all(), HealthStatus::Healthy);
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn composite_health_returns_unhealthy_if_any_unhealthy() {
         let mut checker = CompositeHealthChecker::new();
@@ -195,7 +188,6 @@ mod tests {
         assert_eq!(checker.check_all(), HealthStatus::Unhealthy);
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn composite_health_returns_degraded_if_any_degraded() {
         let mut checker = CompositeHealthChecker::new();
@@ -204,7 +196,6 @@ mod tests {
         assert_eq!(checker.check_all(), HealthStatus::Degraded);
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn static_health_checker_returns_configured_status() {
         let checker = StaticHealthChecker::new("test", HealthStatus::Degraded);

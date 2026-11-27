@@ -58,9 +58,10 @@ impl MapFlags {
     }
 
     /// Remove flags
-    #[allow(clippy::arithmetic_side_effects)]
     pub fn remove_flags(self, other: Self) -> Self {
-        self - other
+        let mut result = self;
+        result.remove(other);
+        result
     }
 
     /// Get a human-readable description of all active flags
@@ -105,9 +106,14 @@ impl MapFlags {
         desc
     }
 }
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod tests {
     use super::*;
 

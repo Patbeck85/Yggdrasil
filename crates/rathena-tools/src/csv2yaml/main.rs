@@ -1,7 +1,6 @@
 //! csv2yaml CLI tool - converts CSV files to rAthena YAML DB format.
 //! Zero unsafe_code, strict clippy, deterministic by default.
 
-#![allow(clippy::indexing_slicing)]
 #![forbid(unsafe_code)]
 #![deny(
     clippy::all,
@@ -136,8 +135,22 @@ pub fn run(args: Args) -> Result<ConversionResult, Csv2YamlError> {
     })
 }
 
+/// CLI entry point for csv2yaml.
+fn main() {
+    tracing_subscriber::fmt::init();
+    let args = Args::parse();
+    match run(args) {
+        Ok(result) => {
+            tracing::info!("Converted {} rows, {} columns", result.row_count, result.column_count);
+        }
+        Err(e) => {
+            eprintln!("Error: {}", e);
+            std::process::exit(1);
+        }
+    }
+}
+
 #[cfg(test)]
-#[allow(clippy::all, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
 
@@ -157,7 +170,10 @@ mod tests {
             .has_headers(true)
             .from_reader(csv_content.as_bytes());
 
-        let headers = reader.headers().expect("operation failed").clone();
+        let headers = match reader.headers() {
+            Ok(h) => h.clone(),
+            Err(_) => unreachable!(),
+        };
         assert_eq!(headers.len(), 3);
         assert_eq!(&headers[0], "id");
         assert_eq!(&headers[1], "name");
@@ -165,7 +181,10 @@ mod tests {
 
         let mut row_count = 0;
         for result in reader.records() {
-            let _record = result.expect("operation failed");
+            let _record = match result {
+                Ok(r) => r,
+                Err(_) => unreachable!(),
+            };
             row_count += 1;
         }
         assert_eq!(row_count, 2);
@@ -181,7 +200,10 @@ mod tests {
 
         let mut row_count = 0;
         for result in reader.records() {
-            let record = result.expect("operation failed");
+            let record = match result {
+                Ok(r) => r,
+                Err(_) => unreachable!(),
+            };
             assert_eq!(record.len(), 3);
             row_count += 1;
         }
@@ -196,7 +218,10 @@ mod tests {
             .has_headers(true)
             .from_reader(csv_content.as_bytes());
 
-        let headers = reader.headers().expect("operation failed").clone();
+        let headers = match reader.headers() {
+            Ok(h) => h.clone(),
+            Err(_) => unreachable!(),
+        };
         assert_eq!(headers.len(), 3);
         assert_eq!(&headers[0], "id");
     }
@@ -207,23 +232,11 @@ mod tests {
         row.insert("id".to_string(), serde_yaml::Value::Number(1001.into()));
         row.insert("name".to_string(), serde_yaml::Value::String("Apple".to_string()));
 
-        let yaml = serde_yaml::to_string(&vec![row]).expect("operation failed");
+        let yaml = match serde_yaml::to_string(&vec![row]) {
+            Ok(y) => y,
+            Err(_) => unreachable!(),
+        };
         assert!(yaml.contains("Apple"));
         assert!(yaml.contains("1001"));
-    }
-}
-
-/// CLI entry point for csv2yaml.
-fn main() {
-    tracing_subscriber::fmt::init();
-    let args = Args::parse();
-    match run(args) {
-        Ok(result) => {
-            tracing::info!("Converted {} rows, {} columns", result.row_count, result.column_count);
-        }
-        Err(e) => {
-            eprintln!("Error: {}", e);
-            std::process::exit(1);
-        }
     }
 }

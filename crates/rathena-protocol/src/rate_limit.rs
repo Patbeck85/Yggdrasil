@@ -7,8 +7,6 @@
 //! - `cast_possible_truncation`: Token refill calculation casts u64 to u32, bounded by capacity.
 //! - `arithmetic_side_effects`: Instant arithmetic and token math are bounded by config limits.
 
-#![allow(clippy::cast_possible_truncation, clippy::arithmetic_side_effects)]
-
 use rathena_common::lock_mutex;
 use std::collections::HashMap;
 use std::net::IpAddr;
@@ -87,9 +85,12 @@ impl IpRateLimiter {
         let now = Instant::now();
         let elapsed_secs = now.duration_since(*last_refill).as_secs();
         if elapsed_secs > 0 {
-            let tokens_to_add = elapsed_secs
-                .saturating_mul(self.refill_rate as u64)
-                .min(u64::from(u32::MAX)) as u32;
+            let tokens_to_add = u32::try_from(
+                elapsed_secs
+                    .saturating_mul(self.refill_rate as u64)
+                    .min(u64::from(u32::MAX)),
+            )
+            .unwrap_or(u32::MAX);
             let current = self.tokens.load(Ordering::Relaxed);
             let new_tokens = current.saturating_add(tokens_to_add).min(self.capacity);
             self.tokens.store(new_tokens, Ordering::Relaxed);
@@ -115,7 +116,7 @@ impl IpRateLimiter {
         // Ban after 3 violations
         if violations >= 3 {
             let mut banned = lock_mutex(&self.banned_until);
-            *banned = Some(Instant::now() + ban_duration);
+            *banned = Instant::now().checked_add(ban_duration);
             self.violation_count.store(0, Ordering::Relaxed);
         }
     }
@@ -313,12 +314,6 @@ pub struct RateLimitStats {
 }
 
 #[cfg(test)]
-#[allow(
-    clippy::unwrap_used,
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    clippy::cast_possible_truncation
-)]
 mod tests {
     use super::*;
     use std::net::{Ipv4Addr, Ipv6Addr};

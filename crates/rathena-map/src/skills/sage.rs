@@ -9,6 +9,7 @@ use crate::{
 };
 use crate::{DamageType, ScType};
 use rathena_common::EntityId;
+
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
 
@@ -58,7 +59,11 @@ impl SkillBehavior for SaLandProtector {
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
         match ctx.target {
             crate::unit_controller::CastTarget::Position(pos) => {
-                let duration = 300000u32.saturating_add(level as u32 * 60000);
+                let duration = 300000u32.saturating_add(
+                    ((level.cast_signed() as i32).saturating_mul(60000i32))
+                        .try_into()
+                        .unwrap_or(0),
+                );
                 ExecuteResult::Success {
                     effects: vec![SkillEffect::CreateGroundUnit {
                         center: pos,
@@ -179,7 +184,11 @@ impl SkillBehavior for SaVolcano {
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
         match ctx.target {
             crate::unit_controller::CastTarget::Position(pos) => {
-                let duration = 20000u32.saturating_add(level as u32 * 4000);
+                let duration = 20000u32.saturating_add(
+                    ((level.cast_signed() as i32).saturating_mul(4000i32))
+                        .try_into()
+                        .unwrap_or(0),
+                );
                 ExecuteResult::Success {
                     effects: vec![SkillEffect::CreateGroundUnit {
                         center: pos,
@@ -201,7 +210,7 @@ impl SkillBehavior for SaVolcano {
             .copied()
             .unwrap_or(50);
         UnitTickResult::Damage {
-            targets: vec![(EntityId(unit.unit_id as u32), dmg)],
+            targets: vec![(EntityId(unit.unit_id.cast_signed().try_into().unwrap_or(0)), dmg)],
         }
     }
 }
@@ -252,7 +261,11 @@ impl SkillBehavior for SaDeluge {
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
         match ctx.target {
             crate::unit_controller::CastTarget::Position(pos) => {
-                let duration = 20000u32.saturating_add(level as u32 * 4000);
+                let duration = 20000u32.saturating_add(
+                    ((level.cast_signed() as i32).saturating_mul(4000i32))
+                        .try_into()
+                        .unwrap_or(0),
+                );
                 ExecuteResult::Success {
                     effects: vec![SkillEffect::CreateGroundUnit {
                         center: pos,
@@ -274,7 +287,7 @@ impl SkillBehavior for SaDeluge {
             .copied()
             .unwrap_or(45);
         UnitTickResult::Damage {
-            targets: vec![(EntityId(unit.unit_id as u32), dmg)],
+            targets: vec![(EntityId(unit.unit_id.cast_signed().try_into().unwrap_or(0)), dmg)],
         }
     }
 }
@@ -314,7 +327,11 @@ impl SkillBehavior for SaLightningLoader {
         }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
-        let duration = 300000u32.saturating_add(level as u32 * 60000);
+        let duration = 300000u32.saturating_add(
+            ((level.cast_signed() as i32).saturating_mul(60000i32))
+                .try_into()
+                .unwrap_or(0),
+        );
         let target = match ctx.target {
             crate::unit_controller::CastTarget::Id(id) => id,
             crate::unit_controller::CastTarget::Position(_) => ctx.caster,
@@ -325,7 +342,7 @@ impl SkillBehavior for SaLightningLoader {
                 sc_type: ScType::Custom(282), // Lightning Loader (Waffe: Wind-Element)
                 level,
                 duration_ms: duration,
-                value: level as i32,
+                value: <i16 as std::convert::Into<i32>>::into(level.cast_signed()),
             }],
         }
     }
@@ -366,7 +383,11 @@ impl SkillBehavior for SaSeismicWeapon {
         }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
-        let duration = 300000u32.saturating_add(level as u32 * 60000);
+        let duration = 300000u32.saturating_add(
+            ((level.cast_signed() as i32).saturating_mul(60000i32))
+                .try_into()
+                .unwrap_or(0),
+        );
         let target = match ctx.target {
             crate::unit_controller::CastTarget::Id(id) => id,
             crate::unit_controller::CastTarget::Position(_) => ctx.caster,
@@ -377,7 +398,7 @@ impl SkillBehavior for SaSeismicWeapon {
                 sc_type: ScType::Custom(283), // Seismic Weapon (Waffe: Erde-Element)
                 level,
                 duration_ms: duration,
-                value: level as i32,
+                value: <i16 as std::convert::Into<i32>>::into(level.cast_signed()),
             }],
         }
     }
@@ -418,7 +439,11 @@ impl SkillBehavior for SaFrostWeapon {
         }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
-        let duration = 300000u32.saturating_add(level as u32 * 60000);
+        let duration = 300000u32.saturating_add(
+            ((level.cast_signed() as i32).saturating_mul(60000i32))
+                .try_into()
+                .unwrap_or(0),
+        );
         let target = match ctx.target {
             crate::unit_controller::CastTarget::Id(id) => id,
             crate::unit_controller::CastTarget::Position(_) => ctx.caster,
@@ -429,7 +454,7 @@ impl SkillBehavior for SaFrostWeapon {
                 sc_type: ScType::Custom(281), // Frost Weapon (Waffe: Wasser-Element)
                 level,
                 duration_ms: duration,
-                value: level as i32,
+                value: <i16 as std::convert::Into<i32>>::into(level.cast_signed()),
             }],
         }
     }
@@ -543,7 +568,7 @@ impl SkillBehavior for SaAbracadabra {
                 sc_type: ScType::Custom(290),
                 level,
                 duration_ms: 10000,
-                value: level as i32,
+                value: <i16 as std::convert::Into<i32>>::into(level.cast_signed()),
             }],
         }
     }
@@ -584,13 +609,17 @@ impl SkillBehavior for SaMagicRod {
         }
     }
     fn on_execute(&self, level: u16, _ctx: &ExecuteContext<'_>) -> ExecuteResult {
-        let duration = 600000u32.saturating_add(level as u32 * 60000);
+        let duration = 600000u32.saturating_add(
+            ((level.cast_signed() as i32).saturating_mul(60000i32))
+                .try_into()
+                .unwrap_or(0),
+        );
         ExecuteResult::Success {
             effects: vec![SkillEffect::SelfBuff {
                 sc_type: ScType::Custom(276),
                 level,
                 duration_ms: duration,
-                value: level as i32,
+                value: <i16 as std::convert::Into<i32>>::into(level.cast_signed()),
             }],
         }
     }
@@ -683,7 +712,11 @@ impl SkillBehavior for SaFlameLauncher {
         }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
-        let duration = 300000u32.saturating_add(level as u32 * 60000);
+        let duration = 300000u32.saturating_add(
+            ((level.cast_signed() as i32).saturating_mul(60000i32))
+                .try_into()
+                .unwrap_or(0),
+        );
         let target = match ctx.target {
             crate::unit_controller::CastTarget::Id(id) => id,
             crate::unit_controller::CastTarget::Position(_) => ctx.caster,
@@ -694,19 +727,23 @@ impl SkillBehavior for SaFlameLauncher {
                 sc_type: ScType::Custom(280), // Flame Launcher (Waffe: Feuer-Element)
                 level,
                 duration_ms: duration,
-                value: level as i32,
+                value: <i16 as std::convert::Into<i32>>::into(level.cast_signed()),
             }],
         }
     }
 }
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod tests {
     use super::*;
     use crate::{BattleConfig, BattleFormula};
-    use rathena_common::EntityId;
-    use rathena_common::GridCoord;
+    use rathena_common::{EntityId, GridCoord};
 
     fn battle() -> &'static BattleFormula {
         Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))
@@ -931,9 +968,14 @@ pub const WZ_VERMILION: GroundAreaSkill = GroundAreaSkill {
     radius_cells: 7,
     tick_damage: [0, 80, 120, 160, 200, 240, 280, 320, 360, 400, 440, 480, 520],
 };
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod wz_tests {
     use super::*;
     use crate::{BattleConfig, BattleFormula};

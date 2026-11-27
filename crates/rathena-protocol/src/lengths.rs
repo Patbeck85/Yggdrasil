@@ -9,8 +9,6 @@
 //! - `arithmetic_side_effects`: Loop counters and mid-point calculations are bounded by array length.
 //! - `non_snake_case`: Packet ID constants follow hex convention.
 
-#![allow(clippy::indexing_slicing, clippy::arithmetic_side_effects, non_snake_case)]
-
 use crate::PacketLengthKind;
 
 /// Packet length registry entry.
@@ -342,7 +340,7 @@ impl C2SPacketLengthRegistry {
             },
             PacketLengthEntry {
                 packet_id: 0x0113,
-                kind: PacketLengthKind::Fixed(35),
+                kind: PacketLengthKind::Fixed(10),
                 recorded: true,
             },
             PacketLengthEntry {
@@ -3520,8 +3518,12 @@ impl C2SPacketLengthRegistry {
         // Verify entries are sorted by packet_id
         let mut i = 1;
         while i < ENTRIES.len() {
-            assert!(ENTRIES[i - 1].packet_id < ENTRIES[i].packet_id);
-            i += 1;
+            let Some(prev) = ENTRIES.get(i.saturating_sub(1)) else {
+                break;
+            };
+            let Some(curr) = ENTRIES.get(i) else { break };
+            assert!(prev.packet_id < curr.packet_id);
+            i = i.saturating_add(1);
         }
 
         Self { entries: ENTRIES }
@@ -3533,17 +3535,23 @@ impl C2SPacketLengthRegistry {
         let mut right = self.entries.len();
 
         while left < right {
-            let mid = (left + right) / 2;
-            let mid_id = self.entries[mid].packet_id;
+            let mid = left.saturating_add(right) / 2;
+            let Some(entry) = self.entries.get(mid) else {
+                return PacketLengthInfo {
+                    kind: PacketLengthKind::Unknown,
+                    recorded: false,
+                };
+            };
+            let mid_id = entry.packet_id;
 
             if mid_id < packet_id {
-                left = mid + 1;
+                left = mid.saturating_add(1);
             } else if mid_id > packet_id {
                 right = mid;
             } else {
                 return PacketLengthInfo {
-                    kind: self.entries[mid].kind,
-                    recorded: self.entries[mid].recorded,
+                    kind: entry.kind,
+                    recorded: entry.recorded,
                 };
             }
         }
@@ -8851,8 +8859,12 @@ impl S2CPacketLengthRegistry {
         // Verify entries are sorted by packet_id
         let mut i = 1;
         while i < ENTRIES.len() {
-            assert!(ENTRIES[i - 1].packet_id < ENTRIES[i].packet_id);
-            i += 1;
+            let Some(prev) = ENTRIES.get(i.saturating_sub(1)) else {
+                break;
+            };
+            let Some(curr) = ENTRIES.get(i) else { break };
+            assert!(prev.packet_id < curr.packet_id);
+            i = i.saturating_add(1);
         }
 
         Self { entries: ENTRIES }
@@ -8864,17 +8876,23 @@ impl S2CPacketLengthRegistry {
         let mut right = self.entries.len();
 
         while left < right {
-            let mid = (left + right) / 2;
-            let mid_id = self.entries[mid].packet_id;
+            let mid = left.saturating_add(right) / 2;
+            let Some(entry) = self.entries.get(mid) else {
+                return PacketLengthInfo {
+                    kind: PacketLengthKind::Unknown,
+                    recorded: false,
+                };
+            };
+            let mid_id = entry.packet_id;
 
             if mid_id < packet_id {
-                left = mid + 1;
+                left = mid.saturating_add(1);
             } else if mid_id > packet_id {
                 right = mid;
             } else {
                 return PacketLengthInfo {
-                    kind: self.entries[mid].kind,
-                    recorded: self.entries[mid].recorded,
+                    kind: entry.kind,
+                    recorded: entry.recorded,
                 };
             }
         }
@@ -8923,12 +8941,6 @@ impl PacketLengthLookup for S2CPacketLengthRegistry {
 }
 
 #[cfg(test)]
-#[allow(
-    clippy::unwrap_used,
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    clippy::cast_possible_truncation
-)]
 mod tests {
     use super::*;
 

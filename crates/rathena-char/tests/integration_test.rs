@@ -2,8 +2,6 @@
 //! Erfordert DATABASE_URL Umgebungsvariable (MariaDB auf Port 3306).
 //! Scheitert hart, wenn keine DB verfügbar ist (kein #[ignore], kein stiller Return!).
 
-#![allow(clippy::expect_fun_call, clippy::expect_used, clippy::unwrap_used, clippy::panic)]
-
 use bytes::{BufMut, BytesMut};
 use hmac::{Hmac, Mac};
 use rathena_char::server::{build_char_state, register_with_login, start_char_listeners, CharConfigYaml};
@@ -50,8 +48,8 @@ async fn send_ca_login(addr: SocketAddr, userid: &str, password: &str) -> Vec<u8
     let connect_future = TokioTcpStream::connect(addr);
     let mut stream = timeout(Duration::from_secs(TIMEOUT_SECS), connect_future)
         .await
-        .expect(&format!("Timeout: Verbindung zu {addr} fehlgeschlagen"))
-        .expect(&format!("Verbindung zu {addr} fehlgeschlagen"));
+        .unwrap_or_else(|_| panic!("Timeout: Verbindung zu {addr} fehlgeschlagen"))
+        .unwrap_or_else(|_| panic!("Verbindung zu {addr} fehlgeschlagen"));
     eprintln!("[char-test] send_ca_login connected -> {addr}");
 
     let body = build_ca_login_body(userid, password);
@@ -76,8 +74,8 @@ async fn timeout_read_exact(stream: &mut TokioTcpStream, len: usize) -> Vec<u8> 
     let mut buf = vec![0u8; len];
     timeout(Duration::from_secs(TIMEOUT_SECS), stream.read_exact(&mut buf))
         .await
-        .expect(&format!("Timeout: read_exact({len}) fehlgeschlagen"))
-        .expect(&format!("read_exact({len}) fehlgeschlagen"));
+        .unwrap_or_else(|_| panic!("Timeout: read_exact({len}) fehlgeschlagen"))
+        .unwrap_or_else(|_| panic!("read_exact({len}) fehlgeschlagen"));
     buf
 }
 
@@ -101,8 +99,8 @@ fn build_inter_server_auth_wire(hmac_key: &[u8]) -> Vec<u8> {
 async fn register_via_hmac(addr: SocketAddr, hmac_key: &[u8]) {
     let mut stream = timeout(Duration::from_secs(TIMEOUT_SECS), TokioTcpStream::connect(addr))
         .await
-        .expect(&format!("Timeout: Verbindung zu {addr} fehlgeschlagen"))
-        .expect(&format!("Verbindung zu {addr} fehlgeschlagen"));
+        .unwrap_or_else(|_| panic!("Timeout: Verbindung zu {addr} fehlgeschlagen"))
+        .unwrap_or_else(|_| panic!("Verbindung zu {addr} fehlgeschlagen"));
     let wire = build_inter_server_auth_wire(hmac_key);
     timeout(Duration::from_secs(TIMEOUT_SECS), stream.write_all(&wire))
         .await
@@ -116,8 +114,8 @@ async fn send_ch_enter(addr: SocketAddr, account_id: u32, auth_code: u32) -> (To
     eprintln!("[char-test] send_ch_enter connect -> {addr} (account_id={account_id}, auth_code={auth_code})");
     let mut stream = timeout(Duration::from_secs(TIMEOUT_SECS), TokioTcpStream::connect(addr))
         .await
-        .expect(&format!("Timeout: Verbindung zu Char-Server {addr} fehlgeschlagen"))
-        .expect(&format!("Verbindung zu Char-Server {addr} fehlgeschlagen"));
+        .unwrap_or_else(|_| panic!("Timeout: Verbindung zu Char-Server {addr} fehlgeschlagen"))
+        .unwrap_or_else(|_| panic!("Verbindung zu Char-Server {addr} fehlgeschlagen"));
     eprintln!("[char-test] send_ch_enter connected -> {addr}");
     let mut body = BytesMut::new();
     body.put_u8(0);

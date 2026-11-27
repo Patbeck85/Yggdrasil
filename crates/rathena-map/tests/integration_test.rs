@@ -1,8 +1,7 @@
 //! Integrationstest für rathena-map (realer TCP + MariaDB Flow Char->Map).
 //! Erfordert DATABASE_URL Umgebungsvariable (MariaDB auf Port 3306).
 //! Scheitert hart, wenn keine DB verfügbar ist (kein #[ignore], kein stiller Skip!).
-
-#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic, clippy::expect_fun_call)]
+#![allow(clippy::expect_fun_call)]
 
 use bytes::{BufMut, BytesMut};
 use hmac::{Hmac, Mac};
@@ -55,8 +54,8 @@ fn build_inter_server_auth_wire(hmac_key: &[u8]) -> Vec<u8> {
 async fn register_via_hmac(addr: SocketAddr, hmac_key: &[u8]) {
     let mut stream = timeout(Duration::from_secs(TIMEOUT_SECS), TokioTcpStream::connect(addr))
         .await
-        .expect(&format!("Timeout: Verbindung zu {addr} fehlgeschlagen"))
-        .expect(&format!("Verbindung zu {addr} fehlgeschlagen"));
+        .unwrap_or_else(|_| panic!("Timeout: Verbindung zu {addr} fehlgeschlagen"))
+        .unwrap_or_else(|_| panic!("Verbindung zu {addr} fehlgeschlagen"));
     let wire = build_inter_server_auth_wire(hmac_key);
     timeout(Duration::from_secs(TIMEOUT_SECS), stream.write_all(&wire))
         .await
@@ -334,8 +333,8 @@ async fn test_map_tcp_mariadb_integration() {
     // Connect TCP client to map server.
     let mut stream = timeout(Duration::from_secs(TIMEOUT_SECS), TokioTcpStream::connect(map_addr))
         .await
-        .expect(&format!("Timeout: Verbindung zu Map-Server {map_addr} fehlgeschlagen"))
-        .expect(&format!("Verbindung zu Map-Server {map_addr} fehlgeschlagen"));
+        .unwrap_or_else(|_| panic!("Timeout: Verbindung zu Map-Server {map_addr} fehlgeschlagen"))
+        .unwrap_or_else(|_| panic!("Verbindung zu Map-Server {map_addr} fehlgeschlagen"));
 
     let mut decoder = PacketDecoder::new();
     let _encoder = PacketEncoder::new();

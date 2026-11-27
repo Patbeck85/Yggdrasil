@@ -52,13 +52,14 @@ impl Default for AccountReg2Config {
     }
 }
 
+type AccountRegCache = parking_lot::RwLock<HashMap<u32, HashMap<String, (String, i32)>>>;
+
 /// Account register service for global ##var persistence
 pub struct AccountReg2Service {
     pool: ResilientPool,
     config: AccountReg2Config,
     // In-memory cache: account_id -> (key -> (value, index))
-    #[allow(clippy::type_complexity)]
-    cache: parking_lot::RwLock<HashMap<u32, HashMap<String, (String, i32)>>>,
+    cache: AccountRegCache,
 }
 
 impl AccountReg2Service {
@@ -112,7 +113,7 @@ impl AccountReg2Service {
         );
 
         let rows = sqlx::query(&sql)
-            .bind(account_id as i32)
+            .bind(account_id.cast_signed())
             .fetch_all(self.pool.pool())
             .await?;
 
@@ -148,7 +149,7 @@ impl AccountReg2Service {
         );
 
         sqlx::query(&sql)
-            .bind(account_id as i32)
+            .bind(account_id.cast_signed())
             .bind(key)
             .bind(value)
             .bind(index)
@@ -175,7 +176,7 @@ impl AccountReg2Service {
         );
 
         sqlx::query(&sql)
-            .bind(account_id as i32)
+            .bind(account_id.cast_signed())
             .bind(key)
             .bind(index)
             .execute(self.pool.pool())
@@ -198,7 +199,7 @@ impl AccountReg2Service {
         let sql = format!("DELETE FROM `{}` WHERE `account_id` = ?", self.config.table_name);
 
         sqlx::query(&sql)
-            .bind(account_id as i32)
+            .bind(account_id.cast_signed())
             .execute(self.pool.pool())
             .await?;
 
@@ -345,7 +346,7 @@ impl AccountReg2Ext for SqlAccountRepository {
         let sql = "INSERT INTO `account_reg2` (`account_id`, `key`, `value`, `index`) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)";
 
         sqlx::query(sql)
-            .bind(account_id as i32)
+            .bind(account_id.cast_signed())
             .bind(key)
             .bind(value)
             .bind(index)
@@ -359,7 +360,7 @@ impl AccountReg2Ext for SqlAccountRepository {
         let sql = "DELETE FROM `account_reg2` WHERE `account_id` = ? AND `key` = ? AND `index` = ?";
 
         sqlx::query(sql)
-            .bind(account_id as i32)
+            .bind(account_id.cast_signed())
             .bind(key)
             .bind(index)
             .execute(self.pool().pool())
@@ -371,7 +372,7 @@ impl AccountReg2Ext for SqlAccountRepository {
     async fn load_global_regs(&self, account_id: u32) -> Result<HashMap<String, (String, i32)>, sqlx::Error> {
         let rows =
             sqlx::query("SELECT `key`, `value`, `index` FROM `account_reg2` WHERE `account_id` = ? ORDER BY `index`")
-                .bind(account_id as i32)
+                .bind(account_id.cast_signed())
                 .fetch_all(self.pool().pool())
                 .await?;
 

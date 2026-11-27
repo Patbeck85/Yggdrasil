@@ -152,34 +152,37 @@ impl std::fmt::Debug for MapScriptHost {
     }
 }
 
+#[derive(Clone)]
+pub struct MapScriptHostParams {
+    pub world: Arc<WorldDirectory>,
+    pub character_repo: Option<Arc<rathena_db::CharacterRepository>>,
+    pub inventory_repo: Option<Arc<rathena_db::InventoryRepository>>,
+    pub db_pool: Option<Arc<ResilientPool>>,
+    pub player_manager: Option<Arc<PlayerManager>>,
+    pub regs: Option<Arc<RegsManager>>,
+    pub guild_controller: Option<Arc<GuildController>>,
+    pub party_controller: Option<Arc<PartyController>>,
+    pub instance_manager: Option<Arc<InstanceManager>>,
+    pub quest_controller: Option<Arc<QuestController>>,
+    pub encoder: Arc<PacketEncoder>,
+}
+
 impl MapScriptHost {
-    pub fn new(
-        world: Arc<WorldDirectory>,
-        character_repo: Option<Arc<rathena_db::CharacterRepository>>,
-        inventory_repo: Option<Arc<rathena_db::InventoryRepository>>,
-        db_pool: Option<Arc<ResilientPool>>,
-        player_manager: Option<Arc<PlayerManager>>,
-        regs: Option<Arc<RegsManager>>,
-        guild_controller: Option<Arc<GuildController>>,
-        party_controller: Option<Arc<PartyController>>,
-        instance_manager: Option<Arc<InstanceManager>>,
-        quest_controller: Option<Arc<QuestController>>,
-        encoder: Arc<PacketEncoder>,
-    ) -> Self {
+    pub fn new(params: MapScriptHostParams) -> Self {
         Self {
             attached_rid: 0,
-            world,
-            character_repo,
-            inventory_repo,
-            db_pool,
-            player_manager,
-            regs,
-            guild_controller,
-            party_controller,
-            instance_manager,
-            quest_controller,
+            world: params.world,
+            character_repo: params.character_repo,
+            inventory_repo: params.inventory_repo,
+            db_pool: params.db_pool,
+            player_manager: params.player_manager,
+            regs: params.regs,
+            guild_controller: params.guild_controller,
+            party_controller: params.party_controller,
+            instance_manager: params.instance_manager,
+            quest_controller: params.quest_controller,
             dialogs: Arc::new(NpcDialogBufferRegistry::new()),
-            encoder,
+            encoder: params.encoder,
             next_entity_id: AtomicU32::new(10_000),
             dyn_vars: Arc::new(Mutex::new(HashMap::new())),
         }
@@ -282,8 +285,8 @@ impl ScriptHost for MapScriptHost {
     fn request_sleep2(&mut self, ms: u32) -> ScriptHostResult<i32> {
         let wakeup = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| i64::try_from(d.as_millis()).unwrap_or(0).saturating_add(i64::from(ms)))
-            .unwrap_or(i64::from(ms));
+            .map(|d| d.as_millis().saturating_add(ms as u128))
+            .unwrap_or(u128::from(ms));
         Ok(i32::try_from(wakeup).unwrap_or(i32::MAX))
     }
 
@@ -410,9 +413,9 @@ impl ScriptHost for MapScriptHost {
                 sqlx::query(
                     "UPDATE `char` SET `hp` = LEAST(`hp` + ?, `max_hp`), `sp` = LEAST(`sp` + ?, `max_sp`) WHERE `char_id` = ?",
                 )
-                .bind(hp as i64)
-                .bind(sp as i64)
-                .bind(rid as i64)
+                .bind(i64::from(hp))
+                .bind(i64::from(sp))
+                .bind(i64::from(rid))
                 .execute(&db_pool.inner)
                 .await
                 .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
@@ -1229,9 +1232,14 @@ impl rathena_script::script_host::ScriptSqlBridge for MapScriptHost {
 // ============================================================================
 // Tests
 // ============================================================================
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod tests {
     use super::*;
     use rathena_script::script_host::SpawnMonsterParams;
@@ -1248,19 +1256,19 @@ mod tests {
             pvp: false,
             save_point: false,
         }));
-        MapScriptHost::new(
+        MapScriptHost::new(MapScriptHostParams {
             world,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            Arc::new(PacketEncoder::new()),
-        )
+            character_repo: None,
+            inventory_repo: None,
+            db_pool: None,
+            player_manager: None,
+            regs: None,
+            guild_controller: None,
+            party_controller: None,
+            instance_manager: None,
+            quest_controller: None,
+            encoder: Arc::new(PacketEncoder::new()),
+        })
     }
 
     #[test]

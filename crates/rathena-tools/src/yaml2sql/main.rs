@@ -219,8 +219,26 @@ fn count_sql_statements(sql: &str) -> usize {
         .count()
 }
 
+/// CLI entry point for yaml2sql.
+fn main() {
+    tracing_subscriber::fmt::init();
+    let args = Args::parse();
+    match run(args) {
+        Ok(result) => {
+            tracing::info!(
+                "Converted {} entries, {} statements",
+                result.entry_count,
+                result.statement_count
+            );
+        }
+        Err(e) => {
+            eprintln!("Error: {}", e);
+            std::process::exit(1);
+        }
+    }
+}
+
 #[cfg(test)]
-#[allow(clippy::all, clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -267,24 +285,5 @@ mod tests {
     fn test_count_sql_statements() {
         let sql = "INSERT INTO `t` (id) VALUES (1);\nINSERT INTO `t` (id) VALUES (2);\n-- comment\n";
         assert_eq!(count_sql_statements(sql), 2);
-    }
-}
-
-/// CLI entry point for yaml2sql.
-fn main() {
-    tracing_subscriber::fmt::init();
-    let args = Args::parse();
-    match run(args) {
-        Ok(result) => {
-            tracing::info!(
-                "Converted {} entries, {} statements",
-                result.entry_count,
-                result.statement_count
-            );
-        }
-        Err(e) => {
-            eprintln!("Error: {}", e);
-            std::process::exit(1);
-        }
     }
 }

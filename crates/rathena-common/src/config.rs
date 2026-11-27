@@ -339,7 +339,6 @@ impl ConfigLoader {
     }
 
     /// Baut die typisierte BattleConfig aus den gemergten Config-Werten.
-    #[allow(clippy::cast_possible_truncation)]
     fn build_battle_config(&mut self) -> Result<(), ConfigError> {
         let mut config = BattleConfig::default();
 
@@ -347,7 +346,8 @@ impl ConfigLoader {
         macro_rules! load_field {
             ($field:ident) => {
                 if let Some(ConfigValue::Int(v)) = self.values.get(stringify!($field)) {
-                    config.$field = *v as i32;
+                    config.$field = i32::try_from(*v)
+                        .map_err(|_| ConfigError::ValueOutOfRange(stringify!($field).to_string(), (*v).to_string()))?;
                 } else if let Some(ConfigValue::Bool(b)) = self.values.get(stringify!($field)) {
                     config.$field = if *b { 1 } else { 0 };
                 }
@@ -591,18 +591,17 @@ impl ConfigLoader {
 }
 
 #[cfg(test)]
-#[allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
 
-    fn make_temp_conf_dir() -> tempfile::TempDir {
-        tempfile::tempdir().unwrap_or_else(|_| panic!("TempDir erstellen fehlgeschlagen"))
+    fn make_temp_conf_dir() -> Result<tempfile::TempDir, std::io::Error> {
+        tempfile::tempdir()
     }
 
-    fn write_conf_file(dir: &tempfile::TempDir, filename: &str, content: &str) -> PathBuf {
+    fn write_conf_file(dir: &tempfile::TempDir, filename: &str, content: &str) -> Result<PathBuf, std::io::Error> {
         let path = dir.path().join(filename);
-        std::fs::write(&path, content).unwrap_or_else(|_| panic!("Schreiben fehlgeschlagen"));
-        path
+        std::fs::write(&path, content)?;
+        Ok(path)
     }
 
     #[test]
@@ -639,82 +638,83 @@ mod tests {
     }
 
     #[test]
-    fn load_single_conf_file() {
-        let dir = make_temp_conf_dir();
-        let path = write_conf_file(&dir, "test.conf", "max_aspd: 196\nbase_exp_rate: 100\n");
+    fn load_single_conf_file() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        let dir = make_temp_conf_dir()?;
+        let path = write_conf_file(&dir, "test.conf", "max_aspd: 196\nbase_exp_rate: 100\n")?;
 
         let mut loader = ConfigLoader::new(dir.path());
-        loader
-            .load_file(&path)
-            .unwrap_or_else(|_| panic!("Laden fehlgeschlagen"));
+        loader.load_file(&path)?;
 
         assert_eq!(loader.get_int("max_aspd"), Some(196));
         assert_eq!(loader.get_int("base_exp_rate"), Some(100));
+        Ok(())
     }
 
     #[test]
-    fn bool_as_int() {
-        let dir = make_temp_conf_dir();
-        let path = write_conf_file(&dir, "test.conf", "pet_rename: 1\n");
+    fn bool_as_int() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        let dir = make_temp_conf_dir()?;
+        let path = write_conf_file(&dir, "test.conf", "pet_rename: 1\n")?;
 
         let mut loader = ConfigLoader::new(dir.path());
-        loader
-            .load_file(&path)
-            .unwrap_or_else(|_| panic!("Laden fehlgeschlagen"));
+        loader.load_file(&path)?;
 
         assert_eq!(loader.get_int("pet_rename"), Some(1));
+        Ok(())
     }
 
     #[test]
-    fn import_overrides_main_config() {
-        let dir = make_temp_conf_dir();
+    fn import_overrides_main_config() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        let dir = make_temp_conf_dir()?;
 
         // Haupt-Config
-        write_conf_file(&dir, "battle.conf", "max_aspd: 150\nbase_exp_rate: 50\n");
+        write_conf_file(&dir, "battle.conf", "max_aspd: 150\nbase_exp_rate: 50\n")?;
 
         // Import-Config überschreibt
         let import_dir = dir.path().join("import");
-        std::fs::create_dir_all(&import_dir).unwrap_or_else(|_| panic!("Import-Verzeichnis erstellen"));
-        write_conf_file(&dir, "import/battle.conf", "max_aspd: 196\nbase_exp_rate: 100\n");
+        std::fs::create_dir_all(&import_dir)?;
+        write_conf_file(&dir, "import/battle.conf", "max_aspd: 196\nbase_exp_rate: 100\n")?;
         // Korrektur: die Datei muss im import/ Verzeichnis liegen, nicht im Root
         let _ = std::fs::remove_file(dir.path().join("import/battle.conf"));
-        write_conf_file(&dir, "import/battle.conf", "max_aspd: 196\nbase_exp_rate: 100\n");
+        write_conf_file(&dir, "import/battle.conf", "max_aspd: 196\nbase_exp_rate: 100\n")?;
 
         let mut loader = ConfigLoader::new(dir.path());
-        loader.load_all().unwrap_or_else(|_| panic!("Laden fehlgeschlagen"));
+        loader.load_all()?;
 
         // Import-Werte müssen gewinnen
         assert_eq!(loader.get_int("max_aspd"), Some(196));
         assert_eq!(loader.get_int("base_exp_rate"), Some(100));
         assert_eq!(loader.battle_config().max_aspd, 196);
         assert_eq!(loader.battle_config().base_exp_rate, 100);
+        Ok(())
     }
 
     #[test]
-    fn battle_config_from_yaml() {
-        let dir = make_temp_conf_dir();
+    fn battle_config_from_yaml() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        let dir = make_temp_conf_dir()?;
         let battle_dir = dir.path().join("battle");
-        std::fs::create_dir_all(&battle_dir).unwrap_or_else(|_| panic!("Battle-Verzeichnis erstellen"));
+        std::fs::create_dir_all(&battle_dir)?;
         write_conf_file(
             &dir,
             "battle/battle.conf",
             "max_aspd: 196\nmax_hp: 99999\nparty_hp_mode: 1\n",
-        );
+        )?;
 
         let mut loader = ConfigLoader::new(dir.path());
-        loader.load_all().unwrap_or_else(|_| panic!("Laden fehlgeschlagen"));
+        loader.load_all()?;
 
         let bc = loader.battle_config();
         assert_eq!(bc.max_aspd, 196);
         assert_eq!(bc.max_hp, 99999);
         assert_eq!(bc.party_hp_mode, 1);
+        Ok(())
     }
 
     #[test]
-    fn missing_file_returns_error() {
-        let dir = make_temp_conf_dir();
+    fn missing_file_returns_error() -> Result<(), std::io::Error> {
+        let dir = make_temp_conf_dir()?;
         let mut loader = ConfigLoader::new(dir.path());
         let result = loader.load_file(Path::new("nonexistent.conf"));
         assert!(result.is_err());
+        Ok(())
     }
 }

@@ -2,7 +2,6 @@
 //! Alle Skill-IDs entsprechen exakt `vendor/rathena-ref/db/re/skill_db.yml` (REGEL NULL).
 
 // level_val! ersetzt direktes Array-Indexing (vermeidet clippy::indexing_slicing)
-#[allow(unused_macros)]
 macro_rules! level_val {
     ($arr:expr, $level:expr) => {
         $arr.get($level as usize).copied().unwrap_or(0)
@@ -10,7 +9,7 @@ macro_rules! level_val {
 }
 
 use crate::{
-    battle_formula::DamageType,
+    battle_formula::{DamageCalcParams, DamageType},
     sc_data::ScType,
     skill_factory::{SkillInf, SkillNk},
     skills::behavior::*,
@@ -98,15 +97,17 @@ impl SkillBehavior for DkDragonicBreath {
             let dmg = ctx
                 .battle
                 .calc_physical_damage_with_traits(
-                    ctx.caster_atk,
-                    95,
-                    def,
-                    80,
-                    1,
-                    1,
-                    1.0,
-                    1.0,
-                    false,
+                    DamageCalcParams {
+                        attacker_atk: ctx.caster_atk,
+                        attacker_hit: 95,
+                        target_def: def,
+                        target_flee: 80,
+                        attacker_level: 1,
+                        target_level: 1,
+                        weapon_size_mod: 1.0,
+                        target_size_mod: 1.0,
+                        is_critical: false,
+                    },
                     &Default::default(),
                 )
                 .damage;
@@ -163,15 +164,17 @@ impl SkillBehavior for DkDragonicPierce {
             let dmg = ctx
                 .battle
                 .calc_physical_damage_with_traits(
-                    ctx.caster_atk,
-                    95,
-                    def,
-                    80,
-                    1,
-                    1,
-                    1.0,
-                    1.0,
-                    true,
+                    DamageCalcParams {
+                        attacker_atk: ctx.caster_atk,
+                        attacker_hit: 95,
+                        target_def: def,
+                        target_flee: 80,
+                        attacker_level: 1,
+                        target_level: 1,
+                        weapon_size_mod: 1.0,
+                        target_size_mod: 1.0,
+                        is_critical: true,
+                    },
                     &Default::default(),
                 )
                 .damage;
@@ -498,15 +501,17 @@ impl SkillBehavior for ShcImpactCrater {
             let dmg = ctx
                 .battle
                 .calc_physical_damage_with_traits(
-                    ctx.caster_atk,
-                    95,
-                    def,
-                    80,
-                    1,
-                    1,
-                    1.0,
-                    1.0,
-                    true,
+                    DamageCalcParams {
+                        attacker_atk: ctx.caster_atk,
+                        attacker_hit: 95,
+                        target_def: def,
+                        target_flee: 80,
+                        attacker_level: 1,
+                        target_level: 1,
+                        weapon_size_mod: 1.0,
+                        target_size_mod: 1.0,
+                        is_critical: true,
+                    },
                     &Default::default(),
                 )
                 .damage;
@@ -567,15 +572,17 @@ impl SkillBehavior for MtAxeStomp {
             let dmg = ctx
                 .battle
                 .calc_physical_damage_with_traits(
-                    ctx.caster_atk,
-                    95,
-                    def,
-                    80,
-                    1,
-                    1,
-                    1.0,
-                    1.0,
-                    false,
+                    DamageCalcParams {
+                        attacker_atk: ctx.caster_atk,
+                        attacker_hit: 95,
+                        target_def: def,
+                        target_flee: 80,
+                        attacker_level: 1,
+                        target_level: 1,
+                        weapon_size_mod: 1.0,
+                        target_size_mod: 1.0,
+                        is_critical: false,
+                    },
                     &Default::default(),
                 )
                 .damage;
@@ -632,15 +639,17 @@ impl SkillBehavior for MtEnergyCannonade {
             let dmg = ctx
                 .battle
                 .calc_physical_damage_with_traits(
-                    ctx.caster_atk,
-                    95,
-                    def,
-                    80,
-                    1,
-                    1,
-                    1.0,
-                    1.0,
-                    false,
+                    DamageCalcParams {
+                        attacker_atk: ctx.caster_atk,
+                        attacker_hit: 95,
+                        target_def: def,
+                        target_flee: 80,
+                        attacker_level: 1,
+                        target_level: 1,
+                        weapon_size_mod: 1.0,
+                        target_size_mod: 1.0,
+                        is_critical: false,
+                    },
                     &Default::default(),
                 )
                 .damage;
@@ -703,13 +712,18 @@ impl SkillBehavior for WhCalamityGale {
 // ============================================================================
 // Tests
 // ============================================================================
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod tests {
     use super::*;
     use crate::{BattleConfig, BattleFormula};
-    use rathena_common::EntityId;
+    use rathena_common::{EntityId, GridCoord};
 
     fn battle() -> &'static BattleFormula {
         Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))

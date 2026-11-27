@@ -191,7 +191,6 @@ fn heuristic(a: GridCoord, b: GridCoord) -> PathCost {
 }
 
 /// Get 4-directional neighbors within grid bounds
-#[allow(clippy::arithmetic_side_effects)]
 fn get_neighbors(coord: GridCoord, width: u16, height: u16) -> Vec<GridCoord> {
     let mut neighbors = Vec::with_capacity(4);
 
@@ -200,19 +199,31 @@ fn get_neighbors(coord: GridCoord, width: u16, height: u16) -> Vec<GridCoord> {
 
     // Up
     if y > 0 {
-        neighbors.push(GridCoord { x, y: y - 1 });
+        neighbors.push(GridCoord {
+            x,
+            y: y.saturating_sub(1),
+        });
     }
     // Down
     if y < height.saturating_sub(1) {
-        neighbors.push(GridCoord { x, y: y + 1 });
+        neighbors.push(GridCoord {
+            x,
+            y: y.saturating_add(1),
+        });
     }
     // Left
     if x > 0 {
-        neighbors.push(GridCoord { x: x - 1, y });
+        neighbors.push(GridCoord {
+            x: x.saturating_sub(1),
+            y,
+        });
     }
     // Right
     if x < width.saturating_sub(1) {
-        neighbors.push(GridCoord { x: x + 1, y });
+        neighbors.push(GridCoord {
+            x: x.saturating_add(1),
+            y,
+        });
     }
 
     neighbors
@@ -234,9 +245,14 @@ fn reconstruct_path(came_from: &HashMap<GridCoord, GridCoord>, start: GridCoord,
     path.reverse();
     path
 }
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod tests {
     use super::*;
 

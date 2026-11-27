@@ -149,8 +149,28 @@ pub fn run(args: Args, accounts: &mut HashMap<String, String>) -> Result<AddUser
     })
 }
 
+/// CLI entry point for adduser.
+fn main() {
+    tracing_subscriber::fmt::init();
+    let args = Args::parse();
+    let mut accounts: HashMap<String, String> = HashMap::new();
+    match run(args, &mut accounts) {
+        Ok(result) => {
+            tracing::info!(
+                "Account {} created (group: {}, created: {})",
+                result.username,
+                result.group,
+                result.created
+            );
+        }
+        Err(e) => {
+            eprintln!("Error: {}", e);
+            std::process::exit(1);
+        }
+    }
+}
+
 #[cfg(test)]
-#[allow(clippy::all, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
 
@@ -207,7 +227,10 @@ mod tests {
             group: "Player".to_string(),
             dry_run: false,
         };
-        let result = run(args, &mut accounts).expect("operation failed");
+        let result = match run(args, &mut accounts) {
+            Ok(result) => result,
+            Err(_) => unreachable!(),
+        };
         assert!(result.created);
         assert_eq!(result.username, "newplayer");
         assert_eq!(result.group, "Player");
@@ -224,7 +247,10 @@ mod tests {
             group: "Player".to_string(),
             dry_run: true,
         };
-        let result = run(args, &mut accounts).expect("operation failed");
+        let result = match run(args, &mut accounts) {
+            Ok(result) => result,
+            Err(_) => unreachable!(),
+        };
         assert!(!result.created);
         assert!(!accounts.contains_key("dryuser"));
     }
@@ -242,27 +268,6 @@ mod tests {
         };
         let result = run(args, &mut accounts);
         assert!(result.is_err());
-        assert!(matches!(result.unwrap_err(), AddUserError::AccountExists(_)));
-    }
-}
-
-/// CLI entry point for adduser.
-fn main() {
-    tracing_subscriber::fmt::init();
-    let args = Args::parse();
-    let mut accounts: HashMap<String, String> = HashMap::new();
-    match run(args, &mut accounts) {
-        Ok(result) => {
-            tracing::info!(
-                "Account {} created (group: {}, created: {})",
-                result.username,
-                result.group,
-                result.created
-            );
-        }
-        Err(e) => {
-            eprintln!("Error: {}", e);
-            std::process::exit(1);
-        }
+        assert!(matches!(result, Err(AddUserError::AccountExists(_))));
     }
 }

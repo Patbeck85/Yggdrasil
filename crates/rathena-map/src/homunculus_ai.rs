@@ -265,12 +265,16 @@ impl HomunculusController {
         debug!("Cleared all homunculi");
     }
 }
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::cast_possible_truncation)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod tests {
     use super::*;
-    use rathena_common::EntityId;
 
     fn test_hom() -> HomunculusData {
         HomunculusData::new(EntityId(1), 6001, "Lif".to_string())

@@ -76,7 +76,6 @@ impl RngSource {
 
     /// Generiert eine Zufallszahl im Intervall [min, max] (inklusiv).
     /// Entspricht rAthena `rnd_value(min, max)`.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     // Begründung: `range = max - min + 1 >= 1` und `offset < range`,
     // daher liegt `min + offset` in [min, max] ⊂ i32. Die i64-Zwischenrechnung
     // verhindert Overflow bei der Bereichsberechnung; der finale Cast ist
@@ -90,9 +89,9 @@ impl RngSource {
         let offset = guard.next_u64().rem_euclid(range_i64 as u64);
         // Two's-complement: min als u64 interpretiert, wrapping_add liefert das
         // korrekte Bit-Muster für das Ergebnis in [min, max].
-        let result_i64 = (min as i64).wrapping_add(offset.cast_signed());
+        let result_i64 = (min as i64).wrapping_add(offset as i64);
         debug_assert!(result_i64 >= min as i64 && result_i64 <= max as i64);
-        Ok(result_i64 as i32)
+        i32::try_from(result_i64).map_err(|_| RngError::InvalidRange { min, max })
     }
 
     /// Simuliert eine Chance basierend auf einer Wahrscheinlichkeit.
@@ -140,19 +139,16 @@ impl RngSource {
 mod tests {
     use super::*;
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn sint32_max_constant() {
         assert_eq!(SINT32_MAX, 2_147_483_647);
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn rnd_chance_base_constant() {
         assert_eq!(RND_CHANCE_BASE, 20_000);
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn rng_error_display() {
         let err = RngError::NotInitialized;
@@ -163,7 +159,6 @@ mod tests {
         assert!(err.to_string().contains("max=5"));
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn seeded_rng_is_deterministic() {
         let rng1 = RngSource::seeded(42);
@@ -173,13 +168,11 @@ mod tests {
         assert_eq!(rng1.rnd_value(100, 200), rng2.rnd_value(100, 200));
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn seeded_rng_different_seeds_different_values() {
         assert_ne!(RngSource::seeded(1).rnd(), RngSource::seeded(2).rnd());
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn rnd_value_in_range() {
         let rng = RngSource::seeded(123);
@@ -192,7 +185,6 @@ mod tests {
         }
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn rnd_value_min_equals_max() {
         let rng = RngSource::seeded(123);
@@ -203,7 +195,6 @@ mod tests {
         assert_eq!(val, 42);
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn rnd_value_negative_min() {
         // Bereich mit negativem Minimum muss funktionieren (Two's-Complement-Pfad).
@@ -217,7 +208,6 @@ mod tests {
         }
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn rnd_value_invalid_range() {
         let rng = RngSource::seeded(123);
@@ -225,7 +215,6 @@ mod tests {
         assert!(matches!(result, Err(RngError::InvalidRange { min: 20, max: 10 })));
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn rnd_chance_always_true_at_max() {
         let rng = RngSource::seeded(123);
@@ -234,7 +223,6 @@ mod tests {
         }
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn rnd_chance_never_true_at_zero() {
         let rng = RngSource::seeded(123);
@@ -243,7 +231,6 @@ mod tests {
         }
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn rnd_chance_invalid_base() {
         let rng = RngSource::seeded(123);
@@ -251,7 +238,6 @@ mod tests {
         assert!(matches!(result, Err(RngError::InvalidRange { .. })));
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn rnd_chance_official_in_range() {
         let rng = RngSource::seeded(123);
@@ -261,7 +247,6 @@ mod tests {
         }
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn rnd_vector_order_shuffles() {
         let rng = RngSource::seeded(999);
@@ -276,7 +261,6 @@ mod tests {
         assert_eq!(sorted, original);
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn rnd_vector_order_empty() {
         let rng = RngSource::seeded(999);
@@ -285,7 +269,6 @@ mod tests {
         assert!(vec.is_empty());
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn production_rng_creates() {
         let rng = RngSource::default();
@@ -293,7 +276,6 @@ mod tests {
         assert!(val >= 0);
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn production_rnd_value_in_range() {
         let rng = RngSource::default();

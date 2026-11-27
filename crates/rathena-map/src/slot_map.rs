@@ -140,9 +140,8 @@ impl EntitySlotMap {
         }
     }
 }
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, unused_imports)]
 mod tests {
     use super::*;
     use rathena_common::EntityId;

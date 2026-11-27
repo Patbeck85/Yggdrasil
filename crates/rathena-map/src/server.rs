@@ -2,7 +2,8 @@
 //! Verdrahtet WorldDirectory, SlotMap, MapActor und Char-Inter-Link.
 //! Zero unsafe_code, strict clippy, kein unwrap/expect/panic in Produktion.
 
-use crate::battle_formula::BattleFormula;
+use crate::battle_formula::{BattleFormula, DamageCalcParams};
+use crate::script_host_impl::MapScriptHostParams;
 use crate::skills::behavior::{
     CasterResources, ExecuteContext, ExecuteResult, RequirementContext, RequirementResult, SkillEffect,
 };
@@ -594,7 +595,7 @@ fn encode_say_dialog(encoder: &PacketEncoder, npc_id: i32, text: &str) -> Result
     let total_body_len = 2usize.saturating_add(4).saturating_add(text_bytes.len());
     let total_body_len_u16 = u16::try_from(total_body_len).unwrap_or(0);
     body.put_slice(&total_body_len_u16.to_le_bytes());
-    body.put_slice(&npc_id.cast_unsigned().to_le_bytes());
+    body.put_slice(&(npc_id.cast_unsigned()).to_le_bytes());
     body.extend_from_slice(text_bytes);
     encoder
         .encode_s2c(ZcSayDialogPacket::PACKET_ID, &body.freeze())
@@ -613,7 +614,7 @@ fn encode_wait_dialog(value: i32) -> Vec<u8> {
 fn encode_close_dialog(npc_id: i32) -> Vec<u8> {
     let mut wire = Vec::with_capacity(6);
     wire.extend_from_slice(&ZcCloseDialogPacket::PACKET_ID.to_le_bytes());
-    wire.extend_from_slice(&npc_id.cast_unsigned().to_le_bytes());
+    wire.extend_from_slice(&(npc_id.cast_unsigned()).to_le_bytes());
     wire
 }
 
@@ -625,7 +626,7 @@ fn encode_menu_list(encoder: &PacketEncoder, npc_id: i32, options: &[&str]) -> R
     let total_body_len = 2usize.saturating_add(4).saturating_add(text_bytes.len());
     let total_body_len_u16 = u16::try_from(total_body_len).unwrap_or(0);
     body.put_slice(&total_body_len_u16.to_le_bytes());
-    body.put_slice(&npc_id.cast_unsigned().to_le_bytes());
+    body.put_slice(&(npc_id.cast_unsigned()).to_le_bytes());
     body.extend_from_slice(text_bytes);
     encoder
         .encode_s2c(ZcMenuListPacket::PACKET_ID, &body.freeze())
@@ -675,13 +676,15 @@ fn run_npc_dialog(
                 if let Some((map_name, x, y)) = buffer.pending_warp {
                     let (new_map_id, warp_packet) = do_warp_player(
                         state,
-                        session.entity_id,
-                        session.char_id,
-                        session.map_id,
                         encoder,
-                        &map_name,
-                        x,
-                        y,
+                        WarpPlayerParams {
+                            entity_id: session.entity_id,
+                            char_id: session.char_id,
+                            current_map_id: session.map_id,
+                            map_name: map_name.clone(),
+                            x,
+                            y,
+                        },
                     )?;
                     session.map_id = new_map_id;
                     combined.extend_from_slice(&warp_packet);
@@ -773,19 +776,19 @@ async fn handle_cz_contact_npc(
     };
 
     // Create MapScriptHost for this session
-    let host = MapScriptHost::new(
-        Arc::clone(&state.world),
-        Some(Arc::clone(&state.character_repo)),
-        Some(Arc::clone(&state.inventory_repo)),
-        Some(Arc::clone(&state.db_pool)),
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        Arc::new(PacketEncoder::new()),
-    );
+    let host = MapScriptHost::new(MapScriptHostParams {
+        world: Arc::clone(&state.world),
+        character_repo: Some(Arc::clone(&state.character_repo)),
+        inventory_repo: Some(Arc::clone(&state.inventory_repo)),
+        db_pool: Some(Arc::clone(&state.db_pool)),
+        player_manager: None,
+        regs: None,
+        guild_controller: None,
+        party_controller: None,
+        instance_manager: None,
+        quest_controller: None,
+        encoder: Arc::new(PacketEncoder::new()),
+    });
     let mut host = host;
     host.attach_rid(sess.entity_id.0);
 
@@ -843,7 +846,7 @@ async fn handle_cz_choose_menu(
         .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
 
     if let Some(co) = sess.script_coroutine.as_mut() {
-        co.resume(Some(Value::Int(selection as i64)));
+        co.resume(Some(Value::Int(selection.cast_signed().into())));
     }
 
     run_npc_dialog(&state, sess, encoder)
@@ -933,17 +936,17 @@ async fn handle_cz_request_act(
 
     // Schaden berechnen (Spieler ATK 100 vs Mob DEF 10, vereinfacht)
     let battle = BattleFormula::default();
-    let dmg_result = battle.calc_physical_damage(
-        100,   // attacker_atk
-        50,    // attacker_hit
-        10,    // target_def
-        30,    // target_flee
-        50,    // attacker_level
-        1,     // target_level (Poring)
-        1.0,   // weapon_size_mod
-        1.0,   // target_size_mod
-        false, // not critical
-    );
+    let dmg_result = battle.calc_physical_damage(DamageCalcParams {
+        attacker_atk: 100,    // attacker_atk
+        attacker_hit: 50,     // attacker_hit
+        target_def: 10,       // target_def
+        target_flee: 30,      // target_flee
+        attacker_level: 50,   // attacker_level
+        target_level: 1,      // target_level (Poring)
+        weapon_size_mod: 1.0, // weapon_size_mod
+        target_size_mod: 1.0, // target_size_mod
+        is_critical: false,   // not critical
+    });
 
     let mut mob_died = false;
     let mob_id_for_exp = mob.mob_id;
@@ -952,7 +955,7 @@ async fn handle_cz_request_act(
         // Damage-Log eintragen (über die bereits gehaltene mutable Referenz)
         mob.damage_log.push_back(DamageLogEntry::new(
             sess.char_id.0,
-            damage as i64,
+            damage.cast_signed().into(),
             0,
             DamageLogFlag::Normal,
         ));
@@ -1017,7 +1020,7 @@ fn build_zc_notify_act_body(source_aid: EntityId, target_aid: EntityId, damage: 
     body.extend_from_slice(&0i32.to_le_bytes());
     body.extend_from_slice(&0i32.to_le_bytes());
     if hit {
-        body.extend_from_slice(&damage.cast_signed().to_le_bytes());
+        body.extend_from_slice(&(damage.cast_signed()).to_le_bytes());
     } else {
         body.extend_from_slice(&0i32.to_le_bytes());
     }
@@ -1064,7 +1067,9 @@ async fn handle_cz_use_skill(
 
     // Skill aus Registry holen
     let skill_registry = state.skill_registry.clone();
-    let behavior = skill_registry.get_behavior(rathena_db::static_db::skill_db::SkillId(skill_id as u32));
+    let behavior = skill_registry.get_behavior(rathena_db::static_db::skill_db::SkillId(
+        skill_id.cast_signed().try_into().unwrap_or(0),
+    ));
 
     let mut mob_died = false;
 
@@ -1123,7 +1128,7 @@ async fn handle_cz_use_skill(
                         mob.skill_state = MobSkillState::Berserk;
                         mob.damage_log.push_back(DamageLogEntry::new(
                             sess.char_id.0,
-                            *amount as i64,
+                            amount.cast_signed().into(),
                             0,
                             DamageLogFlag::Normal,
                         ));
@@ -1235,7 +1240,7 @@ fn build_zc_notify_skill_body(src_id: EntityId, target_id: EntityId, skill_id: u
     body.extend_from_slice(&0u32.to_le_bytes()); // attack_mt(4)
     body.extend_from_slice(&0u32.to_le_bytes()); // attacked_mt(4)
     body.extend_from_slice(&0i32.to_le_bytes()); // damage(4)
-    body.extend_from_slice(&level.cast_signed().to_le_bytes()); // level(2)
+    body.extend_from_slice(&(level.cast_signed()).to_le_bytes()); // level(2)
     body.extend_from_slice(&1i16.to_le_bytes()); // count(2)
     body.truncate(29);
     body
@@ -1271,7 +1276,9 @@ async fn handle_cz_use_skill_to_ground(
 
     // Skill aus Registry holen
     let skill_registry = state.skill_registry.clone();
-    let behavior = skill_registry.get_behavior(rathena_db::static_db::skill_db::SkillId(skill_id as u32));
+    let behavior = skill_registry.get_behavior(rathena_db::static_db::skill_db::SkillId(
+        skill_id.cast_signed().try_into().unwrap_or(0),
+    ));
 
     let Some(behavior) = behavior else {
         debug!("CZ_USE_SKILL_TOGROUND: Skill {} nicht in Registry", skill_id);
@@ -1387,7 +1394,7 @@ async fn grant_mob_exp(state: Arc<MapState>, char_id: CharId, mob_id: u32) -> Re
     query("UPDATE `char` SET base_exp = ?, job_exp = ? WHERE char_id = ?")
         .bind(new_base_exp.cast_signed())
         .bind(new_job_exp.cast_signed())
-        .bind(char_id.0 as i64)
+        .bind(i64::from(char_id.0))
         .execute(&state.db_pool.inner)
         .await
         .map_err(|e| MapError::Db(e.to_string()))?;
@@ -1447,16 +1454,28 @@ fn encoder_encode_s2c_fixed(packet_id: u16, body: &[u8]) -> Result<Vec<u8>, MapE
 /// Warps a player to a new map: aktualisiert die Actor-Position im MapState
 /// (WorldDirectory / SlotMap), persistiert die Position in der MariaDB `char`-Tabelle
 /// und kodiert ZC_NPCACK_MAPMOVE (0x0091) ueber den Encoder.
+pub struct WarpPlayerParams {
+    pub entity_id: EntityId,
+    pub char_id: CharId,
+    pub current_map_id: MapId,
+    pub map_name: String,
+    pub x: i32,
+    pub y: i32,
+}
+
 fn do_warp_player(
     state: &Arc<MapState>,
-    entity_id: EntityId,
-    char_id: CharId,
-    current_map_id: MapId,
     encoder: &PacketEncoder,
-    map_name: &str,
-    x: i32,
-    y: i32,
+    params: WarpPlayerParams,
 ) -> Result<(MapId, Vec<u8>), MapError> {
+    let WarpPlayerParams {
+        entity_id,
+        char_id,
+        current_map_id,
+        map_name,
+        x,
+        y,
+    } = params;
     let char_id_u64 = char_id.0 as u64;
     let new_pos = GridCoord::new(
         u16::try_from(x).map_err(|_| MapError::Packet("Warp-Koordinate X außerhalb des Bereichs".into()))?,
@@ -1698,17 +1717,17 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
 
                             // Mob-Angriff: Vereinfachte Schadenberechnung
                             let battle = BattleFormula::default();
-                            let dmg_result = battle.calc_physical_damage(
-                                20,    // mob_atk (Poring)
-                                10,    // mob_hit
-                                5,     // target_def
-                                10,    // target_flee
-                                1,     // mob_level
-                                50,    // target_level
-                                1.0,   // weapon_size_mod
-                                1.0,   // target_size_mod
-                                false, // not critical
-                            );
+                            let dmg_result = battle.calc_physical_damage(DamageCalcParams {
+                                attacker_atk: 20,    // mob_atk (Poring)
+                                attacker_hit: 10,    // mob_hit
+                                target_def: 5,     // target_def
+                                target_flee: 10,    // target_flee
+                                attacker_level: 1,     // mob_level
+                                target_level: 50,    // target_level
+                                weapon_size_mod: 1.0,   // weapon_size_mod
+                                target_size_mod: 1.0,   // target_size_mod
+                                is_critical: false, // not critical
+                            });
 
                             if !dmg_result.miss && dmg_result.damage > 0 {
                                 debug!("Mob-AI: Mob {} greift {} an, {} Schaden", entity_id.0, target_id.0, dmg_result.damage);
@@ -1750,7 +1769,13 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
 
 // Unit tests for the map server logic (no DB required).
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod tests {
     use super::*;
 

@@ -2,6 +2,7 @@
 //! Alle Skill-IDs entsprechen `vendor/rathena-ref/db/{pre-re,re}/skill_db.yml`
 //! (REGEL NULL: keine erfundenen IDs).
 
+use crate::battle_formula::DamageCalcParams;
 use crate::{
     skill_factory::{SkillInf, SkillNk},
     skills::archetypes::GroundAreaSkill,
@@ -62,7 +63,17 @@ impl SkillBehavior for MoTripleAttack {
         for &(target, def, _mdef) in ctx.targets {
             let dmg = ctx
                 .battle
-                .calc_physical_damage(ctx.caster_atk, 95, def, 80, 1, 1, 1.0, 1.0, false)
+                .calc_physical_damage(DamageCalcParams {
+                    attacker_atk: ctx.caster_atk,
+                    attacker_hit: 95,
+                    target_def: def,
+                    target_flee: 80,
+                    attacker_level: 1,
+                    target_level: 1,
+                    weapon_size_mod: 1.0,
+                    target_size_mod: 1.0,
+                    is_critical: false,
+                })
                 .damage
                 .saturating_mul(power)
                 .saturating_div(100);
@@ -129,7 +140,17 @@ impl SkillBehavior for MoExtremityFist {
         for &(target, def, _mdef) in ctx.targets {
             let dmg = ctx
                 .battle
-                .calc_physical_damage(ctx.caster_atk, 95, def, 80, 1, 1, 1.0, 1.0, false)
+                .calc_physical_damage(DamageCalcParams {
+                    attacker_atk: ctx.caster_atk,
+                    attacker_hit: 95,
+                    target_def: def,
+                    target_flee: 80,
+                    attacker_level: 1,
+                    target_level: 1,
+                    weapon_size_mod: 1.0,
+                    target_size_mod: 1.0,
+                    is_critical: false,
+                })
                 .damage
                 .saturating_mul(power)
                 .saturating_div(100);
@@ -193,7 +214,17 @@ impl SkillBehavior for MoComboFinish {
         for &(target, def, _mdef) in ctx.targets {
             let dmg = ctx
                 .battle
-                .calc_physical_damage(ctx.caster_atk, 95, def, 80, 1, 1, 1.0, 1.0, false)
+                .calc_physical_damage(DamageCalcParams {
+                    attacker_atk: ctx.caster_atk,
+                    attacker_hit: 95,
+                    target_def: def,
+                    target_flee: 80,
+                    attacker_level: 1,
+                    target_level: 1,
+                    weapon_size_mod: 1.0,
+                    target_size_mod: 1.0,
+                    is_critical: false,
+                })
                 .damage
                 .saturating_mul(power)
                 .saturating_div(100);
@@ -243,13 +274,17 @@ impl SkillBehavior for MoSteelBody {
         }
     }
     fn on_execute(&self, level: u16, _ctx: &ExecuteContext<'_>) -> ExecuteResult {
-        let duration = 600000u32.saturating_add(level as u32 * 60000);
+        let duration = 600000u32.saturating_add(
+            ((level.cast_signed() as i32).saturating_mul(60000i32))
+                .try_into()
+                .unwrap_or(0),
+        );
         ExecuteResult::Success {
             effects: vec![SkillEffect::SelfBuff {
                 sc_type: ScType::Custom(268), // Steel Body
                 level,
                 duration_ms: duration,
-                value: level as i32,
+                value: <i16 as std::convert::Into<i32>>::into(level.cast_signed()),
             }],
         }
     }
@@ -290,13 +325,17 @@ impl SkillBehavior for MoCallSpirits {
         }
     }
     fn on_execute(&self, level: u16, _ctx: &ExecuteContext<'_>) -> ExecuteResult {
-        let duration = 300000u32.saturating_add(level as u32 * 60000);
+        let duration = 300000u32.saturating_add(
+            ((level.cast_signed() as i32).saturating_mul(60000i32))
+                .try_into()
+                .unwrap_or(0),
+        );
         ExecuteResult::Success {
             effects: vec![SkillEffect::SelfBuff {
                 sc_type: ScType::Custom(261), // Call Spirits
                 level,
                 duration_ms: duration,
-                value: level as i32,
+                value: <i16 as std::convert::Into<i32>>::into(level.cast_signed()),
             }],
         }
     }
@@ -337,13 +376,17 @@ impl SkillBehavior for MoBladeStop {
         }
     }
     fn on_execute(&self, level: u16, _ctx: &ExecuteContext<'_>) -> ExecuteResult {
-        let duration = 300000u32.saturating_add(level as u32 * 60000);
+        let duration = 300000u32.saturating_add(
+            ((level.cast_signed() as i32).saturating_mul(60000i32))
+                .try_into()
+                .unwrap_or(0),
+        );
         ExecuteResult::Success {
             effects: vec![SkillEffect::SelfBuff {
                 sc_type: ScType::Custom(269), // Blade Stop
                 level,
                 duration_ms: duration,
-                value: level as i32,
+                value: <i16 as std::convert::Into<i32>>::into(level.cast_signed()),
             }],
         }
     }
@@ -432,13 +475,18 @@ impl SkillBehavior for MoAbsorbSpirits {
         }
     }
 }
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod tests {
     use super::*;
     use crate::{BattleConfig, BattleFormula};
-    use rathena_common::EntityId;
+    use rathena_common::{EntityId, GridCoord};
 
     fn battle() -> &'static BattleFormula {
         Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))
@@ -596,9 +644,14 @@ pub const MO_BODYRELOCATION: GroundAreaSkill = GroundAreaSkill {
     radius_cells: 1,
     tick_damage: [0; 13],
 };
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod mo_bodyrelocation_tests {
     use super::*;
     use crate::{BattleConfig, BattleFormula};

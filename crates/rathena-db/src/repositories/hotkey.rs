@@ -51,10 +51,10 @@ impl HotkeyRepository {
             "#,
         )
         .bind(hotkey.char_id.cast_signed())
-        .bind(hotkey.hotkey as i64)
+        .bind(i64::from(hotkey.hotkey))
         .bind(hotkey.itemskill_id.cast_signed())
-        .bind(hotkey.type_ as i64)
-        .bind(hotkey.skill_lvl as i64)
+        .bind(i64::from(hotkey.type_))
+        .bind(i64::from(hotkey.skill_lvl))
         .execute(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -68,7 +68,7 @@ impl HotkeyRepository {
             "SELECT `char_id`, `hotkey`, `itemskill_id`, `type` as `type_`, `skill_lvl` FROM `hotkey` WHERE `char_id` = ? AND `hotkey` = ?",
         )
         .bind(char_id.cast_signed())
-        .bind(hotkey as i64)
+        .bind(i64::from(hotkey))
         .fetch_optional(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -93,7 +93,7 @@ impl HotkeyRepository {
     pub async fn delete(&self, char_id: u64, hotkey: u8) -> DbResult<bool> {
         let result = query("DELETE FROM `hotkey` WHERE `char_id` = ? AND `hotkey` = ?")
             .bind(char_id.cast_signed())
-            .bind(hotkey as i64)
+            .bind(i64::from(hotkey))
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -116,9 +116,9 @@ impl HotkeyRepository {
     pub async fn update_skill(&self, char_id: u64, hotkey: u8, itemskill_id: u32, type_: u8) -> DbResult<bool> {
         let result = query("UPDATE `hotkey` SET `itemskill_id` = ?, `type` = ? WHERE `char_id` = ? AND `hotkey` = ?")
             .bind(itemskill_id.cast_signed())
-            .bind(type_ as i64)
+            .bind(i64::from(type_))
             .bind(char_id.cast_signed())
-            .bind(hotkey as i64)
+            .bind(i64::from(hotkey))
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;
@@ -129,9 +129,9 @@ impl HotkeyRepository {
     /// Updates a hotkey's skill_lvl.
     pub async fn update_item(&self, char_id: u64, hotkey: u8, skill_lvl: u32) -> DbResult<bool> {
         let result = query("UPDATE `hotkey` SET `skill_lvl` = ? WHERE `char_id` = ? AND `hotkey` = ?")
-            .bind(skill_lvl as i64)
+            .bind(i64::from(skill_lvl))
             .bind(char_id.cast_signed())
-            .bind(hotkey as i64)
+            .bind(i64::from(hotkey))
             .execute(&self.pool.inner)
             .await
             .map_err(|e| DbError::Query(e.to_string()))?;

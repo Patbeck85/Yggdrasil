@@ -97,14 +97,12 @@ pub fn spawn_signal_handler(coordinator: &ShutdownCoordinator) {
 mod tests {
     use super::*;
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn shutdown_coordinator_default_not_shutting_down() {
         let coordinator = ShutdownCoordinator::new();
         assert!(!coordinator.is_shutting_down());
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn shutdown_coordinator_trigger_sets_shutting_down() {
         let coordinator = ShutdownCoordinator::new();
@@ -112,7 +110,6 @@ mod tests {
         assert!(coordinator.is_shutting_down());
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn shutdown_coordinator_trigger_twice_returns_error() {
         let coordinator = ShutdownCoordinator::new();
@@ -120,7 +117,6 @@ mod tests {
         assert!(matches!(coordinator.trigger(), Err(ShutdownError::AlreadyShuttingDown)));
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn shutdown_coordinator_subscribe_receives_signal() {
         let coordinator = ShutdownCoordinator::new();
@@ -131,7 +127,6 @@ mod tests {
         assert!(matches!(coordinator.trigger(), Err(ShutdownError::AlreadyShuttingDown)));
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn shutdown_coordinator_clone_works() {
         let coordinator = ShutdownCoordinator::new();

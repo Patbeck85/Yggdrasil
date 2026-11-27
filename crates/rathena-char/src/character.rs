@@ -1,14 +1,5 @@
 //! Character database operations (CRUD) for char server.
 //! Handles char select, create, delete, rename operations.
-
-#![allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_possible_wrap,
-    clippy::cast_sign_loss,
-    clippy::unnecessary_cast,
-    clippy::arithmetic_side_effects
-)]
-
 use crate::{CharResult, CharacterDbModel};
 use rathena_db::ResilientPool;
 use sqlx::Row;
@@ -28,7 +19,7 @@ impl CharacterRepository {
     /// Load all characters for an account (char select)
     pub async fn select_characters(&self, account_id: u32) -> CharResult<Vec<CharacterDbModel>> {
         let rows = sqlx::query("SELECT * FROM `char` WHERE `account_id` = ? ORDER BY `char_num` ASC")
-            .bind(account_id as i32)
+            .bind(account_id)
             .fetch_all(self.pool.pool())
             .await?;
 
@@ -39,71 +30,71 @@ impl CharacterRepository {
                 account_id: row.try_get("account_id")?,
                 char_num: row.try_get("char_num")?,
                 name: row.try_get("name")?,
-                class: row.try_get::<i32, _>("class")? as i16,
-                base_level: row.try_get::<i32, _>("base_level")? as i16,
-                job_level: row.try_get::<i32, _>("job_level")? as i16,
+                class: i16::try_from(row.try_get::<i32, _>("class")?).unwrap_or(0),
+                base_level: i16::try_from(row.try_get::<i32, _>("base_level")?).unwrap_or(0),
+                job_level: i16::try_from(row.try_get::<i32, _>("job_level")?).unwrap_or(0),
                 base_exp: row.try_get("base_exp")?,
                 job_exp: row.try_get("job_exp")?,
-                zeny: row.try_get::<i64, _>("zeny")? as i32,
+                zeny: i32::try_from(row.try_get::<i64, _>("zeny")?).unwrap_or(0),
                 hp: row.try_get::<i64, _>("hp")?,
                 max_hp: row.try_get::<i64, _>("max_hp")?,
                 sp: row.try_get::<i64, _>("sp")?,
                 max_sp: row.try_get::<i64, _>("max_sp")?,
-                stat_point: row.try_get::<i32, _>("status_point")? as u16,
-                skill_point: row.try_get::<i32, _>("skill_point")? as u16,
-                str: row.try_get::<i32, _>("str")? as u8,
-                agi: row.try_get::<i32, _>("agi")? as u8,
-                vit: row.try_get::<i32, _>("vit")? as u8,
-                int: row.try_get::<i32, _>("int")? as u8,
-                dex: row.try_get::<i32, _>("dex")? as u8,
-                luk: row.try_get::<i32, _>("luk")? as u8,
-                range: row.try_get::<i32, _>("range")? as u16,
-                weapon: row.try_get::<i32, _>("weapon")? as i16,
-                shield: row.try_get::<i32, _>("shield")? as i16,
-                head_top: row.try_get::<i32, _>("head_top")? as i16,
-                head_mid: row.try_get::<i32, _>("head_mid")? as i16,
-                head_bottom: row.try_get::<i32, _>("head_bottom")? as i16,
-                hair: row.try_get::<i32, _>("hair")? as i16,
-                hair_color: row.try_get::<i32, _>("hair_color")? as u16,
-                clothes_color: row.try_get::<i32, _>("clothes_color")? as u16,
-                body_style: row.try_get::<i32, _>("body_style")? as u16,
+                stat_point: u16::try_from(row.try_get::<i32, _>("status_point").unwrap_or(0)).unwrap_or(0),
+                skill_point: u16::try_from(row.try_get::<i32, _>("skill_point").unwrap_or(0)).unwrap_or(0),
+                str: u8::try_from(row.try_get::<i32, _>("str")?).unwrap_or(0),
+                agi: u8::try_from(row.try_get::<i32, _>("agi")?).unwrap_or(0),
+                vit: u8::try_from(row.try_get::<i32, _>("vit")?).unwrap_or(0),
+                int: u8::try_from(row.try_get::<i32, _>("int")?).unwrap_or(0),
+                dex: u8::try_from(row.try_get::<i32, _>("dex")?).unwrap_or(0),
+                luk: u8::try_from(row.try_get::<i32, _>("luk")?).unwrap_or(0),
+                range: u16::try_from(row.try_get::<i32, _>("range").unwrap_or(0)).unwrap_or(0),
+                weapon: i16::try_from(row.try_get::<i32, _>("weapon")?).unwrap_or(0),
+                shield: i16::try_from(row.try_get::<i32, _>("shield")?).unwrap_or(0),
+                head_top: i16::try_from(row.try_get::<i32, _>("head_top")?).unwrap_or(0),
+                head_mid: i16::try_from(row.try_get::<i32, _>("head_mid")?).unwrap_or(0),
+                head_bottom: i16::try_from(row.try_get::<i32, _>("head_bottom")?).unwrap_or(0),
+                hair: i16::try_from(row.try_get::<i32, _>("hair")?).unwrap_or(0),
+                hair_color: u16::try_from(row.try_get::<i32, _>("hair_color").unwrap_or(0)).unwrap_or(0),
+                clothes_color: u16::try_from(row.try_get::<i32, _>("clothes_color").unwrap_or(0)).unwrap_or(0),
+                body_style: u16::try_from(row.try_get::<i32, _>("body_style").unwrap_or(0)).unwrap_or(0),
                 karma: row.try_get("karma")?,
                 manner: row.try_get("manner")?,
-                party_id: row.try_get::<i32, _>("party_id")? as u32,
-                guild_id: row.try_get::<i32, _>("guild_id")? as u32,
-                pet_id: row.try_get::<i32, _>("pet_id")? as u32,
-                homun_id: row.try_get::<i32, _>("homun_id")? as u32,
-                elemental_id: row.try_get::<i32, _>("elemental_id")? as u32,
+                party_id: u32::try_from(row.try_get::<i32, _>("party_id")?).unwrap_or(0),
+                guild_id: u32::try_from(row.try_get::<i32, _>("guild_id")?).unwrap_or(0),
+                pet_id: u32::try_from(row.try_get::<i32, _>("pet_id")?).unwrap_or(0),
+                homun_id: u32::try_from(row.try_get::<i32, _>("homun_id")?).unwrap_or(0),
+                elemental_id: u32::try_from(row.try_get::<i32, _>("elemental_id")?).unwrap_or(0),
                 map: row.try_get("last_map")?,
                 x: row.try_get::<i32, _>("last_x")?,
                 y: row.try_get::<i32, _>("last_y")?,
                 delete_date: row.try_get::<Option<i64>, _>("delete_date")?.unwrap_or(0),
-                clan_id: row.try_get::<i32, _>("clan_id")? as u32,
-                title: row.try_get::<i32, _>("title")? as u16,
-                restore_point: row.try_get::<i32, _>("restore_point")? as u8,
-                online: row.try_get::<i32, _>("online")? as u32,
-                slot_change: row.try_get::<i32, _>("slot_change")? as u32,
-                rename_count: row.try_get::<i32, _>("rename")? as u32,
-                partner_id: row.try_get::<i64, _>("partner_id")? as u32,
-                father: row.try_get::<i64, _>("father")? as u32,
-                mother: row.try_get::<i64, _>("mother")? as u32,
-                child: row.try_get::<i64, _>("child")? as u32,
+                clan_id: u32::try_from(row.try_get::<i32, _>("clan_id")?).unwrap_or(0),
+                title: u16::try_from(row.try_get::<i32, _>("title").unwrap_or(0)).unwrap_or(0),
+                restore_point: u8::try_from(row.try_get::<i32, _>("restore_point")?).unwrap_or(0),
+                online: u32::try_from(row.try_get::<i32, _>("online")?).unwrap_or(0),
+                slot_change: u32::try_from(row.try_get::<i32, _>("slot_change")?).unwrap_or(0),
+                rename_count: u32::try_from(row.try_get::<i32, _>("rename")?).unwrap_or(0),
+                partner_id: u32::try_from(row.try_get::<i64, _>("partner_id")?).unwrap_or(0),
+                father: u32::try_from(row.try_get::<i64, _>("father")?).unwrap_or(0),
+                mother: u32::try_from(row.try_get::<i64, _>("mother")?).unwrap_or(0),
+                child: u32::try_from(row.try_get::<i64, _>("child")?).unwrap_or(0),
                 fame: row.try_get("fame")?,
-                renown: row.try_get::<i32, _>("renown")? as u32,
-                rename_flag: row.try_get::<i32, _>("rename_flag")? as u32,
-                body: row.try_get::<i32, _>("body")? as u16,
-                head_palette: row.try_get::<i32, _>("head_palette")? as u16,
-                accessory: row.try_get::<i32, _>("accessory")? as u16,
-                accessory2: row.try_get::<i32, _>("accessory2")? as u16,
-                accessory3: row.try_get::<i32, _>("accessory3")? as u16,
-                sex: row.try_get::<i32, _>("sex")? as u8,
-                unlockable: row.try_get::<i32, _>("unlockable")? as u32,
-                equip_win: row.try_get::<i32, _>("equip_win")? as u32,
-                equip_loss: row.try_get::<i32, _>("equip_loss")? as u32,
-                draw: row.try_get::<i32, _>("draw")? as u32,
-                kills: row.try_get::<i32, _>("kills")? as u32,
-                deaths: row.try_get::<i32, _>("deaths")? as u32,
-                uniqueitem: row.try_get::<i32, _>("uniqueitem")? as u32,
+                renown: u32::try_from(row.try_get::<i32, _>("renown")?).unwrap_or(0),
+                rename_flag: u32::try_from(row.try_get::<i32, _>("rename_flag")?).unwrap_or(0),
+                body: u16::try_from(row.try_get::<i32, _>("body").unwrap_or(0)).unwrap_or(0),
+                head_palette: u16::try_from(row.try_get::<i32, _>("head_palette").unwrap_or(0)).unwrap_or(0),
+                accessory: u16::try_from(row.try_get::<i32, _>("accessory").unwrap_or(0)).unwrap_or(0),
+                accessory2: u16::try_from(row.try_get::<i32, _>("accessory2").unwrap_or(0)).unwrap_or(0),
+                accessory3: u16::try_from(row.try_get::<i32, _>("accessory3").unwrap_or(0)).unwrap_or(0),
+                sex: u8::try_from(row.try_get::<i32, _>("sex")?).unwrap_or(0),
+                unlockable: u32::try_from(row.try_get::<i32, _>("unlockable")?).unwrap_or(0),
+                equip_win: u32::try_from(row.try_get::<i32, _>("equip_win")?).unwrap_or(0),
+                equip_loss: u32::try_from(row.try_get::<i32, _>("equip_loss")?).unwrap_or(0),
+                draw: u32::try_from(row.try_get::<i32, _>("draw")?).unwrap_or(0),
+                kills: u32::try_from(row.try_get::<i32, _>("kills")?).unwrap_or(0),
+                deaths: u32::try_from(row.try_get::<i32, _>("deaths")?).unwrap_or(0),
+                uniqueitem: u32::try_from(row.try_get::<i32, _>("uniqueitem")?).unwrap_or(0),
                 create_date: row.try_get::<Option<i64>, _>("create_date")?.unwrap_or(0),
                 delete_request_date: row.try_get::<Option<i64>, _>("delete_request_date")?.unwrap_or(0),
             });
@@ -116,7 +107,7 @@ impl CharacterRepository {
     /// Load a single character by gid
     pub async fn select_character(&self, char_id: u32) -> CharResult<Option<CharacterDbModel>> {
         let row = sqlx::query("SELECT * FROM `char` WHERE `char_id` = ?")
-            .bind(char_id as i64)
+            .bind(char_id)
             .fetch_optional(self.pool.pool())
             .await?;
 
@@ -158,15 +149,15 @@ impl CharacterRepository {
              VALUES (?, ?, ?, ?, 1, 1, 10, 10, 10, 10, 10, 10, 50, 50, 10, 10, 'prontera', 'prontera', 'prontera', \
              153, 191, 153, 191, ?, 0, 0, 0, 0, 0, 0, 0, 0, 0, NOW())",
         )
-        .bind(account_id as i32)
-        .bind(char_num as i32)
+        .bind(account_id)
+        .bind(char_num)
         .bind(name)
-        .bind(class as i32)
-        .bind(sex as i32)
+        .bind(class)
+        .bind(sex)
         .execute(self.pool.pool())
         .await?;
 
-        let char_id = result.last_insert_id() as u32;
+        let char_id = u32::try_from(result.last_insert_id()).unwrap_or(0);
 
         info!(
             "Created character: gid={}, name={}, class={}, sex={}, account_id={}",
@@ -193,14 +184,15 @@ impl CharacterRepository {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_err(|e| crate::CharError::Packet(format!("Time error: {}", e)))?;
-        let delete_date =
-            now.as_secs()
-                .checked_add(7 * 24 * 60 * 60)
-                .ok_or_else(|| crate::CharError::Packet("Timestamp overflow".to_string()))? as i64;
+        let delete_date = now
+            .as_secs()
+            .checked_add(7 * 24 * 60 * 60)
+            .ok_or_else(|| crate::CharError::Packet("Timestamp overflow".to_string()))?
+            .cast_signed();
 
         sqlx::query("UPDATE `char` SET `delete_date` = ? WHERE `char_id` = ?")
             .bind(delete_date)
-            .bind(char_id as i64)
+            .bind(char_id)
             .execute(self.pool.pool())
             .await?;
 
@@ -214,7 +206,7 @@ impl CharacterRepository {
     /// Cancel character deletion (restore)
     pub async fn restore_character(&self, char_id: u32) -> CharResult<()> {
         sqlx::query("UPDATE `char` SET `delete_date` = 0 WHERE `char_id` = ?")
-            .bind(char_id as i64)
+            .bind(char_id)
             .execute(self.pool.pool())
             .await?;
 
@@ -232,7 +224,7 @@ impl CharacterRepository {
         // Increment rename count
         sqlx::query("UPDATE `char` SET `name` = ?, `rename` = `rename` + 1 WHERE `char_id` = ?")
             .bind(new_name)
-            .bind(char_id as i64)
+            .bind(char_id)
             .execute(self.pool.pool())
             .await?;
 
@@ -244,21 +236,21 @@ impl CharacterRepository {
     pub async fn count_characters(&self, account_id: u32) -> CharResult<u32> {
         let count: Option<(i32,)> =
             sqlx::query_as("SELECT COUNT(*) as count FROM `char` WHERE `account_id` = ? AND `delete_date` = 0")
-                .bind(account_id as i32)
+                .bind(account_id)
                 .fetch_optional(self.pool.pool())
                 .await?;
 
-        Ok(count.map_or(0, |c| c.0 as u32))
+        Ok(count.map_or(0, |c| u32::try_from(c.0).unwrap_or(0)))
     }
 
     /// Get available character slots considering VIP
     pub async fn available_slots(&self, account_id: u32, vip_slots: u8) -> CharResult<u8> {
         let count = self.count_characters(account_id).await?;
         let total_slots = vip_slots;
-        if count >= total_slots as u32 {
+        if count >= u32::from(total_slots) {
             Ok(0)
         } else {
-            Ok(total_slots.saturating_sub(count as u8))
+            Ok(total_slots.saturating_sub(u8::try_from(count).unwrap_or(0)))
         }
     }
 
@@ -266,74 +258,74 @@ impl CharacterRepository {
     fn row_to_character(&self, row: &sqlx::mysql::MySqlRow) -> CharResult<CharacterDbModel> {
         Ok(CharacterDbModel {
             char_id: row.try_get("char_id")?,
-            account_id: row.try_get::<i32, _>("account_id")? as u32,
+            account_id: u32::try_from(row.try_get::<i32, _>("account_id")?).unwrap_or(0),
             char_num: row.try_get("char_num")?,
             name: row.try_get("name")?,
-            class: row.try_get::<i32, _>("class")? as i16,
-            base_level: row.try_get::<i32, _>("base_level")? as i16,
-            job_level: row.try_get::<i32, _>("job_level")? as i16,
+            class: i16::try_from(row.try_get::<i32, _>("class")?).unwrap_or(0),
+            base_level: i16::try_from(row.try_get::<i32, _>("base_level")?).unwrap_or(0),
+            job_level: i16::try_from(row.try_get::<i32, _>("job_level")?).unwrap_or(0),
             base_exp: row.try_get("base_exp")?,
             job_exp: row.try_get("job_exp")?,
-            zeny: row.try_get::<i64, _>("zeny")? as i32,
+            zeny: i32::try_from(row.try_get::<i64, _>("zeny")?).unwrap_or(0),
             hp: row.try_get::<i64, _>("hp")?,
             max_hp: row.try_get::<i64, _>("max_hp")?,
             sp: row.try_get::<i64, _>("sp")?,
             max_sp: row.try_get::<i64, _>("max_sp")?,
-            stat_point: row.try_get::<i32, _>("status_point")? as u16,
-            skill_point: row.try_get::<i32, _>("skill_point")? as u16,
-            str: row.try_get::<i32, _>("str")? as u8,
-            agi: row.try_get::<i32, _>("agi")? as u8,
-            vit: row.try_get::<i32, _>("vit")? as u8,
-            int: row.try_get::<i32, _>("int")? as u8,
-            dex: row.try_get::<i32, _>("dex")? as u8,
-            luk: row.try_get::<i32, _>("luk")? as u8,
-            range: row.try_get::<i32, _>("range")? as u16,
-            weapon: row.try_get::<i32, _>("weapon")? as i16,
-            shield: row.try_get::<i32, _>("shield")? as i16,
-            head_top: row.try_get::<i32, _>("head_top")? as i16,
-            head_mid: row.try_get::<i32, _>("head_mid")? as i16,
-            head_bottom: row.try_get::<i32, _>("head_bottom")? as i16,
-            hair: row.try_get::<i32, _>("hair")? as i16,
-            hair_color: row.try_get::<i32, _>("hair_color")? as u16,
-            clothes_color: row.try_get::<i32, _>("clothes_color")? as u16,
-            body_style: row.try_get::<i32, _>("body_style")? as u16,
+            stat_point: u16::try_from(row.try_get::<i32, _>("status_point").unwrap_or(0)).unwrap_or(0),
+            skill_point: u16::try_from(row.try_get::<i32, _>("skill_point").unwrap_or(0)).unwrap_or(0),
+            str: u8::try_from(row.try_get::<i32, _>("str")?).unwrap_or(0),
+            agi: u8::try_from(row.try_get::<i32, _>("agi")?).unwrap_or(0),
+            vit: u8::try_from(row.try_get::<i32, _>("vit")?).unwrap_or(0),
+            int: u8::try_from(row.try_get::<i32, _>("int")?).unwrap_or(0),
+            dex: u8::try_from(row.try_get::<i32, _>("dex")?).unwrap_or(0),
+            luk: u8::try_from(row.try_get::<i32, _>("luk")?).unwrap_or(0),
+            range: u16::try_from(row.try_get::<i32, _>("range").unwrap_or(0)).unwrap_or(0),
+            weapon: i16::try_from(row.try_get::<i32, _>("weapon")?).unwrap_or(0),
+            shield: i16::try_from(row.try_get::<i32, _>("shield")?).unwrap_or(0),
+            head_top: i16::try_from(row.try_get::<i32, _>("head_top")?).unwrap_or(0),
+            head_mid: i16::try_from(row.try_get::<i32, _>("head_mid")?).unwrap_or(0),
+            head_bottom: i16::try_from(row.try_get::<i32, _>("head_bottom")?).unwrap_or(0),
+            hair: i16::try_from(row.try_get::<i32, _>("hair")?).unwrap_or(0),
+            hair_color: u16::try_from(row.try_get::<i32, _>("hair_color").unwrap_or(0)).unwrap_or(0),
+            clothes_color: u16::try_from(row.try_get::<i32, _>("clothes_color").unwrap_or(0)).unwrap_or(0),
+            body_style: u16::try_from(row.try_get::<i32, _>("body_style").unwrap_or(0)).unwrap_or(0),
             karma: row.try_get("karma")?,
             manner: row.try_get("manner")?,
-            party_id: row.try_get::<i32, _>("party_id")? as u32,
-            guild_id: row.try_get::<i32, _>("guild_id")? as u32,
-            pet_id: row.try_get::<i32, _>("pet_id")? as u32,
-            homun_id: row.try_get::<i32, _>("homun_id")? as u32,
-            elemental_id: row.try_get::<i32, _>("elemental_id")? as u32,
+            party_id: u32::try_from(row.try_get::<i32, _>("party_id")?).unwrap_or(0),
+            guild_id: u32::try_from(row.try_get::<i32, _>("guild_id")?).unwrap_or(0),
+            pet_id: u32::try_from(row.try_get::<i32, _>("pet_id")?).unwrap_or(0),
+            homun_id: u32::try_from(row.try_get::<i32, _>("homun_id")?).unwrap_or(0),
+            elemental_id: u32::try_from(row.try_get::<i32, _>("elemental_id")?).unwrap_or(0),
             map: row.try_get("last_map")?,
-            x: row.try_get::<i32, _>("last_x")? as i32,
-            y: row.try_get::<i32, _>("last_y")? as i32,
+            x: row.try_get::<i32, _>("last_x")?,
+            y: row.try_get::<i32, _>("last_y")?,
             delete_date: row.try_get::<Option<i64>, _>("delete_date")?.unwrap_or(0),
-            clan_id: row.try_get::<i32, _>("clan_id")? as u32,
-            title: row.try_get::<i32, _>("title")? as u16,
-            restore_point: row.try_get::<i32, _>("restore_point")? as u8,
-            online: row.try_get::<i32, _>("online")? as u32,
-            slot_change: row.try_get::<i32, _>("slot_change")? as u32,
-            rename_count: row.try_get::<i32, _>("rename")? as u32,
-            partner_id: row.try_get::<i64, _>("partner_id")? as u32,
-            father: row.try_get::<i64, _>("father")? as u32,
-            mother: row.try_get::<i64, _>("mother")? as u32,
-            child: row.try_get::<i64, _>("child")? as u32,
+            clan_id: u32::try_from(row.try_get::<i32, _>("clan_id")?).unwrap_or(0),
+            title: u16::try_from(row.try_get::<i32, _>("title").unwrap_or(0)).unwrap_or(0),
+            restore_point: u8::try_from(row.try_get::<i32, _>("restore_point")?).unwrap_or(0),
+            online: u32::try_from(row.try_get::<i32, _>("online")?).unwrap_or(0),
+            slot_change: u32::try_from(row.try_get::<i32, _>("slot_change")?).unwrap_or(0),
+            rename_count: u32::try_from(row.try_get::<i32, _>("rename")?).unwrap_or(0),
+            partner_id: u32::try_from(row.try_get::<i64, _>("partner_id")?).unwrap_or(0),
+            father: u32::try_from(row.try_get::<i64, _>("father")?).unwrap_or(0),
+            mother: u32::try_from(row.try_get::<i64, _>("mother")?).unwrap_or(0),
+            child: u32::try_from(row.try_get::<i64, _>("child")?).unwrap_or(0),
             fame: row.try_get("fame")?,
-            renown: row.try_get::<i32, _>("renown")? as u32,
-            rename_flag: row.try_get::<i32, _>("rename_flag")? as u32,
-            body: row.try_get::<i32, _>("body")? as u16,
-            head_palette: row.try_get::<i32, _>("head_palette")? as u16,
-            accessory: row.try_get::<i32, _>("accessory")? as u16,
-            accessory2: row.try_get::<i32, _>("accessory2")? as u16,
-            accessory3: row.try_get::<i32, _>("accessory3")? as u16,
-            sex: row.try_get::<i32, _>("sex")? as u8,
-            unlockable: row.try_get::<i32, _>("unlockable")? as u32,
-            equip_win: row.try_get::<i32, _>("equip_win")? as u32,
-            equip_loss: row.try_get::<i32, _>("equip_loss")? as u32,
-            draw: row.try_get::<i32, _>("draw")? as u32,
-            kills: row.try_get::<i32, _>("kills")? as u32,
-            deaths: row.try_get::<i32, _>("deaths")? as u32,
-            uniqueitem: row.try_get::<i32, _>("uniqueitem")? as u32,
+            renown: u32::try_from(row.try_get::<i32, _>("renown")?).unwrap_or(0),
+            rename_flag: u32::try_from(row.try_get::<i32, _>("rename_flag")?).unwrap_or(0),
+            body: u16::try_from(row.try_get::<i32, _>("body").unwrap_or(0)).unwrap_or(0),
+            head_palette: u16::try_from(row.try_get::<i32, _>("head_palette").unwrap_or(0)).unwrap_or(0),
+            accessory: u16::try_from(row.try_get::<i32, _>("accessory").unwrap_or(0)).unwrap_or(0),
+            accessory2: u16::try_from(row.try_get::<i32, _>("accessory2").unwrap_or(0)).unwrap_or(0),
+            accessory3: u16::try_from(row.try_get::<i32, _>("accessory3").unwrap_or(0)).unwrap_or(0),
+            sex: u8::try_from(row.try_get::<i32, _>("sex")?).unwrap_or(0),
+            unlockable: u32::try_from(row.try_get::<i32, _>("unlockable")?).unwrap_or(0),
+            equip_win: u32::try_from(row.try_get::<i32, _>("equip_win")?).unwrap_or(0),
+            equip_loss: u32::try_from(row.try_get::<i32, _>("equip_loss")?).unwrap_or(0),
+            draw: u32::try_from(row.try_get::<i32, _>("draw")?).unwrap_or(0),
+            kills: u32::try_from(row.try_get::<i32, _>("kills")?).unwrap_or(0),
+            deaths: u32::try_from(row.try_get::<i32, _>("deaths")?).unwrap_or(0),
+            uniqueitem: u32::try_from(row.try_get::<i32, _>("uniqueitem")?).unwrap_or(0),
             create_date: row.try_get::<Option<i64>, _>("create_date")?.unwrap_or(0),
             delete_request_date: row.try_get::<Option<i64>, _>("delete_request_date")?.unwrap_or(0),
         })

@@ -2,16 +2,7 @@
 //! Startet alle 4 Server auf "127.0.0.1:0" gegen dieselbe MariaDB (Port 3306).
 //! Simuliert genau EINEN Client durch die komplette Kette mit PacketDecoder/PacketEncoder.
 //! Prüft DB-Persistenz und räumt Testdaten sauber auf.
-
-#![allow(
-    clippy::expect_used,
-    clippy::unwrap_used,
-    clippy::panic,
-    clippy::expect_fun_call,
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects
-)]
-
+#![allow(clippy::expect_fun_call)]
 use bytes::{BufMut, BytesMut};
 use hmac::{Hmac, Mac};
 use rathena_char::server::{build_char_state, register_with_login, start_char_listeners, CharConfigYaml};
@@ -86,8 +77,8 @@ fn build_inter_server_auth_wire(hmac_key: &[u8]) -> Vec<u8> {
 async fn register_via_hmac(addr: SocketAddr, hmac_key: &[u8]) {
     let mut stream = timeout(Duration::from_secs(TIMEOUT_SECS), TokioTcpStream::connect(addr))
         .await
-        .expect(&format!("Timeout: Verbindung zu {addr} fehlgeschlagen"))
-        .expect(&format!("Verbindung zu {addr} fehlgeschlagen"));
+        .unwrap_or_else(|_| panic!("Timeout: Verbindung zu {addr} fehlgeschlagen"))
+        .unwrap_or_else(|_| panic!("Verbindung zu {addr} fehlgeschlagen"));
     let wire = build_inter_server_auth_wire(hmac_key);
     timeout(Duration::from_secs(TIMEOUT_SECS), stream.write_all(&wire))
         .await
@@ -101,8 +92,8 @@ async fn timeout_read_exact(stream: &mut TokioTcpStream, len: usize) -> Vec<u8> 
     let mut buf = vec![0u8; len];
     timeout(Duration::from_secs(TIMEOUT_SECS), stream.read_exact(&mut buf))
         .await
-        .expect(&format!("Timeout: read_exact({len}) fehlgeschlagen"))
-        .expect(&format!("read_exact({len}) fehlgeschlagen"));
+        .unwrap_or_else(|_| panic!("Timeout: read_exact({len}) fehlgeschlagen"))
+        .unwrap_or_else(|_| panic!("read_exact({len}) fehlgeschlagen"));
     buf
 }
 

@@ -11,8 +11,6 @@
     clippy::arithmetic_side_effects,
     clippy::float_arithmetic,
     clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_possible_wrap,
     rust_2018_idioms
 )]
 
@@ -232,43 +230,36 @@ pub mod crypto;
 mod tests {
     use super::*;
 
-    #[allow(clippy::panic)]
     #[test]
     fn target_packetver_is_20260219() {
         assert_eq!(TARGET_PACKETVER, 20_260_219);
     }
 
-    #[allow(clippy::panic)]
     #[test]
     fn zeny_max_guard() {
         assert_eq!(MAX_ZENY, 1_000_000_000);
     }
 
-    #[allow(clippy::panic)]
     #[test]
     fn name_length_constant() {
         assert_eq!(NAME_LENGTH, 24);
     }
 
-    #[allow(clippy::panic)]
     #[test]
     fn message_size_constant() {
         assert_eq!(MESSAGE_SIZE, 120);
     }
 
-    #[allow(clippy::panic)]
     #[test]
     fn account_id_length_constant() {
         assert_eq!(ACCOUNT_ID_LENGTH, 23);
     }
 
-    #[allow(clippy::panic)]
     #[test]
     fn email_length_constant() {
         assert_eq!(EMAIL_LENGTH, 39);
     }
 
-    #[allow(clippy::panic)]
     #[test]
     fn euckr_roundtrip() {
         let original = "Test";
@@ -277,7 +268,6 @@ mod tests {
         assert_eq!(decoded, original);
     }
 
-    #[allow(clippy::panic)]
     #[test]
     fn shiftjis_roundtrip() {
         let original = "テスト";
@@ -286,7 +276,6 @@ mod tests {
         assert_eq!(decoded, original);
     }
 
-    #[allow(clippy::panic)]
     #[test]
     fn cp1252_roundtrip() {
         let original = "Café";
@@ -295,21 +284,18 @@ mod tests {
         assert_eq!(decoded, original);
     }
 
-    #[allow(clippy::panic)]
     #[test]
     fn euckr_name_too_long() {
         let too_long = "a".repeat(NAME_LENGTH + 1);
         assert!(encoding::utf8_to_euckr(&too_long).is_none());
     }
 
-    #[allow(clippy::panic)]
     #[test]
     fn euckr_name_exact_limit() {
         let exact = "a".repeat(NAME_LENGTH);
         assert!(encoding::utf8_to_euckr(&exact).is_some());
     }
 
-    #[allow(clippy::panic)]
     #[test]
     fn invalid_euckr_bytes() {
         // Ungültige EUC-KR Sequenz
@@ -317,7 +303,6 @@ mod tests {
         assert!(encoding::euckr_to_utf8(&invalid).is_none());
     }
 
-    #[allow(clippy::panic)]
     #[test]
     fn invalid_utf8_bytes() {
         // Ungültige UTF-8 Sequenz

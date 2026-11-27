@@ -15,16 +15,6 @@
     clippy::cast_possible_wrap,
     rust_2018_idioms
 )]
-#![allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_possible_wrap,
-    clippy::cast_sign_loss,
-    clippy::unnecessary_cast,
-    clippy::arithmetic_side_effects,
-    clippy::indexing_slicing,
-    clippy::derivable_impls
-)]
-
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -222,17 +212,6 @@ pub struct BlockedCharacter {
     pub expire_date: [u8; 20],
 }
 
-impl Default for BlockedCharacter {
-    fn default() -> Self {
-        Self {
-            gid: 0,
-            expire_date: [0u8; 20],
-        }
-    }
-}
-
-/// Character slot configuration
-#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CharacterSlotConfig {
     pub normal_slots: u8,
     pub premium_slots: u8,
@@ -254,21 +233,12 @@ impl Default for CharacterSlotConfig {
 }
 
 /// VIP configuration for char slots
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct VipCharConfig {
     /// Additional character slots for VIP
     pub char_slot_increase: u8,
     /// Additional storage slots for VIP
     pub storage_slot_increase: u16,
-}
-
-impl Default for VipCharConfig {
-    fn default() -> Self {
-        Self {
-            char_slot_increase: 0,
-            storage_slot_increase: 0,
-        }
-    }
 }
 
 /// Char server errors
@@ -389,12 +359,18 @@ impl CharacterDbModel {
         let mut name_bytes = [0u8; 24];
         let name_bytes_slice = self.name.as_bytes();
         let copy_len = name_bytes_slice.len().min(23);
-        name_bytes[..copy_len].copy_from_slice(&name_bytes_slice[..copy_len]);
+        name_bytes
+            .get_mut(..copy_len)
+            .unwrap_or(&mut [])
+            .copy_from_slice(name_bytes_slice.get(..copy_len).unwrap_or(&[]).as_ref());
 
         let mut map_bytes = [0u8; 16];
         let map_bytes_slice = self.map.as_bytes();
         let copy_len = map_bytes_slice.len().min(15);
-        map_bytes[..copy_len].copy_from_slice(&map_bytes_slice[..copy_len]);
+        map_bytes
+            .get_mut(..copy_len)
+            .unwrap_or(&mut [])
+            .copy_from_slice(map_bytes_slice.get(..copy_len).unwrap_or(&[]).as_ref());
 
         let mut stats = [0u8; 6];
         stats[0] = self.str;
@@ -409,13 +385,13 @@ impl CharacterDbModel {
             exp: self.base_exp,
             zeny: self.zeny,
             job_exp: self.job_exp,
-            job_level: self.job_level as i32,
+            job_level: From::from(self.job_level.cast_unsigned()),
             body_state: 0,
             effect_state: 0,
             job_flags: 0,
             karma: self.karma,
             manner: self.manner,
-            job_point: self.skill_point as i16,
+            job_point: i16::try_from(self.skill_point).unwrap_or(0),
             hp: self.hp,
             max_hp: self.max_hp,
             sp: self.sp,
@@ -423,26 +399,26 @@ impl CharacterDbModel {
             speed: 200,
             job: self.class,
             head: self.head_top,
-            body_costume: self.body_style as i16,
+            body_costume: i16::try_from(self.body_style).unwrap_or(0),
             weapon: self.weapon,
             level: self.base_level,
-            skill_point: self.skill_point as i16,
-            accessory: self.accessory as i16,
-            shield: self.shield as i16,
-            accessory2: self.accessory2 as i16,
-            accessory3: self.accessory3 as i16,
-            head_palette: self.head_palette as i16,
-            body_style: self.body_style as i16,
+            skill_point: i16::try_from(self.skill_point).unwrap_or(0),
+            accessory: i16::try_from(self.accessory).unwrap_or(0),
+            shield: self.shield,
+            accessory2: i16::try_from(self.accessory2).unwrap_or(0),
+            accessory3: i16::try_from(self.accessory3).unwrap_or(0),
+            head_palette: i16::try_from(self.head_palette).unwrap_or(0),
+            body_style: i16::try_from(self.body_style).unwrap_or(0),
             name: name_bytes,
             stats,
             slot: self.char_num,
             character_flags: if self.delete_date > 0 { 1 } else { 0 },
             padding_008c: [0u8, 0u8],
             map_name: map_bytes,
-            delete_date: self.delete_date as i32,
+            delete_date: i32::try_from(self.delete_date).unwrap_or(0),
             robe: self.clothes_color as i32,
-            slot_change_count: self.slot_change as i32,
-            name_change_count: self.rename_count as i32,
+            slot_change_count: self.slot_change.cast_signed(),
+            name_change_count: self.rename_count.cast_signed(),
             sex: self.sex,
         }
     }
@@ -471,7 +447,10 @@ mod tests {
     fn character_info_name_truncation() {
         let mut ci = CharacterInfo::default();
         let test_name = b"TestCharacterName";
-        ci.name[..test_name.len()].copy_from_slice(test_name);
+        ci.name
+            .get_mut(..test_name.len())
+            .unwrap_or(&mut [])
+            .copy_from_slice(test_name);
         assert_eq!(ci.name_str(), "TestCharacterName");
     }
 

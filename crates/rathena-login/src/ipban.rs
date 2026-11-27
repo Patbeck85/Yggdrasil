@@ -245,7 +245,7 @@ impl IpBanService {
 
         let count: (i64,) = sqlx::query_as(&query)
             .bind(&ip_str)
-            .bind(interval as i64)
+            .bind(i64::from(interval))
             .fetch_one(self.pool.pool())
             .await
             .map_err(IpBanError::Database)?;
@@ -265,7 +265,7 @@ impl IpBanService {
 
         sqlx::query(&query)
             .bind(&entry.list)
-            .bind(self.config.dynamic_pass_failure_ban_duration as i64)
+            .bind(i64::from(self.config.dynamic_pass_failure_ban_duration))
             .bind(&entry.reason)
             .execute(self.pool.pool())
             .await
@@ -324,7 +324,7 @@ impl IpBanService {
 
         sqlx::query(&query)
             .bind(&entry.list)
-            .bind(duration_minutes as i64)
+            .bind(i64::from(duration_minutes))
             .bind(&entry.reason)
             .execute(self.pool.pool())
             .await
@@ -364,7 +364,6 @@ impl IpBanService {
 }
 
 #[cfg(test)]
-#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod tests {
     use super::*;
     use std::net::Ipv4Addr;

@@ -1,13 +1,6 @@
 //! Soak tests — 24h Dauerstabilität (zeitkomprimiert).
 //! Zero unsafe_code, strict clippy, deterministic by default.
 
-#![allow(
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    clippy::manual_is_multiple_of,
-    clippy::collapsible_if
-)]
-
 use crate::TestConfig;
 use std::time::Instant;
 use tracing::{debug, info, warn};
@@ -82,17 +75,17 @@ impl SoakEngine {
         );
 
         // Simulate iterations
-        let total_iterations = self.config.duration_minutes * 60; // 60 checks per simulated minute
+        let total_iterations = self.config.duration_minutes.saturating_mul(60); // 60 checks per simulated minute
 
         while iterations < total_iterations {
-            iterations += 1;
+            iterations = iterations.saturating_add(1);
 
             // Perform consistency check at intervals
-            if iterations % self.config.check_interval == 0 {
+            if iterations.is_multiple_of(self.config.check_interval) {
                 match self.perform_consistency_check() {
                     Ok(()) => {}
                     Err(e) => {
-                        consistency_violations += 1;
+                        consistency_violations = consistency_violations.saturating_add(1);
                         warn!("Consistency violation at iteration {}: {}", iterations, e);
                         if consistency_violations > 10 {
                             return SoakResult {
@@ -110,7 +103,7 @@ impl SoakEngine {
 
             // Simulate memory allocation/deallocation cycle
             if let Some(leaked) = self.simulate_memory_cycle() {
-                memory_leaks += leaked;
+                memory_leaks = memory_leaks.saturating_add(leaked);
                 if memory_leaks > 100 {
                     return SoakResult {
                         passed: false,
@@ -184,7 +177,6 @@ impl From<&TestConfig> for SoakConfig {
 // ============================================================================
 
 #[cfg(test)]
-#[allow(clippy::all, clippy::unwrap_used)]
 mod tests {
     use super::*;
 

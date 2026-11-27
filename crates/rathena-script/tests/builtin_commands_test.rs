@@ -1,8 +1,6 @@
 //! Integration tests for builtin script commands (REM-5.2a).
 //! Tests verify each command executes real logic (not Ok(0) stubs).
 
-#![allow(clippy::too_many_arguments)]
-
 use rathena_script::builtin_commands::BuiltinCommands;
 use rathena_script::script_host::{
     AchievementCompleteParams, AchievementExistsParams, AreaPercentHealParams, AreaWarpParams, BgGetDataParams,

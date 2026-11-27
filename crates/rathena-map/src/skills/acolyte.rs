@@ -1,14 +1,11 @@
 //! Acolyte-Skills (`AL_`).
-#![allow(unused_imports)]
 
 use crate::{
-    battle_formula::{BattleFormula, DamageType},
     sc_data::ScType,
-    skill_factory::{SkillInf, SkillNk, MAX_SKILL_LEVEL},
+    skill_factory::MAX_SKILL_LEVEL,
     skills::archetypes::{GroundAreaSkill, StatusBuffSkill, StatusDebuffSkill},
     skills::behavior::*,
 };
-use rathena_common::EntityId;
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
 
@@ -91,7 +88,11 @@ impl SkillBehavior for AlBlessing {
         }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
-        let duration = 600000u32.saturating_add(level as u32 * 60000);
+        let duration = 600000u32.saturating_add(
+            ((level.cast_signed() as i32).saturating_mul(60000i32))
+                .try_into()
+                .unwrap_or(0),
+        );
         ExecuteResult::Success {
             effects: vec![SkillEffect::ApplyStatus {
                 target: match ctx.target {
@@ -141,7 +142,11 @@ impl SkillBehavior for AlIncAgi {
         }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
-        let duration = 600000u32.saturating_add(level as u32 * 60000);
+        let duration = 600000u32.saturating_add(
+            ((level.cast_signed() as i32).saturating_mul(60000i32))
+                .try_into()
+                .unwrap_or(0),
+        );
         ExecuteResult::Success {
             effects: vec![SkillEffect::ApplyStatus {
                 target: match ctx.target {
@@ -151,7 +156,7 @@ impl SkillBehavior for AlIncAgi {
                 sc_type: ScType::AgiUp,
                 level,
                 duration_ms: duration,
-                value: level as i32,
+                value: <i16 as std::convert::Into<i32>>::into(level.cast_signed()),
             }],
         }
     }
@@ -300,13 +305,18 @@ pub const AL_DECAGI: StatusDebuffSkill = StatusDebuffSkill {
     duration_per_level: 10000,
     value: 1,
 };
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod al_decagi_tests {
     use super::*;
     use crate::{BattleConfig, BattleFormula};
-    use rathena_common::EntityId;
+    use rathena_common::{EntityId, GridCoord};
 
     fn battle() -> &'static BattleFormula {
         Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))
@@ -338,12 +348,18 @@ mod al_decagi_tests {
         }
     }
 }
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod tests {
     use super::*;
     use crate::{BattleConfig, BattleFormula};
+    use rathena_common::{EntityId, GridCoord};
 
     fn battle() -> &'static BattleFormula {
         Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))
@@ -469,12 +485,17 @@ mod tests {
     }
 }
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod al_extra_tests {
     use super::*;
-    use crate::skills::behavior::*;
     use crate::{BattleConfig, BattleFormula};
-    use rathena_common::EntityId;
+    use rathena_common::{EntityId, GridCoord};
 
     fn battle() -> &'static BattleFormula {
         Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))

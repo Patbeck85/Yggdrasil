@@ -59,46 +59,41 @@ where
 
 /// Generate a line of grid cells between two points using Bresenham's algorithm.
 /// Includes both endpoints.
-#[allow(
-    clippy::arithmetic_side_effects,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss
-)]
 fn bresenham_line(start: GridCoord, end: GridCoord) -> Vec<GridCoord> {
-    let mut cells = Vec::new();
+    let x0 = i32::from(start.x);
+    let y0 = i32::from(start.y);
+    let x1 = i32::from(end.x);
+    let y1 = i32::from(end.y);
 
-    let x0 = start.x as i32;
-    let y0 = start.y as i32;
-    let x1 = end.x as i32;
-    let y1 = end.y as i32;
-
-    let dx = (x1 - x0).abs();
-    let dy = (y1 - y0).abs();
+    let dx = x1.wrapping_sub(x0).abs();
+    let dy = y1.wrapping_sub(y0).abs();
     let sx = if x0 < x1 { 1 } else { -1 };
     let sy = if y0 < y1 { 1 } else { -1 };
-    let mut err = dx - dy;
+    let mut err = dx.wrapping_sub(dy);
 
     let mut x = x0;
     let mut y = y0;
 
+    let mut cells = Vec::new();
+
     loop {
         cells.push(GridCoord {
-            x: x as u16,
-            y: y as u16,
+            x: u16::try_from(x).unwrap_or(0),
+            y: u16::try_from(y).unwrap_or(0),
         });
 
         if x == x1 && y == y1 {
             break;
         }
 
-        let e2 = 2 * err;
-        if e2 > -dy {
-            err -= dy;
-            x += sx;
+        let e2 = (2i32).wrapping_mul(err);
+        if e2 > dy.wrapping_neg() {
+            err = err.wrapping_sub(dy);
+            x = x.wrapping_add(sx);
         }
         if e2 < dx {
-            err += dx;
-            y += sy;
+            err = err.wrapping_add(dx);
+            y = y.wrapping_add(sy);
         }
     }
 
@@ -112,9 +107,14 @@ where
 {
     has_line_of_sight(start, end, is_blocked).visible
 }
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::cast_possible_truncation)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod tests {
     use super::*;
 
@@ -155,7 +155,13 @@ mod tests {
         assert!(result.visible);
         assert_eq!(result.cells.len(), 6);
         for (i, cell) in result.cells.iter().enumerate() {
-            assert_eq!(*cell, GridCoord { x: i as u16, y: 3 });
+            assert_eq!(
+                *cell,
+                GridCoord {
+                    x: u16::try_from(i).unwrap_or(0),
+                    y: 3
+                }
+            );
         }
     }
 
@@ -167,7 +173,13 @@ mod tests {
         assert!(result.visible);
         assert_eq!(result.cells.len(), 6);
         for (i, cell) in result.cells.iter().enumerate() {
-            assert_eq!(*cell, GridCoord { x: 3, y: i as u16 });
+            assert_eq!(
+                *cell,
+                GridCoord {
+                    x: 3,
+                    y: u16::try_from(i).unwrap_or(0)
+                }
+            );
         }
     }
 

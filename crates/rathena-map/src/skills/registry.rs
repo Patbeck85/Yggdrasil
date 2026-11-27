@@ -1,5 +1,4 @@
 //! SkillRegistry — zentrale Registry für alle Skill-IDs.
-#![allow(unused_imports)]
 //!
 //! Verknüpft die statischen `SkillDbEntry`-Daten aus `skill_db.yml`
 //! (`SkillFactory`) mit den ausführenden `dyn SkillBehavior`-Implementierungen.
@@ -46,7 +45,7 @@ impl SkillRegistry {
     /// Registriert einen Skill mit Daten und Verhalten.
     /// Gibt `false` zurück, wenn die ID bereits existiert (kein Überschreiben).
     pub fn register(&mut self, entry: SkillDbEntry, behavior: Arc<dyn SkillBehavior>) -> bool {
-        let id = SkillId(entry.nameid as u32);
+        let id = SkillId(entry.nameid.cast_signed().try_into().unwrap_or(0));
         if self.factory.get(id).is_some() || self.behaviors.contains_key(&id) {
             return false;
         }
@@ -100,13 +99,19 @@ impl SkillRegistry {
         &self.factory
     }
 }
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod tests {
     use super::*;
-    use crate::skills::behavior::{CastDelay, ExecuteContext, ExecuteResult, RequirementContext, SkillEffect};
-    use crate::{BattleConfig, BattleFormula};
+    use crate::skills::behavior::{CastDelay, ExecuteContext, ExecuteResult};
+    use rathena_common::{EntityId, GridCoord};
+
     use rathena_db::static_db::skill_db::SkillId;
     use std::fmt::Debug;
     use std::sync::Arc;

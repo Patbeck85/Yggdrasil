@@ -10,8 +10,6 @@
 //!
 //! Hinweis: Dieser Test benötigt eine laufende MariaDB (DATABASE_URL).
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-
 use rathena_common::MapId;
 use rathena_db::{CharacterRepository, InventoryRepository, PoolBuilder, ResilientPool};
 use rathena_map::server::{start_map_server, MapState, ShutdownCoordinator};

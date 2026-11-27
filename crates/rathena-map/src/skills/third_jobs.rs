@@ -2,9 +2,13 @@
 //! Alle Skill-IDs entsprechen exakt `vendor/rathena-ref/db/re/skill_db.yml` (REGEL NULL).
 //! Keine erfundenen IDs — Skills, die nicht in der DB stehen, bleiben REM-6.2b-Remainder.
 
+//
+//  3rd-Job-Skill-Implementierungen (Transcendent / 3rd Class).
+//  Alle Skill-IDs entsprechen exakt `vendor/rathena-ref/db/re/skill_db.yml` (REGEL NULL).
+//  Keine erfundenen IDs — Skills, die nicht in der DB stehen, bleiben REM-6.2b-Remainder.
+//
 // level_val! ersetzt direktes Array-Indexing (vermeidet clippy::indexing_slicing)
 // und ist konsistent mit dem Muster in knight.rs / mage.rs usw.
-#[allow(unused_macros)]
 macro_rules! level_val {
     ($arr:expr, $level:expr) => {
         $arr.get($level as usize).copied().unwrap_or(0)
@@ -12,7 +16,7 @@ macro_rules! level_val {
 }
 
 use crate::{
-    battle_formula::DamageType,
+    battle_formula::{DamageCalcParams, DamageType},
     skill_factory::{SkillInf, SkillNk},
     skills::behavior::*,
 };
@@ -66,15 +70,17 @@ impl SkillBehavior for RkDragonBreath {
             let dmg = ctx
                 .battle
                 .calc_physical_damage_with_traits(
-                    ctx.caster_atk,
-                    95,
-                    def,
-                    80,
-                    1,
-                    1,
-                    1.0,
-                    1.0,
-                    false,
+                    DamageCalcParams {
+                        attacker_atk: ctx.caster_atk,
+                        attacker_hit: 95,
+                        target_def: def,
+                        target_flee: 80,
+                        attacker_level: 1,
+                        target_level: 1,
+                        weapon_size_mod: 1.0,
+                        target_size_mod: 1.0,
+                        is_critical: false,
+                    },
                     &Default::default(),
                 )
                 .damage
@@ -130,15 +136,17 @@ impl SkillBehavior for RkIgnitionBreak {
             let dmg = ctx
                 .battle
                 .calc_physical_damage_with_traits(
-                    ctx.caster_atk,
-                    95,
-                    def,
-                    80,
-                    1,
-                    1,
-                    1.0,
-                    1.0,
-                    true,
+                    DamageCalcParams {
+                        attacker_atk: ctx.caster_atk,
+                        attacker_hit: 95,
+                        target_def: def,
+                        target_flee: 80,
+                        attacker_level: 1,
+                        target_level: 1,
+                        weapon_size_mod: 1.0,
+                        target_size_mod: 1.0,
+                        is_critical: true,
+                    },
                     &Default::default(),
                 )
                 .damage;
@@ -188,15 +196,17 @@ impl SkillBehavior for RkHundredSpear {
             let dmg = ctx
                 .battle
                 .calc_physical_damage_with_traits(
-                    ctx.caster_atk,
-                    95,
-                    def,
-                    80,
-                    1,
-                    1,
-                    1.0,
-                    1.0,
-                    false,
+                    DamageCalcParams {
+                        attacker_atk: ctx.caster_atk,
+                        attacker_hit: 95,
+                        target_def: def,
+                        target_flee: 80,
+                        attacker_level: 1,
+                        target_level: 1,
+                        weapon_size_mod: 1.0,
+                        target_size_mod: 1.0,
+                        is_critical: false,
+                    },
                     &Default::default(),
                 )
                 .damage
@@ -416,15 +426,17 @@ impl SkillBehavior for RaArrowStorm {
             let dmg = ctx
                 .battle
                 .calc_physical_damage_with_traits(
-                    ctx.caster_atk,
-                    95,
-                    def,
-                    80,
-                    1,
-                    1,
-                    1.0,
-                    1.0,
-                    false,
+                    DamageCalcParams {
+                        attacker_atk: ctx.caster_atk,
+                        attacker_hit: 95,
+                        target_def: def,
+                        target_flee: 80,
+                        attacker_level: 1,
+                        target_level: 1,
+                        weapon_size_mod: 1.0,
+                        target_size_mod: 1.0,
+                        is_critical: false,
+                    },
                     &Default::default(),
                 )
                 .damage;
@@ -576,7 +588,11 @@ impl SkillBehavior for AbHighnessHeal {
                 .battle
                 .calc_magical_damage_with_traits(ctx.caster_matk, 0, 1, 1, false, &Default::default())
                 .damage
-                .saturating_add(level as u32 * 50);
+                .saturating_add(
+                    ((level.cast_signed() as i32).saturating_mul(50i32))
+                        .try_into()
+                        .unwrap_or(0),
+                );
             effects.push(SkillEffect::Heal { target, amount: heal });
         }
         ExecuteResult::Success { effects }
@@ -627,15 +643,17 @@ impl SkillBehavior for GnCartCannon {
             let dmg = ctx
                 .battle
                 .calc_physical_damage_with_traits(
-                    ctx.caster_atk,
-                    95,
-                    def,
-                    80,
-                    1,
-                    1,
-                    1.0,
-                    1.0,
-                    false,
+                    DamageCalcParams {
+                        attacker_atk: ctx.caster_atk,
+                        attacker_hit: 95,
+                        target_def: def,
+                        target_flee: 80,
+                        attacker_level: 1,
+                        target_level: 1,
+                        weapon_size_mod: 1.0,
+                        target_size_mod: 1.0,
+                        is_critical: false,
+                    },
                     &Default::default(),
                 )
                 .damage;
@@ -692,15 +710,17 @@ impl SkillBehavior for GcCrossImpact {
             let dmg = ctx
                 .battle
                 .calc_physical_damage_with_traits(
-                    ctx.caster_atk,
-                    95,
-                    def,
-                    80,
-                    1,
-                    1,
-                    1.0,
-                    1.0,
-                    true,
+                    DamageCalcParams {
+                        attacker_atk: ctx.caster_atk,
+                        attacker_hit: 95,
+                        target_def: def,
+                        target_flee: 80,
+                        attacker_level: 1,
+                        target_level: 1,
+                        weapon_size_mod: 1.0,
+                        target_size_mod: 1.0,
+                        is_critical: true,
+                    },
                     &Default::default(),
                 )
                 .damage;
@@ -755,15 +775,17 @@ impl SkillBehavior for LgBanishingPoint {
             let dmg = ctx
                 .battle
                 .calc_physical_damage_with_traits(
-                    ctx.caster_atk,
-                    95,
-                    def,
-                    80,
-                    1,
-                    1,
-                    1.0,
-                    1.0,
-                    false,
+                    DamageCalcParams {
+                        attacker_atk: ctx.caster_atk,
+                        attacker_hit: 95,
+                        target_def: def,
+                        target_flee: 80,
+                        attacker_level: 1,
+                        target_level: 1,
+                        weapon_size_mod: 1.0,
+                        target_size_mod: 1.0,
+                        is_critical: false,
+                    },
                     &Default::default(),
                 )
                 .damage;
@@ -817,15 +839,17 @@ impl SkillBehavior for LgOverBrand {
             let dmg = ctx
                 .battle
                 .calc_physical_damage_with_traits(
-                    ctx.caster_atk,
-                    95,
-                    def,
-                    80,
-                    1,
-                    1,
-                    1.0,
-                    1.0,
-                    false,
+                    DamageCalcParams {
+                        attacker_atk: ctx.caster_atk,
+                        attacker_hit: 95,
+                        target_def: def,
+                        target_flee: 80,
+                        attacker_level: 1,
+                        target_level: 1,
+                        weapon_size_mod: 1.0,
+                        target_size_mod: 1.0,
+                        is_critical: false,
+                    },
                     &Default::default(),
                 )
                 .damage;
@@ -946,15 +970,17 @@ impl SkillBehavior for SrTigerCannon {
             let dmg = ctx
                 .battle
                 .calc_physical_damage_with_traits(
-                    ctx.caster_atk,
-                    95,
-                    def,
-                    80,
-                    1,
-                    1,
-                    1.0,
-                    1.0,
-                    false,
+                    DamageCalcParams {
+                        attacker_atk: ctx.caster_atk,
+                        attacker_hit: 95,
+                        target_def: def,
+                        target_flee: 80,
+                        attacker_level: 1,
+                        target_level: 1,
+                        weapon_size_mod: 1.0,
+                        target_size_mod: 1.0,
+                        is_critical: false,
+                    },
                     &Default::default(),
                 )
                 .damage;
@@ -1008,15 +1034,17 @@ impl SkillBehavior for SrGateOfHell {
             let dmg = ctx
                 .battle
                 .calc_physical_damage_with_traits(
-                    ctx.caster_atk,
-                    95,
-                    def,
-                    80,
-                    1,
-                    1,
-                    1.0,
-                    1.0,
-                    false,
+                    DamageCalcParams {
+                        attacker_atk: ctx.caster_atk,
+                        attacker_hit: 95,
+                        target_def: def,
+                        target_flee: 80,
+                        attacker_level: 1,
+                        target_level: 1,
+                        weapon_size_mod: 1.0,
+                        target_size_mod: 1.0,
+                        is_critical: false,
+                    },
                     &Default::default(),
                 )
                 .damage;
@@ -1148,9 +1176,14 @@ impl SkillBehavior for WmSevereRainstorm {
 // ============================================================================
 // Tests
 // ============================================================================
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod tests {
     use super::*;
     use crate::{BattleConfig, BattleFormula};

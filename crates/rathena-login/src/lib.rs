@@ -190,7 +190,6 @@ impl LoginServerContext {
             account_reg2.clone(),
             loginlog_service.clone(),
             shared_state.clone(),
-            60000, // ip_sync_interval (1 minute default)
         );
 
         Ok(Self {

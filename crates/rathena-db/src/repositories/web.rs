@@ -77,10 +77,10 @@ impl WebRepository {
             "#,
         )
         .bind(&emblem.world_name)
-        .bind(emblem.guild_id as i64)
+        .bind(i64::from(emblem.guild_id))
         .bind(&emblem.file_type)
         .bind(&emblem.file_data)
-        .bind(emblem.version as i64)
+        .bind(i64::from(emblem.version))
         .execute(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -94,7 +94,7 @@ impl WebRepository {
             "SELECT `world_name`, `guild_id`, `file_type`, `file_data`, `version` FROM `guild_emblems` WHERE `world_name` = ? AND `guild_id` = ?",
         )
         .bind(world_name)
-        .bind(guild_id as i64)
+        .bind(i64::from(guild_id))
         .fetch_optional(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -115,7 +115,7 @@ impl WebRepository {
             "#,
         )
         .bind(&config.world_name)
-        .bind(config.account_id as i64)
+        .bind(i64::from(config.account_id))
         .bind(&config.data)
         .execute(&self.pool.inner)
         .await
@@ -130,7 +130,7 @@ impl WebRepository {
             "SELECT `world_name`, `account_id`, `data` FROM `user_configs` WHERE `world_name` = ? AND `account_id` = ?",
         )
         .bind(world_name)
-        .bind(account_id as i64)
+        .bind(i64::from(account_id))
         .fetch_optional(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -151,8 +151,8 @@ impl WebRepository {
             "#,
         )
         .bind(&config.world_name)
-        .bind(config.account_id as i64)
-        .bind(config.char_id as i64)
+        .bind(i64::from(config.account_id))
+        .bind(i64::from(config.char_id))
         .bind(&config.data)
         .execute(&self.pool.inner)
         .await
@@ -172,8 +172,8 @@ impl WebRepository {
             "SELECT `world_name`, `account_id`, `char_id`, `data` FROM `char_configs` WHERE `world_name` = ? AND `account_id` = ? AND `char_id` = ?",
         )
         .bind(world_name)
-        .bind(account_id as i64)
-        .bind(char_id as i64)
+        .bind(i64::from(account_id))
+        .bind(i64::from(char_id))
         .fetch_optional(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -194,9 +194,9 @@ impl WebRepository {
             "#,
         )
         .bind(&config.world_name)
-        .bind(config.account_id as i64)
-        .bind(config.char_id as i64)
-        .bind(config.store_type as i64)
+        .bind(i64::from(config.account_id))
+        .bind(i64::from(config.char_id))
+        .bind(i64::from(config.store_type))
         .bind(&config.data)
         .execute(&self.pool.inner)
         .await
@@ -217,9 +217,9 @@ impl WebRepository {
             "SELECT `world_name`, `account_id`, `char_id`, `store_type`, `data` FROM `merchant_configs` WHERE `world_name` = ? AND `account_id` = ? AND `char_id` = ? AND `store_type` = ?",
         )
         .bind(world_name)
-        .bind(account_id as i64)
-        .bind(char_id as i64)
-        .bind(store_type as i64)
+        .bind(i64::from(account_id))
+        .bind(i64::from(char_id))
+        .bind(i64::from(store_type))
         .fetch_optional(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;

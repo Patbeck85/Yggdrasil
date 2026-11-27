@@ -3,6 +3,7 @@
 //! `item_cash.yml`, `stylist.yml`.
 //! Zero unsafe_code, strict clippy, deterministic by default.
 
+#![deny(clippy::float_arithmetic)]
 use rathena_db::static_db::item_db::ItemId;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -333,7 +334,7 @@ impl VendingController {
             }
         };
 
-        let total_price = item.value.saturating_mul(amount as u32);
+        let total_price = item.value.saturating_mul(amount.cast_signed().try_into().unwrap_or(0));
         if buyer_zeny < total_price {
             return VendingResult {
                 success: false,
@@ -581,7 +582,7 @@ impl BuyingStoreController {
         } else {
             u32::try_from(wanted.price).unwrap_or(0)
         };
-        let total_price = price.saturating_mul(amount as u32);
+        let total_price = price.saturating_mul(amount.cast_signed().try_into().unwrap_or(0));
 
         if store.zenylimit < i32::try_from(total_price).unwrap_or(i32::MAX) {
             return BuyingStoreResult {
@@ -782,7 +783,7 @@ impl CashShopController {
             }
         };
 
-        let total_price = item.price.saturating_mul(amount as u32);
+        let total_price = item.price.saturating_mul(amount.cast_signed().try_into().unwrap_or(0));
         if cash_balance < total_price {
             return CashShopResult {
                 success: false,
@@ -1254,13 +1255,13 @@ impl MarketplaceController {
         debug!("Cleared all marketplace data");
     }
 }
-
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
     clippy::indexing_slicing,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss
+    unused_imports
 )]
 mod tests {
     use super::*;
@@ -1457,9 +1458,9 @@ mod tests {
         controller.create_store(1, 50000);
 
         // MAX_BUYINGSTORE_SLOTS = 5
-        for i in 0..5 {
+        for i in 0..5i32 {
             assert!(
-                controller.add_wanted_item(1, 100 + i, 1, ItemId(1000 + i as u32)),
+                controller.add_wanted_item(1, 100 + i, 1, ItemId((1000 + i).try_into().unwrap())),
                 "slot {} should succeed",
                 i
             );

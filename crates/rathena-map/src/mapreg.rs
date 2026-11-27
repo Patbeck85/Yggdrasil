@@ -63,6 +63,19 @@ pub enum VarScope {
     Character,
 }
 
+/// Target scope identifier for a map variable (replaces separate map_id/account_id/char_id Options)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum VarTarget {
+    /// Global variable
+    Global,
+    /// Map-specific variable
+    Map(MapId),
+    /// Account-specific variable
+    Account(AccountId),
+    /// Character-specific variable
+    Character(CharId),
+}
+
 /// A single variable entry
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MapVarEntry {
@@ -96,18 +109,14 @@ impl MapVarRegistry {
     }
 
     /// Set a variable
-    #[allow(clippy::too_many_arguments)]
-    pub async fn set_var(
-        &self,
-        name: &str,
-        value: MapVarValue,
-        scope: VarScope,
-        map_id: Option<MapId>,
-        account_id: Option<AccountId>,
-        char_id: Option<CharId>,
-        now: u64,
-    ) {
+    pub async fn set_var(&self, name: &str, value: MapVarValue, scope: VarScope, target: VarTarget, now: u64) {
         let value_debug = format!("{:?}", value);
+        let (map_id, account_id, char_id) = match target {
+            VarTarget::Global => (None, None, None),
+            VarTarget::Map(m) => (Some(m), None, None),
+            VarTarget::Account(a) => (None, Some(a), None),
+            VarTarget::Character(c) => (None, None, Some(c)),
+        };
         let entry = MapVarEntry {
             name: name.to_string(),
             value,
@@ -154,27 +163,9 @@ impl MapVarRegistry {
     }
 
     /// Set an integer variable
-    #[allow(clippy::too_many_arguments)]
-    pub async fn set_int(
-        &self,
-        name: &str,
-        value: i64,
-        scope: VarScope,
-        map_id: Option<MapId>,
-        account_id: Option<AccountId>,
-        char_id: Option<CharId>,
-        now: u64,
-    ) {
-        self.set_var(
-            name,
-            MapVarValue::Integer(value),
-            scope,
-            map_id,
-            account_id,
-            char_id,
-            now,
-        )
-        .await;
+    pub async fn set_int(&self, name: &str, value: i64, scope: VarScope, target: VarTarget, now: u64) {
+        self.set_var(name, MapVarValue::Integer(value), scope, target, now)
+            .await;
     }
 
     /// Get an integer variable (defaults to 0 if not found or wrong type)
@@ -193,26 +184,8 @@ impl MapVarRegistry {
     }
 
     /// Set a string variable
-    pub async fn set_string(
-        &self,
-        name: &str,
-        value: String,
-        scope: VarScope,
-        map_id: Option<MapId>,
-        account_id: Option<AccountId>,
-        char_id: Option<CharId>,
-        now: u64,
-    ) {
-        self.set_var(
-            name,
-            MapVarValue::String(value),
-            scope,
-            map_id,
-            account_id,
-            char_id,
-            now,
-        )
-        .await;
+    pub async fn set_string(&self, name: &str, value: String, scope: VarScope, target: VarTarget, now: u64) {
+        self.set_var(name, MapVarValue::String(value), scope, target, now).await;
     }
 
     /// Get a string variable (defaults to empty string if not found or wrong type)
@@ -306,9 +279,14 @@ impl MapVarRegistry {
         format!("{:?}|{:?}|{:?}|{:?}|{}", scope, map_id, account_id, char_id, name)
     }
 }
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod tests {
     use super::*;
     use rathena_common::{AccountId, CharId, MapId};
@@ -346,9 +324,7 @@ mod tests {
                 "strength",
                 100,
                 VarScope::Account,
-                None,
-                Some(AccountId(42)),
-                None,
+                VarTarget::Account(AccountId(42)),
                 1000,
             )
             .await;
@@ -367,9 +343,7 @@ mod tests {
                 "nickname",
                 "Hero".to_string(),
                 VarScope::Character,
-                None,
-                None,
-                Some(CharId(7)),
+                VarTarget::Character(CharId(7)),
                 1000,
             )
             .await;
@@ -402,7 +376,7 @@ mod tests {
     async fn test_map_scope() {
         let registry = MapVarRegistry::new();
         registry
-            .set_int("mob_count", 50, VarScope::Map, Some(MapId(1)), None, None, 1000)
+            .set_int("mob_count", 50, VarScope::Map, VarTarget::Map(MapId(1)), 1000)
             .await;
 
         // Should be visible on map 1
@@ -422,7 +396,7 @@ mod tests {
     async fn test_delete_var() {
         let registry = MapVarRegistry::new();
         registry
-            .set_int("temp", 42, VarScope::Global, None, None, None, 1000)
+            .set_int("temp", 42, VarScope::Global, VarTarget::Global, 1000)
             .await;
 
         assert_eq!(registry.get_int("temp", VarScope::Global, None, None, None).await, 42);
@@ -438,13 +412,13 @@ mod tests {
 
         // Same name, different scopes
         registry
-            .set_int("var", 10, VarScope::Global, None, None, None, 1000)
+            .set_int("var", 10, VarScope::Global, VarTarget::Global, 1000)
             .await;
         registry
-            .set_int("var", 20, VarScope::Account, None, Some(AccountId(1)), None, 1000)
+            .set_int("var", 20, VarScope::Account, VarTarget::Account(AccountId(1)), 1000)
             .await;
         registry
-            .set_int("var", 30, VarScope::Character, None, None, Some(CharId(1)), 1000)
+            .set_int("var", 30, VarScope::Character, VarTarget::Character(CharId(1)), 1000)
             .await;
 
         assert_eq!(registry.get_int("var", VarScope::Global, None, None, None).await, 10);
@@ -466,13 +440,13 @@ mod tests {
     async fn test_get_vars_for_map() {
         let registry = MapVarRegistry::new();
         registry
-            .set_int("a", 1, VarScope::Map, Some(MapId(1)), None, None, 1000)
+            .set_int("a", 1, VarScope::Map, VarTarget::Map(MapId(1)), 1000)
             .await;
         registry
-            .set_int("b", 2, VarScope::Map, Some(MapId(1)), None, None, 1000)
+            .set_int("b", 2, VarScope::Map, VarTarget::Map(MapId(1)), 1000)
             .await;
         registry
-            .set_int("c", 3, VarScope::Map, Some(MapId(2)), None, None, 1000)
+            .set_int("c", 3, VarScope::Map, VarTarget::Map(MapId(2)), 1000)
             .await;
 
         let map1_vars = registry.get_vars_for_map(MapId(1)).await;
@@ -486,13 +460,13 @@ mod tests {
     async fn test_get_vars_for_account() {
         let registry = MapVarRegistry::new();
         registry
-            .set_int("a", 1, VarScope::Account, None, Some(AccountId(1)), None, 1000)
+            .set_int("a", 1, VarScope::Account, VarTarget::Account(AccountId(1)), 1000)
             .await;
         registry
-            .set_int("b", 2, VarScope::Account, None, Some(AccountId(1)), None, 1000)
+            .set_int("b", 2, VarScope::Account, VarTarget::Account(AccountId(1)), 1000)
             .await;
         registry
-            .set_int("c", 3, VarScope::Account, None, Some(AccountId(2)), None, 1000)
+            .set_int("c", 3, VarScope::Account, VarTarget::Account(AccountId(2)), 1000)
             .await;
 
         let acc1_vars = registry.get_vars_for_account(AccountId(1)).await;
@@ -506,9 +480,11 @@ mod tests {
     async fn test_clear_map_vars() {
         let registry = MapVarRegistry::new();
         registry
-            .set_int("a", 1, VarScope::Map, Some(MapId(1)), None, None, 1000)
+            .set_int("a", 1, VarScope::Map, VarTarget::Map(MapId(1)), 1000)
             .await;
-        registry.set_int("b", 2, VarScope::Global, None, None, None, 1000).await;
+        registry
+            .set_int("b", 2, VarScope::Global, VarTarget::Global, 1000)
+            .await;
 
         assert_eq!(
             registry.get_int("a", VarScope::Map, Some(MapId(1)), None, None).await,
@@ -531,9 +507,11 @@ mod tests {
         let registry = MapVarRegistry::new();
         assert_eq!(registry.var_count().await, 0);
 
-        registry.set_int("a", 1, VarScope::Global, None, None, None, 1000).await;
         registry
-            .set_string("b", "x".to_string(), VarScope::Global, None, None, None, 1000)
+            .set_int("a", 1, VarScope::Global, VarTarget::Global, 1000)
+            .await;
+        registry
+            .set_string("b", "x".to_string(), VarScope::Global, VarTarget::Global, 1000)
             .await;
 
         assert_eq!(registry.var_count().await, 2);

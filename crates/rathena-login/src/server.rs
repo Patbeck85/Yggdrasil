@@ -11,6 +11,7 @@ use crate::{
     LoginServerConfig,
 };
 use bytes::BufMut;
+use chrono::DateTime;
 use rathena_common::crypto::auth_hash::{md5_hex, verify_md5_hex};
 use rathena_common::graceful_shutdown::ShutdownCoordinator;
 use rathena_common::observability::{init_tracing, TracingConfig};
@@ -48,7 +49,7 @@ pub enum LoginError {
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Deserialize)]
-#[allow(dead_code)]
+
 pub struct LoginConfigYaml {
     pub bind_ip: Option<String>,
     pub bind_port: Option<u16>,
@@ -150,9 +151,9 @@ pub struct LoginState {
     pub ipban_service: Arc<IpBanService>,
     pub loginlog_service: Arc<LoginLogService>,
     pub shared_state: Arc<SharedLoginState>,
-    #[allow(dead_code)]
+
     pub loginclif_handler: LoginClifHandler,
-    #[allow(dead_code)]
+
     pub loginchrif_handler: LoginCharHandler,
     pub shutdown: Arc<ShutdownCoordinator>,
     pub hmac_key: Vec<u8>,
@@ -209,7 +210,6 @@ pub async fn build_login_state(
         Arc::new(account_reg2),
         loginlog_service.clone(),
         shared_state.clone(),
-        0,
     );
 
     let hmac_key = if let Some(key) = &yaml.hmac_key {
@@ -463,11 +463,7 @@ async fn handle_client_login(
                 .as_secs() as u32;
             let mut updated_account = account.clone();
             updated_account.logincount = updated_account.logincount.saturating_add(1);
-            updated_account.lastlogin = Some(
-                chrono::DateTime::from_timestamp(now as i64, 0)
-                    .unwrap_or_default()
-                    .naive_utc(),
-            );
+            updated_account.lastlogin = Some(DateTime::from_timestamp(now as i64, 0).unwrap_or_default().naive_utc());
             updated_account.last_ip = client_ip.to_string();
 
             let _ = state.account_repo.save(&updated_account, false).await;

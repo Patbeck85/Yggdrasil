@@ -9,15 +9,6 @@
 //! Die ~115 expliziten Spezial-Skills (Novice..4th, Guild, Mob) aus
 //! REM-6.1/6.2/6.2b/6.3a werden über `EXPLICIT_SKILL_IDS` hardcodiert
 //! registriert, damit sie ihr spezifisches Verhalten behalten.
-#![allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_possible_wrap,
-    clippy::arithmetic_side_effects,
-    clippy::get_first,
-    reason = "Skill-Daten aus YAML werden bewusst konvertiert (u32<->i32<->u16, alle Werte positiv/klein); count-INKrement ist saturationssicher"
-)]
-
 use crate::{
     sc_data::ScType,
     skill_factory::{SkillInf, SkillNk},
@@ -136,14 +127,15 @@ fn level_i32_array(value: &Value) -> [i32; 13] {
     match value {
         Value::Sequence(seq) => {
             for (idx, item) in seq.iter().enumerate().take(13) {
+                let idx_level = idx.cast_signed().saturating_add(1);
                 let (level, val) = if item.is_mapping() {
                     extract_level_value(item)
                 } else {
                     // Reine Zahlenfolge: Position impliziert Level (1., 2., 3. Eintrag …)
-                    (idx as u32 + 1, as_u32(item))
+                    (u32::try_from(idx_level).unwrap_or(0), as_u32(item))
                 };
-                if let Some(dst) = out.get_mut(level.saturating_sub(1) as usize) {
-                    *dst = val as i32;
+                if let Some(dst) = out.get_mut(usize::try_from(level.saturating_sub(1)).unwrap_or(0)) {
+                    *dst = val.cast_signed();
                 }
             }
         }
@@ -160,7 +152,7 @@ fn level_i32_array(value: &Value) -> [i32; 13] {
                             .unwrap_or(0),
                         _ => as_i32(v),
                     };
-                    if let Some(dst) = out.get_mut(level as usize) {
+                    if let Some(dst) = out.get_mut(usize::try_from(level).unwrap_or(0)) {
                         *dst = val;
                     }
                 }
@@ -185,13 +177,14 @@ fn level_u32_array(value: &Value) -> [u32; 13] {
     match value {
         Value::Sequence(seq) => {
             for (idx, item) in seq.iter().enumerate().take(13) {
+                let idx_level = idx.cast_signed().saturating_add(1);
                 let (level, val) = if item.is_mapping() {
                     extract_level_value(item)
                 } else {
                     // Reine Zahlenfolge: Position impliziert Level (1., 2., 3. Eintrag …)
-                    (idx as u32 + 1, as_u32(item))
+                    (u32::try_from(idx_level).unwrap_or(0), as_u32(item))
                 };
-                if let Some(dst) = out.get_mut(level.saturating_sub(1) as usize) {
+                if let Some(dst) = out.get_mut(usize::try_from(level.saturating_sub(1)).unwrap_or(0)) {
                     *dst = val;
                 }
             }
@@ -240,14 +233,14 @@ fn extract_level_value(item: &Value) -> (u32, u32) {
                 .unwrap_or(0);
             (level, val)
         }
-        Value::Number(n) => (1, n.as_u64().unwrap_or(0) as u32),
+        Value::Number(n) => (1, u32::try_from(n.as_u64().unwrap_or(0)).unwrap_or(0)),
         _ => (1, 0),
     }
 }
 
 fn as_i32(value: &Value) -> i32 {
     match value {
-        Value::Number(n) => n.as_i64().unwrap_or(0) as i32,
+        Value::Number(n) => n.as_u64().unwrap_or(0).try_into().unwrap_or(0),
         Value::String(s) => s.parse::<i32>().unwrap_or(0),
         Value::Bool(b) => i32::from(*b),
         _ => 0,
@@ -256,7 +249,7 @@ fn as_i32(value: &Value) -> i32 {
 
 fn as_u32(value: &Value) -> u32 {
     match value {
-        Value::Number(n) => n.as_u64().unwrap_or(0) as u32,
+        Value::Number(n) => u32::try_from(n.as_u64().unwrap_or(0)).unwrap_or(0),
         Value::String(s) => s.parse::<u32>().unwrap_or(0),
         Value::Bool(b) => u32::from(*b),
         _ => 0,
@@ -311,7 +304,10 @@ fn mapping_str(value: &Value, key: &str) -> Option<String> {
 /// Baut ein `AutoSkillEntry` aus einem rohen `skill_db.yml` Eintrag (Id +
 /// serde_yaml::Value).
 fn build_auto_entry(id: u32, name: &str, value: &Value) -> AutoSkillEntry {
-    let max_level = as_u32(get_mapping(value, "MaxLevel").unwrap_or(&Value::Number(1.into()))) as u16;
+    let max_level = u16::try_from(as_u32(
+        get_mapping(value, "MaxLevel").unwrap_or(&Value::Number(1.into())),
+    ))
+    .unwrap_or(0);
     if max_level == 0 {
         // MaxLevel 0 → behandeln als 1
     }
@@ -361,7 +357,7 @@ fn build_auto_entry(id: u32, name: &str, value: &Value) -> AutoSkillEntry {
     let ap_cost = level_u32_array(get_mapping(requires, "ApCost").unwrap_or(&Value::Null));
 
     let unit = get_mapping(value, "Unit").unwrap_or(&Value::Null);
-    let unit_id = as_u32(get_mapping(unit, "Id").unwrap_or(&Value::Number(0.into()))) as u16;
+    let unit_id = u16::try_from(as_u32(get_mapping(unit, "Id").unwrap_or(&Value::Number(0.into())))).unwrap_or(0);
 
     let status_sc = as_i32(get_mapping(value, "Status").unwrap_or(&Value::Number(0.into())));
 
@@ -402,7 +398,7 @@ fn build_behavior(entry: &AutoSkillEntry) -> Box<dyn SkillBehavior> {
         && entry.status_sc == 0
     {
         return Box::new(PassiveSkill {
-            skill_id: entry.id as u16,
+            skill_id: u16::try_from(entry.id).unwrap_or(0),
             max_level: entry.max_level,
             sp_cost: entry.sp_cost,
             cast_time_ms: 0,
@@ -414,16 +410,16 @@ fn build_behavior(entry: &AutoSkillEntry) -> Box<dyn SkillBehavior> {
     // Boden-Skill (Ground / SplashArea > 0 oder Unit vorhanden) → GroundAreaSkill
     if entry.target_type == TargetType::Ground || entry.unit_id != 0 || entry.splash_area.iter().any(|&a| a > 0) {
         return Box::new(GroundAreaSkill {
-            skill_id: entry.id as u16,
+            skill_id: u16::try_from(entry.id).unwrap_or(0),
             max_level: entry.max_level,
             sp_cost: entry.sp_cost,
-            cast_time_ms: as_u32_opt(entry.cast_time.get(0).copied().unwrap_or(0)),
-            delay_ms: as_u32_opt(entry.delay.get(0).copied().unwrap_or(0)),
+            cast_time_ms: as_u32_opt(entry.cast_time.first().copied().unwrap_or(0)),
+            delay_ms: as_u32_opt(entry.delay.first().copied().unwrap_or(0)),
             walk_delay_ms: 0,
             unit_id: entry.unit_id,
-            duration_ms: as_u32_opt(entry.cast_time.get(0).copied().unwrap_or(0)).max(1000),
+            duration_ms: as_u32_opt(entry.cast_time.first().copied().unwrap_or(0)).max(1000),
             duration_per_level: 5000,
-            radius_cells: as_u16_opt(entry.splash_area.get(0).copied().unwrap_or(0)).max(1),
+            radius_cells: as_u16_opt(entry.splash_area.first().copied().unwrap_or(0)).max(1),
             tick_damage: {
                 let mut dmg = [0u32; 13];
                 for (dst, &area) in dmg.iter_mut().zip(entry.splash_area.iter()) {
@@ -437,26 +433,26 @@ fn build_behavior(entry: &AutoSkillEntry) -> Box<dyn SkillBehavior> {
     // Magischer Einzelschaden (Type Magic + Attack + Element != Neutral) → BoltMagicSkill
     if entry.skill_type == SkillType::Magic && entry.target_type == TargetType::Attack && !entry.damage_flags.nodamage {
         return Box::new(BoltMagicSkill {
-            skill_id: entry.id as u16,
+            skill_id: u16::try_from(entry.id).unwrap_or(0),
             max_level: entry.max_level,
             power: [100; 13],
             sp_cost: entry.sp_cost,
-            cast_time_ms: as_u32_opt(entry.cast_time.get(0).copied().unwrap_or(0)),
-            delay_ms: as_u32_opt(entry.delay.get(0).copied().unwrap_or(0)),
+            cast_time_ms: as_u32_opt(entry.cast_time.first().copied().unwrap_or(0)),
+            delay_ms: as_u32_opt(entry.delay.first().copied().unwrap_or(0)),
             walk_delay_ms: 0,
-            element: entry.element.get(0).copied().unwrap_or(0),
+            element: entry.element.first().copied().unwrap_or(0),
         });
     }
 
     // Physischer Einzelschaden (Type Weapon / Misc + Attack) → TargetedWeaponSkill
     if entry.target_type == TargetType::Attack && !entry.damage_flags.nodamage {
         return Box::new(TargetedWeaponSkill {
-            skill_id: entry.id as u16,
+            skill_id: u16::try_from(entry.id).unwrap_or(0),
             max_level: entry.max_level,
             power: [100; 13],
             sp_cost: entry.sp_cost,
-            cast_time_ms: as_u32_opt(entry.cast_time.get(0).copied().unwrap_or(0)),
-            delay_ms: as_u32_opt(entry.delay.get(0).copied().unwrap_or(0)),
+            cast_time_ms: as_u32_opt(entry.cast_time.first().copied().unwrap_or(0)),
+            delay_ms: as_u32_opt(entry.delay.first().copied().unwrap_or(0)),
             walk_delay_ms: 0,
         });
     }
@@ -464,11 +460,11 @@ fn build_behavior(entry: &AutoSkillEntry) -> Box<dyn SkillBehavior> {
     // Heilung (Status SC vorhanden, kein Angriff) → HealRecoverySkill
     if entry.status_sc != 0 && entry.damage_flags.nodamage && entry.target_type != TargetType::Attack {
         return Box::new(HealRecoverySkill {
-            skill_id: entry.id as u16,
+            skill_id: u16::try_from(entry.id).unwrap_or(0),
             max_level: entry.max_level,
             sp_cost: entry.sp_cost,
-            cast_time_ms: as_u32_opt(entry.cast_time.get(0).copied().unwrap_or(0)),
-            delay_ms: as_u32_opt(entry.delay.get(0).copied().unwrap_or(0)),
+            cast_time_ms: as_u32_opt(entry.cast_time.first().copied().unwrap_or(0)),
+            delay_ms: as_u32_opt(entry.delay.first().copied().unwrap_or(0)),
             walk_delay_ms: 0,
             amount: [50; 13],
         });
@@ -477,14 +473,14 @@ fn build_behavior(entry: &AutoSkillEntry) -> Box<dyn SkillBehavior> {
     // Buff (Support, kein Angriff) → StatusBuffSkill
     if entry.target_type == TargetType::Support || entry.target_type == TargetType::Self_ {
         return Box::new(StatusBuffSkill {
-            skill_id: entry.id as u16,
+            skill_id: u16::try_from(entry.id).unwrap_or(0),
             max_level: entry.max_level,
             sp_cost: entry.sp_cost,
-            cast_time_ms: as_u32_opt(entry.cast_time.get(0).copied().unwrap_or(0)),
-            delay_ms: as_u32_opt(entry.delay.get(0).copied().unwrap_or(0)),
+            cast_time_ms: as_u32_opt(entry.cast_time.first().copied().unwrap_or(0)),
+            delay_ms: as_u32_opt(entry.delay.first().copied().unwrap_or(0)),
             walk_delay_ms: 0,
-            sc_type: ScType::Custom(entry.status_sc as u16),
-            base_duration_ms: as_u32_opt(entry.cast_time.get(0).copied().unwrap_or(0)).max(60000),
+            sc_type: ScType::Custom(u16::try_from(entry.status_sc).unwrap_or(0)),
+            base_duration_ms: as_u32_opt(entry.cast_time.first().copied().unwrap_or(0)).max(60000),
             duration_per_level: 60000,
             value: 1,
             self_only: entry.target_type == TargetType::Self_,
@@ -493,7 +489,7 @@ fn build_behavior(entry: &AutoSkillEntry) -> Box<dyn SkillBehavior> {
 
     // Fallback: kein Dummy, sondern ein echtes PassiveSkill-Verhalten
     Box::new(PassiveSkill {
-        skill_id: entry.id as u16,
+        skill_id: u16::try_from(entry.id).unwrap_or(0),
         max_level: entry.max_level,
         sp_cost: entry.sp_cost,
         cast_time_ms: 0,
@@ -506,7 +502,7 @@ fn as_u32_opt(v: i32) -> u32 {
     if v < 0 {
         0
     } else {
-        v as u32
+        v.cast_unsigned()
     }
 }
 
@@ -514,7 +510,7 @@ fn as_u16_opt(v: i32) -> u16 {
     if v < 0 {
         0
     } else {
-        v as u16
+        u16::try_from(v).unwrap_or(0)
     }
 }
 
@@ -522,7 +518,7 @@ fn as_u16_opt(v: i32) -> u16 {
 fn u32_arr_to_i32(arr: [u32; 13]) -> [i32; 13] {
     let mut out = [0i32; 13];
     for (dst, &src) in out.iter_mut().zip(arr.iter()) {
-        *dst = src as i32;
+        *dst = src.cast_signed();
     }
     out
 }
@@ -555,7 +551,7 @@ impl AutoFactory {
                 if let Some(behavior) = Self::build_explicit_behavior(*id) {
                     let entry = Self::to_factory_entry(*id, &name, value);
                     if registry.register(entry, Arc::from(behavior)) {
-                        count += 1;
+                        count = count.saturating_add(1);
                     }
                     explicit_registered.insert(id_u32);
                 }
@@ -571,7 +567,7 @@ impl AutoFactory {
             let behavior = build_behavior(&auto_entry);
             let factory_entry = Self::to_factory_entry(*id, &name, value);
             if registry.register(factory_entry, Arc::from(behavior)) {
-                count += 1;
+                count = count.saturating_add(1);
             }
         }
 
@@ -580,7 +576,7 @@ impl AutoFactory {
             if !explicit_registered.contains(&explicit_id) {
                 // Falls in skill_db.yml nicht vorhanden, mit Default-Eintrag registrieren
                 let entry = crate::skill_factory::SkillDbEntry {
-                    nameid: explicit_id as u16,
+                    nameid: u16::try_from(explicit_id).unwrap_or(0),
                     name: format!("EXPLICIT_{explicit_id}"),
                     desc: String::new(),
                     range: [0; 13],
@@ -620,7 +616,7 @@ impl AutoFactory {
                     sc: 0,
                 };
                 let behavior: Box<dyn SkillBehavior> = Box::new(PassiveSkill {
-                    skill_id: explicit_id as u16,
+                    skill_id: u16::try_from(explicit_id).unwrap_or(0),
                     max_level: 1,
                     sp_cost: [0; 13],
                     cast_time_ms: 0,
@@ -628,7 +624,7 @@ impl AutoFactory {
                     walk_delay_ms: 0,
                 });
                 if registry.register(entry, Arc::from(behavior)) {
-                    count += 1;
+                    count = count.saturating_add(1);
                 }
             }
         }
@@ -649,7 +645,7 @@ impl AutoFactory {
     fn to_factory_entry(id: SkillId, name: &str, value: &Value) -> crate::skill_factory::SkillDbEntry {
         let auto_entry = build_auto_entry(id.0, name, value);
         crate::skill_factory::SkillDbEntry {
-            nameid: id.0 as u16,
+            nameid: u16::try_from(id.0).unwrap_or(0),
             name: auto_entry.name,
             desc: String::new(),
             range: auto_entry.range,
@@ -853,11 +849,17 @@ impl AutoFactory {
         })
     }
 }
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod tests {
     use super::*;
+    use rathena_common::{EntityId, GridCoord};
 
     #[test]
     fn test_level_i32_array_sequence() {

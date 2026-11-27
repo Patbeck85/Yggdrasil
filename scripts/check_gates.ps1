@@ -75,42 +75,86 @@ if ($IgnoreViolations.Count -gt 0) {
 
 # ============================================================
 # GATE 1B: Forbidden patterns in production code (crates/*/src/)
+# Prueft JEDE .rs-Datei rekursiv unter crates/*/src/ (Produktionscode
+# vor #[cfg(test)]) auf 0 Treffer.
+# Regeln:
+#   - Reine Kommentarzeilen (^\s*//) werden ignoriert
+#   - #![forbid(unsafe_code)] / #[forbid(unsafe_code)] werden fuer den unsafe-Check ignoriert
+#   - Echtes unsafe: \bunsafe\s*(\{|fn\b|impl\b|trait\b)
+#   - Echtes .expect( : self.expect( (Parser) wird ausgenommen
+#   - Strikt 0 Treffer: todo!(, unimplemented!(, .unwrap(, panic!(, #[allow(, #![allow(
 # ============================================================
-Write-Host "`n[GATE 1B] Scanning for forbidden patterns in crates/*/src/..." -ForegroundColor Yellow
+Write-Host "`n[GATE 1B] Scanning for forbidden patterns in crates/*/src/ (rekursiv)..." -ForegroundColor Yellow
 
-$ForbiddenPatterns = @(
-    "unsafe",
-    "todo!",
-    "unimplemented!",
-    "\.unwrap\(",
-    "\.expect\(",
-    "panic!",
+$UnsafeRegex = '\bunsafe\s*(\{|fn\b|impl\b|trait\b)'
+$ExpectRegex = '(?<!self)\.expect\('
+$StrictPatterns = @(
+    'todo!\(',
+    'unimplemented!\(',
+    '\.unwrap\(',
+    'panic!\(',
     '#!?\[allow\('
 )
+$CommentLineRegex = '^\s*//'
+$ForbidUnsafeRegex = 'forbid\(unsafe_code\)'
 
 $AllViolations = @()
-$SrcFiles = Get-ChildItem -Path "$ProjectRoot/crates" -Recurse -Filter "*.rs" -Directory | Where-Object { $_.Name -eq "src" }
+# Alle .rs-Datei rekursiv unter crates/, dann nur solche unter einem src/-Ordner
+$AllRsFiles = Get-ChildItem -Path "$ProjectRoot/crates" -Recurse -Filter "*.rs" -File
+$SrcFiles = $AllRsFiles | Where-Object { $_.FullName -match "[\\/]src[\\/]" }
 
-foreach ($SrcDir in $SrcFiles) {
-    $Files = Get-ChildItem -Path $SrcDir.FullName -Recurse -Filter "*.rs" -File
-    foreach ($File in $Files) {
-        $Content = Get-Content -Path $File.FullName -Raw
-        
-        # Skip test modules - only check production code BEFORE #[cfg(test)]
-        $TestMarkerIndex = $Content.IndexOf("#[cfg(test)]")
-        $CheckContent = if ($TestMarkerIndex -ge 0) { $Content.Substring(0, $TestMarkerIndex) } else { $Content }
-        
-        foreach ($Pattern in $ForbiddenPatterns) {
-            $Matches = [System.Text.RegularExpressions.Regex]::Matches($CheckContent, $Pattern, [System.Text.RegularExpressions.RegexOptions]::Multiline)
-            if ($Matches.Count -gt 0) {
-                foreach ($Match in $Matches) {
-                    $LineNum = $CheckContent.Substring(0, $Match.Index).Split("`n").Count
-                    $AllViolations += [PSCustomObject]@{
-                        File = $File.FullName.Replace($ProjectRoot + "\", "")
-                        Line = $LineNum
-                        Pattern = $Pattern
-                        Context = $CheckContent.Split("`n")[$LineNum - 1].Trim()
-                    }
+foreach ($File in $SrcFiles) {
+    $Content = Get-Content -Path $File.FullName -Raw
+
+    # Skip test modules - only check production code BEFORE #[cfg(test)]
+    $TestMarkerIndex = $Content.IndexOf("#[cfg(test)]")
+    $CheckContent = if ($TestMarkerIndex -ge 0) { $Content.Substring(0, $TestMarkerIndex) } else { $Content }
+
+    $Lines = $CheckContent -split "`n"
+
+    for ($i = 0; $i -lt $Lines.Count; $i++) {
+        $Line = $Lines[$i]
+        $LineNum = $i + 1
+
+        # Reine Kommentarzeilen ueberspringen
+        if ($Line -match $CommentLineRegex) {
+            continue
+        }
+
+        # --- echtes unsafe (forbid(unsafe_code) ausgenommen) ---
+        $IsForbidUnsafe = $Line -match $ForbidUnsafeRegex
+        if (-not $IsForbidUnsafe) {
+            $Matches = [System.Text.RegularExpressions.Regex]::Matches($Line, $UnsafeRegex)
+            foreach ($Match in $Matches) {
+                $AllViolations += [PSCustomObject]@{
+                    File = $File.FullName.Replace($ProjectRoot + "\", "")
+                    Line = $LineNum
+                    Pattern = "unsafe"
+                    Context = $Line.Trim()
+                }
+            }
+        }
+
+        # --- echtes .expect( (self.expect() ausgenommen) ---
+        $Matches = [System.Text.RegularExpressions.Regex]::Matches($Line, $ExpectRegex)
+        foreach ($Match in $Matches) {
+            $AllViolations += [PSCustomObject]@{
+                File = $File.FullName.Replace($ProjectRoot + "\", "")
+                Line = $LineNum
+                Pattern = ".expect("
+                Context = $Line.Trim()
+            }
+        }
+
+        # --- strenge Muster (strikt 0) ---
+        foreach ($Pattern in $StrictPatterns) {
+            $Matches = [System.Text.RegularExpressions.Regex]::Matches($Line, $Pattern)
+            foreach ($Match in $Matches) {
+                $AllViolations += [PSCustomObject]@{
+                    File = $File.FullName.Replace($ProjectRoot + "\", "")
+                    Line = $LineNum
+                    Pattern = $Pattern
+                    Context = $Line.Trim()
                 }
             }
         }

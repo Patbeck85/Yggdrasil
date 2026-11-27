@@ -3,7 +3,6 @@
 //! `quest_db.yml`, `achievement_db.yml`, `achievement_level_db.yml`,
 //! `attendance.yml`, `reputation.yml`, `reputation_group.yml`.
 //! Zero unsafe_code, strict clippy, deterministic by default.
-
 use rathena_db::static_db::item_db::ItemId;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -1124,13 +1123,13 @@ impl QuestSystemController {
         debug!("Cleared all quest system data");
     }
 }
-
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
     clippy::indexing_slicing,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss
+    unused_imports
 )]
 mod tests {
     use super::*;

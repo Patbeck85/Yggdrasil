@@ -1,6 +1,5 @@
 //! Server-Modul: Startet den rathena-char TCP- und Inter-Server-Server.
 //! Wird von main.rs (Binary) und von Integrationstests verwendet.
-
 use bytes::BufMut;
 use parking_lot::RwLock;
 use rathena_common::graceful_shutdown::ShutdownCoordinator;
@@ -65,7 +64,6 @@ pub struct CharServerSession {
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Deserialize)]
-#[allow(dead_code)]
 pub struct CharConfigYaml {
     pub bind_ip: Option<String>,
     pub bind_port: Option<u16>,
@@ -279,11 +277,21 @@ fn read_ch_enter_body(body: &[u8]) -> Option<(u8, u32, u32, u16, u8)> {
     if body.len() < 12 {
         return None;
     }
-    let client_type = body[0];
-    let account_id = u32::from_le_bytes([body[1], body[2], body[3], body[4]]);
-    let auth_code = u32::from_le_bytes([body[5], body[6], body[7], body[8]]);
-    let user_level = u16::from_le_bytes([body[9], body[10]]);
-    let sex = body[11];
+    let client_type = body.first().copied().unwrap_or(0);
+    let account_id = u32::from_le_bytes([
+        body.get(1).copied().unwrap_or(0),
+        body.get(2).copied().unwrap_or(0),
+        body.get(3).copied().unwrap_or(0),
+        body.get(4).copied().unwrap_or(0),
+    ]);
+    let auth_code = u32::from_le_bytes([
+        body.get(5).copied().unwrap_or(0),
+        body.get(6).copied().unwrap_or(0),
+        body.get(7).copied().unwrap_or(0),
+        body.get(8).copied().unwrap_or(0),
+    ]);
+    let user_level = u16::from_le_bytes([body.get(9).copied().unwrap_or(0), body.get(10).copied().unwrap_or(0)]);
+    let sex = body.get(11).copied().unwrap_or(0);
     Some((client_type, account_id, auth_code, user_level, sex))
 }
 
@@ -375,12 +383,17 @@ fn character_to_char_info(c: &rathena_db::repositories::Character) -> CharacterI
     let mut name = [0u8; 24];
     let nb = c.name.as_bytes();
     let n = nb.len().min(23);
-    name[..n].copy_from_slice(&nb[..n]);
+    name.get_mut(..n)
+        .unwrap_or_default()
+        .copy_from_slice(nb.get(..n).unwrap_or_default());
 
     let mut map_name = [0u8; 16];
     let mb = c.last_map.as_bytes();
     let m = mb.len().min(15);
-    map_name[..m].copy_from_slice(&mb[..m]);
+    map_name
+        .get_mut(..m)
+        .unwrap_or_default()
+        .copy_from_slice(mb.get(..m).unwrap_or_default());
 
     let mut delete_date = [0u8; 16];
     // delete_date ist i64 Unix-Timestamp -> als 8 LE-Bytes am Anfang, Rest Null
@@ -390,10 +403,10 @@ fn character_to_char_info(c: &rathena_db::repositories::Character) -> CharacterI
     CharacterInfo {
         char_id: c.char_id,
         name,
-        level: c.base_level as u16,
-        job: c.class as u16,
-        hair_style: (c.hair % 10) as u8,
-        hair_color: c.hair_color as u8,
+        level: u16::try_from(c.base_level).unwrap_or(0),
+        job: u16::try_from(c.class).unwrap_or(0),
+        hair_style: u8::try_from(c.hair % 10).unwrap_or(0),
+        hair_color: u8::try_from(c.hair_color).unwrap_or(0),
         str: c.str,
         agi: c.agi,
         vit: c.vit,
@@ -402,27 +415,27 @@ fn character_to_char_info(c: &rathena_db::repositories::Character) -> CharacterI
         luk: c.luk,
         zeny: c.zeny,
         map_name,
-        options: c.option as u32,
-        karma: c.karma as i32,
-        manner: c.manner as i32,
-        party_id: c.party_id as u32,
-        guild_id: c.guild_id as u32,
-        partner_id: c.partner_id as u32,
+        options: c.option.cast_unsigned(),
+        karma: From::from(c.karma.cast_unsigned()),
+        manner: From::from(c.manner.cast_unsigned()),
+        party_id: c.party_id,
+        guild_id: c.guild_id,
+        partner_id: c.partner_id,
         father_id: c.father,
         mother_id: c.mother,
         child_id: c.child,
         delete_date,
-        robe: c.robe as u32,
+        robe: u32::from(c.robe),
         body_palette: 0,
         head_palette: 0,
-        body: c.body as u32,
-        weapon: c.weapon as u32,
-        shield: c.shield as u32,
-        head_top: c.head_top as u32,
-        head_mid: c.head_mid as u32,
-        head_bottom: c.head_bottom as u32,
-        hair: c.hair as u32,
-        clothes_color: c.clothes_color as u32,
+        body: u32::from(c.body),
+        weapon: u32::from(c.weapon),
+        shield: u32::from(c.shield),
+        head_top: u32::from(c.head_top),
+        head_mid: u32::from(c.head_mid),
+        head_bottom: u32::from(c.head_bottom),
+        hair: u32::from(c.hair),
+        clothes_color: u32::from(c.clothes_color),
         _padding: [0; 3],
     }
 }
@@ -442,7 +455,10 @@ fn encode_hc_notify_zonesvr(servers: &[(String, u16)]) -> Vec<u8> {
     let mut map_bytes = [0u8; 16];
     let mb = map_name.as_bytes();
     let m = mb.len().min(15);
-    map_bytes[..m].copy_from_slice(&mb[..m]);
+    map_bytes
+        .get_mut(..m)
+        .unwrap_or(&mut [])
+        .copy_from_slice(mb.get(..m).unwrap_or(&[]).as_ref());
     body.put_slice(&map_bytes);
     body.put_u32_le(0); // ip (Client verbindet sich über mapName, nicht über Roh-IP)
     body.put_u16_le(port);
@@ -624,7 +640,10 @@ async fn handle_char_make(
     // CH_MAKE_CHAR Body: name[22] + slot(1) + hair_style(1) + hair_color(1) + job(2) + stats(6)
     let mut name_bytes = [0u8; 22];
     let name_len = body.len().min(22);
-    name_bytes[..name_len].copy_from_slice(&body[..name_len]);
+    name_bytes
+        .get_mut(..name_len)
+        .unwrap_or_default()
+        .copy_from_slice(body.get(..name_len).unwrap_or_default());
     let name = String::from_utf8_lossy(&name_bytes).trim_end_matches('\0').to_string();
     let slot = body.get(22).copied().unwrap_or(0);
     let hair_style = body.get(23).copied().unwrap_or(0) as u16;
@@ -642,18 +661,18 @@ async fn handle_char_make(
         account_id,
         char_num: slot,
         name: name.clone(),
-        class: job as u32,
+        class: u32::try_from(job.cast_signed()).unwrap_or(0),
         base_level: 1,
         job_level: 1,
         base_exp: 0,
         job_exp: 0,
         zeny: 0,
-        str: str_val as u8,
-        agi: agi as u8,
-        vit: vit as u8,
-        int: int_val as u8,
-        dex: dex as u8,
-        luk: luk as u8,
+        str: u8::try_from(str_val).unwrap_or(0),
+        agi: u8::try_from(agi).unwrap_or(0),
+        vit: u8::try_from(vit).unwrap_or(0),
+        int: u8::try_from(int_val).unwrap_or(0),
+        dex: u8::try_from(dex).unwrap_or(0),
+        luk: u8::try_from(luk).unwrap_or(0),
         pow: 0,
         sta: 0,
         wis: 0,
@@ -723,24 +742,26 @@ async fn handle_char_make(
     let char_id = state.character_repo.insert(&new_char).await?;
 
     let char_info = CharacterInfo {
-        char_id: char_id as u32,
+        char_id: u32::try_from(char_id).unwrap_or(0),
         name: {
             let mut n = [0u8; 24];
             let nb = name.as_bytes();
             let len = nb.len().min(23);
-            n[..len].copy_from_slice(&nb[..len]);
+            n.get_mut(..len)
+                .unwrap_or(&mut [])
+                .copy_from_slice(nb.get(..len).unwrap_or(&[]).as_ref());
             n
         },
         level: 1,
         job,
-        hair_style: hair_style as u8,
-        hair_color: hair_color as u8,
-        str: str_val as u8,
-        agi: agi as u8,
-        vit: vit as u8,
-        int_: int_val as u8,
-        dex: dex as u8,
-        luk: luk as u8,
+        hair_style: u8::try_from(hair_style).unwrap_or(0),
+        hair_color: u8::try_from(hair_color).unwrap_or(0),
+        str: u8::try_from(str_val).unwrap_or(0),
+        agi: u8::try_from(agi).unwrap_or(0),
+        vit: u8::try_from(vit).unwrap_or(0),
+        int_: u8::try_from(int_val).unwrap_or(0),
+        dex: u8::try_from(dex).unwrap_or(0),
+        luk: u8::try_from(luk).unwrap_or(0),
         zeny: 0,
         map_name: *b"prontera\0\0\0\0\0\0\0\0",
         options: 0,
@@ -762,7 +783,7 @@ async fn handle_char_make(
         head_top: 0,
         head_mid: 0,
         head_bottom: 0,
-        hair: hair_style as u32,
+        hair: u32::try_from(hair_style.cast_signed()).unwrap_or(0),
         clothes_color: 0,
         _padding: [0; 3],
     };
@@ -858,7 +879,8 @@ fn verify_inter_server_hmac(state: &CharState, body: &[u8]) -> bool {
     use sha2::Sha256;
     type HmacSha256 = Hmac<Sha256>;
 
-    let (payload, expected_mac) = body.split_at(body.len() - 32);
+    let split_at = body.len().saturating_sub(32);
+    let (payload, expected_mac) = body.split_at(split_at);
     let mut mac = match HmacSha256::new_from_slice(&state.hmac_key) {
         Ok(m) => m,
         Err(_) => return false,
@@ -867,7 +889,6 @@ fn verify_inter_server_hmac(state: &CharState, body: &[u8]) -> bool {
     mac.verify_slice(expected_mac).is_ok()
 }
 
-#[allow(clippy::expect_used)]
 pub async fn register_with_login(
     state: Arc<CharState>,
     login_inter_addr: SocketAddr,
@@ -879,8 +900,8 @@ pub async fn register_with_login(
         tokio::net::TcpStream::connect(login_inter_addr),
     )
     .await
-    .expect("Timeout: Verbindung zum Login-Server")
-    .expect("Verbindung zum Login-Server fehlgeschlagen");
+    .map_err(|e| e.to_string())? // Extract Result<TcpStream, io::Error> from timeout
+    .map_err(|e| e.to_string())?; // Extract TcpStream from inner Result
 
     let mut stream = stream;
 
@@ -892,11 +913,13 @@ pub async fn register_with_login(
     use hmac::{Hmac, Mac};
     use sha2::Sha256;
     type HmacSha256 = Hmac<Sha256>;
-    let mut mac = HmacSha256::new_from_slice(&state.hmac_key).expect("HMAC-Key ungültig");
+    let mut mac = HmacSha256::new_from_slice(&state.hmac_key).map_err(|e| e.to_string())?;
     mac.update(&payload_vec);
     let mac_bytes = mac.finalize().into_bytes();
 
-    let total_len: u16 = 4 + payload_vec.len() as u16 + mac_bytes.len() as u16;
+    let total_len: u16 = 4u16
+        .saturating_add(u16::try_from(payload_vec.len()).unwrap_or(0))
+        .saturating_add(u16::try_from(mac_bytes.len()).unwrap_or(0));
 
     let mut wire = bytes::BytesMut::new();
     wire.put_slice(&0x2712u16.to_le_bytes());
@@ -904,16 +927,14 @@ pub async fn register_with_login(
     wire.extend_from_slice(&payload_vec);
     wire.extend_from_slice(&mac_bytes);
 
-    timeout(Duration::from_secs(10), stream.write_all(&wire.freeze()))
+    let _ = timeout(Duration::from_secs(10), stream.write_all(&wire.freeze()))
         .await
-        .expect("Timeout: Inter-Server Auth senden")
-        .expect("Inter-Server Auth senden fehlgeschlagen");
+        .map_err(|e| e.to_string())?;
 
     let mut ack_buf = [0u8; 4];
-    timeout(Duration::from_secs(10), stream.read_exact(&mut ack_buf))
+    let _ = timeout(Duration::from_secs(10), stream.read_exact(&mut ack_buf))
         .await
-        .expect("Timeout: Inter-Server-Ack lesen")
-        .expect("Inter-Server-Ack lesen fehlgeschlagen");
+        .map_err(|e| e.to_string())?;
 
     assert_eq!(&ack_buf[0..2], &[0x12, 0x27], "Inter-Server-Ack hat falsche Paket-ID");
 

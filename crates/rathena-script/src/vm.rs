@@ -536,10 +536,17 @@ impl Vm {
         };
 
         self.gas = self.gas.saturating_sub(1);
-        self.state.pos = u32::try_from(pc).unwrap_or(0).saturating_add(1);
+        let old_pos = self.state.pos;
+        self.state.pos = pc.try_into().unwrap_or(0);
 
         match self.execute_instruction(&instr) {
-            Ok(()) => ExecResult::Continue,
+            Ok(()) => {
+                // Only auto-advance PC if the instruction didn't modify pos (i.e., not a jump)
+                if self.state.pos == old_pos {
+                    self.state.pos = (pc + 1).try_into().unwrap_or(0);
+                }
+                ExecResult::Continue
+            }
             Err(e) => {
                 self.halted = true;
                 ExecResult::Error(e)
@@ -971,7 +978,6 @@ impl Vm {
 }
 
 #[cfg(test)]
-#[allow(clippy::all)]
 mod tests {
     use super::*;
     use crate::ast::*;

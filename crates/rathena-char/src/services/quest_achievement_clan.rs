@@ -1,7 +1,6 @@
 //! Quest / Achievement / Clan Service
 //!
 //! Implements quest tracking, achievement system, and clan management.
-
 use crate::services::ServiceResult;
 use parking_lot::Mutex;
 use rathena_db::ResilientPool;
@@ -83,10 +82,6 @@ pub struct QuestAchievementClanService {
     clans: Arc<Mutex<HashMap<u32, ClanData>>>,
     // In-memory cache: char_id -> clan_id
     char_to_clan: Arc<Mutex<HashMap<u32, u32>>>,
-    #[allow(dead_code)]
-    next_quest_id: Arc<Mutex<u16>>,
-    #[allow(dead_code)]
-    next_achievement_id: Arc<Mutex<u16>>,
     next_clan_id: Arc<Mutex<u32>>,
 }
 
@@ -99,8 +94,6 @@ impl QuestAchievementClanService {
             achievements: Arc::new(Mutex::new(HashMap::new())),
             clans: Arc::new(Mutex::new(HashMap::new())),
             char_to_clan: Arc::new(Mutex::new(HashMap::new())),
-            next_quest_id: Arc::new(Mutex::new(1)),
-            next_achievement_id: Arc::new(Mutex::new(1)),
             next_clan_id: Arc::new(Mutex::new(1)),
         }
     }
@@ -112,17 +105,17 @@ impl QuestAchievementClanService {
              VALUES (?, ?, ?, ?, ?) \
              ON DUPLICATE KEY UPDATE `state` = VALUES(`state`), `progress` = VALUES(`progress`), `completed_at` = VALUES(`completed_at`)",
         )
-        .bind(char_id as i32)
-        .bind(quest_id as i32)
-        .bind(state as i32)
-        .bind(progress as i32)
+        .bind(char_id.cast_signed())
+        .bind(quest_id.cast_signed())
+        .bind(state.cast_signed())
+        .bind(progress.cast_signed())
         .bind(
             if state == 2 {
                 Some(
                     std::time::SystemTime::now()
                         .duration_since(std::time::UNIX_EPOCH)
                         .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
-                        .as_secs() as i64,
+.as_secs().cast_signed(),
                 )
             } else {
                 None
@@ -143,7 +136,8 @@ impl QuestAchievementClanService {
                         std::time::SystemTime::now()
                             .duration_since(std::time::UNIX_EPOCH)
                             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
-                            .as_secs() as i64,
+                            .as_secs()
+                            .cast_signed(),
                     );
                 }
             } else {
@@ -157,7 +151,8 @@ impl QuestAchievementClanService {
                             std::time::SystemTime::now()
                                 .duration_since(std::time::UNIX_EPOCH)
                                 .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
-                                .as_secs() as i64,
+                                .as_secs()
+                                .cast_signed(),
                         )
                     } else {
                         None
@@ -184,13 +179,14 @@ impl QuestAchievementClanService {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
-            .as_secs() as i64;
+            .as_secs()
+            .cast_signed();
 
         // Check if already earned
         let existing: Option<i32> =
             sqlx::query_scalar("SELECT COUNT(*) FROM `achievement` WHERE `char_id` = ? AND `achievement_id` = ?")
-                .bind(char_id as i32)
-                .bind(achievement_id as i32)
+                .bind(char_id.cast_signed())
+                .bind(achievement_id.cast_signed())
                 .fetch_optional(self.pool.pool())
                 .await?;
 
@@ -202,10 +198,10 @@ impl QuestAchievementClanService {
             "INSERT INTO `achievement` (`char_id`, `achievement_id`, `earned_at`, `points`) \
              VALUES (?, ?, ?, ?)",
         )
-        .bind(char_id as i32)
-        .bind(achievement_id as i32)
+        .bind(char_id.cast_signed())
+        .bind(achievement_id.cast_signed())
         .bind(now)
-        .bind(points as i32)
+        .bind(points.cast_signed())
         .execute(self.pool.pool())
         .await?;
 
@@ -238,14 +234,15 @@ impl QuestAchievementClanService {
         let clan_id = {
             let mut next_id = self.next_clan_id.lock();
             let id = *next_id;
-            *next_id += 1;
+            *next_id = next_id.saturating_add(1);
             id
         };
 
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
-            .as_secs() as i64;
+            .as_secs()
+            .cast_signed();
 
         let clan = ClanData {
             clan_id,
@@ -262,9 +259,9 @@ impl QuestAchievementClanService {
             "INSERT INTO `clan` (`clan_id`, `name`, `master_char_id`, `created_at`, `level`) \
              VALUES (?, ?, ?, ?, 1)",
         )
-        .bind(clan_id as i32)
+        .bind(clan_id.cast_signed())
         .bind(name)
-        .bind(master_char_id as i32)
+        .bind(master_char_id.cast_signed())
         .bind(now)
         .execute(self.pool.pool())
         .await?;
@@ -309,8 +306,8 @@ impl QuestAchievementClanService {
 
         // Persist to database
         sqlx::query("INSERT INTO `clan_member` (`clan_id`, `char_id`) VALUES (?, ?)")
-            .bind(clan_id as i32)
-            .bind(char_id as i32)
+            .bind(clan_id.cast_signed())
+            .bind(char_id.cast_signed())
             .execute(self.pool.pool())
             .await?;
 

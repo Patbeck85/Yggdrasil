@@ -187,7 +187,7 @@ pub mod password {
 pub mod grf_crypto {
     use super::CryptoError;
     use blowfish::{
-        cipher::{Array, BlockCipherDecrypt, BlockCipherEncrypt, KeyInit},
+        cipher::{BlockCipherDecrypt, BlockCipherEncrypt, KeyInit},
         Blowfish,
     };
     use byteorder::BigEndian;
@@ -228,8 +228,8 @@ pub mod grf_crypto {
             for (c, iv_b) in chunk.iter_mut().zip(iv_copy.iter()) {
                 *c ^= iv_b;
             }
-            #[allow(deprecated)]
-            let block = Array::from_mut_slice(chunk);
+
+            let block = chunk.into();
             cipher.encrypt_block(block);
             iv_copy.copy_from_slice(chunk);
             out.extend_from_slice(chunk);
@@ -265,8 +265,7 @@ pub mod grf_crypto {
         let mut iv_copy = *iv;
 
         for (chunk_idx, chunk) in buffer.as_chunks_mut::<BLOCK_SIZE>().0.iter_mut().enumerate() {
-            #[allow(deprecated)]
-            let block = Array::from_mut_slice(chunk);
+            let block = chunk.into();
             cipher.decrypt_block(block);
             // XOR mit vorherigem IV (CBC Mode)
             for (c, iv_b) in chunk.iter_mut().zip(iv_copy.iter()) {
@@ -298,7 +297,6 @@ pub mod grf_crypto {
 mod tests {
     use super::*;
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn crypto_init_default() {
         // Reset global state for test isolation
@@ -307,7 +305,6 @@ mod tests {
         assert!(!is_initialized());
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn crypto_init_once() {
         assert!(init().is_ok());
@@ -315,7 +312,6 @@ mod tests {
         assert!(matches!(init(), Err(CryptoError::AlreadyInitialized)));
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn crypto_config_default() {
         let config = CryptoConfig::default();
@@ -324,7 +320,6 @@ mod tests {
         assert_eq!(config.parallelism, 4);
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn md5_digest_known_value() {
         // MD5("") = d41d8cd98f00b204e9800998ecf8427e
@@ -332,7 +327,6 @@ mod tests {
         assert_eq!(hex::encode(digest), "d41d8cd98f00b204e9800998ecf8427e");
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn md5_hex_known_value() {
         // MD5("hello") = 5d41402abc4b2a76b9719d911017c592
@@ -341,7 +335,6 @@ mod tests {
         assert_eq!(hex.len(), auth_hash::MD5_HEX_LEN);
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn auth_hash_deterministic() {
         let h1 = auth_hash::compute_auth_hash("testuser", "testpass", b"salt123");
@@ -350,7 +343,6 @@ mod tests {
         assert_eq!(h1.len(), auth_hash::MD5_HEX_LEN);
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn auth_hash_different_salt_different_hash() {
         let h1 = auth_hash::compute_auth_hash("user", "pass", b"saltA");
@@ -358,30 +350,27 @@ mod tests {
         assert_ne!(h1, h2);
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn verify_md5_hex_correct() {
         let hash = auth_hash::md5_hex(b"testdata");
         assert!(auth_hash::verify_md5_hex(&hash, &hash));
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn verify_md5_hex_wrong_length() {
         assert!(!auth_hash::verify_md5_hex("short", "also_short"));
         assert!(!auth_hash::verify_md5_hex(&auth_hash::md5_hex(b"a"), "wrong"));
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
-    fn password_hash_and_verify() {
+    fn password_hash_and_verify() -> Result<(), CryptoError> {
         let config = CryptoConfig::default();
-        let hash = password::hash_password("SecretPassword123", &config).unwrap_or_else(|_| panic!("hash_password"));
-        assert!(password::verify_password("SecretPassword123", &hash).unwrap_or_else(|_| panic!("verify_password")));
-        assert!(!password::verify_password("WrongPassword", &hash).unwrap_or_else(|_| panic!("verify_password")));
+        let hash = password::hash_password("SecretPassword123", &config)?;
+        assert!(password::verify_password("SecretPassword123", &hash)?);
+        assert!(!password::verify_password("WrongPassword", &hash)?);
+        Ok(())
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn password_empty_rejected() {
         let config = CryptoConfig::default();
@@ -391,23 +380,22 @@ mod tests {
         ));
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
-    fn blowfish_encrypt_decrypt_roundtrip() {
+    fn blowfish_encrypt_decrypt_roundtrip() -> Result<(), CryptoError> {
         let key = b"mysecretblowfishkey12345";
         let iv: [u8; grf_crypto::BLOCK_SIZE] = [1, 2, 3, 4, 5, 6, 7, 8];
         let plaintext = b"Hello, Ragnarok Online! This is a test payload for GRF encryption.";
 
-        let ciphertext = grf_crypto::encrypt(key, &iv, plaintext).unwrap_or_else(|_| panic!("encrypt"));
+        let ciphertext = grf_crypto::encrypt(key, &iv, plaintext)?;
         assert_ne!(ciphertext, plaintext);
         assert!(ciphertext.len() >= plaintext.len());
         assert_eq!(ciphertext.len() % grf_crypto::BLOCK_SIZE, 0);
 
-        let decrypted = grf_crypto::decrypt(key, &iv, &ciphertext).unwrap_or_else(|_| panic!("decrypt"));
+        let decrypted = grf_crypto::decrypt(key, &iv, &ciphertext)?;
         assert_eq!(decrypted, plaintext);
+        Ok(())
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn blowfish_invalid_key_rejected() {
         let iv: [u8; grf_crypto::BLOCK_SIZE] = [0; 8];
@@ -421,7 +409,6 @@ mod tests {
         ));
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn blowfish_invalid_ciphertext_rejected() {
         let key = b"mysecretkey12345";

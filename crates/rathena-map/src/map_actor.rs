@@ -109,9 +109,9 @@ impl MapActor {
 
     /// Get the distance to another actor (in grid units, Manhattan distance)
     pub fn distance_to(&self, other: &MapActor) -> u32 {
-        let dx = self.position.x.abs_diff(other.position.x) as u32;
-        let dy = self.position.y.abs_diff(other.position.y) as u32;
-        dx.saturating_add(dy)
+        let dx = self.position.x.abs_diff(other.position.x);
+        let dy = self.position.y.abs_diff(other.position.y);
+        dx.saturating_add(dy).into()
     }
 
     /// Check if this actor is within a given distance of another
@@ -159,9 +159,14 @@ impl Default for MapActor {
         Self::new(EntityId(0), MapId(0), "Default".to_string())
     }
 }
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod tests {
     use super::*;
     use rathena_common::{CharId, EntityId, GridCoord, MapId};

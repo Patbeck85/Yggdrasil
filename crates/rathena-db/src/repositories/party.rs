@@ -54,7 +54,7 @@ impl PartyRepository {
         .bind(party.leader_id.cast_signed())
         .bind(party.leader_char.cast_signed())
         .bind(party.exp.cast_signed())
-        .bind(party.item as i64)
+        .bind(i64::from(party.item))
         .execute(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -107,7 +107,7 @@ impl PartyRepository {
     pub async fn update_exp_item(&self, party_id: u32, exp: u8, item: u8) -> DbResult<bool> {
         let result = query("UPDATE `party` SET `exp` = ?, `item` = ? WHERE `party_id` = ?")
             .bind(exp.cast_signed())
-            .bind(item as i64)
+            .bind(i64::from(item))
             .bind(party_id.cast_signed())
             .execute(&self.pool.inner)
             .await
@@ -144,8 +144,8 @@ impl PartyRepository {
         let parties = query_as::<_, Party>(
             "SELECT `party_id`, `name`, `exp`, `item`, `leader_id`, `leader_char` FROM `party` ORDER BY `party_id` DESC LIMIT ? OFFSET ?",
         )
-        .bind(limit as i64)
-        .bind(offset as i64)
+        .bind(i64::from(limit))
+        .bind(i64::from(offset))
         .fetch_all(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;

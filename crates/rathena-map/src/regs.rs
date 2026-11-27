@@ -20,6 +20,17 @@ pub enum RegScope {
     Global,
 }
 
+/// Target scope identifier for a registry variable (replaces separate char_id/account_id Options)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RegTarget {
+    /// Global variable
+    Global,
+    /// Account-specific variable
+    Account(AccountId),
+    /// Character-specific variable
+    Character(CharId),
+}
+
 /// Variable value
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum RegValue {
@@ -284,12 +295,16 @@ impl RegsManager {
         name: &str,
         value: i32,
         scope: RegScope,
-        char_id: Option<CharId>,
-        account_id: Option<AccountId>,
+        target: RegTarget,
         now: u64,
     ) {
         let mut regs = self.regs.write().await;
         let player_regs = regs.entry(entity_id).or_default();
+        let (char_id, account_id) = match target {
+            RegTarget::Global => (None, None),
+            RegTarget::Account(a) => (None, Some(a)),
+            RegTarget::Character(c) => (Some(c), None),
+        };
         player_regs.set_int(name, value, scope, char_id, account_id, now);
     }
 
@@ -315,12 +330,16 @@ impl RegsManager {
         name: &str,
         value: String,
         scope: RegScope,
-        char_id: Option<CharId>,
-        account_id: Option<AccountId>,
+        target: RegTarget,
         now: u64,
     ) {
         let mut regs = self.regs.write().await;
         let player_regs = regs.entry(entity_id).or_default();
+        let (char_id, account_id) = match target {
+            RegTarget::Global => (None, None),
+            RegTarget::Account(a) => (None, Some(a)),
+            RegTarget::Character(c) => (Some(c), None),
+        };
         player_regs.set_string(name, value, scope, char_id, account_id, now);
     }
 
@@ -375,13 +394,13 @@ impl RegsManager {
         regs.len()
     }
 }
-
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
     clippy::indexing_slicing,
-    clippy::cast_possible_truncation,
-    clippy::panic
+    unused_imports
 )]
 mod tests {
     use super::*;
@@ -525,8 +544,7 @@ mod tests {
                 "strength",
                 100,
                 RegScope::Character,
-                Some(CharId(42)),
-                None,
+                RegTarget::Character(CharId(42)),
                 1000,
             )
             .await;
@@ -543,7 +561,7 @@ mod tests {
     async fn test_regs_manager_delete() {
         let manager = RegsManager::new();
         manager
-            .set_int(EntityId(1), "temp", 42, RegScope::Global, None, None, 1000)
+            .set_int(EntityId(1), "temp", 42, RegScope::Global, RegTarget::Global, 1000)
             .await;
 
         assert_eq!(
@@ -566,10 +584,17 @@ mod tests {
     async fn test_regs_manager_clear_entity() {
         let manager = RegsManager::new();
         manager
-            .set_int(EntityId(1), "a", 1, RegScope::Global, None, None, 1000)
+            .set_int(EntityId(1), "a", 1, RegScope::Global, RegTarget::Global, 1000)
             .await;
         manager
-            .set_string(EntityId(1), "b", "x".to_string(), RegScope::Global, None, None, 1000)
+            .set_string(
+                EntityId(1),
+                "b",
+                "x".to_string(),
+                RegScope::Global,
+                RegTarget::Global,
+                1000,
+            )
             .await;
         assert_eq!(manager.var_count(EntityId(1)).await, 2);
 
@@ -583,10 +608,10 @@ mod tests {
         assert_eq!(manager.entity_count().await, 0);
 
         manager
-            .set_int(EntityId(1), "a", 1, RegScope::Global, None, None, 1000)
+            .set_int(EntityId(1), "a", 1, RegScope::Global, RegTarget::Global, 1000)
             .await;
         manager
-            .set_int(EntityId(2), "b", 2, RegScope::Global, None, None, 1000)
+            .set_int(EntityId(2), "b", 2, RegScope::Global, RegTarget::Global, 1000)
             .await;
         assert_eq!(manager.entity_count().await, 2);
 

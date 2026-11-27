@@ -1,5 +1,4 @@
 //! SkillBehavior — Ausführungs-Logik für rAthena-Skills.
-#![allow(unused_imports)]
 //!
 //! Kapselt pro Skill-ID das Verhalten, das rAthena in `skill_castend`,
 //! `skill_check_requirement`, `skill_unit` und den Splash-Handlern verteilt:
@@ -17,6 +16,7 @@ use crate::{
     skill_factory::{SkillInf, SkillNk},
 };
 use rathena_common::{EntityId, GridCoord};
+
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
 

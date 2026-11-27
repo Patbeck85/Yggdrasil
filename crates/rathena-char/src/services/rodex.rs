@@ -1,7 +1,6 @@
 //! RODEX (Mail) Service
 //!
 //! Implements internal mail system for characters.
-
 use crate::services::ServiceResult;
 use parking_lot::Mutex;
 use rathena_db::ResilientPool;
@@ -69,14 +68,15 @@ impl RodexService {
         let message_id = {
             let mut next_id = self.next_message_id.lock();
             let id = *next_id;
-            *next_id += 1;
+            *next_id = next_id.saturating_add(1);
             id
         };
 
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
-            .as_secs() as i64;
+            .as_secs()
+            .cast_signed();
 
         // Extract owned values before moving into message
         let sender_name = params.sender_name.clone();
@@ -105,16 +105,16 @@ impl RodexService {
             "INSERT INTO `rodex` (`id`, `sender_char_id`, `sender_name`, `recipient_char_id`, `recipient_name`, `title`, `body`, `zeny`, `item_id`, `item_amount`, `send_time`, `read`, `deleted`) \
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)",
         )
-        .bind(message_id as i32)
-        .bind(params.sender_char_id as i32)
+        .bind(message_id.cast_signed())
+        .bind(params.sender_char_id.cast_signed())
         .bind(&sender_name)
-        .bind(params.recipient_char_id as i32)
+        .bind(params.recipient_char_id.cast_signed())
         .bind(&recipient_name)
         .bind(&title)
         .bind(&body)
-        .bind(params.zeny as i64)
-        .bind(params.item_id as i32)
-        .bind(params.item_amount as i32)
+        .bind(i64::from(params.zeny))
+        .bind(params.item_id.cast_signed())
+        .bind(params.item_amount.cast_signed())
         .bind(now)
         .execute(self.pool.pool())
         .await?;
@@ -144,7 +144,7 @@ impl RodexService {
     /// Mark a message as read
     pub async fn mark_read(&self, message_id: u32) -> ServiceResult<()> {
         sqlx::query("UPDATE `rodex` SET `read` = 1 WHERE `id` = ?")
-            .bind(message_id as i32)
+            .bind(message_id.cast_signed())
             .execute(self.pool.pool())
             .await?;
 
@@ -167,8 +167,8 @@ impl RodexService {
     /// Delete a message
     pub async fn delete_message(&self, message_id: u32, char_id: u32) -> ServiceResult<()> {
         sqlx::query("UPDATE `rodex` SET `deleted` = 1 WHERE `id` = ? AND `recipient_char_id` = ?")
-            .bind(message_id as i32)
-            .bind(char_id as i32)
+            .bind(message_id.cast_signed())
+            .bind(char_id.cast_signed())
             .execute(self.pool.pool())
             .await?;
 
@@ -194,23 +194,23 @@ impl RodexService {
             "SELECT id, sender_char_id, sender_name, recipient_char_id, recipient_name, title, body, zeny, item_id, item_amount, send_time, `read`, deleted \
              FROM `rodex` WHERE `recipient_char_id` = ? AND `deleted` = 0",
         )
-        .bind(char_id as i32)
+        .bind(char_id.cast_signed())
         .fetch_all(self.pool.pool())
         .await?;
 
         let mut messages = Vec::new();
         for row in rows {
             messages.push(RodexMessage {
-                id: row.try_get::<i32, _>("id")? as u32,
-                sender_char_id: row.try_get::<i32, _>("sender_char_id")? as u32,
+                id: u32::try_from(row.try_get::<i32, _>("id")?).unwrap_or(0),
+                sender_char_id: u32::try_from(row.try_get::<i32, _>("sender_char_id")?).unwrap_or(0),
                 sender_name: row.try_get("sender_name")?,
-                recipient_char_id: row.try_get::<i32, _>("recipient_char_id")? as u32,
+                recipient_char_id: u32::try_from(row.try_get::<i32, _>("recipient_char_id")?).unwrap_or(0),
                 recipient_name: row.try_get("recipient_name")?,
                 title: row.try_get("title")?,
                 body: row.try_get("body")?,
-                zeny: row.try_get::<i64, _>("zeny")? as u32,
-                item_id: row.try_get::<i32, _>("item_id")? as u16,
-                item_amount: row.try_get::<i32, _>("item_amount")? as u32,
+                zeny: u32::try_from(row.try_get::<i64, _>("zeny")?).unwrap_or(0),
+                item_id: u16::try_from(row.try_get::<i32, _>("item_id").unwrap_or(0)).unwrap_or(0),
+                item_amount: u32::try_from(row.try_get::<i32, _>("item_amount")?).unwrap_or(0),
                 send_time: row.try_get::<i64, _>("send_time")?,
                 read: row.try_get::<i32, _>("read")? != 0,
                 deleted: row.try_get::<i32, _>("deleted")? != 0,
@@ -231,7 +231,7 @@ impl RodexService {
         let cache = self.cache.lock();
         Ok(cache
             .get(&recipient_char_id)
-            .map(|msgs| msgs.iter().filter(|m| !m.deleted && !m.read).count() as u32)
+            .map(|msgs| u32::try_from(msgs.iter().filter(|m| !m.deleted && !m.read).count()).unwrap_or(0))
             .unwrap_or(0))
     }
 }

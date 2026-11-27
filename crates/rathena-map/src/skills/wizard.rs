@@ -8,8 +8,8 @@ use crate::{
     skills::behavior::*,
 };
 use crate::{DamageType, ScType};
-#[allow(unused_imports)]
-use rathena_common::{EntityId, GridCoord};
+use rathena_common::EntityId;
+
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
 
@@ -59,7 +59,11 @@ impl SkillBehavior for WzStormGust {
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
         match ctx.target {
             crate::unit_controller::CastTarget::Position(pos) => {
-                let duration = 20000u32.saturating_add(level as u32 * 3000);
+                let duration = 20000u32.saturating_add(
+                    ((level.cast_signed() as i32).saturating_mul(3000i32))
+                        .try_into()
+                        .unwrap_or(0),
+                );
                 ExecuteResult::Success {
                     effects: vec![SkillEffect::CreateGroundUnit {
                         center: pos,
@@ -81,7 +85,7 @@ impl SkillBehavior for WzStormGust {
             .copied()
             .unwrap_or(40);
         UnitTickResult::Damage {
-            targets: vec![(EntityId(unit.unit_id as u32), dmg)],
+            targets: vec![(EntityId(unit.unit_id.cast_signed().try_into().unwrap_or(0)), dmg)],
         }
     }
 }
@@ -132,7 +136,8 @@ impl SkillBehavior for WzQuagmire {
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
         match ctx.target {
             crate::unit_controller::CastTarget::Position(pos) => {
-                let duration = 30000u32.saturating_add(level as u32 * 5000);
+                let duration =
+                    30000u32.saturating_add((level.cast_signed().saturating_mul(5000i16)).try_into().unwrap_or(0));
                 ExecuteResult::Success {
                     effects: vec![
                         SkillEffect::CreateGroundUnit {
@@ -205,7 +210,11 @@ impl SkillBehavior for WzFirePillar {
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
         match ctx.target {
             crate::unit_controller::CastTarget::Position(pos) => {
-                let duration = 20000u32.saturating_add(level as u32 * 3000);
+                let duration = 20000u32.saturating_add(
+                    ((level.cast_signed() as i32).saturating_mul(3000i32))
+                        .try_into()
+                        .unwrap_or(0),
+                );
                 ExecuteResult::Success {
                     effects: vec![SkillEffect::CreateGroundUnit {
                         center: pos,
@@ -397,7 +406,8 @@ impl SkillBehavior for WzIceWall {
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
         match ctx.target {
             crate::unit_controller::CastTarget::Position(pos) => {
-                let duration = 30000u32.saturating_add(level as u32 * 5000);
+                let duration =
+                    30000u32.saturating_add((level.cast_signed().saturating_mul(5000i16)).try_into().unwrap_or(0));
                 ExecuteResult::Success {
                     effects: vec![SkillEffect::CreateGroundUnit {
                         center: pos,
@@ -589,7 +599,11 @@ impl SkillBehavior for WzSafetyWall {
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
         match ctx.target {
             crate::unit_controller::CastTarget::Position(pos) => {
-                let duration = 300000u32.saturating_add(level as u32 * 60000);
+                let duration = 300000u32.saturating_add(
+                    ((level.cast_signed() as i32).saturating_mul(60000i32))
+                        .try_into()
+                        .unwrap_or(0),
+                );
                 ExecuteResult::Success {
                     effects: vec![SkillEffect::CreateGroundUnit {
                         center: pos,
@@ -606,12 +620,18 @@ impl SkillBehavior for WzSafetyWall {
         }
     }
 }
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod tests {
     use super::*;
     use crate::{BattleConfig, BattleFormula};
+    use rathena_common::{EntityId, GridCoord};
 
     fn battle() -> &'static BattleFormula {
         Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))

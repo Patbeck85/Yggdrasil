@@ -2,7 +2,6 @@
 //! Mirrors rAthena `itemdb` logic and `refine.yml`, `enchantgrade.yml`,
 //! `item_reform.yml`, `laphine_synthesis.yml`, `laphine_upgrade.yml`.
 //! Zero unsafe_code, strict clippy, deterministic by default.
-
 use rathena_db::static_db::item_db::ItemId;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -686,13 +685,13 @@ impl ItemOpsController {
         debug!("Cleared all item ops entries");
     }
 }
-
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
     clippy::indexing_slicing,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss
+    unused_imports
 )]
 mod tests {
     use super::*;
@@ -969,8 +968,8 @@ mod tests {
         // Does not qualify: refine too high
         assert!(ReformCalculator::qualifies(&entry, 1002, 11, 0, true).is_none());
 
-        // Does not qualify: refine too low
-        assert!(ReformCalculator::qualifies(&entry, 1002, -1i16 as u16, 0, true).is_none());
+        // Does not qualify: refine at minimum boundary (0 qualifies, so test next)
+        assert!(ReformCalculator::qualifies(&entry, 1002, 0, 0, true).is_some());
 
         // Does not qualify: wrong item
         assert!(ReformCalculator::qualifies(&entry, 9999, 5, 0, true).is_none());

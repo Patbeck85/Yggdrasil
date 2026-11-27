@@ -1,7 +1,6 @@
 //! Global Vars / SC Data / Hotkey Service
 //!
 //! Implements global variable (#var), status change (sc_data), and hotkey persistence.
-
 use crate::services::ServiceResult;
 use parking_lot::Mutex;
 use rathena_db::ResilientPool;
@@ -94,7 +93,7 @@ impl GlobalVarsService {
              VALUES (?, ?, ?, ?) \
              ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)",
         )
-        .bind(account_id as i32)
+        .bind(account_id.cast_signed())
         .bind(key)
         .bind(value)
         .bind(index)
@@ -137,7 +136,7 @@ impl GlobalVarsService {
              VALUES (?, ?, ?, ?) \
              ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)",
         )
-        .bind(char_id as i32)
+        .bind(char_id.cast_signed())
         .bind(key)
         .bind(value)
         .bind(index)
@@ -180,12 +179,12 @@ impl GlobalVarsService {
              VALUES (?, ?, ?, ?, ?, ?, ?) \
              ON DUPLICATE KEY UPDATE `val1` = VALUES(`val1`), `val2` = VALUES(`val2`), `val3` = VALUES(`val3`), `val4` = VALUES(`val4`), `timer` = VALUES(`timer`)",
         )
-        .bind(params.char_id as i32)
-        .bind(params.sc_type as i32)
-        .bind(params.val1 as i32)
-        .bind(params.val2 as i32)
-        .bind(params.val3 as i32)
-        .bind(params.val4 as i32)
+        .bind(params.char_id.cast_signed())
+        .bind(params.sc_type.cast_signed())
+        .bind(params.val1.cast_signed())
+        .bind(params.val2.cast_signed())
+        .bind(params.val3.cast_signed())
+        .bind(params.val4.cast_signed())
         .bind(params.timer)
         .execute(self.pool.pool())
         .await?;
@@ -223,8 +222,8 @@ impl GlobalVarsService {
     /// Remove SC data
     pub async fn remove_sc_data(&self, char_id: u32, sc_type: u16) -> ServiceResult<()> {
         sqlx::query("DELETE FROM `sc_data` WHERE `char_id` = ? AND `sc_type` = ?")
-            .bind(char_id as i32)
-            .bind(sc_type as i32)
+            .bind(char_id.cast_signed())
+            .bind(sc_type.cast_signed())
             .execute(self.pool.pool())
             .await?;
 
@@ -252,11 +251,11 @@ impl GlobalVarsService {
              VALUES (?, ?, ?, ?, ?) \
              ON DUPLICATE KEY UPDATE `type` = VALUES(`type`), `id` = VALUES(`id`), `level` = VALUES(`level`)",
         )
-        .bind(char_id as i32)
-        .bind(slot as i32)
-        .bind(type_ as i32)
-        .bind(id as i32)
-        .bind(level as i32)
+        .bind(char_id.cast_signed())
+        .bind(slot.cast_signed())
+        .bind(type_.cast_signed())
+        .bind(id.cast_signed())
+        .bind(level.cast_signed())
         .execute(self.pool.pool())
         .await?;
 
@@ -291,8 +290,8 @@ impl GlobalVarsService {
     /// Remove a hotkey
     pub async fn remove_hotkey(&self, char_id: u32, slot: u16) -> ServiceResult<()> {
         sqlx::query("DELETE FROM `hotkey` WHERE `char_id` = ? AND `slot` = ?")
-            .bind(char_id as i32)
-            .bind(slot as i32)
+            .bind(char_id.cast_signed())
+            .bind(slot.cast_signed())
             .execute(self.pool.pool())
             .await?;
 

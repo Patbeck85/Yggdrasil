@@ -1997,8 +1997,8 @@ fn cmd_clone(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     let x = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
     let y = i32::try_from(as_int(args.get(2).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
     let event = as_str(args.get(3).ok_or(VmError::StackUnderflow { pc })?, pc)?;
-    let char_id = u32::try_from(as_int(args.get(4).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
-    let master_id = opt_i32(&args, pc, 5)?.map(|v| u32::try_from(v).unwrap_or(0));
+    let char_id = i32::try_from(as_int(args.get(4).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let master_id = opt_i32(&args, pc, 5)?.unwrap_or(0);
     let mode = opt_i32(&args, pc, 6)?;
     let flag = opt_i32(&args, pc, 7)?;
     let duration = opt_i32(&args, pc, 8)?;
@@ -2008,8 +2008,8 @@ fn cmd_clone(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
         x,
         y,
         event,
-        char_id,
-        master_id,
+        char_id: char_id.try_into().unwrap_or(0),
+        master_id: Some(master_id.try_into().unwrap_or(0)),
         mode,
         flag,
         duration,
@@ -2034,9 +2034,9 @@ fn cmd_summon(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
 fn cmd_unitkill(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     let pc = vm.state().pos;
     validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
-    let gid = u32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let gid = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
     let host = require_host(vm, pc)?;
-    host.unit_kill(gid)?;
+    host.unit_kill(gid.try_into().unwrap_or(0))?;
     Ok(Value::Int(1))
 }
 
@@ -2044,12 +2044,12 @@ fn cmd_unitkill(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
 fn cmd_unitwarp(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     let pc = vm.state().pos;
     validate_arg_count(ArgCount::Exact(4), args.len(), pc)?;
-    let gid = u32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let gid = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
     let map = as_str(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?;
     let x = i32::try_from(as_int(args.get(2).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
     let y = i32::try_from(as_int(args.get(3).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
     let host = require_host(vm, pc)?;
-    host.unit_warp(gid, &map, x, y)?;
+    host.unit_warp(gid.try_into().unwrap_or(0), &map, x, y)?;
     Ok(Value::Int(1))
 }
 
@@ -2057,10 +2057,10 @@ fn cmd_unitwarp(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
 fn cmd_getunitdata(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     let pc = vm.state().pos;
     validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
-    let gid = u32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let gid = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
     let _array_name = as_str(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?;
     let host = require_host(vm, pc)?;
-    let data = host.get_unit_data(gid)?;
+    let data = host.get_unit_data(gid.try_into().unwrap_or(0))?;
     Ok(Value::Int(i64::try_from(data.len()).unwrap_or(0)))
 }
 
@@ -2068,11 +2068,11 @@ fn cmd_getunitdata(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
 fn cmd_setunitdata(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     let pc = vm.state().pos;
     validate_arg_count(ArgCount::Exact(3), args.len(), pc)?;
-    let gid = u32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let gid = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
     let parameter = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
     let value = i32::try_from(as_int(args.get(2).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
     let host = require_host(vm, pc)?;
-    let result = host.set_unit_data(gid, parameter, value)?;
+    let result = host.set_unit_data(gid.try_into().unwrap_or(0), parameter, value)?;
     Ok(Value::Int(i64::from(result)))
 }
 
@@ -2216,7 +2216,7 @@ fn cmd_instance_create(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> 
     validate_arg_count(ArgCount::Range(1, 3), args.len(), pc)?;
     let name = as_str(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?;
     let mode = opt_i32(&args, pc, 1)?.unwrap_or(1); // IM_PARTY default
-    let owner_id = opt_i32(&args, pc, 2)?.map(|v| u32::try_from(v).unwrap_or(0));
+    let owner_id = opt_i32(&args, pc, 2)?.map(|v| v.try_into().unwrap_or(0));
     let host = require_host(vm, pc)?;
     let instance_id = host.instance_create(&name, mode, owner_id)?;
     Ok(Value::Int(i64::from(instance_id)))
@@ -2238,7 +2238,7 @@ fn cmd_instance_enter(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
         -1
     };
     let char_id = if args.len() > 3 {
-        u32::try_from(as_int(args.get(3).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0)
+        i32::try_from(as_int(args.get(3).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0)
     } else {
         0
     };
@@ -2248,7 +2248,7 @@ fn cmd_instance_enter(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
         name,
         x,
         y,
-        char_id,
+        char_id: char_id.try_into().unwrap_or(0),
         instance_id,
     })?;
     Ok(Value::Int(i64::from(result)))
@@ -3338,12 +3338,13 @@ fn cmd_clan_join(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
 
     let clan_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
-    let char_id = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?)
-        .unwrap_or(0)
-        .cast_unsigned();
+    let char_id = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
 
     let host = require_host(vm, pc)?;
-    let result = host.clan_join(ClanJoinParams { clan_id, char_id })?;
+    let result = host.clan_join(ClanJoinParams {
+        clan_id,
+        char_id: char_id.try_into().unwrap_or(0),
+    })?;
     Ok(Value::Int(i64::from(result)))
 }
 
@@ -3353,12 +3354,13 @@ fn cmd_clan_leave(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
 
     let clan_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
-    let char_id = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?)
-        .unwrap_or(0)
-        .cast_unsigned();
+    let char_id = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
 
     let host = require_host(vm, pc)?;
-    let result = host.clan_leave(ClanLeaveParams { clan_id, char_id })?;
+    let result = host.clan_leave(ClanLeaveParams {
+        clan_id,
+        char_id: char_id.try_into().unwrap_or(0),
+    })?;
     Ok(Value::Int(i64::from(result)))
 }
 
@@ -3567,13 +3569,14 @@ fn cmd_classchange(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     let pc = vm.state().pos;
     validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
 
-    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
-        .unwrap_or(0)
-        .cast_unsigned();
+    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
     let class_ = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
 
     let host = require_host(vm, pc)?;
-    let result = host.class_change(ClassChangeParams { char_id, class_ })?;
+    let result = host.class_change(ClassChangeParams {
+        char_id: char_id.try_into().unwrap_or(0),
+        class_,
+    })?;
     Ok(Value::Int(i64::from(result)))
 }
 
@@ -3594,12 +3597,12 @@ fn cmd_cloakoffnpcself(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> 
     let pc = vm.state().pos;
     validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
 
-    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
-        .unwrap_or(0)
-        .cast_unsigned();
+    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
 
     let host = require_host(vm, pc)?;
-    let result = host.cloak_off_npc_self(CloakOffNpcSelfParams { char_id })?;
+    let result = host.cloak_off_npc_self(CloakOffNpcSelfParams {
+        char_id: char_id.try_into().unwrap_or(0),
+    })?;
     Ok(Value::Int(i64::from(result)))
 }
 
@@ -3620,12 +3623,12 @@ fn cmd_cloakonnpcself(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     let pc = vm.state().pos;
     validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
 
-    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
-        .unwrap_or(0)
-        .cast_unsigned();
+    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
 
     let host = require_host(vm, pc)?;
-    let result = host.cloak_on_npc_self(CloakOnNpcSelfParams { char_id })?;
+    let result = host.cloak_on_npc_self(CloakOnNpcSelfParams {
+        char_id: char_id.try_into().unwrap_or(0),
+    })?;
     Ok(Value::Int(i64::from(result)))
 }
 
@@ -3663,12 +3666,12 @@ fn cmd_divorce(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     let pc = vm.state().pos;
     validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
 
-    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
-        .unwrap_or(0)
-        .cast_unsigned();
+    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
 
     let host = require_host(vm, pc)?;
-    let result = host.divorce(DivorceParams { char_id })?;
+    let result = host.divorce(DivorceParams {
+        char_id: char_id.try_into().unwrap_or(0),
+    })?;
     Ok(Value::Int(i64::from(result)))
 }
 
@@ -3739,15 +3742,13 @@ fn cmd_npcskill(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     let pc = vm.state().pos;
     validate_arg_count(ArgCount::Exact(3), args.len(), pc)?;
 
-    let npc_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
-        .unwrap_or(0)
-        .cast_unsigned();
+    let npc_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
     let skill_id = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
     let skill_level = i32::try_from(as_int(args.get(2).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
 
     let host = require_host(vm, pc)?;
     let result = host.npc_skill(NpcSkillParams {
-        npc_id,
+        npc_id: npc_id.try_into().unwrap_or(0),
         skill_id,
         skill_level,
     })?;
@@ -3783,12 +3784,12 @@ fn cmd_playerattached(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     let pc = vm.state().pos;
     validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
 
-    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
-        .unwrap_or(0)
-        .cast_unsigned();
+    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
 
     let host = require_host(vm, pc)?;
-    let result = host.player_attached(PlayerAttachedParams { char_id })?;
+    let result = host.player_attached(PlayerAttachedParams {
+        char_id: char_id.try_into().unwrap_or(0),
+    })?;
     Ok(Value::Int(i64::from(result)))
 }
 
@@ -3798,12 +3799,13 @@ fn cmd_progressbar(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
 
     let msg = as_str(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?.to_string();
-    let ms = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?)
-        .unwrap_or(0)
-        .cast_unsigned();
+    let ms = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
 
     let host = require_host(vm, pc)?;
-    let result = host.progressbar_ui(ProgressbarUiParams { msg, ms })?;
+    let result = host.progressbar_ui(ProgressbarUiParams {
+        msg,
+        ms: ms.try_into().unwrap_or(0),
+    })?;
     Ok(Value::Int(i64::from(result)))
 }
 
@@ -3812,16 +3814,16 @@ fn cmd_progressbar_npc(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> 
     let pc = vm.state().pos;
     validate_arg_count(ArgCount::Exact(3), args.len(), pc)?;
 
-    let npc_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
-        .unwrap_or(0)
-        .cast_unsigned();
+    let npc_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
     let msg = as_str(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?.to_string();
-    let ms = i32::try_from(as_int(args.get(2).ok_or(VmError::StackUnderflow { pc })?, pc)?)
-        .unwrap_or(0)
-        .cast_unsigned();
+    let ms = i32::try_from(as_int(args.get(2).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
 
     let host = require_host(vm, pc)?;
-    let result = host.progressbar_npc(ProgressbarNpcParams { npc_id, msg, ms })?;
+    let result = host.progressbar_npc(ProgressbarNpcParams {
+        npc_id: npc_id.try_into().unwrap_or(0),
+        msg,
+        ms: ms.try_into().unwrap_or(0),
+    })?;
     Ok(Value::Int(i64::from(result)))
 }
 
@@ -3830,15 +3832,18 @@ fn cmd_pushpc(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     let pc = vm.state().pos;
     validate_arg_count(ArgCount::Exact(4), args.len(), pc)?;
 
-    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
-        .unwrap_or(0)
-        .cast_unsigned();
+    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
     let map = as_str(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?.to_string();
     let x = i32::try_from(as_int(args.get(2).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
     let y = i32::try_from(as_int(args.get(3).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
 
     let host = require_host(vm, pc)?;
-    let result = host.push_pc(PushPcParams { char_id, map, x, y })?;
+    let result = host.push_pc(PushPcParams {
+        char_id: char_id.try_into().unwrap_or(0),
+        map,
+        x,
+        y,
+    })?;
     Ok(Value::Int(i64::from(result)))
 }
 
@@ -3847,13 +3852,14 @@ fn cmd_removespecialeffect(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmErr
     let pc = vm.state().pos;
     validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
 
-    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
-        .unwrap_or(0)
-        .cast_unsigned();
+    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
     let effect_type = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
 
     let host = require_host(vm, pc)?;
-    let result = host.remove_special_effect(RemoveSpecialEffectParams { char_id, effect_type })?;
+    let result = host.remove_special_effect(RemoveSpecialEffectParams {
+        char_id: char_id.try_into().unwrap_or(0),
+        effect_type,
+    })?;
     Ok(Value::Int(i64::from(result)))
 }
 
@@ -3862,12 +3868,12 @@ fn cmd_resetlvl(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     let pc = vm.state().pos;
     validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
 
-    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
-        .unwrap_or(0)
-        .cast_unsigned();
+    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
 
     let host = require_host(vm, pc)?;
-    let result = host.reset_level(ResetLevelParams { char_id })?;
+    let result = host.reset_level(ResetLevelParams {
+        char_id: char_id.try_into().unwrap_or(0),
+    })?;
     Ok(Value::Int(i64::from(result)))
 }
 
@@ -3876,12 +3882,12 @@ fn cmd_resetskill(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     let pc = vm.state().pos;
     validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
 
-    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
-        .unwrap_or(0)
-        .cast_unsigned();
+    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
 
     let host = require_host(vm, pc)?;
-    let result = host.reset_skill(ResetSkillParams { char_id })?;
+    let result = host.reset_skill(ResetSkillParams {
+        char_id: char_id.try_into().unwrap_or(0),
+    })?;
     Ok(Value::Int(i64::from(result)))
 }
 
@@ -3890,12 +3896,12 @@ fn cmd_resetstatus(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     let pc = vm.state().pos;
     validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
 
-    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
-        .unwrap_or(0)
-        .cast_unsigned();
+    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
 
     let host = require_host(vm, pc)?;
-    let result = host.reset_status(ResetStatusParams { char_id })?;
+    let result = host.reset_status(ResetStatusParams {
+        char_id: char_id.try_into().unwrap_or(0),
+    })?;
     Ok(Value::Int(i64::from(result)))
 }
 
@@ -3957,13 +3963,14 @@ fn cmd_setunittitle(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     let pc = vm.state().pos;
     validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
 
-    let unit_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
-        .unwrap_or(0)
-        .cast_unsigned();
+    let unit_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
     let title = as_str(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?.to_string();
 
     let host = require_host(vm, pc)?;
-    let result = host.set_unit_title(SetUnitTitleParams { unit_id, title })?;
+    let result = host.set_unit_title(SetUnitTitleParams {
+        unit_id: unit_id.try_into().unwrap_or(0),
+        title,
+    })?;
     Ok(Value::Int(i64::from(result)))
 }
 
@@ -4025,13 +4032,14 @@ fn cmd_transform(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     let pc = vm.state().pos;
     validate_arg_count(ArgCount::Exact(2), args.len(), pc)?;
 
-    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
-        .unwrap_or(0)
-        .cast_unsigned();
+    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
     let mob_id = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
 
     let host = require_host(vm, pc)?;
-    let result = host.transform(TransformParams { char_id, mob_id })?;
+    let result = host.transform(TransformParams {
+        char_id: char_id.try_into().unwrap_or(0),
+        mob_id,
+    })?;
     Ok(Value::Int(i64::from(result)))
 }
 
@@ -4040,12 +4048,12 @@ fn cmd_unitexists(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     let pc = vm.state().pos;
     validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
 
-    let unit_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
-        .unwrap_or(0)
-        .cast_unsigned();
+    let unit_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
 
     let host = require_host(vm, pc)?;
-    let result = host.unit_exists(UnitExistsParams { unit_id })?;
+    let result = host.unit_exists(UnitExistsParams {
+        unit_id: unit_id.try_into().unwrap_or(0),
+    })?;
     Ok(Value::Int(i64::from(result)))
 }
 
@@ -4066,9 +4074,7 @@ fn cmd_viewpoint(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     let pc = vm.state().pos;
     validate_arg_count(ArgCount::Exact(6), args.len(), pc)?;
 
-    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?)
-        .unwrap_or(0)
-        .cast_unsigned();
+    let char_id = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
     let type_ = i32::try_from(as_int(args.get(1).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
     let val1 = i32::try_from(as_int(args.get(2).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
     let val2 = i32::try_from(as_int(args.get(3).ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
@@ -4077,7 +4083,7 @@ fn cmd_viewpoint(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
 
     let host = require_host(vm, pc)?;
     let result = host.viewpoint(ViewpointParams {
-        char_id,
+        char_id: char_id.try_into().unwrap_or(0),
         type_,
         val1,
         val2,
@@ -4219,10 +4225,10 @@ fn cmd_marriage(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     let pc = vm.state().pos;
     validate_arg_count(ArgCount::Exact(1), args.len(), pc)?;
 
-    let cid = u32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
+    let cid = i32::try_from(as_int(args.first().ok_or(VmError::StackUnderflow { pc })?, pc)?).unwrap_or(0);
 
     let host = require_host(vm, pc)?;
-    let result = host.marriage(cid)?;
+    let result = host.marriage(cid.try_into().unwrap_or(0))?;
     Ok(Value::Int(i64::from(result)))
 }
 

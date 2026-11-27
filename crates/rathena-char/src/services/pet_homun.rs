@@ -1,7 +1,6 @@
 //! Pet / Homunculus Service
 //!
 //! Implements pet and homunculus management for characters.
-
 use crate::services::ServiceResult;
 use parking_lot::Mutex;
 use rathena_db::ResilientPool;
@@ -77,14 +76,15 @@ impl PetHomunculusService {
         let pet_id = {
             let mut next_id = self.next_pet_id.lock();
             let id = *next_id;
-            *next_id += 1;
+            *next_id = next_id.saturating_add(1);
             id
         };
 
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
-            .as_secs() as i64;
+            .as_secs()
+            .cast_signed();
 
         let pet = PetData {
             pet_id,
@@ -109,9 +109,9 @@ impl PetHomunculusService {
             "INSERT INTO `pet` (`pet_id`, `char_id`, `nameid`, `name`, `level`, `exp`, `max_exp`, `hp`, `max_hp`, `sp`, `max_sp`, `hunger`, `intimate`, `capture_time`, `is_egg`) \
              VALUES (?, ?, ?, ?, 1, 0, 100, 50, 50, 10, 10, 100, 0, ?, 0)",
         )
-        .bind(pet_id as i32)
-        .bind(char_id as i32)
-        .bind(nameid as i32)
+        .bind(pet_id.cast_signed())
+        .bind(char_id.cast_signed())
+        .bind(nameid.cast_signed())
         .bind(name)
         .bind(now)
         .execute(self.pool.pool())
@@ -148,8 +148,8 @@ impl PetHomunculusService {
     /// Remove a pet
     pub async fn remove_pet(&self, char_id: u32, pet_id: u32) -> ServiceResult<()> {
         sqlx::query("DELETE FROM `pet` WHERE `pet_id` = ? AND `char_id` = ?")
-            .bind(pet_id as i32)
-            .bind(char_id as i32)
+            .bind(pet_id.cast_signed())
+            .bind(char_id.cast_signed())
             .execute(self.pool.pool())
             .await?;
 
@@ -170,7 +170,7 @@ impl PetHomunculusService {
         let homun_id = {
             let mut next_id = self.next_homun_id.lock();
             let id = *next_id;
-            *next_id += 1;
+            *next_id = next_id.saturating_add(1);
             id
         };
 
@@ -196,9 +196,9 @@ impl PetHomunculusService {
             "INSERT INTO `homunculus` (`homun_id`, `char_id`, `nameid`, `name`, `level`, `exp`, `max_exp`, `hp`, `max_hp`, `sp`, `max_sp`, `intimacy`, `hunger`, `is_summoned`) \
              VALUES (?, ?, ?, ?, 1, 0, 100, 50, 50, 10, 10, 0, 100, 0)",
         )
-        .bind(homun_id as i32)
-        .bind(char_id as i32)
-        .bind(nameid as i32)
+        .bind(homun_id.cast_signed())
+        .bind(char_id.cast_signed())
+        .bind(nameid.cast_signed())
         .bind(name)
         .execute(self.pool.pool())
         .await?;
@@ -229,7 +229,7 @@ impl PetHomunculusService {
     pub async fn summon_homunculus(&self, char_id: u32, is_summoned: bool) -> ServiceResult<()> {
         sqlx::query("UPDATE `homunculus` SET `is_summoned` = ? WHERE `char_id` = ?")
             .bind(if is_summoned { 1 } else { 0 })
-            .bind(char_id as i32)
+            .bind(char_id.cast_signed())
             .execute(self.pool.pool())
             .await?;
 

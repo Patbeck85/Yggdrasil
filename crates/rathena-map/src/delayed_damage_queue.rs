@@ -68,7 +68,6 @@ impl DelayedDamageQueue {
     }
 
     /// Add a delayed damage instance
-    #[allow(clippy::arithmetic_side_effects)]
     pub async fn add_damage(
         &self,
         target_id: EntityId,
@@ -88,7 +87,7 @@ impl DelayedDamageQueue {
             source_id,
             damage,
             damage_type,
-            apply_at_ms: now_ms + delay_ms as u64,
+            apply_at_ms: now_ms.saturating_add(delay_ms as u64),
             applied: false,
             cancelled: false,
         };
@@ -101,7 +100,7 @@ impl DelayedDamageQueue {
             id,
             target_id.0,
             delay_ms,
-            now_ms + delay_ms as u64
+            now_ms.saturating_add(delay_ms as u64)
         );
         id
     }
@@ -174,17 +173,16 @@ impl DelayedDamageQueue {
     }
 
     /// Cancel all damage for a target entity
-    #[allow(clippy::arithmetic_side_effects)]
     pub async fn cancel_all_for_target(&self, target_id: EntityId) -> u32 {
         let mut queue = self.queue.write().await;
 
         let mut temp: Vec<DelayedDamage> = queue.drain().collect();
-        let mut cancelled_count = 0;
+        let mut cancelled_count: u32 = 0;
 
         for d in temp.iter_mut() {
             if d.target_id == target_id && !d.cancelled && !d.applied {
                 d.cancelled = true;
-                cancelled_count += 1;
+                cancelled_count = cancelled_count.saturating_add(1);
             }
         }
 
@@ -206,20 +204,21 @@ impl DelayedDamageQueue {
     }
 
     /// Get pending damage count
-    #[allow(clippy::cast_possible_truncation)]
     pub async fn pending_count(&self) -> u32 {
         let queue = self.queue.read().await;
-        queue.len() as u32
+        u32::try_from(queue.len()).unwrap_or(0)
     }
 
     /// Get pending damage count for a specific target
-    #[allow(clippy::cast_possible_truncation)]
     pub async fn pending_count_for_target(&self, target_id: EntityId) -> u32 {
         let queue = self.queue.read().await;
-        queue
-            .iter()
-            .filter(|d| d.target_id == target_id && !d.cancelled && !d.applied)
-            .count() as u32
+        u32::try_from(
+            queue
+                .iter()
+                .filter(|d| d.target_id == target_id && !d.cancelled && !d.applied)
+                .count(),
+        )
+        .unwrap_or(0)
     }
 
     /// Clear all pending damage (e.g., on map unload)
@@ -235,12 +234,16 @@ impl DelayedDamageQueue {
         *next_id
     }
 }
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::cast_possible_truncation)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod tests {
     use super::*;
-    use rathena_common::EntityId;
 
     #[test]
     fn test_delayed_damage_creation() {

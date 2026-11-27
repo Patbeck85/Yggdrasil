@@ -2,7 +2,6 @@
 //!
 //! Implements character storage with multiple storage tabs.
 //! Each character has a base storage plus VIP bonus slots.
-
 use crate::services::ServiceResult;
 use parking_lot::Mutex;
 use rathena_db::ResilientPool;
@@ -22,7 +21,7 @@ pub const BASE_STORAGE_SLOTS: u16 = 200;
 pub const VIP_STORAGE_SLOT_INCREASE: u16 = 100;
 
 /// Storage item entry
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct StorageItem {
     pub slot: u16,
     pub nameid: u16,
@@ -40,45 +39,14 @@ pub struct StorageItem {
     pub bound: u8,
 }
 
-impl Default for StorageItem {
-    fn default() -> Self {
-        Self {
-            slot: 0,
-            nameid: 0,
-            amount: 0,
-            equip: 0,
-            identify: 0,
-            refine: 0,
-            attr: 0,
-            card0: 0,
-            card1: 0,
-            card2: 0,
-            card3: 0,
-            card4: 0,
-            card5: 0,
-            bound: 0,
-        }
-    }
-}
-
-/// Storage tab data for a character
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct StorageTab {
     pub tab_id: u8,
     pub items: HashMap<u16, StorageItem>, // slot -> item
 }
 
-impl Default for StorageTab {
-    fn default() -> Self {
-        Self {
-            tab_id: 0,
-            items: HashMap::new(),
-        }
-    }
-}
-
 /// Character's complete storage (all tabs)
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct CharacterStorage {
     pub char_id: u32,
     pub account_id: u32,
@@ -163,47 +131,47 @@ impl StorageService {
 
         // Load from database
         let account_id: i32 = sqlx::query_scalar("SELECT account_id FROM `char` WHERE `char_id` = ?")
-            .bind(char_id as i64)
+            .bind(i64::from(char_id))
             .fetch_optional(self.pool.pool())
             .await?
             .ok_or_else(|| crate::services::ServiceError::CharacterNotFound(char_id))?;
 
         let is_vip: i32 =
             sqlx::query_scalar("SELECT vip_time > 0 AND vip_time <= UNIX_TIMESTAMP() FROM `char` WHERE `char_id` = ?")
-                .bind(char_id as i64)
+                .bind(i64::from(char_id))
                 .fetch_optional(self.pool.pool())
                 .await?
                 .unwrap_or(0);
 
-        let mut storage = CharacterStorage::new(char_id, account_id as u32, is_vip != 0);
+        let mut storage = CharacterStorage::new(char_id, account_id.cast_unsigned(), is_vip != 0);
 
         // Load items for each tab
         for tab_id in 0..MAX_STORAGE_TABS {
             let rows = sqlx::query(
                 "SELECT slot, nameid, amount, equip, identify, refine, attr, card0, card1, card2, card3, card4, card5, bound                  FROM `storage` WHERE `char_id` = ? AND `tab` = ?",
             )
-            .bind(char_id as i64)
-            .bind(tab_id as i32)
+            .bind(i64::from(char_id))
+            .bind(tab_id.cast_signed())
             .fetch_all(self.pool.pool())
             .await?;
 
             let mut items = HashMap::new();
             for row in rows {
                 let item = StorageItem {
-                    slot: row.try_get::<i32, _>("slot")? as u16,
-                    nameid: row.try_get::<i32, _>("nameid")? as u16,
-                    amount: row.try_get::<i64, _>("amount")? as u32,
-                    equip: row.try_get::<i32, _>("equip")? as u16,
-                    identify: row.try_get::<i32, _>("identify")? as u8,
-                    refine: row.try_get::<i32, _>("refine")? as u8,
-                    attr: row.try_get::<i32, _>("attr")? as u16,
-                    card0: row.try_get::<i32, _>("card0")? as u16,
-                    card1: row.try_get::<i32, _>("card1")? as u16,
-                    card2: row.try_get::<i32, _>("card2")? as u16,
-                    card3: row.try_get::<i32, _>("card3")? as u16,
-                    card4: row.try_get::<i32, _>("card4")? as u16,
-                    card5: row.try_get::<i32, _>("card5")? as u16,
-                    bound: row.try_get::<i32, _>("bound")? as u8,
+                    slot: u16::try_from(row.try_get::<i32, _>("slot").unwrap_or(0)).unwrap_or(0),
+                    nameid: u16::try_from(row.try_get::<i32, _>("nameid").unwrap_or(0)).unwrap_or(0),
+                    amount: u32::try_from(row.try_get::<i64, _>("amount")?).unwrap_or(0),
+                    equip: u16::try_from(row.try_get::<i32, _>("equip").unwrap_or(0)).unwrap_or(0),
+                    identify: u8::try_from(row.try_get::<i32, _>("identify")?).unwrap_or(0),
+                    refine: u8::try_from(row.try_get::<i32, _>("refine")?).unwrap_or(0),
+                    attr: u16::try_from(row.try_get::<i32, _>("attr").unwrap_or(0)).unwrap_or(0),
+                    card0: u16::try_from(row.try_get::<i32, _>("card0").unwrap_or(0)).unwrap_or(0),
+                    card1: u16::try_from(row.try_get::<i32, _>("card1").unwrap_or(0)).unwrap_or(0),
+                    card2: u16::try_from(row.try_get::<i32, _>("card2").unwrap_or(0)).unwrap_or(0),
+                    card3: u16::try_from(row.try_get::<i32, _>("card3").unwrap_or(0)).unwrap_or(0),
+                    card4: u16::try_from(row.try_get::<i32, _>("card4").unwrap_or(0)).unwrap_or(0),
+                    card5: u16::try_from(row.try_get::<i32, _>("card5").unwrap_or(0)).unwrap_or(0),
+                    bound: u8::try_from(row.try_get::<i32, _>("bound")?).unwrap_or(0),
                 };
                 items.insert(item.slot, item);
             }
@@ -212,11 +180,11 @@ impl StorageService {
 
         // Load storage zeny
         let storage_zeny: Option<i64> = sqlx::query_scalar("SELECT zeny FROM `storage_zeny` WHERE `char_id` = ?")
-            .bind(char_id as i64)
+            .bind(i64::from(char_id))
             .fetch_optional(self.pool.pool())
             .await?;
 
-        storage.zeny = storage_zeny.unwrap_or(0) as u32;
+        storage.zeny = u32::try_from(storage_zeny.unwrap_or(0)).unwrap_or(0);
 
         // Cache the result
         {
@@ -244,22 +212,22 @@ impl StorageService {
                     sqlx::query(
                         "INSERT INTO `storage` (`char_id`, `tab`, `slot`, `nameid`, `amount`, `equip`, `identify`, `refine`, `attr`, `card0`, `card1`, `card2`, `card3`, `card4`, `card5`, `bound`)                          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)                          ON DUPLICATE KEY UPDATE `nameid`=VALUES(`nameid`), `amount`=VALUES(`amount`), `equip`=VALUES(`equip`), `identify`=VALUES(`identify`), `refine`=VALUES(`refine`), `attr`=VALUES(`attr`), `card0`=VALUES(`card0`), `card1`=VALUES(`card1`), `card2`=VALUES(`card2`), `card3`=VALUES(`card3`), `card4`=VALUES(`card4`), `card5`=VALUES(`card5`), `bound`=VALUES(`bound`))",
                     )
-                    .bind(char_id as i64)
-                    .bind(tab_id as i32)
-                    .bind(item.slot as i32)
-                    .bind(item.nameid as i32)
-                    .bind(item.amount as i64)
-                    .bind(item.equip as i32)
-                    .bind(item.identify as i32)
-                    .bind(item.refine as i32)
-                    .bind(item.attr as i32)
-                    .bind(item.card0 as i32)
-                    .bind(item.card1 as i32)
-                    .bind(item.card2 as i32)
-                    .bind(item.card3 as i32)
-                    .bind(item.card4 as i32)
-                    .bind(item.card5 as i32)
-                    .bind(item.bound as i32)
+                    .bind(i64::from(char_id))
+                    .bind(tab_id.cast_signed())
+                    .bind(item.slot.cast_signed())
+                    .bind(item.nameid.cast_signed())
+                    .bind(i64::from(item.amount))
+                    .bind(item.equip.cast_signed())
+                    .bind(item.identify.cast_signed())
+                    .bind(item.refine.cast_signed())
+                    .bind(item.attr.cast_signed())
+                    .bind(item.card0.cast_signed())
+                    .bind(item.card1.cast_signed())
+                    .bind(item.card2.cast_signed())
+                    .bind(item.card3.cast_signed())
+                    .bind(item.card4.cast_signed())
+                    .bind(item.card5.cast_signed())
+                    .bind(item.bound.cast_signed())
                     .execute(self.pool.pool())
                     .await?;
                 }
@@ -270,8 +238,8 @@ impl StorageService {
         sqlx::query(
             "INSERT INTO `storage_zeny` (`char_id`, `zeny`) VALUES (?, ?)              ON DUPLICATE KEY UPDATE `zeny` = VALUES(`zeny`)",
         )
-        .bind(char_id as i64)
-        .bind(storage.zeny as i64)
+        .bind(i64::from(char_id))
+        .bind(i64::from(storage.zeny))
         .execute(self.pool.pool())
         .await?;
 
@@ -413,7 +381,7 @@ impl StorageService {
             .get(&char_id)
             .ok_or_else(|| crate::services::ServiceError::CharacterNotFound(char_id))?;
 
-        let used = storage.count_items(tab_id) as u16;
+        let used = u16::try_from(storage.count_items(tab_id)).unwrap_or(0);
         let max = storage.max_slots_per_tab();
         Ok(max.saturating_sub(used))
     }
@@ -514,7 +482,7 @@ mod tests {
     fn test_storage_available_slots() {
         let storage = CharacterStorage::new(1, 1, false);
         assert_eq!(
-            storage.max_slots_per_tab() - storage.count_items(0) as u16,
+            storage.max_slots_per_tab() - u16::try_from(storage.count_items(0)).unwrap_or(0),
             BASE_STORAGE_SLOTS
         );
     }

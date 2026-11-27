@@ -79,19 +79,8 @@ impl TestHarness {
     }
 
     /// Run all test suites and return results.
-    #[allow(clippy::vec_init_then_push)]
     pub fn run_all(&self) -> Vec<TestResult> {
-        let mut results = Vec::new();
-
-        // Run soak tests
-        results.push(self.run_soak());
-
-        // Run chaos tests
-        results.push(self.run_chaos());
-
-        // Run dupe tests
-        results.push(self.run_dupe());
-
+        let results = vec![self.run_soak(), self.run_chaos(), self.run_dupe()];
         results
     }
 
@@ -121,7 +110,6 @@ impl Default for TestHarness {
 }
 
 #[cfg(test)]
-#[allow(clippy::all, clippy::unwrap_used)]
 mod tests {
     use super::*;
 

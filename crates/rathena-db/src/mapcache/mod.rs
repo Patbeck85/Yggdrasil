@@ -356,7 +356,6 @@ impl MapCache {
 }
 
 #[cfg(test)]
-#[allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
     use std::io::Write;
@@ -463,8 +462,7 @@ mod tests {
         let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
         encoder.write_all(&[0u8, 0, 0, 0]).expect("encode");
         let compressed = encoder.finish().expect("finish");
-        #[allow(clippy::cast_possible_truncation)]
-        let compressed_len = compressed.len() as u32;
+        let compressed_len = u32::try_from(compressed.len()).unwrap_or(0);
 
         // Main header: file_size = 8 (header) + 32 (map_info) + compressed_len, map_count=1
         let file_size = 8 + 32 + compressed_len;

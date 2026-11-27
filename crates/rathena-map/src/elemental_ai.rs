@@ -312,12 +312,16 @@ impl ElementalController {
         debug!("Cleared all elementals");
     }
 }
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::cast_possible_truncation)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod tests {
     use super::*;
-    use rathena_common::EntityId;
 
     fn test_ele() -> ElementalData {
         ElementalData::new(EntityId(1), 2114, "Agni".to_string(), ElementalId::AgniS)

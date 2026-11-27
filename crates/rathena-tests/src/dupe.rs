@@ -1,13 +1,6 @@
 //! Concurrency dupe tests — Item-Duplikation unter Last.
 //! Zero unsafe_code, strict clippy, deterministic by default.
 
-#![allow(
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    clippy::manual_is_multiple_of,
-    clippy::collapsible_if
-)]
-
 use crate::TestConfig;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -145,12 +138,13 @@ impl DupeTestState {
         if current == quantity {
             from_inv.remove(&item_id);
         } else {
-            from_inv.insert(item_id, current - quantity);
+            from_inv.insert(item_id, current.saturating_sub(quantity));
         }
 
         // Add to destination
         let to_inv = inventories.inventories.entry(to_char).or_default();
-        *to_inv.entry(item_id).or_insert(0) += quantity;
+        let entry = to_inv.entry(item_id).or_insert(0);
+        *entry = entry.saturating_add(quantity);
 
         Ok(())
     }
@@ -162,10 +156,13 @@ impl DupeTestState {
         let mut created = self.total_items_created.lock().await;
 
         let inv = inventories.inventories.entry(char_id).or_default();
-        *inv.entry(item_id).or_insert(0) += quantity;
+        let entry = inv.entry(item_id).or_insert(0);
+        *entry = entry.saturating_add(quantity);
 
-        *db.items.entry(item_id).or_insert(0) += quantity;
-        *created += quantity;
+        let entry = db.items.entry(item_id).or_insert(0);
+        *entry = entry.saturating_add(quantity);
+
+        *created = created.saturating_add(quantity);
     }
 
     /// Destroy an item from character inventory.
@@ -190,15 +187,15 @@ impl DupeTestState {
         if current == quantity {
             inv.remove(&item_id);
         } else {
-            inv.insert(item_id, current - quantity);
+            inv.insert(item_id, current.saturating_sub(quantity));
         }
 
         let db_count = db.items.get_mut(&item_id).copied().unwrap_or(0);
         if db_count >= quantity {
-            db.items.insert(item_id, db_count - quantity);
+            db.items.insert(item_id, db_count.saturating_sub(quantity));
         }
 
-        *destroyed += quantity;
+        *destroyed = destroyed.saturating_add(quantity);
         Ok(())
     }
 
@@ -260,9 +257,9 @@ impl DupeEngine {
                 let op_idx_val = op_idx;
 
                 let handle = tokio::spawn(async move {
-                    let char_a = 1u32.saturating_add(u32::try_from(op_idx_val).unwrap_or(0) % 10);
+                    let char_a = 1u32.saturating_add(u32::try_from(op_idx_val % 10).unwrap_or(0));
                     let char_b = 1u32.saturating_add(u32::try_from(op_idx_val.saturating_add(1)).unwrap_or(0) % 10);
-                    let item_id = 1001u32.saturating_add(u32::try_from(op_idx_val).unwrap_or(0) % 5);
+                    let item_id = 1001u32.saturating_add(u32::try_from(op_idx_val % 5).unwrap_or(0));
                     let quantity = 1;
 
                     // Perform transfer
@@ -283,12 +280,12 @@ impl DupeEngine {
             // Wait for all operations in this round
             for handle in handles {
                 let (ok, error) = handle.await.unwrap_or((false, "join error".to_string()));
-                operations += 1;
+                operations = operations.saturating_add(1);
                 if !ok {
                     if error.contains("dupe") {
-                        duplicates += 1;
+                        duplicates = duplicates.saturating_add(1);
                     } else {
-                        inconsistencies += 1;
+                        inconsistencies = inconsistencies.saturating_add(1);
                     }
                 }
 
@@ -306,7 +303,7 @@ impl DupeEngine {
 
             // Full consistency check after each round
             if let Err(e) = state.verify_no_dupes().await {
-                inconsistencies += 1;
+                inconsistencies = inconsistencies.saturating_add(1);
                 warn!("Round {}: inconsistency: {}", round, e);
             }
         }
@@ -360,7 +357,6 @@ impl From<&TestConfig> for DupeConfig {
 // ============================================================================
 
 #[cfg(test)]
-#[allow(clippy::all, clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -403,7 +399,7 @@ mod tests {
         state.create_item(1, 1001, 10).await;
         assert!(state.verify_no_dupes().await.is_ok());
 
-        state.destroy_item(1, 1001, 5).await.unwrap();
+        assert!(state.destroy_item(1, 1001, 5).await.is_ok(), "destroy_item failed");
         assert!(state.verify_no_dupes().await.is_ok());
     }
 
@@ -416,7 +412,7 @@ mod tests {
         assert!(state.verify_no_dupes().await.is_ok());
 
         // Transfer 5 items from char 1 to char 2
-        state.transfer_item(1, 2, 1001, 5).await.unwrap();
+        assert!(state.transfer_item(1, 2, 1001, 5).await.is_ok(), "transfer_item failed");
         assert!(state.verify_no_dupes().await.is_ok());
     }
 

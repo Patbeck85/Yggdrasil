@@ -185,8 +185,28 @@ fn parse_map_cache(data: &[u8]) -> Result<MapGrid, MapcacheError> {
     })
 }
 
+/// CLI entry point for mapcache.
+fn main() {
+    tracing_subscriber::fmt::init();
+    let args = Args::parse();
+    match run(args) {
+        Ok(result) => {
+            tracing::info!(
+                "Parsed map '{}': {}x{}, {} cells",
+                result.grid.name,
+                result.grid.width,
+                result.grid.height,
+                result.cell_count
+            );
+        }
+        Err(e) => {
+            eprintln!("Error: {}", e);
+            std::process::exit(1);
+        }
+    }
+}
+
 #[cfg(test)]
-#[allow(clippy::all, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
     use std::collections::HashMap;
@@ -205,16 +225,17 @@ mod tests {
         data.extend_from_slice(&10u16.to_le_bytes());
         data.extend_from_slice(&10u16.to_le_bytes());
         // Cell data: 10x10 = 100 bytes, all walkable
-        for _ in 0..100 {
-            data.push(0x01);
-        }
+        data.extend(std::iter::repeat_n(0x01, 100));
         data
     }
 
     #[test]
     fn test_parse_map_cache_header() {
         let data = make_test_map_cache();
-        let grid = parse_map_cache(&data).expect("operation failed");
+        let grid = match parse_map_cache(&data) {
+            Ok(grid) => grid,
+            Err(_) => unreachable!(),
+        };
         assert_eq!(grid.name, "prontera");
         assert_eq!(grid.width, 10);
         assert_eq!(grid.height, 10);
@@ -224,10 +245,13 @@ mod tests {
     #[test]
     fn test_parse_cell_flags() {
         let data = make_test_map_cache();
-        let grid = parse_map_cache(&data).expect("operation failed");
+        let grid = match parse_map_cache(&data) {
+            Ok(grid) => grid,
+            Err(_) => unreachable!(),
+        };
         // Cell (0,0) should be walkable
         assert!(grid.cells[0].flags.walkable);
-        assert!(grid.cells[0].flags.shootable == false);
+        assert!(!grid.cells[0].flags.shootable);
         assert_eq!(grid.cells[0].x, 0);
         assert_eq!(grid.cells[0].y, 0);
     }
@@ -279,26 +303,5 @@ mod tests {
         map.insert(2, "two".to_string());
         assert_eq!(map.len(), 2);
         assert_eq!(map.get(&1), Some(&"one".to_string()));
-    }
-}
-
-/// CLI entry point for mapcache.
-fn main() {
-    tracing_subscriber::fmt::init();
-    let args = Args::parse();
-    match run(args) {
-        Ok(result) => {
-            tracing::info!(
-                "Parsed map '{}': {}x{}, {} cells",
-                result.grid.name,
-                result.grid.width,
-                result.grid.height,
-                result.cell_count
-            );
-        }
-        Err(e) => {
-            eprintln!("Error: {}", e);
-            std::process::exit(1);
-        }
     }
 }

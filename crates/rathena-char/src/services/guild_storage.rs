@@ -2,7 +2,6 @@
 //!
 //! Implements guild storage with Mutex protection for concurrent access.
 //! Each guild has a shared storage that can be accessed by guild members.
-
 use crate::services::ServiceResult;
 use parking_lot::Mutex;
 use rathena_db::ResilientPool;
@@ -16,7 +15,7 @@ use tracing::debug;
 pub const MAX_GUILD_STORAGE_SLOTS: u16 = 2000;
 
 /// Guild storage item entry
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct GuildStorageItem {
     pub slot: u16,
     pub nameid: u16,
@@ -34,29 +33,8 @@ pub struct GuildStorageItem {
     pub bound: u8,
 }
 
-impl Default for GuildStorageItem {
-    fn default() -> Self {
-        Self {
-            slot: 0,
-            nameid: 0,
-            amount: 0,
-            equip: 0,
-            identify: 0,
-            refine: 0,
-            attr: 0,
-            card0: 0,
-            card1: 0,
-            card2: 0,
-            card3: 0,
-            card4: 0,
-            card5: 0,
-            bound: 0,
-        }
-    }
-}
-
 /// Guild storage data
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct GuildStorage {
     pub guild_id: u32,
     pub items: HashMap<u16, GuildStorageItem>,
@@ -121,7 +99,7 @@ impl GuildStorageService {
 
         // Verify guild exists
         let exists: Option<i32> = sqlx::query_scalar("SELECT COUNT(*) FROM `guild` WHERE `guild_id` = ?")
-            .bind(guild_id as i32)
+            .bind(guild_id.cast_signed())
             .fetch_optional(self.pool.pool())
             .await?;
 
@@ -137,26 +115,26 @@ impl GuildStorageService {
         let rows = sqlx::query(
             "SELECT slot, nameid, amount, equip, identify, refine, attr, card0, card1, card2, card3, card4, card5, bound              FROM `guild_storage` WHERE `guild_id` = ?",
         )
-        .bind(guild_id as i32)
+        .bind(guild_id.cast_signed())
         .fetch_all(self.pool.pool())
         .await?;
 
         for row in rows {
             let item = GuildStorageItem {
-                slot: row.try_get::<i32, _>("slot")? as u16,
-                nameid: row.try_get::<i32, _>("nameid")? as u16,
-                amount: row.try_get::<i64, _>("amount")? as u32,
-                equip: row.try_get::<i32, _>("equip")? as u16,
-                identify: row.try_get::<i32, _>("identify")? as u8,
-                refine: row.try_get::<i32, _>("refine")? as u8,
-                attr: row.try_get::<i32, _>("attr")? as u16,
-                card0: row.try_get::<i32, _>("card0")? as u16,
-                card1: row.try_get::<i32, _>("card1")? as u16,
-                card2: row.try_get::<i32, _>("card2")? as u16,
-                card3: row.try_get::<i32, _>("card3")? as u16,
-                card4: row.try_get::<i32, _>("card4")? as u16,
-                card5: row.try_get::<i32, _>("card5")? as u16,
-                bound: row.try_get::<i32, _>("bound")? as u8,
+                slot: u16::try_from(row.try_get::<i32, _>("slot").unwrap_or(0)).unwrap_or(0),
+                nameid: u16::try_from(row.try_get::<i32, _>("nameid").unwrap_or(0)).unwrap_or(0),
+                amount: u32::try_from(row.try_get::<i64, _>("amount")?).unwrap_or(0),
+                equip: u16::try_from(row.try_get::<i32, _>("equip").unwrap_or(0)).unwrap_or(0),
+                identify: u8::try_from(row.try_get::<i32, _>("identify")?).unwrap_or(0),
+                refine: u8::try_from(row.try_get::<i32, _>("refine")?).unwrap_or(0),
+                attr: u16::try_from(row.try_get::<i32, _>("attr").unwrap_or(0)).unwrap_or(0),
+                card0: u16::try_from(row.try_get::<i32, _>("card0").unwrap_or(0)).unwrap_or(0),
+                card1: u16::try_from(row.try_get::<i32, _>("card1").unwrap_or(0)).unwrap_or(0),
+                card2: u16::try_from(row.try_get::<i32, _>("card2").unwrap_or(0)).unwrap_or(0),
+                card3: u16::try_from(row.try_get::<i32, _>("card3").unwrap_or(0)).unwrap_or(0),
+                card4: u16::try_from(row.try_get::<i32, _>("card4").unwrap_or(0)).unwrap_or(0),
+                card5: u16::try_from(row.try_get::<i32, _>("card5").unwrap_or(0)).unwrap_or(0),
+                bound: u8::try_from(row.try_get::<i32, _>("bound")?).unwrap_or(0),
             };
             storage.items.insert(item.slot, item);
         }
@@ -164,11 +142,11 @@ impl GuildStorageService {
         // Load guild storage zeny
         let storage_zeny: Option<i64> =
             sqlx::query_scalar("SELECT zeny FROM `guild_storage_zeny` WHERE `guild_id` = ?")
-                .bind(guild_id as i32)
+                .bind(guild_id.cast_signed())
                 .fetch_optional(self.pool.pool())
                 .await?;
 
-        storage.zeny = storage_zeny.unwrap_or(0) as u32;
+        storage.zeny = u32::try_from(storage_zeny.unwrap_or(0)).unwrap_or(0);
 
         // Cache the result
         {
@@ -193,21 +171,21 @@ impl GuildStorageService {
             sqlx::query(
                 "INSERT INTO `guild_storage` (`guild_id`, `slot`, `nameid`, `amount`, `equip`, `identify`, `refine`, `attr`, `card0`, `card1`, `card2`, `card3`, `card4`, `card5`, `bound`)                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)                  ON DUPLICATE KEY UPDATE `nameid`=VALUES(`nameid`), `amount`=VALUES(`amount`), `equip`=VALUES(`equip`), `identify`=VALUES(`identify`), `refine`=VALUES(`refine`), `attr`=VALUES(`attr`), `card0`=VALUES(`card0`), `card1`=VALUES(`card1`), `card2`=VALUES(`card2`), `card3`=VALUES(`card3`), `card4`=VALUES(`card4`), `card5`=VALUES(`card5`), `bound`=VALUES(`bound`))",
             )
-            .bind(guild_id as i32)
-            .bind(item.slot as i32)
-            .bind(item.nameid as i32)
-            .bind(item.amount as i64)
-            .bind(item.equip as i32)
-            .bind(item.identify as i32)
-            .bind(item.refine as i32)
-            .bind(item.attr as i32)
-            .bind(item.card0 as i32)
-            .bind(item.card1 as i32)
-            .bind(item.card2 as i32)
-            .bind(item.card3 as i32)
-            .bind(item.card4 as i32)
-            .bind(item.card5 as i32)
-            .bind(item.bound as i32)
+            .bind(guild_id.cast_signed())
+            .bind(item.slot.cast_signed())
+            .bind(item.nameid.cast_signed())
+            .bind(i64::from(item.amount))
+            .bind(item.equip.cast_signed())
+            .bind(item.identify.cast_signed())
+            .bind(item.refine.cast_signed())
+            .bind(item.attr.cast_signed())
+            .bind(item.card0.cast_signed())
+            .bind(item.card1.cast_signed())
+            .bind(item.card2.cast_signed())
+            .bind(item.card3.cast_signed())
+            .bind(item.card4.cast_signed())
+            .bind(item.card5.cast_signed())
+            .bind(item.bound.cast_signed())
             .execute(self.pool.pool())
             .await?;
         }
@@ -216,8 +194,8 @@ impl GuildStorageService {
         sqlx::query(
             "INSERT INTO `guild_storage_zeny` (`guild_id`, `zeny`) VALUES (?, ?)              ON DUPLICATE KEY UPDATE `zeny` = VALUES(`zeny`)",
         )
-        .bind(guild_id as i32)
-        .bind(storage.zeny as i64)
+        .bind(guild_id.cast_signed())
+        .bind(i64::from(storage.zeny))
         .execute(self.pool.pool())
         .await?;
 
@@ -337,7 +315,7 @@ impl GuildStorageService {
             .get(&guild_id)
             .ok_or_else(|| crate::services::ServiceError::GuildNotFound(guild_id))?;
 
-        let used = storage.count_items() as u16;
+        let used = u16::try_from(storage.count_items()).unwrap_or(0);
         Ok(MAX_GUILD_STORAGE_SLOTS.saturating_sub(used))
     }
 }

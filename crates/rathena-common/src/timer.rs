@@ -158,11 +158,13 @@ impl TimerWheel {
 
     /// Berechnet den Slot-Index für einen Tick.
     /// `tick >= 0` wird vom Aufrufer garantiert (geprüft in `add_timer`/`add_timer_interval`).
-    #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
     // Begründung: `tick` ist nichtnegativ und `num_slots <= usize::MAX`,
     // daher ist der Cast nach usize werte-sicher (auch auf 32-Bit-Zielen).
     fn slot_index(tick: Tick, num_slots: usize) -> usize {
-        (tick as usize).rem_euclid(num_slots)
+        match usize::try_from(tick) {
+            Ok(slot) => slot.rem_euclid(num_slots),
+            Err(_) => 0,
+        }
     }
 
     /// Liefert den Guard der `timers`-Mutex (Vergiftung wird wiederhergestellt, kein `panic!`).
@@ -400,14 +402,12 @@ mod tests {
         })
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn constants() {
         assert_eq!(INFINITE_TICK, -1);
         assert_eq!(INVALID_TIMER, -1);
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn timer_wheel_new() {
         let wheel = TimerWheel::new(64);
@@ -416,65 +416,52 @@ mod tests {
         assert_eq!(wheel.current_tick(), 0);
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
-    fn add_and_get_timer() {
+    fn add_and_get_timer() -> Result<(), TimerError> {
         let wheel = TimerWheel::new(64);
         let data: *mut std::ffi::c_void = std::ptr::null_mut();
         let func: TimerFunc = Box::new(|_tid, _tick, _id, _data| 0);
 
-        let tid = wheel
-            .add_timer(100, func, 42, data)
-            .unwrap_or_else(|_| panic!("add_timer fehlgeschlagen"));
+        let tid = wheel.add_timer(100, func, 42, data)?;
         assert!(tid >= 0);
 
-        let timer = wheel
-            .get_timer(tid)
-            .unwrap_or_else(|| panic!("Timer sollte existieren"));
+        let timer = wheel.get_timer(tid).ok_or(TimerError::TimerNotFound(tid))?;
         assert_eq!(timer.tick, 100);
         assert_eq!(timer.id, 42);
         assert_eq!(timer.r#type & TimerFlags::ONCE_AUTODEL, TimerFlags::ONCE_AUTODEL);
+        Ok(())
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
-    fn add_timer_interval() {
+    fn add_timer_interval() -> Result<(), TimerError> {
         let wheel = TimerWheel::new(64);
         let data: *mut std::ffi::c_void = std::ptr::null_mut();
         let func: TimerFunc = Box::new(|_tid, _tick, _id, _data| 0);
 
-        let tid = wheel
-            .add_timer_interval(100, func, 7, data, 50)
-            .unwrap_or_else(|_| panic!("add_timer_interval fehlgeschlagen"));
+        let tid = wheel.add_timer_interval(100, func, 7, data, 50)?;
         assert!(tid >= 0);
 
-        let timer = wheel
-            .get_timer(tid)
-            .unwrap_or_else(|| panic!("Timer sollte existieren"));
+        let timer = wheel.get_timer(tid).ok_or(TimerError::TimerNotFound(tid))?;
         assert_eq!(timer.tick, 100);
         assert_eq!(timer.interval, 50);
         assert_eq!(timer.r#type & TimerFlags::INTERVAL, TimerFlags::INTERVAL);
+        Ok(())
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
-    fn delete_timer() {
+    fn delete_timer() -> Result<(), TimerError> {
         let wheel = TimerWheel::new(64);
         let data: *mut std::ffi::c_void = std::ptr::null_mut();
         let func: TimerFunc = Box::new(|_tid, _tick, _id, _data| 0);
 
-        let tid = wheel
-            .add_timer(100, func, 1, data)
-            .unwrap_or_else(|_| panic!("add_timer fehlgeschlagen"));
+        let tid = wheel.add_timer(100, func, 1, data)?;
         assert!(wheel.get_timer(tid).is_some());
 
-        wheel
-            .delete_timer(tid)
-            .unwrap_or_else(|_| panic!("delete_timer fehlgeschlagen"));
+        wheel.delete_timer(tid)?;
         assert!(wheel.get_timer(tid).is_none());
+        Ok(())
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn delete_nonexistent_timer() {
         let wheel = TimerWheel::new(64);
@@ -482,106 +469,73 @@ mod tests {
         assert!(matches!(result, Err(TimerError::TimerNotFound(999))));
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
-    fn do_timer_executes_due_timers() {
+    fn do_timer_executes_due_timers() -> Result<(), TimerError> {
         let wheel = TimerWheel::new(64);
         let counter = Arc::new(AtomicI32::new(0));
 
         let data: *mut std::ffi::c_void = std::ptr::null_mut();
-        wheel
-            .add_timer(10, counting_func(counter.clone()), 1, data)
-            .unwrap_or_else(|_| panic!("add_timer fehlgeschlagen"));
-        wheel
-            .add_timer(50, counting_func(counter.clone()), 2, data)
-            .unwrap_or_else(|_| panic!("add_timer fehlgeschlagen"));
-        wheel
-            .add_timer(200, counting_func(counter.clone()), 3, data)
-            .unwrap_or_else(|_| panic!("add_timer fehlgeschlagen"));
+        wheel.add_timer(10, counting_func(counter.clone()), 1, data)?;
+        wheel.add_timer(50, counting_func(counter.clone()), 2, data)?;
+        wheel.add_timer(200, counting_func(counter.clone()), 3, data)?;
 
         // Tick 30: nur Timer bei 10 sollte ausgeführt sein
-        let executed = match wheel.do_timer(30) {
-            Ok(n) => n,
-            Err(_err) => unreachable!(),
-        };
+        let executed = wheel.do_timer(30)?;
         assert_eq!(executed, 1);
         assert_eq!(counter.load(Ordering::SeqCst), 1);
 
         // Tick 100: Timer bei 50 sollte ausgeführt sein
-        let executed = match wheel.do_timer(100) {
-            Ok(n) => n,
-            Err(_err) => unreachable!(),
-        };
+        let executed = wheel.do_timer(100)?;
         assert_eq!(executed, 1);
         assert_eq!(counter.load(Ordering::SeqCst), 2);
 
         // Tick 300: Timer bei 200 sollte ausgeführt sein
-        let executed = match wheel.do_timer(300) {
-            Ok(n) => n,
-            Err(_err) => unreachable!(),
-        };
+        let executed = wheel.do_timer(300)?;
         assert_eq!(executed, 1);
         assert_eq!(counter.load(Ordering::SeqCst), 3);
+        Ok(())
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
-    fn interval_timer_repeats() {
+    fn interval_timer_repeats() -> Result<(), TimerError> {
         let wheel = TimerWheel::new(64);
         let counter = Arc::new(AtomicI32::new(0));
 
         let data: *mut std::ffi::c_void = std::ptr::null_mut();
-        wheel
-            .add_timer_interval(10, counting_func(counter.clone()), 1, data, 20)
-            .unwrap_or_else(|_| panic!("add_timer_interval fehlgeschlagen"));
+        wheel.add_timer_interval(10, counting_func(counter.clone()), 1, data, 20)?;
 
         // Tick 30: 1. Ausführung (bei 10)
-        let executed = match wheel.do_timer(30) {
-            Ok(n) => n,
-            Err(_err) => unreachable!(),
-        };
+        let executed = wheel.do_timer(30)?;
         assert_eq!(executed, 1);
         assert_eq!(counter.load(Ordering::SeqCst), 1);
 
         // Tick 40: 2. Ausführung (bei 30 = 10+20)
-        let executed = match wheel.do_timer(40) {
-            Ok(n) => n,
-            Err(_err) => unreachable!(),
-        };
+        let executed = wheel.do_timer(40)?;
         assert_eq!(executed, 1);
         assert_eq!(counter.load(Ordering::SeqCst), 2);
 
         // Tick 60: 3. Ausführung (bei 50 = 30+20)
-        let executed = match wheel.do_timer(60) {
-            Ok(n) => n,
-            Err(_err) => unreachable!(),
-        };
+        let executed = wheel.do_timer(60)?;
         assert_eq!(executed, 1);
         assert_eq!(counter.load(Ordering::SeqCst), 3);
+        Ok(())
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
-    fn addtick_timer_updates_tick() {
+    fn addtick_timer_updates_tick() -> Result<(), TimerError> {
         let wheel = TimerWheel::new(64);
         let data: *mut std::ffi::c_void = std::ptr::null_mut();
         let func: TimerFunc = Box::new(|_tid, _tick, _id, _data| 0);
 
-        let tid = wheel
-            .add_timer(100, func, 1, data)
-            .unwrap_or_else(|_| panic!("add_timer fehlgeschlagen"));
-        let new_tick = wheel
-            .addtick_timer(tid, 250)
-            .unwrap_or_else(|_| panic!("addtick_timer fehlgeschlagen"));
+        let tid = wheel.add_timer(100, func, 1, data)?;
+        let new_tick = wheel.addtick_timer(tid, 250)?;
         assert_eq!(new_tick, 250);
 
-        let timer = wheel
-            .get_timer(tid)
-            .unwrap_or_else(|| panic!("Timer sollte existieren"));
+        let timer = wheel.get_timer(tid).ok_or(TimerError::TimerNotFound(tid))?;
         assert_eq!(timer.tick, 250);
+        Ok(())
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn invalid_tick_rejected() {
         let wheel = TimerWheel::new(64);
@@ -597,7 +551,6 @@ mod tests {
         assert!(matches!(result, Err(TimerError::InvalidTick(0))));
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn timer_flags_contains() {
         let flags = TimerFlags(TimerFlags::ONCE_AUTODEL | TimerFlags::INTERVAL);
@@ -606,32 +559,24 @@ mod tests {
         assert!(!flags.contains(TimerFlags::REMOVE_HEAP));
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
     fn get_timer_nonexistent() {
         let wheel = TimerWheel::new(64);
         assert!(wheel.get_timer(999).is_none());
     }
 
-    #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
     #[test]
-    fn delete_removes_slot_entry() {
+    fn delete_removes_slot_entry() -> Result<(), TimerError> {
         let wheel = TimerWheel::new(4); // wenige Slots -> Kollisionen wahrscheinlich
         let data: *mut std::ffi::c_void = std::ptr::null_mut();
         let func: TimerFunc = Box::new(|_tid, _tick, _id, _data| 0);
 
-        let tid = wheel
-            .add_timer(10, func, 1, data)
-            .unwrap_or_else(|_| panic!("add_timer fehlgeschlagen"));
-        wheel
-            .delete_timer(tid)
-            .unwrap_or_else(|_| panic!("delete_timer fehlgeschlagen"));
+        let tid = wheel.add_timer(10, func, 1, data)?;
+        wheel.delete_timer(tid)?;
         assert!(wheel.get_timer(tid).is_none());
         // do_timer darf nicht auf einen gelöschten Timer stoßen
-        let executed = match wheel.do_timer(100) {
-            Ok(n) => n,
-            Err(_err) => unreachable!(),
-        };
+        let executed = wheel.do_timer(100)?;
         assert_eq!(executed, 0);
+        Ok(())
     }
 }

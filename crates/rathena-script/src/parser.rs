@@ -1429,7 +1429,7 @@ fn parse_shop_def(
     let name = defs_str(defs, keyword_idx.saturating_add(1))?.to_string();
 
     let sprite_idx = keyword_idx.saturating_add(2);
-    let sprite = u16::try_from(defs_int(defs, sprite_idx)?).unwrap_or(u16::MAX);
+    let sprite = u16::try_from(defs_int(defs, sprite_idx).unwrap_or(0)).unwrap_or(u16::MAX);
 
     let mut items: Vec<(u32, i32)> = Vec::new();
     let mut cur = sprite_idx.saturating_add(1);
@@ -1486,7 +1486,7 @@ fn parse_duplicate_def(
     let name = defs_str(defs, name_idx)?.to_string();
 
     let sprite_idx = name_idx.saturating_add(1);
-    let sprite = u16::try_from(defs_int(defs, sprite_idx)?).unwrap_or(u16::MAX);
+    let sprite = u16::try_from(defs_int(defs, sprite_idx).unwrap_or(0)).unwrap_or(u16::MAX);
 
     Ok(TopLevel::Duplicate {
         map,

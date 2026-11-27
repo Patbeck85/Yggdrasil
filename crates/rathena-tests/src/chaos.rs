@@ -1,13 +1,6 @@
 //! Chaos tests — Fehlerinjektion für Resilienz-Validierung.
 //! Zero unsafe_code, strict clippy, deterministic by default.
 
-#![allow(
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    clippy::manual_is_multiple_of,
-    clippy::collapsible_if
-)]
-
 use crate::TestConfig;
 use rand::{Rng, SeedableRng};
 use tracing::{debug, info, warn};
@@ -102,7 +95,7 @@ impl ChaosEngine {
         for i in 0..self.config.iterations {
             // Decide whether to inject a failure
             if self.rng.gen::<f64>() < self.config.injection_probability {
-                injections += 1;
+                injections = injections.saturating_add(1);
                 let chaos_type = self.random_chaos_type();
 
                 match self.inject_failure(chaos_type) {
@@ -110,27 +103,25 @@ impl ChaosEngine {
                     Err(e) => {
                         warn!("Iteration {}: chaos injection error: {}", i, e);
                         if e.contains("corruption") {
-                            corruptions += 1;
+                            corruptions = corruptions.saturating_add(1);
                         }
                         if e.contains("duplicate") {
-                            duplicates += 1;
+                            duplicates = duplicates.saturating_add(1);
                         }
                     }
                 }
             }
 
             // Periodic consistency check
-            if i % 100 == 0 {
-                if self.check_system_consistency().is_err() {
-                    corruptions += 1;
-                }
+            if i % 100 == 0 && self.check_system_consistency().is_err() {
+                corruptions = corruptions.saturating_add(1);
             }
 
             // Stop early if too many corruptions
             if corruptions > 50 {
                 return ChaosResult {
                     passed: false,
-                    iterations: i + 1,
+                    iterations: i.saturating_add(1),
                     injections,
                     corruptions,
                     duplicates,
@@ -236,7 +227,6 @@ impl From<&TestConfig> for ChaosConfig {
 // ============================================================================
 
 #[cfg(test)]
-#[allow(clippy::all, clippy::unwrap_used)]
 mod tests {
     use super::*;
 

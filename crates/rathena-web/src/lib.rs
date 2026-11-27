@@ -61,7 +61,6 @@ impl Default for WebServerConfig {
 }
 
 #[cfg(test)]
-#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -86,7 +85,7 @@ mod tests {
     #[test]
     fn test_web_server_config_serialization() {
         let config = WebServerConfig::default();
-        let json = serde_json::to_string(&config).expect("operation failed");
+        let json = serde_json::to_string(&config).unwrap_or_else(|_| String::new());
         assert!(json.contains("8888"));
         assert!(json.contains("true"));
     }

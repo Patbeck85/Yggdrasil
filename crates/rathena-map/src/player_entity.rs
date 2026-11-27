@@ -85,18 +85,18 @@ pub struct TraitStats {
 impl TraitStats {
     /// Total of all trait stats
     pub fn total(&self) -> u32 {
-        (self.str as u32)
-            .saturating_add(self.agi as u32)
-            .saturating_add(self.vit as u32)
-            .saturating_add(self.int as u32)
-            .saturating_add(self.dex as u32)
-            .saturating_add(self.luk as u32)
-            .saturating_add(self.spl as u32)
-            .saturating_add(self.pow as u32)
-            .saturating_add(self.con as u32)
-            .saturating_add(self.crt as u32)
-            .saturating_add(self.sta as u32)
-            .saturating_add(self.wis as u32)
+        (<i16 as std::convert::Into<i32>>::into(self.str.cast_signed()).cast_unsigned())
+            .saturating_add(self.agi.cast_signed().try_into().unwrap_or(0))
+            .saturating_add(self.vit.cast_signed().try_into().unwrap_or(0))
+            .saturating_add(self.int.cast_signed().try_into().unwrap_or(0))
+            .saturating_add(self.dex.cast_signed().try_into().unwrap_or(0))
+            .saturating_add(self.luk.cast_signed().try_into().unwrap_or(0))
+            .saturating_add(self.spl.cast_signed().try_into().unwrap_or(0))
+            .saturating_add(self.pow.cast_signed().try_into().unwrap_or(0))
+            .saturating_add(self.con.cast_signed().try_into().unwrap_or(0))
+            .saturating_add(self.crt.cast_signed().try_into().unwrap_or(0))
+            .saturating_add(self.sta.cast_signed().try_into().unwrap_or(0))
+            .saturating_add(self.wis.cast_signed().try_into().unwrap_or(0))
     }
 }
 
@@ -201,22 +201,28 @@ impl PlayerEntity {
     }
 
     /// Get HP percentage
-    #[allow(clippy::manual_checked_ops, clippy::arithmetic_side_effects)]
     pub fn hp_percent(&self) -> u8 {
         if self.max_hp.0 == 0 {
             0
         } else {
-            u8::try_from(self.hp.0 * 100 / self.max_hp.0).unwrap_or(0)
+            let hp = self.hp.0;
+            let max_hp = self.max_hp.0;
+            let multiplied = hp.saturating_mul(100);
+            let divided = multiplied.checked_div(max_hp).unwrap_or(0);
+            u8::try_from(divided).unwrap_or(0)
         }
     }
 
     /// Get SP percentage
-    #[allow(clippy::manual_checked_ops, clippy::arithmetic_side_effects)]
     pub fn sp_percent(&self) -> u8 {
         if self.max_sp.0 == 0 {
             0
         } else {
-            u8::try_from(self.sp.0 * 100 / self.max_sp.0).unwrap_or(0)
+            let sp = self.sp.0;
+            let max_sp = self.max_sp.0;
+            let multiplied = sp.saturating_mul(100);
+            let divided = multiplied.checked_div(max_sp).unwrap_or(0);
+            u8::try_from(divided).unwrap_or(0)
         }
     }
 
@@ -293,9 +299,14 @@ impl Default for PlayerEntity {
         }
     }
 }
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::cast_possible_truncation)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod tests {
     use super::*;
 
@@ -342,7 +353,7 @@ mod tests {
 
     #[test]
     fn test_player_vip_status() {
-        assert_eq!(VipStatus::None as u32, 0);
+        assert_eq!(VipStatus::default(), VipStatus::None);
         let player = PlayerEntity::new(EntityId(1), CharId(1), 1, "Test".to_string(), MapId(1));
         assert!(!player.has_vip());
     }

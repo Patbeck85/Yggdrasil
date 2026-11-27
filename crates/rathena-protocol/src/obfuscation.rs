@@ -17,13 +17,6 @@
 //! - `unwrap_used`: Array conversion after length validation is infallible.
 //! - `indexing_slicing`: Buffer access after explicit length validation is safe.
 
-#![allow(
-    clippy::arithmetic_side_effects,
-    clippy::cast_possible_truncation,
-    clippy::unwrap_used,
-    clippy::indexing_slicing
-)]
-
 use crate::PacketHeader;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -118,9 +111,9 @@ impl SRPacketR2Engine {
     /// Encrypts a full packet (header + body) for sending.
     /// Takes a packet ID and body, constructs header, encrypts all.
     pub fn encrypt_packet(&self, packet_id: u16, body: &[u8]) -> Vec<u8> {
-        let total_len = PacketHeader::size() + body.len();
+        let total_len = PacketHeader::size().saturating_add(body.len());
         let mut packet = Vec::with_capacity(total_len);
-        let header = PacketHeader::new(packet_id, total_len as u16);
+        let header = PacketHeader::new(packet_id, u16::try_from(total_len).unwrap_or(u16::MAX));
         packet.extend_from_slice(&header.to_le_bytes());
         packet.extend_from_slice(body);
         self.crypt_send(&mut packet);
@@ -133,11 +126,9 @@ impl SRPacketR2Engine {
         if !self.is_active() {
             return Err("obfuscation not active");
         }
-        if packet.len() < PacketHeader::size() {
-            return Err("packet too short for header");
-        }
         self.crypt_recv(packet);
-        let header = PacketHeader::from_le_bytes(packet[0..4].try_into().map_err(|_| "operation failed")?);
+        let header_bytes = packet.get(0..4).ok_or("packet too short for header")?;
+        let header = PacketHeader::from_le_bytes(header_bytes.try_into().map_err(|_| "operation failed")?);
         let body_len = header.packet_length as usize;
         if packet.len() < body_len {
             return Err("packet body truncated");
@@ -160,14 +151,6 @@ impl Default for SRPacketR2Engine {
 }
 
 #[cfg(test)]
-#[allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    clippy::cast_possible_truncation
-)]
 mod tests {
     use super::*;
 
@@ -228,19 +211,20 @@ mod tests {
     }
 
     #[test]
-    fn encrypt_decrypt_packet() {
+    fn encrypt_decrypt_packet() -> Result<(), &'static str> {
         let engine = SRPacketR2Engine::new();
         engine.init(0xCAFEBABE);
 
         let body = b"Test body data";
         let mut encrypted = engine.encrypt_packet(0x0085, body);
-        assert!(encrypted.len() >= PacketHeader::size() + body.len());
+        assert!(encrypted.len() >= PacketHeader::size().saturating_add(body.len()));
 
         // Decrypt
-        let (pkt_id, body_len) = engine.decrypt_packet(&mut encrypted).expect("operation failed");
+        let (pkt_id, body_len) = engine.decrypt_packet(&mut encrypted)?;
         assert_eq!(pkt_id, 0x0085);
-        assert_eq!(body_len, PacketHeader::size() + body.len());
-        assert_eq!(&encrypted[PacketHeader::size()..body_len], body);
+        assert_eq!(body_len, PacketHeader::size().saturating_add(body.len()));
+        assert_eq!(encrypted.get(PacketHeader::size()..body_len), Some(body.as_slice()));
+        Ok(())
     }
 
     #[test]

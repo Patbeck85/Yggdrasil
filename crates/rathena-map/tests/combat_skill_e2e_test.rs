@@ -10,8 +10,6 @@
 //!  5. Sendet CZ_ITEM_PICKUP für den Drop
 //!  6. Prüft in MariaDB: Base/Job-EXP erhöht + Item in inventory
 
-#![allow(clippy::expect_fun_call, clippy::expect_used, clippy::unwrap_used, clippy::panic)]
-
 use bytes::{BufMut, BytesMut};
 use rathena_db::static_db::skill_db::SkillDb;
 use rathena_db::{
@@ -355,7 +353,7 @@ async fn combat_skill_e2e() {
     let mut skill_kills = 0u32;
     for attempt in 1..=20 {
         let skill_body = CzUseSkillPacket::new(MG_FIREBOLT, 1, poring_entity.0);
-        let mut wire = Vec::with_capacity(2 + 23);
+        let mut wire = Vec::with_capacity(10);
         wire.extend_from_slice(&CZ_USE_SKILL.to_le_bytes());
         wire.extend_from_slice(&[
             skill_body.skill_id.to_le_bytes()[0],
@@ -367,8 +365,7 @@ async fn combat_skill_e2e() {
             skill_body.target_id.to_le_bytes()[2],
             skill_body.target_id.to_le_bytes()[3],
         ]);
-        // 25 Bytes Padding auf 33 Body-Bytes (Total 35 = PacketRegistrations.inc für 0x0113 = 35 Bytes)
-        wire.extend_from_slice(&[0u8; 25]);
+        // Body: skillId(2)+level(2)+targetId(4)=8, +2B Header = 10 (CZ_USE_SKILL 0x0113 = 10 Bytes)
         stream.write_all(&wire).await.expect("Failed to send CZ_USE_SKILL");
         stream.flush().await.expect("Failed to flush");
         eprintln!("[combat-e2e] MG_FIREBOLT Versuch {} gesendet", attempt);

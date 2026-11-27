@@ -10,12 +10,13 @@
 //! Keine leeren Dummys: jeder Archetyp erzeugt echte `SkillEffect`-Effekte.
 
 use crate::{
-    battle_formula::DamageType,
+    battle_formula::{DamageCalcParams, DamageType},
     sc_data::ScType,
     skill_factory::{SkillInf, SkillNk, MAX_SKILL_LEVEL},
     skills::behavior::*,
 };
 use rathena_common::EntityId;
+
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
 
@@ -87,7 +88,17 @@ impl SkillBehavior for TargetedWeaponSkill {
         for &(target, def, _mdef) in ctx.targets {
             let dmg = ctx
                 .battle
-                .calc_physical_damage(ctx.caster_atk, 95, def, 80, 1, 1, 1.0, 1.0, false)
+                .calc_physical_damage(DamageCalcParams {
+                    attacker_atk: ctx.caster_atk,
+                    attacker_hit: 95,
+                    target_def: def,
+                    target_flee: 80,
+                    attacker_level: 1,
+                    target_level: 1,
+                    weapon_size_mod: 1.0,
+                    target_size_mod: 1.0,
+                    is_critical: false,
+                })
                 .damage
                 .saturating_mul(power)
                 .saturating_div(100);
@@ -213,9 +224,12 @@ impl SkillBehavior for GroundAreaSkill {
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
         match ctx.target {
             crate::unit_controller::CastTarget::Position(pos) => {
-                let duration = self
-                    .duration_ms
-                    .saturating_add((level as u32).saturating_mul(self.duration_per_level));
+                let duration = self.duration_ms.saturating_add(
+                    (level.cast_signed())
+                        .saturating_mul(i16::try_from(self.duration_per_level).unwrap_or(0))
+                        .try_into()
+                        .unwrap_or(0),
+                );
                 ExecuteResult::Success {
                     effects: vec![SkillEffect::CreateGroundUnit {
                         center: pos,
@@ -237,7 +251,7 @@ impl SkillBehavior for GroundAreaSkill {
             return UnitTickResult::Continue;
         }
         UnitTickResult::Damage {
-            targets: vec![(EntityId(unit.unit_id as u32), dmg)],
+            targets: vec![(EntityId(unit.unit_id.cast_signed().try_into().unwrap_or(0)), dmg)],
         }
     }
 }
@@ -280,9 +294,12 @@ impl SkillBehavior for StatusBuffSkill {
         cast_delay(self.cast_time_ms, self.delay_ms, self.walk_delay_ms)
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
-        let duration = self
-            .base_duration_ms
-            .saturating_add((level as u32).saturating_mul(self.duration_per_level));
+        let duration = self.base_duration_ms.saturating_add(
+            (level.cast_signed())
+                .saturating_mul(i16::try_from(self.duration_per_level).unwrap_or(0))
+                .try_into()
+                .unwrap_or(0),
+        );
         let target = if self.self_only {
             ctx.caster
         } else {
@@ -347,9 +364,12 @@ impl SkillBehavior for StatusDebuffSkill {
         cast_delay(self.cast_time_ms, self.delay_ms, self.walk_delay_ms)
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
-        let duration = self
-            .base_duration_ms
-            .saturating_add((level as u32).saturating_mul(self.duration_per_level));
+        let duration = self.base_duration_ms.saturating_add(
+            (level.cast_signed())
+                .saturating_mul(i16::try_from(self.duration_per_level).unwrap_or(0))
+                .try_into()
+                .unwrap_or(0),
+        );
         let target = match ctx.target {
             crate::unit_controller::CastTarget::Id(id) => id,
             crate::unit_controller::CastTarget::Position(_) => ctx.caster,
@@ -452,14 +472,18 @@ impl SkillBehavior for PassiveSkill {
         ExecuteResult::Success { effects: vec![] }
     }
 }
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod tests {
     use super::*;
     use crate::{BattleConfig, BattleFormula};
-    use rathena_common::EntityId;
-    use rathena_common::GridCoord;
+    use rathena_common::{EntityId, GridCoord};
 
     fn battle() -> &'static BattleFormula {
         Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))

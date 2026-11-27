@@ -152,8 +152,8 @@ impl Account {
             user_pass: pass.into(),
             sex: sex.into(),
             last_ip: last_ip.into(),
-            expiration_time: (now + 2592000) as u32, // 30 days default
-            character_slots: 9,                      // MIN_CHARS
+            expiration_time: u32::try_from(now + 2592000).unwrap_or(0), // 30 days default
+            character_slots: 9,                                         // MIN_CHARS
             web_auth_token: generate_web_auth_token(),
             ..Default::default()
         }
@@ -176,7 +176,7 @@ impl Account {
 
     /// Gets the account state as enum
     pub fn account_state(&self) -> AccountState {
-        (self.state as i32).into()
+        (self.state.cast_signed()).into()
     }
 }
 
@@ -564,7 +564,7 @@ mod tests {
     fn test_account_is_banned() {
         let now = Utc::now().timestamp();
         let mut acc = Account {
-            unban_time: (now + 3600) as u32,
+            unban_time: u32::try_from(now + 3600).unwrap_or(0),
             ..Default::default()
         };
         assert!(acc.is_banned());
@@ -580,7 +580,7 @@ mod tests {
     fn test_account_is_expired() {
         let now = Utc::now().timestamp();
         let mut acc = Account {
-            expiration_time: (now + 3600) as u32,
+            expiration_time: u32::try_from(now + 3600).unwrap_or(0),
             ..Default::default()
         };
         assert!(!acc.is_expired());
@@ -596,7 +596,7 @@ mod tests {
     fn test_account_is_vip_active() {
         let now = Utc::now().timestamp();
         let mut acc = Account {
-            vip_time: (now + 3600) as u32,
+            vip_time: u32::try_from(now + 3600).unwrap_or(0),
             ..Default::default()
         };
         assert!(acc.is_vip_active());

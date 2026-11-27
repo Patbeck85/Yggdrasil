@@ -1,11 +1,10 @@
 //! Merchant-Skills (`MC_`).
-#![allow(unused_imports)]
 
 use crate::skill_factory::{SkillInf, SkillNk};
 use crate::skills::archetypes::{StatusDebuffSkill, TargetedWeaponSkill};
 use crate::skills::behavior::*;
 use crate::ScType;
-use rathena_common::EntityId;
+
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
 
@@ -112,11 +111,17 @@ pub const MC_LOUD: StatusDebuffSkill = StatusDebuffSkill {
     duration_per_level: 10000,
     value: 1,
 };
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod tests {
     use super::*;
+    use rathena_common::{EntityId, GridCoord};
 
     #[test]
     fn test_discount_passive() {
@@ -168,12 +173,18 @@ mod tests {
     }
 }
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod mc_extra_tests {
     use super::*;
     use crate::skills::behavior::*;
     use crate::{BattleConfig, BattleFormula};
-    use rathena_common::EntityId;
+    use rathena_common::{EntityId, GridCoord};
 
     fn battle() -> &'static BattleFormula {
         Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))

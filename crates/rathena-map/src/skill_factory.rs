@@ -2,7 +2,6 @@
 //! Mirrors rAthena `s_skill_db`, `SkillDatabase`, `skill_timerskill`,
 //! `s_skill_unit_group`, `skill_unit` (vendor/rathena-ref/src/map/skill.hpp).
 //! Zero unsafe_code, strict clippy, deterministic by default.
-
 use bitflags::bitflags;
 use rathena_db::static_db::skill_db::SkillId;
 use serde::{Deserialize, Serialize};
@@ -464,7 +463,7 @@ impl SkillFactory {
     /// Registriert einen Skill-Eintrag. Gibt `false` zurück, wenn die ID
     /// bereits existiert (kein Überschreiben).
     pub fn register(&mut self, entry: SkillDbEntry) -> bool {
-        let id = SkillId(entry.nameid as u32);
+        let id = SkillId(entry.nameid.cast_signed().try_into().unwrap_or(0));
         if self.skills.contains_key(&id) {
             debug!("Skill ID {} bereits registriert, Überschreiben verhindert", id.0);
             return false;
@@ -563,13 +562,13 @@ impl SkillFactory {
             .collect()
     }
 }
-
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
     clippy::indexing_slicing,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss
+    unused_imports
 )]
 mod tests {
     use super::*;
@@ -932,11 +931,11 @@ mod tests {
     fn test_register_many_skills() {
         let mut factory = SkillFactory::new();
         for i in 1..=100 {
-            factory.register(test_entry(i as u16, &format!("SKILL_{}", i)));
+            factory.register(test_entry(u16::try_from(i).unwrap_or(0), &format!("SKILL_{}", i)));
         }
         assert_eq!(factory.len(), 100);
-        for i in 1..=100 {
-            assert!(factory.get(SkillId(i as u32)).is_some());
+        for i in 1..=100u32 {
+            assert!(factory.get(SkillId(i)).is_some());
         }
     }
 

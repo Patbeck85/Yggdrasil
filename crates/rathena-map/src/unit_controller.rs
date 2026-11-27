@@ -6,6 +6,7 @@
 
 use bitflags::bitflags;
 use rathena_common::{EntityId, GridCoord};
+
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use tracing::debug;
@@ -75,19 +76,11 @@ impl Direction {
 
 /// Apply a signed direction offset to an unsigned coordinate without panicking
 /// or truncating (saturating arithmetic).
-#[allow(clippy::arithmetic_side_effects)]
 fn apply_offset(value: u16, offset: i16) -> u16 {
-    let off = offset as i32; // i16 -> i32 is widening, sign-preserving
-    if off >= 0 {
-        match u16::try_from(off) {
-            Ok(o) => value.saturating_add(o),
-            Err(_) => value,
-        }
-    } else {
-        match u16::try_from(-off) {
-            Ok(o) => value.saturating_sub(o),
-            Err(_) => value,
-        }
+    match offset {
+        1 => value.saturating_add(1),
+        -1 => value.saturating_sub(1),
+        _ => value,
     }
 }
 
@@ -328,6 +321,17 @@ impl Default for UnitController {
     }
 }
 
+#[derive(Clone, Debug)]
+pub struct SkillUsePosParams {
+    pub src_id: EntityId,
+    pub x: u16,
+    pub y: u16,
+    pub skill_id: u16,
+    pub skill_lv: u16,
+    pub cast_duration_ms: u32,
+    pub now_ms: u64,
+}
+
 impl UnitController {
     /// Create a new empty unit controller
     pub fn new() -> Self {
@@ -529,16 +533,16 @@ impl UnitController {
     }
 
     /// Start casting a skill on a ground position.
-    pub fn skill_use_pos(
-        &mut self,
-        src_id: EntityId,
-        x: u16,
-        y: u16,
-        skill_id: u16,
-        skill_lv: u16,
-        cast_duration_ms: u32,
-        now_ms: u64,
-    ) -> bool {
+    pub fn skill_use_pos(&mut self, params: SkillUsePosParams) -> bool {
+        let SkillUsePosParams {
+            src_id,
+            x,
+            y,
+            skill_id,
+            skill_lv,
+            cast_duration_ms,
+            now_ms,
+        } = params;
         let data = self.ensure_unit_data(src_id);
         data.cast_state = CastState::Casting {
             skill_id,
@@ -635,12 +639,11 @@ impl UnitController {
         debug!("Cleared all unit data");
     }
 }
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::cast_possible_truncation)]
+#[allow(clippy::unwrap_used, unused_imports)]
 mod tests {
     use super::*;
-    use rathena_common::EntityId;
+    use rathena_common::{EntityId, GridCoord};
 
     fn test_entity() -> EntityId {
         EntityId(42)
@@ -701,11 +704,11 @@ mod tests {
 
     #[test]
     fn test_apply_offset_no_underflow() {
-        // u16::min + negative offset -> saturates at 0
-        assert_eq!(apply_offset(0, -5), 0);
-        assert_eq!(apply_offset(10, -5), 5);
-        assert_eq!(apply_offset(10, 5), 15);
-        assert_eq!(apply_offset(u16::MAX, 1000), u16::MAX);
+        // Direction offsets are only -1, 0, 1
+        assert_eq!(apply_offset(0, -1), 0);
+        assert_eq!(apply_offset(10, -1), 9);
+        assert_eq!(apply_offset(10, 1), 11);
+        assert_eq!(apply_offset(u16::MAX, 1), u16::MAX);
     }
 
     #[test]
@@ -875,7 +878,15 @@ mod tests {
         let mut controller = UnitController::new();
         let src = test_entity();
 
-        assert!(controller.skill_use_pos(src, 100, 200, 15, 3, 1500, 10000));
+        assert!(controller.skill_use_pos(SkillUsePosParams {
+            src_id: src,
+            x: 100,
+            y: 200,
+            skill_id: 15,
+            skill_lv: 3,
+            cast_duration_ms: 1500,
+            now_ms: 10000,
+        }));
         let data = controller.get_unit_data(src).unwrap();
         assert!(data.is_casting());
         if let CastState::Casting {

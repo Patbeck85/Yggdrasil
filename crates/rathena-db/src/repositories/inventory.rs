@@ -114,36 +114,36 @@ impl InventoryRepository {
         )
         .bind(item.char_id.cast_signed())
         .bind(item.nameid.cast_signed())
-        .bind(item.amount.cast_signed())
-        .bind(item.equip as i64)
-        .bind(item.identify as i64)
-        .bind(item.refine as i64)
-        .bind(item.attribute as i64)
-        .bind(item.card0 as i64)
-        .bind(item.card1 as i64)
-        .bind(item.card2 as i64)
-        .bind(item.card3 as i64)
-        .bind(item.option_id0 as i64)
-        .bind(item.option_val0 as i64)
-        .bind(item.option_parm0 as i64)
-        .bind(item.option_id1 as i64)
-        .bind(item.option_val1 as i64)
-        .bind(item.option_parm1 as i64)
-        .bind(item.option_id2 as i64)
-        .bind(item.option_val2 as i64)
-        .bind(item.option_parm2 as i64)
-        .bind(item.option_id3 as i64)
-        .bind(item.option_val3 as i64)
-        .bind(item.option_parm3 as i64)
-        .bind(item.option_id4 as i64)
-        .bind(item.option_val4 as i64)
-        .bind(item.option_parm4 as i64)
+        .bind(item.amount)
+        .bind(i64::from(item.equip))
+        .bind(i64::from(item.identify))
+        .bind(i64::from(item.refine))
+        .bind(i64::from(item.attribute))
+        .bind(i64::from(item.card0))
+        .bind(i64::from(item.card1))
+        .bind(i64::from(item.card2))
+        .bind(i64::from(item.card3))
+        .bind(i64::from(item.option_id0))
+        .bind(i64::from(item.option_val0))
+        .bind(i64::from(item.option_parm0))
+        .bind(i64::from(item.option_id1))
+        .bind(i64::from(item.option_val1))
+        .bind(i64::from(item.option_parm1))
+        .bind(i64::from(item.option_id2))
+        .bind(i64::from(item.option_val2))
+        .bind(i64::from(item.option_parm2))
+        .bind(i64::from(item.option_id3))
+        .bind(i64::from(item.option_val3))
+        .bind(i64::from(item.option_parm3))
+        .bind(i64::from(item.option_id4))
+        .bind(i64::from(item.option_val4))
+        .bind(i64::from(item.option_parm4))
         .bind(item.expire_time.cast_signed())
-        .bind(item.bound as i64)
+        .bind(i64::from(item.bound))
         .bind(item.unique_id.cast_signed())
-        .bind(item.favorite as i64)
-        .bind(item.equip_switch as i64)
-        .bind(item.enchantgrade as i64)
+        .bind(i64::from(item.favorite))
+        .bind(i64::from(item.equip_switch))
+        .bind(i64::from(item.enchantgrade))
         .execute(&self.pool.inner)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
@@ -229,7 +229,7 @@ impl InventoryRepository {
     /// Updates item amount.
     pub async fn update_amount(&self, id: u64, amount: u32) -> DbResult<bool> {
         let result = query("UPDATE `inventory` SET `amount` = ? WHERE `id` = ?")
-            .bind(amount.cast_signed())
+            .bind(amount)
             .bind(id.cast_signed())
             .execute(&self.pool.inner)
             .await
@@ -241,7 +241,7 @@ impl InventoryRepository {
     /// Updates item equip status.
     pub async fn update_equip(&self, id: u64, equip: u8) -> DbResult<bool> {
         let result = query("UPDATE `inventory` SET `equip` = ? WHERE `id` = ?")
-            .bind(equip as i64)
+            .bind(i64::from(equip))
             .bind(id.cast_signed())
             .execute(&self.pool.inner)
             .await
@@ -253,7 +253,7 @@ impl InventoryRepository {
     /// Updates item refine level.
     pub async fn update_refine(&self, id: u64, refine: u8) -> DbResult<bool> {
         let result = query("UPDATE `inventory` SET `refine` = ? WHERE `id` = ?")
-            .bind(refine as i64)
+            .bind(i64::from(refine))
             .bind(id.cast_signed())
             .execute(&self.pool.inner)
             .await
@@ -265,10 +265,10 @@ impl InventoryRepository {
     /// Updates item cards.
     pub async fn update_cards(&self, id: u64, card0: i16, card1: i16, card2: i16, card3: i16) -> DbResult<bool> {
         let result = query("UPDATE `inventory` SET `card0` = ?, `card1` = ?, `card2` = ?, `card3` = ? WHERE `id` = ?")
-            .bind(card0 as i64)
-            .bind(card1 as i64)
-            .bind(card2 as i64)
-            .bind(card3 as i64)
+            .bind(i64::from(card0))
+            .bind(i64::from(card1))
+            .bind(i64::from(card2))
+            .bind(i64::from(card3))
             .bind(id.cast_signed())
             .execute(&self.pool.inner)
             .await
@@ -292,7 +292,7 @@ impl InventoryRepository {
     /// Updates item bound status.
     pub async fn update_bound(&self, id: u64, bound: u8) -> DbResult<bool> {
         let result = query("UPDATE `inventory` SET `bound` = ? WHERE `id` = ?")
-            .bind(bound as i64)
+            .bind(i64::from(bound))
             .bind(id.cast_signed())
             .execute(&self.pool.inner)
             .await
@@ -304,7 +304,7 @@ impl InventoryRepository {
     /// Updates item favorite status.
     pub async fn update_favorite(&self, id: u64, favorite: u8) -> DbResult<bool> {
         let result = query("UPDATE `inventory` SET `favorite` = ? WHERE `id` = ?")
-            .bind(favorite as i64)
+            .bind(i64::from(favorite))
             .bind(id.cast_signed())
             .execute(&self.pool.inner)
             .await
@@ -316,7 +316,7 @@ impl InventoryRepository {
     /// Updates item enchant grade.
     pub async fn update_enchantgrade(&self, id: u64, enchantgrade: u8) -> DbResult<bool> {
         let result = query("UPDATE `inventory` SET `enchantgrade` = ? WHERE `id` = ?")
-            .bind(enchantgrade as i64)
+            .bind(i64::from(enchantgrade))
             .bind(id.cast_signed())
             .execute(&self.pool.inner)
             .await

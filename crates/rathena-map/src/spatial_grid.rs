@@ -77,11 +77,11 @@ impl SpatialGrid {
     }
 
     /// Convert world coordinates to grid cell coordinates
-    #[allow(clippy::arithmetic_side_effects)]
     pub fn coord_to_cell(&self, coord: GridCoord) -> GridCoord {
+        let cell_size = self.cell_size;
         GridCoord {
-            x: coord.x.saturating_div(self.cell_size),
-            y: coord.y.saturating_div(self.cell_size),
+            x: coord.x.checked_div(cell_size).unwrap_or(0),
+            y: coord.y.checked_div(cell_size).unwrap_or(0),
         }
     }
 
@@ -212,9 +212,14 @@ impl Default for SpatialGrid {
         Self::with_default_cell_size(MapId(0), 100, 100)
     }
 }
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod tests {
     use super::*;
     use rathena_common::{EntityId, GridCoord, MapId};

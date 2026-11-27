@@ -2,7 +2,6 @@
 //! Mirrors rAthena `party`, `guild`, `battleground`, `duel`, `clan` logic and
 //! `battleground_db.yml`, `exp_guild.yml`, `guild_skill_tree.yml`.
 //! Zero unsafe_code, strict clippy, deterministic by default.
-
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use tracing::debug;
@@ -1314,14 +1313,8 @@ impl SocialSystemsController {
         debug!("Cleared all social systems data");
     }
 }
-
 #[cfg(test)]
-#[allow(
-    clippy::unwrap_used,
-    clippy::indexing_slicing,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss
-)]
+#[allow(clippy::unwrap_used, unused_imports)]
 mod tests {
     use super::*;
 

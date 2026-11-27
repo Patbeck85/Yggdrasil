@@ -75,29 +75,29 @@ pub enum ScCategory {
 /// Values follow rAthena conventions where documented; unknown SCs return no
 /// bonus (they are still tracked for duration/expiry).
 fn sc_to_bonuses(sc_type: ScType, level: u16, value: i32) -> Vec<BonusEffect> {
-    let lvl = level as i32;
+    let lvl = level.cast_signed();
     let three = 3i32;
     let five = 5i32;
     let twenty = 20i32;
     let fifty = 50i32;
     match sc_type {
-        ScType::StrUp => vec![BonusEffect::Str(three.saturating_mul(lvl))],
-        ScType::AgiUp => vec![BonusEffect::Agi(three.saturating_mul(lvl))],
-        ScType::VitUp => vec![BonusEffect::Vit(three.saturating_mul(lvl))],
-        ScType::IntUp => vec![BonusEffect::Int(three.saturating_mul(lvl))],
-        ScType::DexUp => vec![BonusEffect::Dex(three.saturating_mul(lvl))],
-        ScType::LukUp => vec![BonusEffect::Luk(three.saturating_mul(lvl))],
-        ScType::StrDown => vec![BonusEffect::Str(three.saturating_mul(lvl.saturating_neg()))],
-        ScType::AgiDown => vec![BonusEffect::Agi(three.saturating_mul(lvl.saturating_neg()))],
-        ScType::VitDown => vec![BonusEffect::Vit(three.saturating_mul(lvl.saturating_neg()))],
-        ScType::IntDown => vec![BonusEffect::Int(three.saturating_mul(lvl.saturating_neg()))],
-        ScType::DexDown => vec![BonusEffect::Dex(three.saturating_mul(lvl.saturating_neg()))],
-        ScType::LukDown => vec![BonusEffect::Luk(three.saturating_mul(lvl.saturating_neg()))],
+        ScType::StrUp => vec![BonusEffect::Str(three.saturating_mul(lvl.into()))],
+        ScType::AgiUp => vec![BonusEffect::Agi(three.saturating_mul(lvl.into()))],
+        ScType::VitUp => vec![BonusEffect::Vit(three.saturating_mul(lvl.into()))],
+        ScType::IntUp => vec![BonusEffect::Int(three.saturating_mul(lvl.into()))],
+        ScType::DexUp => vec![BonusEffect::Dex(three.saturating_mul(lvl.into()))],
+        ScType::LukUp => vec![BonusEffect::Luk(three.saturating_mul(lvl.into()))],
+        ScType::StrDown => vec![BonusEffect::Str(three.saturating_mul(lvl.saturating_neg().into()))],
+        ScType::AgiDown => vec![BonusEffect::Agi(three.saturating_mul(lvl.saturating_neg().into()))],
+        ScType::VitDown => vec![BonusEffect::Vit(three.saturating_mul(lvl.saturating_neg().into()))],
+        ScType::IntDown => vec![BonusEffect::Int(three.saturating_mul(lvl.saturating_neg().into()))],
+        ScType::DexDown => vec![BonusEffect::Dex(three.saturating_mul(lvl.saturating_neg().into()))],
+        ScType::LukDown => vec![BonusEffect::Luk(three.saturating_mul(lvl.saturating_neg().into()))],
         ScType::Blessing => {
             // Blessing: STR + INT + (5 * Skill Lv) each, plus HP/SP recovery
             vec![
-                BonusEffect::Str(five.saturating_mul(lvl)),
-                BonusEffect::Int(five.saturating_mul(lvl)),
+                BonusEffect::Str(five.saturating_mul(lvl.into())),
+                BonusEffect::Int(five.saturating_mul(lvl.into())),
             ]
         }
         ScType::IncStr => vec![BonusEffect::Str(value)],
@@ -113,7 +113,8 @@ fn sc_to_bonuses(sc_type: ScType, level: u16, value: i32) -> Vec<BonusEffect> {
         ScType::IncDefRate => vec![BonusEffect::Def(value)],
         ScType::IncMdefRate => vec![BonusEffect::Mdef(value)],
         ScType::AspdPotion => {
-            vec![BonusEffect::Aspd(fifty.saturating_mul(lvl.saturating_neg()))] // lower delay = faster
+            vec![BonusEffect::Aspd(fifty.saturating_mul(lvl.saturating_neg().into()))]
+            // lower delay = faster
         }
         ScType::IncMaxHp => vec![BonusEffect::Hp(value)],
         ScType::IncMaxSp => vec![BonusEffect::Sp(value)],
@@ -127,60 +128,11 @@ fn sc_to_bonuses(sc_type: ScType, level: u16, value: i32) -> Vec<BonusEffect> {
         | ScType::Silence
         | ScType::Blind => vec![], // ailments: no stat bonus
         ScType::Hide | ScType::Cloaking => vec![],                  // movement/invisibility: no stat bonus
-        ScType::Autoguard => vec![BonusEffect::Def(five.saturating_mul(lvl))],
-        ScType::SpeedUp => vec![BonusEffect::Aspd(twenty.saturating_mul(lvl.saturating_neg()))],
-        ScType::SpeedDown => vec![BonusEffect::Aspd(twenty.saturating_mul(lvl))],
+        ScType::Autoguard => vec![BonusEffect::Def(five.saturating_mul(lvl.into()))],
+        ScType::SpeedUp => vec![BonusEffect::Aspd(twenty.saturating_mul(lvl.saturating_neg().into()))],
+        ScType::SpeedDown => vec![BonusEffect::Aspd(twenty.saturating_mul(lvl.into()))],
         ScType::ItemScript => vec![], // handled via script, no direct bonus
         _ => vec![],                  // Custom(u16) and unhandled variants: no direct bonus
-    }
-}
-
-/// Category lookup for stacking and display.
-#[allow(dead_code)]
-fn sc_category(sc_type: ScType) -> ScCategory {
-    match sc_type {
-        ScType::Stone
-        | ScType::Freeze
-        | ScType::Stun
-        | ScType::Sleep
-        | ScType::Poison
-        | ScType::Curse
-        | ScType::Silence
-        | ScType::Blind
-        | ScType::Bleeding
-        | ScType::DPoison => ScCategory::Ailment,
-        ScType::StrUp
-        | ScType::AgiUp
-        | ScType::VitUp
-        | ScType::IntUp
-        | ScType::DexUp
-        | ScType::LukUp
-        | ScType::Blessing
-        | ScType::IncStr
-        | ScType::IncAgi
-        | ScType::IncVit
-        | ScType::IncInt
-        | ScType::IncDex
-        | ScType::IncLuk
-        | ScType::IncHit
-        | ScType::IncFlee
-        | ScType::IncAtkRate
-        | ScType::IncMatkRate
-        | ScType::IncDefRate
-        | ScType::IncMdefRate
-        | ScType::IncMaxHp
-        | ScType::IncMaxSp => ScCategory::Buff,
-        ScType::FireElement
-        | ScType::WaterElement
-        | ScType::WindElement
-        | ScType::EarthElement
-        | ScType::PoisonElement
-        | ScType::HolyElement
-        | ScType::UndeadElement => ScCategory::Elemental,
-        ScType::Berserk | ScType::Autoguard | ScType::AutoCounter | ScType::AutoReflect => ScCategory::Combat,
-        ScType::SpeedUp | ScType::SpeedDown | ScType::Hide | ScType::Cloaking => ScCategory::Movement,
-        ScType::ItemScript => ScCategory::ItemBonus,
-        _ => ScCategory::None,
     }
 }
 
@@ -385,8 +337,8 @@ impl StatusChangeEngine {
                 BonusEffect::Hit(v) => delta_hit = delta_hit.saturating_add(v),
                 BonusEffect::Flee(v) => delta_flee = delta_flee.saturating_add(v),
                 BonusEffect::Aspd(v) => delta_aspd = delta_aspd.saturating_add(v),
-                BonusEffect::Hp(v) => delta_hp = delta_hp.saturating_add(v as i64),
-                BonusEffect::Sp(v) => delta_sp = delta_sp.saturating_add(v as i64),
+                BonusEffect::Hp(v) => delta_hp = delta_hp.saturating_add(v.cast_unsigned().into()),
+                BonusEffect::Sp(v) => delta_sp = delta_sp.saturating_add(v.cast_unsigned().into()),
                 BonusEffect::HealRate(v) => {
                     delta_heal_rate = delta_heal_rate.saturating_add(v);
                 }
@@ -395,17 +347,23 @@ impl StatusChangeEngine {
 
         // Apply trait stat deltas (clamp to u16 range via saturating cast)
         player.trait_stats.str =
-            u16::try_from((player.trait_stats.str as i32).saturating_add(delta_str)).unwrap_or(u16::MAX);
+            u16::try_from((player.trait_stats.str.cast_signed()).saturating_add(delta_str.try_into().unwrap_or(0)))
+                .unwrap_or(u16::MAX);
         player.trait_stats.agi =
-            u16::try_from((player.trait_stats.agi as i32).saturating_add(delta_agi)).unwrap_or(u16::MAX);
+            u16::try_from((player.trait_stats.agi.cast_signed()).saturating_add(delta_agi.try_into().unwrap_or(0)))
+                .unwrap_or(u16::MAX);
         player.trait_stats.vit =
-            u16::try_from((player.trait_stats.vit as i32).saturating_add(delta_vit)).unwrap_or(u16::MAX);
+            u16::try_from((player.trait_stats.vit.cast_signed()).saturating_add(delta_vit.try_into().unwrap_or(0)))
+                .unwrap_or(u16::MAX);
         player.trait_stats.int =
-            u16::try_from((player.trait_stats.int as i32).saturating_add(delta_int)).unwrap_or(u16::MAX);
+            u16::try_from((player.trait_stats.int.cast_signed()).saturating_add(delta_int.try_into().unwrap_or(0)))
+                .unwrap_or(u16::MAX);
         player.trait_stats.dex =
-            u16::try_from((player.trait_stats.dex as i32).saturating_add(delta_dex)).unwrap_or(u16::MAX);
+            u16::try_from((player.trait_stats.dex.cast_signed()).saturating_add(delta_dex.try_into().unwrap_or(0)))
+                .unwrap_or(u16::MAX);
         player.trait_stats.luk =
-            u16::try_from((player.trait_stats.luk as i32).saturating_add(delta_luk)).unwrap_or(u16::MAX);
+            u16::try_from((player.trait_stats.luk.cast_signed()).saturating_add(delta_luk.try_into().unwrap_or(0)))
+                .unwrap_or(u16::MAX);
 
         // Apply HP / SP deltas (clamp to existing max)
         let new_max_hp = u32::try_from(
@@ -445,13 +403,65 @@ impl StatusChangeEngine {
         self.sources.len()
     }
 }
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::cast_possible_truncation)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::indexing_slicing,
+    unused_imports
+)]
 mod tests {
     use super::*;
     use crate::TraitStats;
     use rathena_common::{CharId, EntityId, Hp, MapId, Sp};
+
+    /// Category lookup for stacking and display (moved from production code, test-only).
+    fn sc_category(sc_type: ScType) -> ScCategory {
+        match sc_type {
+            ScType::Stone
+            | ScType::Freeze
+            | ScType::Stun
+            | ScType::Sleep
+            | ScType::Poison
+            | ScType::Curse
+            | ScType::Silence
+            | ScType::Blind
+            | ScType::Bleeding
+            | ScType::DPoison => ScCategory::Ailment,
+            ScType::StrUp
+            | ScType::AgiUp
+            | ScType::VitUp
+            | ScType::IntUp
+            | ScType::DexUp
+            | ScType::LukUp
+            | ScType::Blessing
+            | ScType::IncStr
+            | ScType::IncAgi
+            | ScType::IncVit
+            | ScType::IncInt
+            | ScType::IncDex
+            | ScType::IncLuk
+            | ScType::IncHit
+            | ScType::IncFlee
+            | ScType::IncAtkRate
+            | ScType::IncMatkRate
+            | ScType::IncDefRate
+            | ScType::IncMdefRate
+            | ScType::IncMaxHp
+            | ScType::IncMaxSp => ScCategory::Buff,
+            ScType::FireElement
+            | ScType::WaterElement
+            | ScType::WindElement
+            | ScType::EarthElement
+            | ScType::PoisonElement
+            | ScType::HolyElement
+            | ScType::UndeadElement => ScCategory::Elemental,
+            ScType::Berserk | ScType::Autoguard | ScType::AutoCounter | ScType::AutoReflect => ScCategory::Combat,
+            ScType::SpeedUp | ScType::SpeedDown | ScType::Hide | ScType::Cloaking => ScCategory::Movement,
+            ScType::ItemScript => ScCategory::ItemBonus,
+            _ => ScCategory::None,
+        }
+    }
 
     fn test_player() -> PlayerEntity {
         PlayerEntity::new(EntityId(1), CharId(42), 100, "TestHero".to_string(), MapId(5))
