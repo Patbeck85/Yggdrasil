@@ -1,7 +1,7 @@
 //! rAthena map server (port 5121) — binary entry point.
 //! Binds on 127.0.0.1 only. Zero unsafe_code, strict clippy.
 
-use axum::{routing::get, Json, Router};
+use axum::{extract::State, http::StatusCode, response::IntoResponse, routing::get, routing::post, Json, Router};
 use rathena_common::observability::{init_tracing, TracingConfig};
 use rathena_common::server_mode::{ServerConfig, ServerStatus};
 use rathena_db::yaml_loader::YamlDbConfig;
@@ -12,7 +12,7 @@ use rathena_db::{
 use rathena_map::battle_formula::BattleConfig;
 use rathena_map::npc_loader::NpcLoaderParams;
 use rathena_map::script_host_impl::MapScriptHostParams;
-use rathena_map::server::{start_map_server, MapConfigYaml, MapState, ShutdownCoordinator};
+use rathena_map::server::{start_map_server, MapConfigYaml, MapError, MapState, ShutdownCoordinator};
 use rathena_map::{MapConfig, MapScriptHost, MobAiController, NpcLoader, WorldDirectory};
 use rathena_protocol::codec::PacketEncoder;
 use serde::Serialize;
@@ -23,7 +23,7 @@ use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::sync::RwLock;
 use tokio_util::sync::CancellationToken;
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -250,7 +250,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let app = Router::new()
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
-        .route("/metrics", get(metrics));
+        .route("/metrics", get(metrics))
+        .route("/__admin_reload", post(reload_handler))
+        .with_state(Arc::clone(&state));
 
     let http_listener = TcpListener::bind(http_addr).await?;
     info!("HTTP health endpoints on {}", http_addr);
@@ -299,8 +301,32 @@ async fn readyz() -> Json<ReadinessResponse> {
 
 async fn metrics() -> &'static str {
     "# HELP map_server_up Whether the map server is up\n\
-     # TYPE map_server_up gauge\n\
-     map_server_up 1\n"
+     # TYPE map_server_up gauge\
+     map_server_up 1\
+"
+}
+
+/// Admin reload hook: POST /__admin_reload triggers a graceful shutdown of the
+/// map server so an external supervisor (e.g. start_servers.ps1) can restart
+/// rathena-map.exe with the new server_mode.yml. No shell injection — pure HTTP.
+async fn reload_handler(State(state): State<Arc<MapState>>) -> impl IntoResponse {
+    match state.shutdown.trigger() {
+        Ok(()) => {
+            info!("Admin reload triggered — map server shutting down gracefully");
+            (
+                StatusCode::OK,
+                "reload triggered: map server shutting down gracefully".to_string(),
+            )
+        }
+        Err(MapError::Shutdown) => {
+            warn!("Admin reload: map server already shutting down");
+            (StatusCode::CONFLICT, "already shutting down".to_string())
+        }
+        Err(e) => {
+            error!("Admin reload failed: {e}");
+            (StatusCode::INTERNAL_SERVER_ERROR, format!("reload failed: {e}"))
+        }
+    }
 }
 
 fn load_map_config(path: &str) -> Result<MapConfigYaml, Box<dyn std::error::Error + Send + Sync>> {
