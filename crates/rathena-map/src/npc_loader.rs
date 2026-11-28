@@ -23,7 +23,7 @@ use rathena_script::{
     TopLevel,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use thiserror::Error;
@@ -166,6 +166,22 @@ impl NpcLoader {
     }
 
     pub fn load_conf(&self, conf_path: &str) -> Result<(), NpcLoaderError> {
+        let mut visited_confs: HashSet<PathBuf> = HashSet::new();
+        self.load_conf_recursive(conf_path, &mut visited_confs)
+    }
+
+    /// Lädt eine Script-Config und löst `import: <pfad>`-Einträge rekursiv auf.
+    /// Damit werden Unter-Listen (scripts_athena.conf, scripts_warps.conf,
+    /// scripts_monsters.conf, scripts_mapflags.conf ...) beim Boot mitgeladen.
+    /// Pfade sind relativ zum Arbeitsverzeichnis (Projekt-Root). Ein Cycle-Guard
+    /// verhindert Endlosrekursion bei zyklischen Imports.
+    fn load_conf_recursive(&self, conf_path: &str, visited_confs: &mut HashSet<PathBuf>) -> Result<(), NpcLoaderError> {
+        let canonical = std::fs::canonicalize(conf_path).unwrap_or_else(|_| PathBuf::from(conf_path));
+        if !visited_confs.insert(canonical) {
+            // Bereits verarbeitet -> zyklischer Import, sicher überspringen
+            return Ok(());
+        }
+
         let content =
             std::fs::read_to_string(conf_path).map_err(|e| NpcLoaderError::ConfigIo(format!("{conf_path}: {e}")))?;
 
@@ -175,7 +191,12 @@ impl NpcLoader {
                 continue;
             }
 
-            if let Some(rest) = trimmed.strip_prefix("npc:") {
+            if let Some(rest) = trimmed.strip_prefix("import:") {
+                let import_path = rest.trim();
+                if !import_path.is_empty() {
+                    self.load_conf_recursive(import_path, visited_confs)?;
+                }
+            } else if let Some(rest) = trimmed.strip_prefix("npc:") {
                 let npc_path = rest.trim();
                 if !npc_path.is_empty() {
                     self.load_npc_file(npc_path)?;

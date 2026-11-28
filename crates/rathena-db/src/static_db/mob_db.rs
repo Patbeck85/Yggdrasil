@@ -2,6 +2,7 @@
 
 use crate::error::{DbError, DbResult};
 use crate::static_db::{FromYamlValue, StaticDatabase, StaticDb};
+use crate::yaml_loader::{YamlDb, YamlDbConfig};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -42,6 +43,16 @@ pub struct MobDb {
 impl MobDb {
     pub fn load(db_root: impl Into<PathBuf>) -> DbResult<Self> {
         StaticDb::<MobId, MobData>::load(db_root).map(|inner| Self { inner })
+    }
+
+    /// Lädt eine einzelne benannte Datenbank-Datei (z. B. `mob_db.yml`) aus jedem
+    /// Layer-Verzeichnis mit Precedence (letzter Layer gewinnt). Layer, die die
+    /// Datei nicht enthalten, werden übersprungen. Andere `mob_*.yml`-Dateien
+    /// (z. B. `mob_chat_db.yml` ohne `Id`-Feld) werden nicht mitgeladen.
+    pub fn load_named(config: YamlDbConfig, file_name: &str) -> DbResult<Self> {
+        let yaml_db = YamlDb::<MobId>::load_named(config, file_name)?;
+        let inner: StaticDb<MobId, MobData> = StaticDb::from_yaml_db(yaml_db);
+        Ok(Self { inner })
     }
 
     pub fn header(&self) -> Option<&crate::yaml_loader::YamlHeader> {

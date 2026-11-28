@@ -223,7 +223,20 @@ where
             }
 
             debug!("Processing layer: {}", layer);
-            let entries = Self::load_layer(&layer_dir, &config.extension, file_name)?;
+            // Jeder Layer wird einzeln geladen. Ein defekter Layer (z. B. eine
+            // YAML-Datei mit doppelten Keys) bricht den gesamten Ladevorgang
+            // nicht ab – er wird nur gewarnt und übersprungen. Damit ist der
+            // Boot robust gegen fehlerhafte Einzeldateien in den DB-Layern.
+            let entries = match Self::load_layer(&layer_dir, &config.extension, file_name) {
+                Ok(e) => e,
+                Err(e) => {
+                    warn!(
+                        "Layer '{}' konnte nicht geladen werden ({}), wird übersprungen",
+                        layer, e
+                    );
+                    continue;
+                }
+            };
 
             // Layer ohne die angeforderte Datei überspringen (nur bei load_named relevant)
             if file_name.is_some() && entries.body.is_empty() {

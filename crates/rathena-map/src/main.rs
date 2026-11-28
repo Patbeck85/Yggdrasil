@@ -3,6 +3,7 @@
 
 use axum::{routing::get, Json, Router};
 use rathena_common::observability::{init_tracing, TracingConfig};
+use rathena_db::yaml_loader::YamlDbConfig;
 use rathena_db::{
     repositories::{CharacterRepository, InventoryRepository},
     MobDb, PoolBuilder,
@@ -13,7 +14,7 @@ use rathena_map::server::{start_map_server, MapConfigYaml, MapState, ShutdownCoo
 use rathena_map::{MapConfig, MapScriptHost, MobAiController, NpcLoader, WorldDirectory};
 use rathena_protocol::codec::PacketEncoder;
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -53,7 +54,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     info!("Character repository initialized");
 
     // Skill Registry laden — echte skill_db.yml mit allen Skill-Behaviors
-    let skill_db_path = std::env::var("SKILL_DB_PATH").unwrap_or_else(|_| "db/skill_db.yml".to_string());
+    // (nur skill_db.yml aus den Layern pre-re -> re -> import, nicht alle *.yml)
+    let skill_db_path = std::env::var("SKILL_DB_PATH").unwrap_or_else(|_| "db".to_string());
     let skill_db = rathena_db::static_db::skill_db::SkillDb::load(&skill_db_path).unwrap_or_else(|e| {
         warn!("Skill-DB konnte nicht geladen werden ({}), verwende leere Registry", e);
         rathena_db::static_db::skill_db::SkillDb::empty()
@@ -61,12 +63,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let skill_registry = Arc::new(rathena_map::skills::registry::SkillRegistry::from_skill_db(&skill_db));
     info!("Skill Registry geladen: {} Skills", skill_registry.len());
 
-    // Mob-Datenbank laden (mob_db.yml für Basiswerte HP, EXP)
+    // Mob-Datenbank laden — NUR mob_db.yml aus den Layern pre-re/re/import
+    // (andere mob_*.yml ohne Id-Feld, z. B. mob_chat_db.yml, werden nicht mitgeladen
+    // und führten früher zu 'missing Id field' und 0 Mobs)
     let mob_db_path = std::env::var("MOB_DB_PATH").unwrap_or_else(|_| "db".to_string());
-    let mob_db = Arc::new(MobDb::load(&mob_db_path).unwrap_or_else(|e| {
-        warn!("Mob-DB konnte nicht geladen werden ({}), verwende leere DB", e);
-        MobDb::empty()
-    }));
+    let mob_db = Arc::new(
+        MobDb::load_named(YamlDbConfig::new(&mob_db_path), "mob_db.yml").unwrap_or_else(|e| {
+            warn!("Mob-DB konnte nicht geladen werden ({}), verwende leere DB", e);
+            MobDb::empty()
+        }),
+    );
     info!("Mob-DB geladen: {} Einträge", mob_db.len());
 
     // Mob-AI-Controller initialisieren
@@ -150,7 +156,31 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         pvp: false,
         save_point: false,
     };
-    state.world.register_map(map_config).await;
+
+    // Alle Maps aus conf/maps_athena.conf (Fallback: db/map_index.txt) beim Boot registrieren,
+    // statt nur die einzelne Start-Map prontera.gat.
+    let boot_maps = load_boot_maps();
+    let mut maps_registered = 0usize;
+    for (map_id, name) in &boot_maps {
+        let config = MapConfig {
+            map_id: rathena_common::MapId(*map_id),
+            name: name.clone(),
+            width: 100,
+            height: 100,
+            cell_size: 16,
+            pvp: false,
+            save_point: false,
+        };
+        state.world.register_map(config).await;
+        maps_registered += 1;
+    }
+    if maps_registered == 0 {
+        // Fallback: nur konfigurierte Start-Map
+        state.world.register_map(map_config).await;
+        info!("Fallback: einzelne Start-Map {} registriert", state.map_name);
+    } else {
+        info!("{} Maps beim Boot registriert", maps_registered);
+    }
 
     let shutdown = CancellationToken::new();
 
@@ -220,4 +250,53 @@ fn load_map_config(path: &str) -> Result<MapConfigYaml, Box<dyn std::error::Erro
     let content = std::fs::read_to_string(path).map_err(|e| format!("Failed to read config {path}: {e}"))?;
     let config: MapConfigYaml = serde_yaml::from_str(&content).map_err(|e| format!("Failed to parse config: {e}"))?;
     Ok(config)
+}
+
+/// Lädt alle Boot-Maps aus `conf/maps_athena.conf` (Fallback: `db/map_index.txt`).
+/// Format pro Zeile: `<mapname> [map_id]`; Leerzeilen und `//`-Kommentare werden ignoriert.
+/// Gibt `(map_id, name)`-Tupel zurück, wobei fehlende IDs sequentiell vergeben werden.
+fn load_boot_maps() -> Vec<(u16, String)> {
+    let candidates = ["conf/maps_athena.conf", "db/map_index.txt"];
+    let mut entries: Vec<(u16, String)> = Vec::new();
+    let mut next_id: u16 = 1;
+    let mut taken: HashSet<u16> = HashSet::new();
+
+    for path in &candidates {
+        let Ok(content) = std::fs::read_to_string(path) else {
+            continue;
+        };
+        for line in content.lines() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.starts_with("//") {
+                continue;
+            }
+            let mut parts = trimmed.split_whitespace();
+            let name = parts.next().map(|s| s.trim_end_matches('\r').to_string());
+            let name = match name {
+                Some(n) if !n.is_empty() => n,
+                _ => continue,
+            };
+            let map_id: u16 = parts
+                .next()
+                .and_then(|s| s.trim_end_matches('\r').parse::<u16>().ok())
+                .unwrap_or_else(|| {
+                    let mut id = next_id;
+                    while taken.contains(&id) {
+                        id = id.saturating_add(1);
+                    }
+                    next_id = id.saturating_add(1);
+                    id
+                });
+            if taken.contains(&map_id) {
+                continue;
+            }
+            taken.insert(map_id);
+            entries.push((map_id, name));
+        }
+        if !entries.is_empty() {
+            break;
+        }
+    }
+
+    entries
 }

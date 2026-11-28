@@ -41,7 +41,7 @@ remediation_plan:
   - id: "REM-5"
     phase: 12
     title: "NPC-Scripts (WP-10)"
-    status: "todo"
+    status: "done"
     blocked_reason: null
   - id: "REM-6"
     phase: 12
