@@ -7,9 +7,11 @@ use rathena_db::pool::PoolBuilder;
 use rathena_web::{start_web_server, CancellationToken, WebServerConfig, WebState};
 use std::net::SocketAddr;
 use std::sync::Arc;
+use tokio::signal::ctrl_c;
+use tracing::info;
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let _ = dotenvy::dotenv();
     tracing_subscriber::fmt::init();
     tracing::info!("rathena-web starting (port 8888)");
@@ -49,6 +51,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let addr = SocketAddr::from(([0, 0, 0, 0], 8888));
     let shutdown = CancellationToken::new();
 
-    let _local_addr = start_web_server(state, addr, shutdown).await?;
+    let _local_addr = start_web_server(state, addr, shutdown.clone()).await?;
+
+    info!("rathena-web server started on {}", addr);
+
+    // Wait for shutdown signal (Ctrl+C)
+    let shutdown_clone = shutdown.clone();
+    let shutdown_wait = async move {
+        if ctrl_c().await.is_ok() {
+            info!("Received Ctrl+C, initiating graceful shutdown...");
+            shutdown_clone.cancel();
+        }
+    };
+
+    // Block until shutdown is triggered
+    tokio::select! {
+        _ = shutdown_wait => {},
+        _ = shutdown.cancelled() => {},
+    }
+
+    info!("rathena-web server stopped gracefully.");
     Ok(())
 }

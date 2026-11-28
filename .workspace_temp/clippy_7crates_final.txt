@@ -1,0 +1,383 @@
+    Checking rathena-protocol v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-protocol)
+    Checking rathena-tools v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-tools)
+    Checking rathena-web v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-web)
+error: empty line after doc comment
+  --> crates\rathena-tools\src\lib.rs:19:1
+   |
+19 | / /// yaml2sql CLI tool.
+20 | |
+   | |_^
+21 |   pub mod yaml2sql {
+   |   ---------------- the comment documents this module
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#empty_line_after_doc_comments
+note: the lint level is defined here
+  --> crates\rathena-tools\src\lib.rs:6:5
+   |
+ 6 |     clippy::all,
+   |     ^^^^^^^^^^^
+   = note: `#[deny(clippy::empty_line_after_doc_comments)]` implied by `#[deny(clippy::all)]`
+   = help: if the empty line is unintentional, remove it
+help: if the comment should document the crate use an inner doc comment
+   |
+19 - /// yaml2sql CLI tool.
+19 + //! yaml2sql CLI tool.
+   |
+
+error: empty line after doc comment
+  --> crates\rathena-tools\src\lib.rs:27:1
+   |
+27 | / /// csv2yaml CLI tool.
+28 | |
+   | |_^
+29 |   pub mod csv2yaml {
+   |   ---------------- the comment documents this module
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#empty_line_after_doc_comments
+   = help: if the empty line is unintentional, remove it
+
+error: empty line after doc comment
+  --> crates\rathena-tools\src\lib.rs:35:1
+   |
+35 | / /// mapcache CLI tool.
+36 | |
+   | |_^
+37 |   pub mod mapcache {
+   |   ---------------- the comment documents this module
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#empty_line_after_doc_comments
+   = help: if the empty line is unintentional, remove it
+
+error: empty line after doc comment
+  --> crates\rathena-tools\src\lib.rs:43:1
+   |
+43 | / /// adduser CLI tool.
+44 | |
+   | |_^
+45 |   pub mod adduser {
+   |   --------------- the comment documents this module
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#empty_line_after_doc_comments
+   = help: if the empty line is unintentional, remove it
+
+error: function `main` is never used
+  --> crates\rathena-tools\src\lib.rs:52:4
+   |
+52 | fn main() -> Result<(), Box<dyn std::error::Error>> {
+   |    ^^^^
+   |
+   = note: `-D dead-code` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[expect(dead_code)]` or `#[allow(dead_code)]`
+
+error: could not compile `rathena-tools` (lib) due to 5 previous errors
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `rathena-tools` (lib test) due to 4 previous errors
+error: empty line after doc comment
+   --> crates\rathena-web\src\server.rs:264:1
+    |
+264 | / /// Validate BMP magic bytes, header size and optional transparency limit.
+265 | |
+    | |_^
+266 |   fn validate_bemblem(bytes: &[u8], max_size: usize, transparency_limit: u8) -> Result<(), Response> {
+    |   ------------------- the comment documents this function
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#empty_line_after_doc_comments
+note: the lint level is defined here
+   --> crates\rathena-web\src\lib.rs:7:5
+    |
+  7 |     clippy::all,
+    |     ^^^^^^^^^^^
+    = note: `#[deny(clippy::empty_line_after_doc_comments)]` implied by `#[deny(clippy::all)]`
+    = help: if the empty line is unintentional, remove it
+
+error: empty line after outer attribute
+   --> crates\rathena-web\src\server.rs:887:1
+    |
+887 | / #[repr(u16)]
+888 | |
+    | |_^
+889 |   enum BookingPurpose {
+    |   ------------------- the attribute applies to this enum
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#empty_line_after_outer_attr
+    = note: `#[deny(clippy::empty_line_after_outer_attr)]` implied by `#[deny(clippy::all)]`
+    = help: if the empty line is unintentional, remove it
+
+error: empty line after outer attribute
+  --> crates\rathena-web\src\lib.rs:63:1
+   |
+63 | / #[cfg(test)]
+64 | |
+   | |_^
+65 |   mod tests {
+   |   --------- the attribute applies to this module
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#empty_line_after_outer_attr
+   = help: if the empty line is unintentional, remove it
+
+error: multiple variants are never constructed
+   --> crates\rathena-web\src\server.rs:890:5
+    |
+889 | enum BookingPurpose {
+    |      -------------- variants in this enum
+890 |     All = 0,
+    |     ^^^
+891 |     Quest = 1,
+    |     ^^^^^
+892 |     Field = 2,
+    |     ^^^^^
+893 |     Dungeon = 3,
+    |     ^^^^^^^
+894 |     Mvp = 4,
+    |     ^^^
+895 |     Paradise = 5,
+    |     ^^^^^^^^
+896 |     Other = 6,
+    |     ^^^^^
+    |
+    = note: `BookingPurpose` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+    = note: `-D dead-code` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[expect(dead_code)]` or `#[allow(dead_code)]`
+
+error: the `Err`-variant returned from this function is very large
+   --> crates\rathena-web\src\server.rs:162:52
+    |
+162 | async fn collect_form(mut multipart: Multipart) -> Result<FormData, Response> {
+    |                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^ the `Err`-variant is at least 128 bytes
+    |
+    = help: try reducing the size of `http::Response<axum::body::Body>`, for example by boxing large elements or replacing it with `Box<http::Response<axum::body::Body>>`
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#result_large_err
+    = note: `#[deny(clippy::result_large_err)]` implied by `#[deny(clippy::all)]`
+
+error: the `Err`-variant returned from this function is very large
+   --> crates\rathena-web\src\server.rs:188:34
+    |
+188 |     fn get(&self, name: &str) -> Result<&str, Response> {
+    |                                  ^^^^^^^^^^^^^^^^^^^^^^ the `Err`-variant is at least 128 bytes
+    |
+    = help: try reducing the size of `http::Response<axum::body::Body>`, for example by boxing large elements or replacing it with `Box<http::Response<axum::body::Body>>`
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#result_large_err
+
+error: the `Err`-variant returned from this function is very large
+   --> crates\rathena-web\src\server.rs:212:55
+    |
+212 | async fn auth_check(state: &WebState, token: &str) -> Result<u32, Response> {
+    |                                                       ^^^^^^^^^^^^^^^^^^^^^ the `Err`-variant is at least 128 bytes
+    |
+    = help: try reducing the size of `http::Response<axum::body::Body>`, for example by boxing large elements or replacing it with `Box<http::Response<axum::body::Body>>`
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#result_large_err
+
+error: the `Err`-variant returned from this function is very large
+   --> crates\rathena-web\src\server.rs:233:86
+    |
+233 | async fn guild_member_check(pool: &ResilientPool, account_id: u32, guild_id: u32) -> Result<(), Response> {
+    |                                                                                      ^^^^^^^^^^^^^^^^^^^^ the `Err`-variant is at least 128 bytes
+    |
+    = help: try reducing the size of `http::Response<axum::body::Body>`, for example by boxing large elements or replacing it with `Box<http::Response<axum::body::Body>>`
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#result_large_err
+
+error: the `Err`-variant returned from this function is very large
+   --> crates\rathena-web\src\server.rs:266:79
+    |
+266 | fn validate_bemblem(bytes: &[u8], max_size: usize, transparency_limit: u8) -> Result<(), Response> {
+    |                                                                               ^^^^^^^^^^^^^^^^^^^^ the `Err`-variant is at least 128 bytes
+    |
+    = help: try reducing the size of `http::Response<axum::body::Body>`, for example by boxing large elements or replacing it with `Box<http::Response<axum::body::Body>>`
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#result_large_err
+
+error: indexing may panic
+   --> crates\rathena-web\src\server.rs:314:13
+    |
+314 |             tmp[idx] = bytes.get(i).copied().unwrap_or(0);
+    |             ^^^^^^^^
+    |
+    = help: consider using `.get(n)` or `.get_mut(n)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+note: the lint level is defined here
+   --> crates\rathena-web\src\lib.rs:11:5
+    |
+ 11 |     clippy::indexing_slicing,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-web\src\server.rs:328:64
+    |
+328 |                 trans_count.saturating_mul(300).saturating_div(pixel_len_u32)
+    |                                                                ^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+note: the lint level is defined here
+   --> crates\rathena-web\src\lib.rs:12:5
+    |
+ 12 |     clippy::arithmetic_side_effects,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: the `Err`-variant returned from this function is very large
+   --> crates\rathena-web\src\server.rs:343:69
+    |
+343 | fn validate_gif(bytes: &[u8], max_size: usize, allow_gifs: bool) -> Result<(), Response> {
+    |                                                                     ^^^^^^^^^^^^^^^^^^^^ the `Err`-variant is at least 128 bytes
+    |
+    = help: try reducing the size of `http::Response<axum::body::Body>`, for example by boxing large elements or replacing it with `Box<http::Response<axum::body::Body>>`
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#result_large_err
+
+error: the `Err`-variant returned from this function is very large
+   --> crates\rathena-web\src\server.rs:385:65
+    |
+385 | async fn readiness_check(State(state): State<Arc<WebState>>) -> Result<Response, Response> {
+    |                                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^ the `Err`-variant is at least 128 bytes
+    |
+    = help: try reducing the size of `http::Response<axum::body::Body>`, for example by boxing large elements or replacing it with `Box<http::Response<axum::body::Body>>`
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#result_large_err
+
+error: the `Err`-variant returned from this function is very large
+   --> crates\rathena-web\src\server.rs:416:85
+    |
+416 | async fn emblem_upload(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, Response> {
+    |                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^ the `Err`-variant is at least 128 bytes
+    |
+    = help: try reducing the size of `http::Response<axum::body::Body>`, for example by boxing large elements or replacing it with `Box<http::Response<axum::body::Body>>`
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#result_large_err
+
+error: the `Err`-variant returned from this function is very large
+   --> crates\rathena-web\src\server.rs:485:87
+    |
+485 | async fn emblem_download(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, Response> {
+    |                                                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^ the `Err`-variant is at least 128 bytes
+    |
+    = help: try reducing the size of `http::Response<axum::body::Body>`, for example by boxing large elements or replacing it with `Box<http::Response<axum::body::Body>>`
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#result_large_err
+
+error: the `Err`-variant returned from this function is very large
+   --> crates\rathena-web\src\server.rs:538:6
+    |
+538 | ) -> Result<String, Response> {
+    |      ^^^^^^^^^^^^^^^^^^^^^^^^ the `Err`-variant is at least 128 bytes
+    |
+    = help: try reducing the size of `http::Response<axum::body::Body>`, for example by boxing large elements or replacing it with `Box<http::Response<axum::body::Body>>`
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#result_large_err
+
+error: the `Err`-variant returned from this function is very large
+   --> crates\rathena-web\src\server.rs:579:87
+    |
+579 | async fn userconfig_save(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, Response> {
+    |                                                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^ the `Err`-variant is at least 128 bytes
+    |
+    = help: try reducing the size of `http::Response<axum::body::Body>`, for example by boxing large elements or replacing it with `Box<http::Response<axum::body::Body>>`
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#result_large_err
+
+error: the `Err`-variant returned from this function is very large
+   --> crates\rathena-web\src\server.rs:613:87
+    |
+613 | async fn userconfig_load(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, Response> {
+    |                                                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^ the `Err`-variant is at least 128 bytes
+    |
+    = help: try reducing the size of `http::Response<axum::body::Body>`, for example by boxing large elements or replacing it with `Box<http::Response<axum::body::Body>>`
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#result_large_err
+
+error: the `Err`-variant returned from this function is very large
+   --> crates\rathena-web\src\server.rs:666:87
+    |
+666 | async fn charconfig_save(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, Response> {
+    |                                                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^ the `Err`-variant is at least 128 bytes
+    |
+    = help: try reducing the size of `http::Response<axum::body::Body>`, for example by boxing large elements or replacing it with `Box<http::Response<axum::body::Body>>`
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#result_large_err
+
+error: the `Err`-variant returned from this function is very large
+   --> crates\rathena-web\src\server.rs:705:87
+    |
+705 | async fn charconfig_load(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, Response> {
+    |                                                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^ the `Err`-variant is at least 128 bytes
+    |
+    = help: try reducing the size of `http::Response<axum::body::Body>`, for example by boxing large elements or replacing it with `Box<http::Response<axum::body::Body>>`
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#result_large_err
+
+error: the `Err`-variant returned from this function is very large
+   --> crates\rathena-web\src\server.rs:767:90
+    |
+767 | async fn merchantstore_save(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, Response> {
+    |                                                                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^ the `Err`-variant is at least 128 bytes
+    |
+    = help: try reducing the size of `http::Response<axum::body::Body>`, for example by boxing large elements or replacing it with `Box<http::Response<axum::body::Body>>`
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#result_large_err
+
+error: the `Err`-variant returned from this function is very large
+   --> crates\rathena-web\src\server.rs:836:90
+    |
+836 | async fn merchantstore_load(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, Response> {
+    |                                                                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^ the `Err`-variant is at least 128 bytes
+    |
+    = help: try reducing the size of `http::Response<axum::body::Body>`, for example by boxing large elements or replacing it with `Box<http::Response<axum::body::Body>>`
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#result_large_err
+
+error: the `Err`-variant returned from this function is very large
+   --> crates\rathena-web\src\server.rs:914:88
+    |
+914 | async fn partybooking_add(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, Response> {
+    |                                                                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^ the `Err`-variant is at least 128 bytes
+    |
+    = help: try reducing the size of `http::Response<axum::body::Body>`, for example by boxing large elements or replacing it with `Box<http::Response<axum::body::Body>>`
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#result_large_err
+
+error: the `Err`-variant returned from this function is very large
+    --> crates\rathena-web\src\server.rs:1005:91
+     |
+1005 | async fn partybooking_delete(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, Response> {
+     |                                                                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^ the `Err`-variant is at least 128 bytes
+     |
+     = help: try reducing the size of `http::Response<axum::body::Body>`, for example by boxing large elements or replacing it with `Box<http::Response<axum::body::Body>>`
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#result_large_err
+
+error: the `Err`-variant returned from this function is very large
+    --> crates\rathena-web\src\server.rs:1033:88
+     |
+1033 | async fn partybooking_get(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, Response> {
+     |                                                                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^ the `Err`-variant is at least 128 bytes
+     |
+     = help: try reducing the size of `http::Response<axum::body::Body>`, for example by boxing large elements or replacing it with `Box<http::Response<axum::body::Body>>`
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#result_large_err
+
+error: the `Err`-variant returned from this function is very large
+    --> crates\rathena-web\src\server.rs:1069:89
+     |
+1069 | async fn partybooking_info(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, Response> {
+     |                                                                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^ the `Err`-variant is at least 128 bytes
+     |
+     = help: try reducing the size of `http::Response<axum::body::Body>`, for example by boxing large elements or replacing it with `Box<http::Response<axum::body::Body>>`
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#result_large_err
+
+error: the `Err`-variant returned from this function is very large
+    --> crates\rathena-web\src\server.rs:1105:89
+     |
+1105 | async fn partybooking_list(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, Response> {
+     |                                                                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^ the `Err`-variant is at least 128 bytes
+     |
+     = help: try reducing the size of `http::Response<axum::body::Body>`, for example by boxing large elements or replacing it with `Box<http::Response<axum::body::Body>>`
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#result_large_err
+
+error: the `Err`-variant returned from this function is very large
+    --> crates\rathena-web\src\server.rs:1135:91
+     |
+1135 | async fn partybooking_search(State(state): State<Arc<WebState>>, multipart: Multipart) -> Result<Response, Response> {
+     |                                                                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^ the `Err`-variant is at least 128 bytes
+     |
+     = help: try reducing the size of `http::Response<axum::body::Body>`, for example by boxing large elements or replacing it with `Box<http::Response<axum::body::Body>>`
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#result_large_err
+
+error: used `expect()` on a `Result` value
+  --> crates\rathena-web\src\lib.rs:89:20
+   |
+89 |         let json = serde_json::to_string(&config).expect("operation failed");
+   |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: if this value is an `Err`, it will panic
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#expect_used
+note: the lint level is defined here
+  --> crates\rathena-web\src\lib.rs:9:5
+   |
+ 9 |     clippy::expect_used,
+   |     ^^^^^^^^^^^^^^^^^^^
+
+error: could not compile `rathena-web` (lib) due to 27 previous errors
+error: could not compile `rathena-web` (lib test) due to 29 previous errors

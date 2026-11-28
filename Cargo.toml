@@ -41,6 +41,9 @@ proptest = "1"
 tokio-test = "0.3"
 criterion = "0.5"
 
+# Security: override vulnerable url 2.5.8 -> 2.5.9+ (RUSTSEC-2026-0592)
+url = "2.5.9"
+
 # Linting is done via clippy component in CI
 
 [profile.release]

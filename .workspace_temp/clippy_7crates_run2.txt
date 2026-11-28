@@ -1,0 +1,302 @@
+    Checking rathena-common v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-common)
+    Checking sqlx-core v0.8.6
+    Checking tower v0.5.3
+    Checking multer v3.1.0
+    Checking axum-core v0.4.5
+   Compiling rathena-protocol v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-protocol)
+    Checking futures-executor v0.3.34
+    Checking tokio-tungstenite v0.20.1
+    Checking futures v0.3.34
+error[E0277]: the trait bound `blowfish::cipher::Array<_, _>: std::convert::TryFrom<&mut [u8; 8]>` is not satisfied
+   --> crates\rathena-common\src\crypto\mod.rs:233:17
+    |
+233 |                 Array::try_from(chunk).map_err(|_| CryptoError::BlowfishError("block length".into()))?;
+    |                 ^^^^^ the trait `std::convert::From<&mut [u8; 8]>` is not implemented for `blowfish::cipher::Array<_, _>`
+    |
+help: the following other types implement trait `std::convert::From<T>`
+   --> C:\Users\patbe\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\hybrid-array-0.4.15\src\lib.rs:747:1
+    |
+747 | / impl<T, U, const N: usize> From<[T; N]> for Array<T, U>
+748 | | where
+749 | |     U: ArraySize<ArrayType<T> = [T; N]>,
+    | |________________________________________^ `blowfish::cipher::Array<T, U>` implements `std::convert::From<[T; N]>`
+...
+767 | / impl<'a, T, U, const N: usize> From<&'a [T; N]> for &'a Array<T, U>
+768 | | where
+769 | |     U: ArraySize<ArrayType<T> = [T; N]>,
+    | |________________________________________^ `&blowfish::cipher::Array<T, U>` implements `std::convert::From<&[T; N]>`
+...
+787 | / impl<'a, T, U, const N: usize> From<&'a mut [T; N]> for &'a mut Array<T, U>
+788 | | where
+789 | |     U: ArraySize<ArrayType<T> = [T; N]>,
+    | |________________________________________^ `&mut blowfish::cipher::Array<T, U>` implements `std::convert::From<&mut [T; N]>`
+    |
+   ::: C:\Users\patbe\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\inout-0.2.6\src\inout.rs:160:1
+    |
+160 | / impl<'inp, 'out, T, N, M> From<InOut<'inp, 'out, Array<T, Prod<N, M>>>>
+161 | |     for Array<InOut<'inp, 'out, Array<T, N>>, M>
+162 | | where
+163 | |     N: ArraySize,
+164 | |     M: ArraySize,
+165 | |     N: Mul<M>,
+166 | |     Prod<N, M>: ArraySize,
+    | |__________________________^ `blowfish::cipher::Array<blowfish::cipher::InOut<'_, '_, blowfish::cipher::Array<T, N>>, M>` implements `From<InOut<'_, '_, Array<T, <N as Mul<M>>::Output>>>`
+    = note: required for `&mut [u8; 8]` to implement `std::convert::Into<blowfish::cipher::Array<_, _>>`
+    = note: required for `blowfish::cipher::Array<_, _>` to implement `std::convert::TryFrom<&mut [u8; 8]>`
+    = note: the full name for the type has been written to 'C:\Hermes\Yggdrasil\target\debug\deps\rathena_common-574e3704d9bd47c3.long-type-4469752256549690223.txt'
+    = note: consider using `--verbose` to print the full type name to the console
+
+error[E0308]: mismatched types
+   --> crates\rathena-common\src\crypto\mod.rs:234:34
+    |
+234 |             cipher.encrypt_block(block);
+    |                    ------------- ^^^^^ expected `&mut Array<u8, UInt<UInt<_, B0>, B0>>`, found `Array<_, _>`
+    |                    |
+    |                    arguments to this method are incorrect
+    |
+    = note: expected mutable reference `&mut Array<u8, blowfi...m::B0>>`
+                          found struct `Array<_, _>`
+note: method defined here
+   --> C:\Users\patbe\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cipher-0.5.2\src\block.rs:52:8
+    |
+ 52 |     fn encrypt_block(&self, block: &mut Block<Self>) {
+    |        ^^^^^^^^^^^^^
+    = note: the full name for the type has been written to 'C:\Hermes\Yggdrasil\target\debug\deps\rathena_common-574e3704d9bd47c3.long-type-10434712111655796883.txt'
+    = note: consider using `--verbose` to print the full type name to the console
+help: consider mutably borrowing here
+    |
+234 |             cipher.encrypt_block(&mut block);
+    |                                  ++++
+
+error[E0277]: the trait bound `blowfish::cipher::Array<_, _>: std::convert::TryFrom<&mut [u8; 8]>` is not satisfied
+   --> crates\rathena-common\src\crypto\mod.rs:271:17
+    |
+271 |                 Array::try_from(chunk).map_err(|_| CryptoError::BlowfishError("block length".into()))?;
+    |                 ^^^^^ the trait `std::convert::From<&mut [u8; 8]>` is not implemented for `blowfish::cipher::Array<_, _>`
+    |
+help: the following other types implement trait `std::convert::From<T>`
+   --> C:\Users\patbe\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\hybrid-array-0.4.15\src\lib.rs:747:1
+    |
+747 | / impl<T, U, const N: usize> From<[T; N]> for Array<T, U>
+748 | | where
+749 | |     U: ArraySize<ArrayType<T> = [T; N]>,
+    | |________________________________________^ `blowfish::cipher::Array<T, U>` implements `std::convert::From<[T; N]>`
+...
+767 | / impl<'a, T, U, const N: usize> From<&'a [T; N]> for &'a Array<T, U>
+768 | | where
+769 | |     U: ArraySize<ArrayType<T> = [T; N]>,
+    | |________________________________________^ `&blowfish::cipher::Array<T, U>` implements `std::convert::From<&[T; N]>`
+...
+787 | / impl<'a, T, U, const N: usize> From<&'a mut [T; N]> for &'a mut Array<T, U>
+788 | | where
+789 | |     U: ArraySize<ArrayType<T> = [T; N]>,
+    | |________________________________________^ `&mut blowfish::cipher::Array<T, U>` implements `std::convert::From<&mut [T; N]>`
+    |
+   ::: C:\Users\patbe\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\inout-0.2.6\src\inout.rs:160:1
+    |
+160 | / impl<'inp, 'out, T, N, M> From<InOut<'inp, 'out, Array<T, Prod<N, M>>>>
+161 | |     for Array<InOut<'inp, 'out, Array<T, N>>, M>
+162 | | where
+163 | |     N: ArraySize,
+164 | |     M: ArraySize,
+165 | |     N: Mul<M>,
+166 | |     Prod<N, M>: ArraySize,
+    | |__________________________^ `blowfish::cipher::Array<blowfish::cipher::InOut<'_, '_, blowfish::cipher::Array<T, N>>, M>` implements `From<InOut<'_, '_, Array<T, <N as Mul<M>>::Output>>>`
+    = note: required for `&mut [u8; 8]` to implement `std::convert::Into<blowfish::cipher::Array<_, _>>`
+    = note: required for `blowfish::cipher::Array<_, _>` to implement `std::convert::TryFrom<&mut [u8; 8]>`
+    = note: the full name for the type has been written to 'C:\Hermes\Yggdrasil\target\debug\deps\rathena_common-574e3704d9bd47c3.long-type-4469752256549690223.txt'
+    = note: consider using `--verbose` to print the full type name to the console
+
+error[E0308]: mismatched types
+   --> crates\rathena-common\src\crypto\mod.rs:272:34
+    |
+272 |             cipher.decrypt_block(block);
+    |                    ------------- ^^^^^ expected `&mut Array<u8, UInt<UInt<_, B0>, B0>>`, found `Array<_, _>`
+    |                    |
+    |                    arguments to this method are incorrect
+    |
+    = note: expected mutable reference `&mut Array<u8, blowfi...m::B0>>`
+                          found struct `Array<_, _>`
+note: method defined here
+   --> C:\Users\patbe\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cipher-0.5.2\src\block.rs:106:8
+    |
+106 |     fn decrypt_block(&self, block: &mut Block<Self>) {
+    |        ^^^^^^^^^^^^^
+    = note: the full name for the type has been written to 'C:\Hermes\Yggdrasil\target\debug\deps\rathena_common-574e3704d9bd47c3.long-type-16784923694570926480.txt'
+    = note: consider using `--verbose` to print the full type name to the console
+help: consider mutably borrowing here
+    |
+272 |             cipher.decrypt_block(&mut block);
+    |                                  ++++
+
+error[E0599]: no method named `path` found for enum `std::result::Result<T, E>` in the current scope
+   --> crates\rathena-common\src\config.rs:714:48
+    |
+714 |         let mut loader = ConfigLoader::new(dir.path());
+    |                                                ^^^^ method not found in `std::result::Result<tempfile::TempDir, std::io::Error>`
+    |
+note: the method `path` exists on the type `tempfile::TempDir`
+   --> C:\Users\patbe\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tempfile-3.27.0\src\dir\mod.rs:379:5
+    |
+379 |     pub fn path(&self) -> &path::Path {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: consider using `Result::expect` to unwrap the `tempfile::TempDir` value, panicking if the value is a `Result::Err`
+    |
+714 |         let mut loader = ConfigLoader::new(dir.expect("REASON").path());
+    |                                               +++++++++++++++++
+
+error[E0277]: the `?` operator can only be used on `Result`s, not `Option`s, in a function that returns `Result`
+   --> crates\rathena-common\src\timer.rs:431:41
+    |
+423 |     fn add_and_get_timer() -> Result<(), TimerError> {
+    |     ------------------------------------------------ this function returns a `Result`
+...
+431 |         let timer = wheel.get_timer(tid)?;
+    |                                         ^ use `.ok_or(...)?` to provide an error compatible with `std::result::Result<(), timer::TimerError>`
+
+error[E0277]: the `?` operator can only be used on `Result`s, not `Option`s, in a function that returns `Result`
+   --> crates\rathena-common\src\timer.rs:448:41
+    |
+440 |     fn add_timer_interval() -> Result<(), TimerError> {
+    |     ------------------------------------------------- this function returns a `Result`
+...
+448 |         let timer = wheel.get_timer(tid)?;
+    |                                         ^ use `.ok_or(...)?` to provide an error compatible with `std::result::Result<(), timer::TimerError>`
+
+error[E0277]: the `?` operator can only be used on `Result`s, not `Option`s, in a function that returns `Result`
+   --> crates\rathena-common\src\timer.rs:543:41
+    |
+534 |     fn addtick_timer_updates_tick() -> Result<(), TimerError> {
+    |     --------------------------------------------------------- this function returns a `Result`
+...
+543 |         let timer = wheel.get_timer(tid)?;
+    |                                         ^ use `.ok_or(...)?` to provide an error compatible with `std::result::Result<(), timer::TimerError>`
+
+error[E0277]: the trait bound `blowfish::cipher::Array<_, _>: std::convert::TryFrom<&mut [u8; 8]>` is not satisfied
+   --> crates\rathena-common\src\crypto\mod.rs:233:17
+    |
+233 |                 Array::try_from(chunk).map_err(|_| CryptoError::BlowfishError("block length".into()))?;
+    |                 ^^^^^ the trait `std::convert::From<&mut [u8; 8]>` is not implemented for `blowfish::cipher::Array<_, _>`
+    |
+help: the following other types implement trait `std::convert::From<T>`
+   --> C:\Users\patbe\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\inout-0.2.6\src\inout.rs:160:1
+    |
+160 | / impl<'inp, 'out, T, N, M> From<InOut<'inp, 'out, Array<T, Prod<N, M>>>>
+161 | |     for Array<InOut<'inp, 'out, Array<T, N>>, M>
+162 | | where
+163 | |     N: ArraySize,
+164 | |     M: ArraySize,
+165 | |     N: Mul<M>,
+166 | |     Prod<N, M>: ArraySize,
+    | |__________________________^ `blowfish::cipher::Array<blowfish::cipher::InOut<'_, '_, blowfish::cipher::Array<T, N>>, M>` implements `From<InOut<'_, '_, Array<T, <N as Mul<M>>::Output>>>`
+    |
+   ::: C:\Users\patbe\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\hybrid-array-0.4.15\src\lib.rs:747:1
+    |
+747 | / impl<T, U, const N: usize> From<[T; N]> for Array<T, U>
+748 | | where
+749 | |     U: ArraySize<ArrayType<T> = [T; N]>,
+    | |________________________________________^ `blowfish::cipher::Array<T, U>` implements `std::convert::From<[T; N]>`
+...
+767 | / impl<'a, T, U, const N: usize> From<&'a [T; N]> for &'a Array<T, U>
+768 | | where
+769 | |     U: ArraySize<ArrayType<T> = [T; N]>,
+    | |________________________________________^ `&blowfish::cipher::Array<T, U>` implements `std::convert::From<&[T; N]>`
+...
+787 | / impl<'a, T, U, const N: usize> From<&'a mut [T; N]> for &'a mut Array<T, U>
+788 | | where
+789 | |     U: ArraySize<ArrayType<T> = [T; N]>,
+    | |________________________________________^ `&mut blowfish::cipher::Array<T, U>` implements `std::convert::From<&mut [T; N]>`
+    = note: required for `&mut [u8; 8]` to implement `std::convert::Into<blowfish::cipher::Array<_, _>>`
+    = note: required for `blowfish::cipher::Array<_, _>` to implement `std::convert::TryFrom<&mut [u8; 8]>`
+    = note: the full name for the type has been written to 'C:\Hermes\Yggdrasil\target\debug\deps\rathena_common-96eccc43d502b67c.long-type-18081110103707727785.txt'
+    = note: consider using `--verbose` to print the full type name to the console
+
+error[E0308]: mismatched types
+   --> crates\rathena-common\src\crypto\mod.rs:234:34
+    |
+234 |             cipher.encrypt_block(block);
+    |                    ------------- ^^^^^ expected `&mut Array<u8, UInt<UInt<_, B0>, B0>>`, found `Array<_, _>`
+    |                    |
+    |                    arguments to this method are incorrect
+    |
+    = note: expected mutable reference `&mut Array<u8, blowfi...m::B0>>`
+                          found struct `Array<_, _>`
+note: method defined here
+   --> C:\Users\patbe\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cipher-0.5.2\src\block.rs:52:8
+    |
+ 52 |     fn encrypt_block(&self, block: &mut Block<Self>) {
+    |        ^^^^^^^^^^^^^
+    = note: the full name for the type has been written to 'C:\Hermes\Yggdrasil\target\debug\deps\rathena_common-96eccc43d502b67c.long-type-514878262195586866.txt'
+    = note: consider using `--verbose` to print the full type name to the console
+help: consider mutably borrowing here
+    |
+234 |             cipher.encrypt_block(&mut block);
+    |                                  ++++
+
+error[E0277]: the trait bound `blowfish::cipher::Array<_, _>: std::convert::TryFrom<&mut [u8; 8]>` is not satisfied
+   --> crates\rathena-common\src\crypto\mod.rs:271:17
+    |
+271 |                 Array::try_from(chunk).map_err(|_| CryptoError::BlowfishError("block length".into()))?;
+    |                 ^^^^^ the trait `std::convert::From<&mut [u8; 8]>` is not implemented for `blowfish::cipher::Array<_, _>`
+    |
+help: the following other types implement trait `std::convert::From<T>`
+   --> C:\Users\patbe\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\inout-0.2.6\src\inout.rs:160:1
+    |
+160 | / impl<'inp, 'out, T, N, M> From<InOut<'inp, 'out, Array<T, Prod<N, M>>>>
+161 | |     for Array<InOut<'inp, 'out, Array<T, N>>, M>
+162 | | where
+163 | |     N: ArraySize,
+164 | |     M: ArraySize,
+165 | |     N: Mul<M>,
+166 | |     Prod<N, M>: ArraySize,
+    | |__________________________^ `blowfish::cipher::Array<blowfish::cipher::InOut<'_, '_, blowfish::cipher::Array<T, N>>, M>` implements `From<InOut<'_, '_, Array<T, <N as Mul<M>>::Output>>>`
+    |
+   ::: C:\Users\patbe\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\hybrid-array-0.4.15\src\lib.rs:747:1
+    |
+747 | / impl<T, U, const N: usize> From<[T; N]> for Array<T, U>
+748 | | where
+749 | |     U: ArraySize<ArrayType<T> = [T; N]>,
+    | |________________________________________^ `blowfish::cipher::Array<T, U>` implements `std::convert::From<[T; N]>`
+...
+767 | / impl<'a, T, U, const N: usize> From<&'a [T; N]> for &'a Array<T, U>
+768 | | where
+769 | |     U: ArraySize<ArrayType<T> = [T; N]>,
+    | |________________________________________^ `&blowfish::cipher::Array<T, U>` implements `std::convert::From<&[T; N]>`
+...
+787 | / impl<'a, T, U, const N: usize> From<&'a mut [T; N]> for &'a mut Array<T, U>
+788 | | where
+789 | |     U: ArraySize<ArrayType<T> = [T; N]>,
+    | |________________________________________^ `&mut blowfish::cipher::Array<T, U>` implements `std::convert::From<&mut [T; N]>`
+    = note: required for `&mut [u8; 8]` to implement `std::convert::Into<blowfish::cipher::Array<_, _>>`
+    = note: required for `blowfish::cipher::Array<_, _>` to implement `std::convert::TryFrom<&mut [u8; 8]>`
+    = note: the full name for the type has been written to 'C:\Hermes\Yggdrasil\target\debug\deps\rathena_common-96eccc43d502b67c.long-type-18081110103707727785.txt'
+    = note: consider using `--verbose` to print the full type name to the console
+
+error[E0308]: mismatched types
+   --> crates\rathena-common\src\crypto\mod.rs:272:34
+    |
+272 |             cipher.decrypt_block(block);
+    |                    ------------- ^^^^^ expected `&mut Array<u8, UInt<UInt<_, B0>, B0>>`, found `Array<_, _>`
+    |                    |
+    |                    arguments to this method are incorrect
+    |
+    = note: expected mutable reference `&mut Array<u8, blowfi...m::B0>>`
+                          found struct `Array<_, _>`
+note: method defined here
+   --> C:\Users\patbe\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cipher-0.5.2\src\block.rs:106:8
+    |
+106 |     fn decrypt_block(&self, block: &mut Block<Self>) {
+    |        ^^^^^^^^^^^^^
+    = note: the full name for the type has been written to 'C:\Hermes\Yggdrasil\target\debug\deps\rathena_common-96eccc43d502b67c.long-type-15667650145846230149.txt'
+    = note: consider using `--verbose` to print the full type name to the console
+help: consider mutably borrowing here
+    |
+272 |             cipher.decrypt_block(&mut block);
+    |                                  ++++
+
+Some errors have detailed explanations: E0277, E0308.
+For more information about an error, try `rustc --explain E0277`.
+error: could not compile `rathena-common` (lib) due to 4 previous errors
+warning: build failed, waiting for other jobs to finish...
+Some errors have detailed explanations: E0277, E0308, E0599.
+error: could not compile `rathena-common` (lib test) due to 8 previous errors

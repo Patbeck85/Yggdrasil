@@ -396,9 +396,9 @@ async fn readiness_check(State(state): State<Arc<WebState>>) -> Result<Response,
     let db_status = sqlx::query("SELECT 1")
         .fetch_one(&state.pool.inner)
         .await
-        .map(|_| "ok".into())
+        .map(|_| "ready".into())
         .unwrap_or_else(|e| format!("error: {e}"));
-    let status = if db_status == "ok" { "ok" } else { "degraded" };
+    let status = if db_status == "ready" { "ready" } else { "degraded" };
     Ok(Json(ReadinessResponse {
         status: status.into(),
         database: db_status,

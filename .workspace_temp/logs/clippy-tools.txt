@@ -1,0 +1,74 @@
+    Checking rathena-common v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-common)
+    Checking rathena-db v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-db)
+    Checking rathena-tools v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-tools)
+error: empty line after doc comment
+  --> crates\rathena-tools\src\lib.rs:19:1
+   |
+19 | / /// yaml2sql CLI tool.
+20 | |
+   | |_^
+21 |   pub mod yaml2sql {
+   |   ---------------- the comment documents this module
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#empty_line_after_doc_comments
+note: the lint level is defined here
+  --> crates\rathena-tools\src\lib.rs:6:5
+   |
+ 6 |     clippy::all,
+   |     ^^^^^^^^^^^
+   = note: `#[deny(clippy::empty_line_after_doc_comments)]` implied by `#[deny(clippy::all)]`
+   = help: if the empty line is unintentional, remove it
+help: if the comment should document the crate use an inner doc comment
+   |
+19 - /// yaml2sql CLI tool.
+19 + //! yaml2sql CLI tool.
+   |
+
+error: empty line after doc comment
+  --> crates\rathena-tools\src\lib.rs:27:1
+   |
+27 | / /// csv2yaml CLI tool.
+28 | |
+   | |_^
+29 |   pub mod csv2yaml {
+   |   ---------------- the comment documents this module
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#empty_line_after_doc_comments
+   = help: if the empty line is unintentional, remove it
+
+error: empty line after doc comment
+  --> crates\rathena-tools\src\lib.rs:35:1
+   |
+35 | / /// mapcache CLI tool.
+36 | |
+   | |_^
+37 |   pub mod mapcache {
+   |   ---------------- the comment documents this module
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#empty_line_after_doc_comments
+   = help: if the empty line is unintentional, remove it
+
+error: empty line after doc comment
+  --> crates\rathena-tools\src\lib.rs:43:1
+   |
+43 | / /// adduser CLI tool.
+44 | |
+   | |_^
+45 |   pub mod adduser {
+   |   --------------- the comment documents this module
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#empty_line_after_doc_comments
+   = help: if the empty line is unintentional, remove it
+
+warning: function `main` is never used
+  --> crates\rathena-tools\src\lib.rs:52:4
+   |
+52 | fn main() -> Result<(), Box<dyn std::error::Error>> {
+   |    ^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `rathena-tools` (lib) generated 1 warning
+error: could not compile `rathena-tools` (lib) due to 4 previous errors; 1 warning emitted
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `rathena-tools` (lib test) due to 4 previous errors

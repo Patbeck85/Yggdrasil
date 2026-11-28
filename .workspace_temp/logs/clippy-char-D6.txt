@@ -1,0 +1,2954 @@
+    Checking rathena-char v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-char)
+error: field `pincode_enabled` is never read
+  --> crates\rathena-char\src\handlers.rs:45:5
+   |
+42 | pub struct CharHandler {
+   |            ----------- field in this struct
+...
+45 |     pincode_enabled: bool,
+   |     ^^^^^^^^^^^^^^^
+   |
+   = note: `-D dead-code` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[expect(dead_code)]` or `#[allow(dead_code)]`
+
+error: fields `next_quest_id` and `next_achievement_id` are never read
+  --> crates\rathena-char\src\services\quest_achievement_clan.rs:87:5
+   |
+76 | pub struct QuestAchievementClanService {
+   |            --------------------------- fields in this struct
+...
+87 |     next_quest_id: Arc<Mutex<u16>>,
+   |     ^^^^^^^^^^^^^
+88 |
+89 |     next_achievement_id: Arc<Mutex<u16>>,
+   |     ^^^^^^^^^^^^^^^^^^^
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\character.rs:111:19
+    |
+111 |             .bind(i64::try_from(char_id).unwrap_or(0))
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u32` to `i64` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+note: the lint level is defined here
+   --> crates\rathena-char\src\lib.rs:6:5
+    |
+  6 |     clippy::all,
+    |     ^^^^^^^^^^^
+    = note: `#[deny(clippy::unnecessary_fallible_conversions)]` implied by `#[deny(clippy::all)]`
+help: use
+    |
+111 -             .bind(i64::try_from(char_id).unwrap_or(0))
+111 +             .bind(From::from(char_id).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\character.rs:154:15
+    |
+154 |         .bind(i32::try_from(char_num).unwrap_or(0))
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u8` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+154 -         .bind(i32::try_from(char_num).unwrap_or(0))
+154 +         .bind(From::from(char_num).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\character.rs:156:15
+    |
+156 |         .bind(i32::try_from(class).unwrap_or(0))
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `i16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+156 -         .bind(i32::try_from(class).unwrap_or(0))
+156 +         .bind(From::from(class).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\character.rs:157:15
+    |
+157 |         .bind(i32::try_from(sex).unwrap_or(0))
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u8` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+157 -         .bind(i32::try_from(sex).unwrap_or(0))
+157 +         .bind(From::from(sex).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\character.rs:197:19
+    |
+197 |             .bind(i64::try_from(char_id).unwrap_or(0))
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u32` to `i64` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+197 -             .bind(i64::try_from(char_id).unwrap_or(0))
+197 +             .bind(From::from(char_id).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\character.rs:211:19
+    |
+211 |             .bind(i64::try_from(char_id).unwrap_or(0))
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u32` to `i64` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+211 -             .bind(i64::try_from(char_id).unwrap_or(0))
+211 +             .bind(From::from(char_id).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\character.rs:229:19
+    |
+229 |             .bind(i64::try_from(char_id).unwrap_or(0))
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u32` to `i64` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+229 -             .bind(i64::try_from(char_id).unwrap_or(0))
+229 +             .bind(From::from(char_id).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\character.rs:252:21
+    |
+252 |         if count >= u32::try_from(total_slots).unwrap_or(0) {
+    |                     ^^^^^^^^^^^^^
+    |
+    = note: converting `u8` to `u32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+252 -         if count >= u32::try_from(total_slots).unwrap_or(0) {
+252 +         if count >= From::from(total_slots).unwrap_or(0) {
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+  --> crates\rathena-char\src\handlers.rs:78:57
+   |
+78 |             .ok_or_else(|| CharError::CharacterNotFound(u32::try_from(char_slot).unwrap_or(0)))?;
+   |                                                         ^^^^^^^^^^^^^
+   |
+   = note: converting `u8` to `u32` cannot fail
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+   |
+78 -             .ok_or_else(|| CharError::CharacterNotFound(u32::try_from(char_slot).unwrap_or(0)))?;
+78 +             .ok_or_else(|| CharError::CharacterNotFound(From::from(char_slot).unwrap_or(0)))?;
+   |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\handlers.rs:120:20
+    |
+120 |         if used >= u32::try_from(total).unwrap_or(0) {
+    |                    ^^^^^^^^^^^^^
+    |
+    = note: converting `u8` to `u32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+120 -         if used >= u32::try_from(total).unwrap_or(0) {
+120 +         if used >= From::from(total).unwrap_or(0) {
+    |
+
+error: slicing may panic
+   --> crates\rathena-char\src\handlers.rs:230:9
+    |
+230 |         buf[len_pos..len_pos + 2].copy_from_slice(&total_len.to_le_bytes());
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: consider using `.get(n..m)` or `.get_mut(n..m)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+note: the lint level is defined here
+   --> crates\rathena-char\src\lib.rs:10:5
+    |
+ 10 |     clippy::indexing_slicing,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-char\src\handlers.rs:230:22
+    |
+230 |         buf[len_pos..len_pos + 2].copy_from_slice(&total_len.to_le_bytes());
+    |                      ^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+note: the lint level is defined here
+   --> crates\rathena-char\src\lib.rs:11:5
+    |
+ 11 |     clippy::arithmetic_side_effects,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: indexing may panic
+   --> crates\rathena-char\src\server.rs:281:23
+    |
+281 |     let client_type = body[0];
+    |                       ^^^^^^^
+    |
+    = help: consider using `.get(n)` or `.get_mut(n)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: indexing may panic
+   --> crates\rathena-char\src\server.rs:282:42
+    |
+282 |     let account_id = u32::from_le_bytes([body[1], body[2], body[3], body[4]]);
+    |                                          ^^^^^^^
+    |
+    = help: consider using `.get(n)` or `.get_mut(n)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: indexing may panic
+   --> crates\rathena-char\src\server.rs:282:51
+    |
+282 |     let account_id = u32::from_le_bytes([body[1], body[2], body[3], body[4]]);
+    |                                                   ^^^^^^^
+    |
+    = help: consider using `.get(n)` or `.get_mut(n)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: indexing may panic
+   --> crates\rathena-char\src\server.rs:282:60
+    |
+282 |     let account_id = u32::from_le_bytes([body[1], body[2], body[3], body[4]]);
+    |                                                            ^^^^^^^
+    |
+    = help: consider using `.get(n)` or `.get_mut(n)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: indexing may panic
+   --> crates\rathena-char\src\server.rs:282:69
+    |
+282 |     let account_id = u32::from_le_bytes([body[1], body[2], body[3], body[4]]);
+    |                                                                     ^^^^^^^
+    |
+    = help: consider using `.get(n)` or `.get_mut(n)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: indexing may panic
+   --> crates\rathena-char\src\server.rs:283:41
+    |
+283 |     let auth_code = u32::from_le_bytes([body[5], body[6], body[7], body[8]]);
+    |                                         ^^^^^^^
+    |
+    = help: consider using `.get(n)` or `.get_mut(n)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: indexing may panic
+   --> crates\rathena-char\src\server.rs:283:50
+    |
+283 |     let auth_code = u32::from_le_bytes([body[5], body[6], body[7], body[8]]);
+    |                                                  ^^^^^^^
+    |
+    = help: consider using `.get(n)` or `.get_mut(n)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: indexing may panic
+   --> crates\rathena-char\src\server.rs:283:59
+    |
+283 |     let auth_code = u32::from_le_bytes([body[5], body[6], body[7], body[8]]);
+    |                                                           ^^^^^^^
+    |
+    = help: consider using `.get(n)` or `.get_mut(n)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: indexing may panic
+   --> crates\rathena-char\src\server.rs:283:68
+    |
+283 |     let auth_code = u32::from_le_bytes([body[5], body[6], body[7], body[8]]);
+    |                                                                    ^^^^^^^
+    |
+    = help: consider using `.get(n)` or `.get_mut(n)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: indexing may panic
+   --> crates\rathena-char\src\server.rs:284:42
+    |
+284 |     let user_level = u16::from_le_bytes([body[9], body[10]]);
+    |                                          ^^^^^^^
+    |
+    = help: consider using `.get(n)` or `.get_mut(n)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: indexing may panic
+   --> crates\rathena-char\src\server.rs:284:51
+    |
+284 |     let user_level = u16::from_le_bytes([body[9], body[10]]);
+    |                                                   ^^^^^^^^
+    |
+    = help: consider using `.get(n)` or `.get_mut(n)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: indexing may panic
+   --> crates\rathena-char\src\server.rs:285:15
+    |
+285 |     let sex = body[11];
+    |               ^^^^^^^^
+    |
+    = help: consider using `.get(n)` or `.get_mut(n)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: slicing may panic
+   --> crates\rathena-char\src\server.rs:377:5
+    |
+377 |     name[..n].copy_from_slice(&nb[..n]);
+    |     ^^^^^^^^^
+    |
+    = help: consider using `.get(..n)`or `.get_mut(..n)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: slicing may panic
+   --> crates\rathena-char\src\server.rs:377:32
+    |
+377 |     name[..n].copy_from_slice(&nb[..n]);
+    |                                ^^^^^^^
+    |
+    = help: consider using `.get(..n)`or `.get_mut(..n)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: slicing may panic
+   --> crates\rathena-char\src\server.rs:382:5
+    |
+382 |     map_name[..m].copy_from_slice(&mb[..m]);
+    |     ^^^^^^^^^^^^^
+    |
+    = help: consider using `.get(..n)`or `.get_mut(..n)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: slicing may panic
+   --> crates\rathena-char\src\server.rs:382:36
+    |
+382 |     map_name[..m].copy_from_slice(&mb[..m]);
+    |                                    ^^^^^^^
+    |
+    = help: consider using `.get(..n)`or `.get_mut(..n)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\server.rs:405:16
+    |
+405 |         karma: i32::try_from(c.karma).unwrap_or(0),
+    |                ^^^^^^^^^^^^^
+    |
+    = note: converting `i16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+405 -         karma: i32::try_from(c.karma).unwrap_or(0),
+405 +         karma: From::from(c.karma).unwrap_or(0),
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\server.rs:406:17
+    |
+406 |         manner: i32::try_from(c.manner).unwrap_or(0),
+    |                 ^^^^^^^^^^^^^
+    |
+    = note: converting `i16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+406 -         manner: i32::try_from(c.manner).unwrap_or(0),
+406 +         manner: From::from(c.manner).unwrap_or(0),
+    |
+
+error: useless conversion to the same type: `u32`
+   --> crates\rathena-char\src\server.rs:407:19
+    |
+407 |         party_id: u32::try_from(c.party_id).unwrap_or(0),
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: consider removing `u32::try_from()`
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#useless_conversion
+    = note: `#[deny(clippy::useless_conversion)]` implied by `#[deny(clippy::all)]`
+
+error: useless conversion to the same type: `u32`
+   --> crates\rathena-char\src\server.rs:408:19
+    |
+408 |         guild_id: u32::try_from(c.guild_id).unwrap_or(0),
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: consider removing `u32::try_from()`
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#useless_conversion
+
+error: useless conversion to the same type: `u32`
+   --> crates\rathena-char\src\server.rs:409:21
+    |
+409 |         partner_id: u32::try_from(c.partner_id).unwrap_or(0),
+    |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: consider removing `u32::try_from()`
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#useless_conversion
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\server.rs:414:15
+    |
+414 |         robe: u32::try_from(c.robe).unwrap_or(0),
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `u32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+414 -         robe: u32::try_from(c.robe).unwrap_or(0),
+414 +         robe: From::from(c.robe).unwrap_or(0),
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\server.rs:417:15
+    |
+417 |         body: u32::try_from(c.body).unwrap_or(0),
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `u32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+417 -         body: u32::try_from(c.body).unwrap_or(0),
+417 +         body: From::from(c.body).unwrap_or(0),
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\server.rs:418:17
+    |
+418 |         weapon: u32::try_from(c.weapon).unwrap_or(0),
+    |                 ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `u32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+418 -         weapon: u32::try_from(c.weapon).unwrap_or(0),
+418 +         weapon: From::from(c.weapon).unwrap_or(0),
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\server.rs:419:17
+    |
+419 |         shield: u32::try_from(c.shield).unwrap_or(0),
+    |                 ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `u32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+419 -         shield: u32::try_from(c.shield).unwrap_or(0),
+419 +         shield: From::from(c.shield).unwrap_or(0),
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\server.rs:420:19
+    |
+420 |         head_top: u32::try_from(c.head_top).unwrap_or(0),
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `u32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+420 -         head_top: u32::try_from(c.head_top).unwrap_or(0),
+420 +         head_top: From::from(c.head_top).unwrap_or(0),
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\server.rs:421:19
+    |
+421 |         head_mid: u32::try_from(c.head_mid).unwrap_or(0),
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `u32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+421 -         head_mid: u32::try_from(c.head_mid).unwrap_or(0),
+421 +         head_mid: From::from(c.head_mid).unwrap_or(0),
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\server.rs:422:22
+    |
+422 |         head_bottom: u32::try_from(c.head_bottom).unwrap_or(0),
+    |                      ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `u32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+422 -         head_bottom: u32::try_from(c.head_bottom).unwrap_or(0),
+422 +         head_bottom: From::from(c.head_bottom).unwrap_or(0),
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\server.rs:423:15
+    |
+423 |         hair: u32::try_from(c.hair).unwrap_or(0),
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `u32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+423 -         hair: u32::try_from(c.hair).unwrap_or(0),
+423 +         hair: From::from(c.hair).unwrap_or(0),
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\server.rs:424:24
+    |
+424 |         clothes_color: u32::try_from(c.clothes_color).unwrap_or(0),
+    |                        ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `u32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+424 -         clothes_color: u32::try_from(c.clothes_color).unwrap_or(0),
+424 +         clothes_color: From::from(c.clothes_color).unwrap_or(0),
+    |
+
+error: slicing may panic
+   --> crates\rathena-char\src\server.rs:444:5
+    |
+444 |     map_bytes[..m].copy_from_slice(&mb[..m]);
+    |     ^^^^^^^^^^^^^^
+    |
+    = help: consider using `.get(..n)`or `.get_mut(..n)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: slicing may panic
+   --> crates\rathena-char\src\server.rs:444:37
+    |
+444 |     map_bytes[..m].copy_from_slice(&mb[..m]);
+    |                                     ^^^^^^^
+    |
+    = help: consider using `.get(..n)`or `.get_mut(..n)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: slicing may panic
+   --> crates\rathena-char\src\server.rs:626:5
+    |
+626 |     name_bytes[..name_len].copy_from_slice(&body[..name_len]);
+    |     ^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: consider using `.get(..n)`or `.get_mut(..n)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: slicing may panic
+   --> crates\rathena-char\src\server.rs:626:45
+    |
+626 |     name_bytes[..name_len].copy_from_slice(&body[..name_len]);
+    |                                             ^^^^^^^^^^^^^^^^
+    |
+    = help: consider using `.get(..n)`or `.get_mut(..n)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\server.rs:629:22
+    |
+629 |     let hair_style = u16::try_from(body.get(23).copied().unwrap_or(0)).unwrap_or(0);
+    |                      ^^^^^^^^^^^^^
+    |
+    = note: converting `u8` to `u16` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+629 -     let hair_style = u16::try_from(body.get(23).copied().unwrap_or(0)).unwrap_or(0);
+629 +     let hair_style = From::from(body.get(23).copied().unwrap_or(0)).unwrap_or(0);
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\server.rs:630:22
+    |
+630 |     let hair_color = u16::try_from(body.get(24).copied().unwrap_or(0)).unwrap_or(0);
+    |                      ^^^^^^^^^^^^^
+    |
+    = note: converting `u8` to `u16` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+630 -     let hair_color = u16::try_from(body.get(24).copied().unwrap_or(0)).unwrap_or(0);
+630 +     let hair_color = From::from(body.get(24).copied().unwrap_or(0)).unwrap_or(0);
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\server.rs:632:19
+    |
+632 |     let str_val = u16::try_from(body.get(27).copied().unwrap_or(0)).unwrap_or(0);
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u8` to `u16` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+632 -     let str_val = u16::try_from(body.get(27).copied().unwrap_or(0)).unwrap_or(0);
+632 +     let str_val = From::from(body.get(27).copied().unwrap_or(0)).unwrap_or(0);
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\server.rs:633:15
+    |
+633 |     let agi = u16::try_from(body.get(28).copied().unwrap_or(0)).unwrap_or(0);
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u8` to `u16` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+633 -     let agi = u16::try_from(body.get(28).copied().unwrap_or(0)).unwrap_or(0);
+633 +     let agi = From::from(body.get(28).copied().unwrap_or(0)).unwrap_or(0);
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\server.rs:634:15
+    |
+634 |     let vit = u16::try_from(body.get(29).copied().unwrap_or(0)).unwrap_or(0);
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u8` to `u16` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+634 -     let vit = u16::try_from(body.get(29).copied().unwrap_or(0)).unwrap_or(0);
+634 +     let vit = From::from(body.get(29).copied().unwrap_or(0)).unwrap_or(0);
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\server.rs:635:19
+    |
+635 |     let int_val = u16::try_from(body.get(30).copied().unwrap_or(0)).unwrap_or(0);
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u8` to `u16` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+635 -     let int_val = u16::try_from(body.get(30).copied().unwrap_or(0)).unwrap_or(0);
+635 +     let int_val = From::from(body.get(30).copied().unwrap_or(0)).unwrap_or(0);
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\server.rs:636:15
+    |
+636 |     let dex = u16::try_from(body.get(31).copied().unwrap_or(0)).unwrap_or(0);
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u8` to `u16` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+636 -     let dex = u16::try_from(body.get(31).copied().unwrap_or(0)).unwrap_or(0);
+636 +     let dex = From::from(body.get(31).copied().unwrap_or(0)).unwrap_or(0);
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\server.rs:637:15
+    |
+637 |     let luk = u16::try_from(body.get(32).copied().unwrap_or(0)).unwrap_or(0);
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u8` to `u16` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+637 -     let luk = u16::try_from(body.get(32).copied().unwrap_or(0)).unwrap_or(0);
+637 +     let luk = From::from(body.get(32).copied().unwrap_or(0)).unwrap_or(0);
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\server.rs:644:16
+    |
+644 |         class: u32::try_from(job).unwrap_or(0),
+    |                ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `u32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+644 -         class: u32::try_from(job).unwrap_or(0),
+644 +         class: From::from(job).unwrap_or(0),
+    |
+
+error: slicing may panic
+   --> crates\rathena-char\src\server.rs:730:13
+    |
+730 |             n[..len].copy_from_slice(&nb[..len]);
+    |             ^^^^^^^^
+    |
+    = help: consider using `.get(..n)`or `.get_mut(..n)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: slicing may panic
+   --> crates\rathena-char\src\server.rs:730:39
+    |
+730 |             n[..len].copy_from_slice(&nb[..len]);
+    |                                       ^^^^^^^^^
+    |
+    = help: consider using `.get(..n)`or `.get_mut(..n)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\server.rs:764:15
+    |
+764 |         hair: u32::try_from(hair_style).unwrap_or(0),
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `u32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+764 -         hair: u32::try_from(hair_style).unwrap_or(0),
+764 +         hair: From::from(hair_style).unwrap_or(0),
+    |
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-char\src\server.rs:860:49
+    |
+860 |     let (payload, expected_mac) = body.split_at(body.len() - 32);
+    |                                                 ^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-char\src\server.rs:897:26
+    |
+897 |     let total_len: u16 = 4 + u16::try_from(payload_vec.len()).unwrap_or(0) + u16::try_from(mac_bytes.len()).unwrap_or(0);
+    |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+  --> crates\rathena-char\src\services\auction.rs:63:13
+   |
+63 |             *next_id += 1;
+   |             ^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: casting `u64` to `i64` may wrap around the value
+  --> crates\rathena-char\src\services\auction.rs:67:19
+   |
+67 |           let now = std::time::SystemTime::now()
+   |  ___________________^
+68 | |             .duration_since(std::time::UNIX_EPOCH)
+69 | |             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
+70 | |             .as_secs() as i64;
+   | |_____________________________^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_wrap
+note: the lint level is defined here
+  --> crates\rathena-char\src\lib.rs:15:5
+   |
+15 |     clippy::cast_possible_wrap,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: if this is intentional, use `cast_signed()` instead
+   |
+67 ~         let now = std::time::SystemTime::now()
+68 +             .duration_since(std::time::UNIX_EPOCH)
+69 +             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
+70 ~             .as_secs().cast_signed();
+   |
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+  --> crates\rathena-char\src\services\auction.rs:71:26
+   |
+71 |         let expires_at = now + (i64::try_from(duration_hours).unwrap_or(0) * 3600);
+   |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: use of a fallible conversion when an infallible one could be used
+  --> crates\rathena-char\src\services\auction.rs:71:33
+   |
+71 |         let expires_at = now + (i64::try_from(duration_hours).unwrap_or(0) * 3600);
+   |                                 ^^^^^^^^^^^^^
+   |
+   = note: converting `u32` to `i64` cannot fail
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+   |
+71 -         let expires_at = now + (i64::try_from(duration_hours).unwrap_or(0) * 3600);
+71 +         let expires_at = now + (From::from(duration_hours).unwrap_or(0) * 3600);
+   |
+
+error: use of a fallible conversion when an infallible one could be used
+  --> crates\rathena-char\src\services\auction.rs:95:15
+   |
+95 |         .bind(i32::try_from(nameid).unwrap_or(0))
+   |               ^^^^^^^^^^^^^
+   |
+   = note: converting `u16` to `i32` cannot fail
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+   |
+95 -         .bind(i32::try_from(nameid).unwrap_or(0))
+95 +         .bind(From::from(nameid).unwrap_or(0))
+   |
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-char\src\services\auction.rs:135:31
+    |
+135 |             let total_price = item.price * item.amount;
+    |                               ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: casting `u64` to `i64` may wrap around the value
+   --> crates\rathena-char\src\services\auction.rs:200:19
+    |
+200 |           let now = std::time::SystemTime::now()
+    |  ___________________^
+201 | |             .duration_since(std::time::UNIX_EPOCH)
+202 | |             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
+203 | |             .as_secs() as i64;
+    | |_____________________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_wrap
+help: if this is intentional, use `cast_signed()` instead
+    |
+200 ~         let now = std::time::SystemTime::now()
+201 +             .duration_since(std::time::UNIX_EPOCH)
+202 +             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
+203 ~             .as_secs().cast_signed();
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\global_vars.rs:184:15
+    |
+184 |         .bind(i32::try_from(params.sc_type).unwrap_or(0))
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+184 -         .bind(i32::try_from(params.sc_type).unwrap_or(0))
+184 +         .bind(From::from(params.sc_type).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\global_vars.rs:227:19
+    |
+227 |             .bind(i32::try_from(sc_type).unwrap_or(0))
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+227 -             .bind(i32::try_from(sc_type).unwrap_or(0))
+227 +             .bind(From::from(sc_type).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\global_vars.rs:256:15
+    |
+256 |         .bind(i32::try_from(slot).unwrap_or(0))
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+256 -         .bind(i32::try_from(slot).unwrap_or(0))
+256 +         .bind(From::from(slot).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\global_vars.rs:257:15
+    |
+257 |         .bind(i32::try_from(type_).unwrap_or(0))
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u8` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+257 -         .bind(i32::try_from(type_).unwrap_or(0))
+257 +         .bind(From::from(type_).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\global_vars.rs:258:15
+    |
+258 |         .bind(i32::try_from(id).unwrap_or(0))
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+258 -         .bind(i32::try_from(id).unwrap_or(0))
+258 +         .bind(From::from(id).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\global_vars.rs:259:15
+    |
+259 |         .bind(i32::try_from(level).unwrap_or(0))
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u8` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+259 -         .bind(i32::try_from(level).unwrap_or(0))
+259 +         .bind(From::from(level).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\global_vars.rs:295:19
+    |
+295 |             .bind(i32::try_from(slot).unwrap_or(0))
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+295 -             .bind(i32::try_from(slot).unwrap_or(0))
+295 +             .bind(From::from(slot).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+  --> crates\rathena-char\src\services\guild.rs:88:32
+   |
+88 |         self.member_count() >= usize::try_from(self.max_members).unwrap_or(0)
+   |                                ^^^^^^^^^^^^^^^
+   |
+   = note: converting `u16` to `usize` cannot fail
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+   |
+88 -         self.member_count() >= usize::try_from(self.max_members).unwrap_or(0)
+88 +         self.member_count() >= From::from(self.max_members).unwrap_or(0)
+   |
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-char\src\services\guild.rs:129:13
+    |
+129 |             *next_id += 1;
+    |             ^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: casting `u64` to `i64` may wrap around the value
+   --> crates\rathena-char\src\services\guild.rs:133:26
+    |
+133 |           let created_at = std::time::SystemTime::now()
+    |  __________________________^
+134 | |             .duration_since(std::time::UNIX_EPOCH)
+135 | |             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
+136 | |             .as_secs() as i64;
+    | |_____________________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_wrap
+help: if this is intentional, use `cast_signed()` instead
+    |
+133 ~         let created_at = std::time::SystemTime::now()
+134 +             .duration_since(std::time::UNIX_EPOCH)
+135 +             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
+136 ~             .as_secs().cast_signed();
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\guild.rs:236:15
+    |
+236 |         .bind(i32::try_from(class).unwrap_or(0))
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+236 -         .bind(i32::try_from(class).unwrap_or(0))
+236 +         .bind(From::from(class).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\guild.rs:237:15
+    |
+237 |         .bind(i32::try_from(level).unwrap_or(0))
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+237 -         .bind(i32::try_from(level).unwrap_or(0))
+237 +         .bind(From::from(level).unwrap_or(0))
+    |
+
+error: this `impl` can be derived
+  --> crates\rathena-char\src\services\guild_storage.rs:37:1
+   |
+37 | / impl Default for GuildStorageItem {
+38 | |     fn default() -> Self {
+39 | |         Self {
+40 | |             slot: 0,
+...  |
+56 | | }
+   | |_^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#derivable_impls
+   = note: `#[deny(clippy::derivable_impls)]` implied by `#[deny(clippy::all)]`
+help: replace the manual implementation with a derive attribute
+   |
+20 + #[derive(Default)]
+21 | pub struct GuildStorageItem {
+   |
+
+error: casting `i32` to `u16` may truncate the value
+   --> crates\rathena-char\src\services\guild_storage.rs:146:23
+    |
+146 |                 slot: row.try_get::<i32, _>("slot")? as u16,
+    |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+note: the lint level is defined here
+   --> crates\rathena-char\src\lib.rs:13:5
+    |
+ 13 |     clippy::cast_possible_truncation,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: ... or use `try_from` and handle the error accordingly
+    |
+146 -                 slot: row.try_get::<i32, _>("slot")? as u16,
+146 +                 slot: u16::try_from(row.try_get::<i32, _>("slot")?),
+    |
+
+error: casting `i32` to `u16` may lose the sign of the value
+   --> crates\rathena-char\src\services\guild_storage.rs:146:23
+    |
+146 |                 slot: row.try_get::<i32, _>("slot")? as u16,
+    |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+note: the lint level is defined here
+   --> crates\rathena-char\src\lib.rs:14:5
+    |
+ 14 |     clippy::cast_sign_loss,
+    |     ^^^^^^^^^^^^^^^^^^^^^^
+
+error: casting `i32` to `u16` may truncate the value
+   --> crates\rathena-char\src\services\guild_storage.rs:147:25
+    |
+147 |                 nameid: row.try_get::<i32, _>("nameid")? as u16,
+    |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+147 -                 nameid: row.try_get::<i32, _>("nameid")? as u16,
+147 +                 nameid: u16::try_from(row.try_get::<i32, _>("nameid")?),
+    |
+
+error: casting `i32` to `u16` may lose the sign of the value
+   --> crates\rathena-char\src\services\guild_storage.rs:147:25
+    |
+147 |                 nameid: row.try_get::<i32, _>("nameid")? as u16,
+    |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i64` to `u32` may truncate the value
+   --> crates\rathena-char\src\services\guild_storage.rs:148:25
+    |
+148 |                 amount: row.try_get::<i64, _>("amount")? as u32,
+    |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+148 -                 amount: row.try_get::<i64, _>("amount")? as u32,
+148 +                 amount: u32::try_from(row.try_get::<i64, _>("amount")?),
+    |
+
+error: casting `i64` to `u32` may lose the sign of the value
+   --> crates\rathena-char\src\services\guild_storage.rs:148:25
+    |
+148 |                 amount: row.try_get::<i64, _>("amount")? as u32,
+    |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i32` to `u16` may truncate the value
+   --> crates\rathena-char\src\services\guild_storage.rs:149:24
+    |
+149 |                 equip: row.try_get::<i32, _>("equip")? as u16,
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+149 -                 equip: row.try_get::<i32, _>("equip")? as u16,
+149 +                 equip: u16::try_from(row.try_get::<i32, _>("equip")?),
+    |
+
+error: casting `i32` to `u16` may lose the sign of the value
+   --> crates\rathena-char\src\services\guild_storage.rs:149:24
+    |
+149 |                 equip: row.try_get::<i32, _>("equip")? as u16,
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i32` to `u8` may truncate the value
+   --> crates\rathena-char\src\services\guild_storage.rs:150:27
+    |
+150 |                 identify: row.try_get::<i32, _>("identify")? as u8,
+    |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+150 -                 identify: row.try_get::<i32, _>("identify")? as u8,
+150 +                 identify: u8::try_from(row.try_get::<i32, _>("identify")?),
+    |
+
+error: casting `i32` to `u8` may lose the sign of the value
+   --> crates\rathena-char\src\services\guild_storage.rs:150:27
+    |
+150 |                 identify: row.try_get::<i32, _>("identify")? as u8,
+    |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i32` to `u8` may truncate the value
+   --> crates\rathena-char\src\services\guild_storage.rs:151:25
+    |
+151 |                 refine: row.try_get::<i32, _>("refine")? as u8,
+    |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+151 -                 refine: row.try_get::<i32, _>("refine")? as u8,
+151 +                 refine: u8::try_from(row.try_get::<i32, _>("refine")?),
+    |
+
+error: casting `i32` to `u8` may lose the sign of the value
+   --> crates\rathena-char\src\services\guild_storage.rs:151:25
+    |
+151 |                 refine: row.try_get::<i32, _>("refine")? as u8,
+    |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i32` to `u16` may truncate the value
+   --> crates\rathena-char\src\services\guild_storage.rs:152:23
+    |
+152 |                 attr: row.try_get::<i32, _>("attr")? as u16,
+    |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+152 -                 attr: row.try_get::<i32, _>("attr")? as u16,
+152 +                 attr: u16::try_from(row.try_get::<i32, _>("attr")?),
+    |
+
+error: casting `i32` to `u16` may lose the sign of the value
+   --> crates\rathena-char\src\services\guild_storage.rs:152:23
+    |
+152 |                 attr: row.try_get::<i32, _>("attr")? as u16,
+    |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i32` to `u16` may truncate the value
+   --> crates\rathena-char\src\services\guild_storage.rs:153:24
+    |
+153 |                 card0: row.try_get::<i32, _>("card0")? as u16,
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+153 -                 card0: row.try_get::<i32, _>("card0")? as u16,
+153 +                 card0: u16::try_from(row.try_get::<i32, _>("card0")?),
+    |
+
+error: casting `i32` to `u16` may lose the sign of the value
+   --> crates\rathena-char\src\services\guild_storage.rs:153:24
+    |
+153 |                 card0: row.try_get::<i32, _>("card0")? as u16,
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i32` to `u16` may truncate the value
+   --> crates\rathena-char\src\services\guild_storage.rs:154:24
+    |
+154 |                 card1: row.try_get::<i32, _>("card1")? as u16,
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+154 -                 card1: row.try_get::<i32, _>("card1")? as u16,
+154 +                 card1: u16::try_from(row.try_get::<i32, _>("card1")?),
+    |
+
+error: casting `i32` to `u16` may lose the sign of the value
+   --> crates\rathena-char\src\services\guild_storage.rs:154:24
+    |
+154 |                 card1: row.try_get::<i32, _>("card1")? as u16,
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i32` to `u16` may truncate the value
+   --> crates\rathena-char\src\services\guild_storage.rs:155:24
+    |
+155 |                 card2: row.try_get::<i32, _>("card2")? as u16,
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+155 -                 card2: row.try_get::<i32, _>("card2")? as u16,
+155 +                 card2: u16::try_from(row.try_get::<i32, _>("card2")?),
+    |
+
+error: casting `i32` to `u16` may lose the sign of the value
+   --> crates\rathena-char\src\services\guild_storage.rs:155:24
+    |
+155 |                 card2: row.try_get::<i32, _>("card2")? as u16,
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i32` to `u16` may truncate the value
+   --> crates\rathena-char\src\services\guild_storage.rs:156:24
+    |
+156 |                 card3: row.try_get::<i32, _>("card3")? as u16,
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+156 -                 card3: row.try_get::<i32, _>("card3")? as u16,
+156 +                 card3: u16::try_from(row.try_get::<i32, _>("card3")?),
+    |
+
+error: casting `i32` to `u16` may lose the sign of the value
+   --> crates\rathena-char\src\services\guild_storage.rs:156:24
+    |
+156 |                 card3: row.try_get::<i32, _>("card3")? as u16,
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i32` to `u16` may truncate the value
+   --> crates\rathena-char\src\services\guild_storage.rs:157:24
+    |
+157 |                 card4: row.try_get::<i32, _>("card4")? as u16,
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+157 -                 card4: row.try_get::<i32, _>("card4")? as u16,
+157 +                 card4: u16::try_from(row.try_get::<i32, _>("card4")?),
+    |
+
+error: casting `i32` to `u16` may lose the sign of the value
+   --> crates\rathena-char\src\services\guild_storage.rs:157:24
+    |
+157 |                 card4: row.try_get::<i32, _>("card4")? as u16,
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i32` to `u16` may truncate the value
+   --> crates\rathena-char\src\services\guild_storage.rs:158:24
+    |
+158 |                 card5: row.try_get::<i32, _>("card5")? as u16,
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+158 -                 card5: row.try_get::<i32, _>("card5")? as u16,
+158 +                 card5: u16::try_from(row.try_get::<i32, _>("card5")?),
+    |
+
+error: casting `i32` to `u16` may lose the sign of the value
+   --> crates\rathena-char\src\services\guild_storage.rs:158:24
+    |
+158 |                 card5: row.try_get::<i32, _>("card5")? as u16,
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i32` to `u8` may truncate the value
+   --> crates\rathena-char\src\services\guild_storage.rs:159:24
+    |
+159 |                 bound: row.try_get::<i32, _>("bound")? as u8,
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+159 -                 bound: row.try_get::<i32, _>("bound")? as u8,
+159 +                 bound: u8::try_from(row.try_get::<i32, _>("bound")?),
+    |
+
+error: casting `i32` to `u8` may lose the sign of the value
+   --> crates\rathena-char\src\services\guild_storage.rs:159:24
+    |
+159 |                 bound: row.try_get::<i32, _>("bound")? as u8,
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\guild_storage.rs:197:19
+    |
+197 |             .bind(i32::try_from(item.slot).unwrap_or(0))
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+197 -             .bind(i32::try_from(item.slot).unwrap_or(0))
+197 +             .bind(From::from(item.slot).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\guild_storage.rs:198:19
+    |
+198 |             .bind(i32::try_from(item.nameid).unwrap_or(0))
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+198 -             .bind(i32::try_from(item.nameid).unwrap_or(0))
+198 +             .bind(From::from(item.nameid).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\guild_storage.rs:199:19
+    |
+199 |             .bind(i64::try_from(item.amount).unwrap_or(0))
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u32` to `i64` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+199 -             .bind(i64::try_from(item.amount).unwrap_or(0))
+199 +             .bind(From::from(item.amount).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\guild_storage.rs:200:19
+    |
+200 |             .bind(i32::try_from(item.equip).unwrap_or(0))
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+200 -             .bind(i32::try_from(item.equip).unwrap_or(0))
+200 +             .bind(From::from(item.equip).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\guild_storage.rs:201:19
+    |
+201 |             .bind(i32::try_from(item.identify).unwrap_or(0))
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u8` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+201 -             .bind(i32::try_from(item.identify).unwrap_or(0))
+201 +             .bind(From::from(item.identify).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\guild_storage.rs:202:19
+    |
+202 |             .bind(i32::try_from(item.refine).unwrap_or(0))
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u8` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+202 -             .bind(i32::try_from(item.refine).unwrap_or(0))
+202 +             .bind(From::from(item.refine).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\guild_storage.rs:203:19
+    |
+203 |             .bind(i32::try_from(item.attr).unwrap_or(0))
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+203 -             .bind(i32::try_from(item.attr).unwrap_or(0))
+203 +             .bind(From::from(item.attr).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\guild_storage.rs:204:19
+    |
+204 |             .bind(i32::try_from(item.card0).unwrap_or(0))
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+204 -             .bind(i32::try_from(item.card0).unwrap_or(0))
+204 +             .bind(From::from(item.card0).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\guild_storage.rs:205:19
+    |
+205 |             .bind(i32::try_from(item.card1).unwrap_or(0))
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+205 -             .bind(i32::try_from(item.card1).unwrap_or(0))
+205 +             .bind(From::from(item.card1).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\guild_storage.rs:206:19
+    |
+206 |             .bind(i32::try_from(item.card2).unwrap_or(0))
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+206 -             .bind(i32::try_from(item.card2).unwrap_or(0))
+206 +             .bind(From::from(item.card2).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\guild_storage.rs:207:19
+    |
+207 |             .bind(i32::try_from(item.card3).unwrap_or(0))
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+207 -             .bind(i32::try_from(item.card3).unwrap_or(0))
+207 +             .bind(From::from(item.card3).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\guild_storage.rs:208:19
+    |
+208 |             .bind(i32::try_from(item.card4).unwrap_or(0))
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+208 -             .bind(i32::try_from(item.card4).unwrap_or(0))
+208 +             .bind(From::from(item.card4).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\guild_storage.rs:209:19
+    |
+209 |             .bind(i32::try_from(item.card5).unwrap_or(0))
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+209 -             .bind(i32::try_from(item.card5).unwrap_or(0))
+209 +             .bind(From::from(item.card5).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\guild_storage.rs:210:19
+    |
+210 |             .bind(i32::try_from(item.bound).unwrap_or(0))
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u8` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+210 -             .bind(i32::try_from(item.bound).unwrap_or(0))
+210 +             .bind(From::from(item.bound).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\guild_storage.rs:220:15
+    |
+220 |         .bind(i64::try_from(storage.zeny).unwrap_or(0))
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u32` to `i64` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+220 -         .bind(i64::try_from(storage.zeny).unwrap_or(0))
+220 +         .bind(From::from(storage.zeny).unwrap_or(0))
+    |
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+  --> crates\rathena-char\src\services\mercenary_elemental.rs:75:13
+   |
+75 |             *next_id += 1;
+   |             ^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: casting `u64` to `i64` may wrap around the value
+  --> crates\rathena-char\src\services\mercenary_elemental.rs:79:19
+   |
+79 |           let now = std::time::SystemTime::now()
+   |  ___________________^
+80 | |             .duration_since(std::time::UNIX_EPOCH)
+81 | |             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
+82 | |             .as_secs() as i64;
+   | |_____________________________^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_wrap
+help: if this is intentional, use `cast_signed()` instead
+   |
+79 ~         let now = std::time::SystemTime::now()
+80 +             .duration_since(std::time::UNIX_EPOCH)
+81 +             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
+82 ~             .as_secs().cast_signed();
+   |
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+  --> crates\rathena-char\src\services\mercenary_elemental.rs:84:13
+   |
+84 |             now + (i64::try_from(expire_hours).unwrap_or(0) * 3600)
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: use of a fallible conversion when an infallible one could be used
+  --> crates\rathena-char\src\services\mercenary_elemental.rs:84:20
+   |
+84 |             now + (i64::try_from(expire_hours).unwrap_or(0) * 3600)
+   |                    ^^^^^^^^^^^^^
+   |
+   = note: converting `u32` to `i64` cannot fail
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+   |
+84 -             now + (i64::try_from(expire_hours).unwrap_or(0) * 3600)
+84 +             now + (From::from(expire_hours).unwrap_or(0) * 3600)
+   |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\mercenary_elemental.rs:111:15
+    |
+111 |         .bind(i32::try_from(nameid).unwrap_or(0))
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+111 -         .bind(i32::try_from(nameid).unwrap_or(0))
+111 +         .bind(From::from(nameid).unwrap_or(0))
+    |
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-char\src\services\mercenary_elemental.rs:195:13
+    |
+195 |             *next_id += 1;
+    |             ^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: casting `u64` to `i64` may wrap around the value
+   --> crates\rathena-char\src\services\mercenary_elemental.rs:199:19
+    |
+199 |           let now = std::time::SystemTime::now()
+    |  ___________________^
+200 | |             .duration_since(std::time::UNIX_EPOCH)
+201 | |             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
+202 | |             .as_secs() as i64;
+    | |_____________________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_wrap
+help: if this is intentional, use `cast_signed()` instead
+    |
+199 ~         let now = std::time::SystemTime::now()
+200 +             .duration_since(std::time::UNIX_EPOCH)
+201 +             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
+202 ~             .as_secs().cast_signed();
+    |
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-char\src\services\mercenary_elemental.rs:204:13
+    |
+204 |             now + (i64::try_from(expire_hours).unwrap_or(0) * 3600)
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\mercenary_elemental.rs:204:20
+    |
+204 |             now + (i64::try_from(expire_hours).unwrap_or(0) * 3600)
+    |                    ^^^^^^^^^^^^^
+    |
+    = note: converting `u32` to `i64` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+204 -             now + (i64::try_from(expire_hours).unwrap_or(0) * 3600)
+204 +             now + (From::from(expire_hours).unwrap_or(0) * 3600)
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\mercenary_elemental.rs:231:15
+    |
+231 |         .bind(i32::try_from(nameid).unwrap_or(0))
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+231 -         .bind(i32::try_from(nameid).unwrap_or(0))
+231 +         .bind(From::from(nameid).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+  --> crates\rathena-char\src\services\party.rs:88:32
+   |
+88 |         self.member_count() >= usize::try_from(MAX_PARTY_MEMBERS).unwrap_or(0)
+   |                                ^^^^^^^^^^^^^^^
+   |
+   = note: converting `u8` to `usize` cannot fail
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+   |
+88 -         self.member_count() >= usize::try_from(MAX_PARTY_MEMBERS).unwrap_or(0)
+88 +         self.member_count() >= From::from(MAX_PARTY_MEMBERS).unwrap_or(0)
+   |
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-char\src\services\party.rs:135:13
+    |
+135 |             *next_id += 1;
+    |             ^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: casting `u64` to `i64` may wrap around the value
+   --> crates\rathena-char\src\services\party.rs:148:26
+    |
+148 |           let created_at = std::time::SystemTime::now()
+    |  __________________________^
+149 | |             .duration_since(std::time::UNIX_EPOCH)
+150 | |             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
+151 | |             .as_secs() as i64;
+    | |_____________________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_wrap
+help: if this is intentional, use `cast_signed()` instead
+    |
+148 ~         let created_at = std::time::SystemTime::now()
+149 +             .duration_since(std::time::UNIX_EPOCH)
+150 +             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
+151 ~             .as_secs().cast_signed();
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\party.rs:175:15
+    |
+175 |         .bind(i32::try_from(leader_class).unwrap_or(0))
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+175 -         .bind(i32::try_from(leader_class).unwrap_or(0))
+175 +         .bind(From::from(leader_class).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\party.rs:176:15
+    |
+176 |         .bind(i32::try_from(leader_level).unwrap_or(0))
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+176 -         .bind(i32::try_from(leader_level).unwrap_or(0))
+176 +         .bind(From::from(leader_level).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\party.rs:242:15
+    |
+242 |         .bind(i32::try_from(class).unwrap_or(0))
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+242 -         .bind(i32::try_from(class).unwrap_or(0))
+242 +         .bind(From::from(class).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\party.rs:243:15
+    |
+243 |         .bind(i32::try_from(level).unwrap_or(0))
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+243 -         .bind(i32::try_from(level).unwrap_or(0))
+243 +         .bind(From::from(level).unwrap_or(0))
+    |
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+  --> crates\rathena-char\src\services\pet_homun.rs:80:13
+   |
+80 |             *next_id += 1;
+   |             ^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: casting `u64` to `i64` may wrap around the value
+  --> crates\rathena-char\src\services\pet_homun.rs:84:19
+   |
+84 |           let now = std::time::SystemTime::now()
+   |  ___________________^
+85 | |             .duration_since(std::time::UNIX_EPOCH)
+86 | |             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
+87 | |             .as_secs() as i64;
+   | |_____________________________^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_wrap
+help: if this is intentional, use `cast_signed()` instead
+   |
+84 ~         let now = std::time::SystemTime::now()
+85 +             .duration_since(std::time::UNIX_EPOCH)
+86 +             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
+87 ~             .as_secs().cast_signed();
+   |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\pet_homun.rs:114:15
+    |
+114 |         .bind(i32::try_from(nameid).unwrap_or(0))
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+114 -         .bind(i32::try_from(nameid).unwrap_or(0))
+114 +         .bind(From::from(nameid).unwrap_or(0))
+    |
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-char\src\services\pet_homun.rs:173:13
+    |
+173 |             *next_id += 1;
+    |             ^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\pet_homun.rs:201:15
+    |
+201 |         .bind(i32::try_from(nameid).unwrap_or(0))
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+201 -         .bind(i32::try_from(nameid).unwrap_or(0))
+201 +         .bind(From::from(nameid).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\quest_achievement_clan.rs:116:15
+    |
+116 |         .bind(i32::try_from(quest_id).unwrap_or(0))
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+116 -         .bind(i32::try_from(quest_id).unwrap_or(0))
+116 +         .bind(From::from(quest_id).unwrap_or(0))
+    |
+
+error: casting `u64` to `i64` may wrap around the value
+   --> crates\rathena-char\src\services\quest_achievement_clan.rs:122:21
+    |
+122 | /                     std::time::SystemTime::now()
+123 | |                         .duration_since(std::time::UNIX_EPOCH)
+124 | |                         .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
+125 | |                         .as_secs() as i64,
+    | |_________________________________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_wrap
+help: if this is intentional, use `cast_signed()` instead
+    |
+122 ~                     std::time::SystemTime::now()
+123 +                         .duration_since(std::time::UNIX_EPOCH)
+124 +                         .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
+125 ~                         .as_secs().cast_signed(),
+    |
+
+error: casting `u64` to `i64` may wrap around the value
+   --> crates\rathena-char\src\services\quest_achievement_clan.rs:143:25
+    |
+143 | /                         std::time::SystemTime::now()
+144 | |                             .duration_since(std::time::UNIX_EPOCH)
+145 | |                             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
+146 | |                             .as_secs() as i64,
+    | |_____________________________________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_wrap
+help: if this is intentional, use `cast_signed()` instead
+    |
+143 ~                         std::time::SystemTime::now()
+144 +                             .duration_since(std::time::UNIX_EPOCH)
+145 +                             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
+146 ~                             .as_secs().cast_signed(),
+    |
+
+error: casting `u64` to `i64` may wrap around the value
+   --> crates\rathena-char\src\services\quest_achievement_clan.rs:157:29
+    |
+157 | / ...                   std::time::SystemTime::now()
+158 | | ...                       .duration_since(std::time::UNIX_EPOCH)
+159 | | ...                       .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
+160 | | ...                       .as_secs() as i64,
+    | |___________________________________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_wrap
+help: if this is intentional, use `cast_signed()` instead
+    |
+157 ~                             std::time::SystemTime::now()
+158 +                                 .duration_since(std::time::UNIX_EPOCH)
+159 +                                 .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
+160 ~                                 .as_secs().cast_signed(),
+    |
+
+error: casting `u64` to `i64` may wrap around the value
+   --> crates\rathena-char\src\services\quest_achievement_clan.rs:184:19
+    |
+184 |           let now = std::time::SystemTime::now()
+    |  ___________________^
+185 | |             .duration_since(std::time::UNIX_EPOCH)
+186 | |             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
+187 | |             .as_secs() as i64;
+    | |_____________________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_wrap
+help: if this is intentional, use `cast_signed()` instead
+    |
+184 ~         let now = std::time::SystemTime::now()
+185 +             .duration_since(std::time::UNIX_EPOCH)
+186 +             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
+187 ~             .as_secs().cast_signed();
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\quest_achievement_clan.rs:193:23
+    |
+193 |                 .bind(i32::try_from(achievement_id).unwrap_or(0))
+    |                       ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+193 -                 .bind(i32::try_from(achievement_id).unwrap_or(0))
+193 +                 .bind(From::from(achievement_id).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\quest_achievement_clan.rs:206:15
+    |
+206 |         .bind(i32::try_from(achievement_id).unwrap_or(0))
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+206 -         .bind(i32::try_from(achievement_id).unwrap_or(0))
+206 +         .bind(From::from(achievement_id).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\quest_achievement_clan.rs:208:15
+    |
+208 |         .bind(i32::try_from(points).unwrap_or(0))
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+208 -         .bind(i32::try_from(points).unwrap_or(0))
+208 +         .bind(From::from(points).unwrap_or(0))
+    |
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-char\src\services\quest_achievement_clan.rs:241:13
+    |
+241 |             *next_id += 1;
+    |             ^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: casting `u64` to `i64` may wrap around the value
+   --> crates\rathena-char\src\services\quest_achievement_clan.rs:245:19
+    |
+245 |           let now = std::time::SystemTime::now()
+    |  ___________________^
+246 | |             .duration_since(std::time::UNIX_EPOCH)
+247 | |             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
+248 | |             .as_secs() as i64;
+    | |_____________________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_wrap
+help: if this is intentional, use `cast_signed()` instead
+    |
+245 ~         let now = std::time::SystemTime::now()
+246 +             .duration_since(std::time::UNIX_EPOCH)
+247 +             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
+248 ~             .as_secs().cast_signed();
+    |
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+  --> crates\rathena-char\src\services\rodex.rs:72:13
+   |
+72 |             *next_id += 1;
+   |             ^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: casting `u64` to `i64` may wrap around the value
+  --> crates\rathena-char\src\services\rodex.rs:76:19
+   |
+76 |           let now = std::time::SystemTime::now()
+   |  ___________________^
+77 | |             .duration_since(std::time::UNIX_EPOCH)
+78 | |             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
+79 | |             .as_secs() as i64;
+   | |_____________________________^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_wrap
+help: if this is intentional, use `cast_signed()` instead
+   |
+76 ~         let now = std::time::SystemTime::now()
+77 +             .duration_since(std::time::UNIX_EPOCH)
+78 +             .map_err(|e| crate::services::ServiceError::Packet(format!("Time error: {}", e)))?
+79 ~             .as_secs().cast_signed();
+   |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\rodex.rs:115:15
+    |
+115 |         .bind(i64::try_from(params.zeny).unwrap_or(0))
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u32` to `i64` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+115 -         .bind(i64::try_from(params.zeny).unwrap_or(0))
+115 +         .bind(From::from(params.zeny).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\rodex.rs:116:15
+    |
+116 |         .bind(i32::try_from(params.item_id).unwrap_or(0))
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+116 -         .bind(i32::try_from(params.item_id).unwrap_or(0))
+116 +         .bind(From::from(params.item_id).unwrap_or(0))
+    |
+
+error: casting `i32` to `u32` may lose the sign of the value
+   --> crates\rathena-char\src\services\rodex.rs:204:21
+    |
+204 |                 id: row.try_get::<i32, _>("id")? as u32,
+    |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: if this is intentional, use `cast_unsigned()` instead: `row.try_get::<i32, _>("id")?.cast_unsigned()`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i32` to `u32` may lose the sign of the value
+   --> crates\rathena-char\src\services\rodex.rs:205:33
+    |
+205 |                 sender_char_id: row.try_get::<i32, _>("sender_char_id")? as u32,
+    |                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: if this is intentional, use `cast_unsigned()` instead: `row.try_get::<i32, _>("sender_char_id")?.cast_unsigned()`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i32` to `u32` may lose the sign of the value
+   --> crates\rathena-char\src\services\rodex.rs:207:36
+    |
+207 |                 recipient_char_id: row.try_get::<i32, _>("recipient_char_id")? as u32,
+    |                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: if this is intentional, use `cast_unsigned()` instead: `row.try_get::<i32, _>("recipient_char_id")?.cast_unsigned()`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i64` to `u32` may truncate the value
+   --> crates\rathena-char\src\services\rodex.rs:211:23
+    |
+211 |                 zeny: row.try_get::<i64, _>("zeny")? as u32,
+    |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+211 -                 zeny: row.try_get::<i64, _>("zeny")? as u32,
+211 +                 zeny: u32::try_from(row.try_get::<i64, _>("zeny")?),
+    |
+
+error: casting `i64` to `u32` may lose the sign of the value
+   --> crates\rathena-char\src\services\rodex.rs:211:23
+    |
+211 |                 zeny: row.try_get::<i64, _>("zeny")? as u32,
+    |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i32` to `u16` may truncate the value
+   --> crates\rathena-char\src\services\rodex.rs:212:26
+    |
+212 |                 item_id: row.try_get::<i32, _>("item_id")? as u16,
+    |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+212 -                 item_id: row.try_get::<i32, _>("item_id")? as u16,
+212 +                 item_id: u16::try_from(row.try_get::<i32, _>("item_id")?),
+    |
+
+error: casting `i32` to `u16` may lose the sign of the value
+   --> crates\rathena-char\src\services\rodex.rs:212:26
+    |
+212 |                 item_id: row.try_get::<i32, _>("item_id")? as u16,
+    |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i32` to `u32` may lose the sign of the value
+   --> crates\rathena-char\src\services\rodex.rs:213:30
+    |
+213 |                 item_amount: row.try_get::<i32, _>("item_amount")? as u32,
+    |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: if this is intentional, use `cast_unsigned()` instead: `row.try_get::<i32, _>("item_amount")?.cast_unsigned()`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: this `impl` can be derived
+  --> crates\rathena-char\src\services\storage.rs:43:1
+   |
+43 | / impl Default for StorageItem {
+44 | |     fn default() -> Self {
+45 | |         Self {
+46 | |             slot: 0,
+...  |
+62 | | }
+   | |_^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#derivable_impls
+help: replace the manual implementation with a derive attribute
+   |
+26 + #[derive(Default)]
+27 | pub struct StorageItem {
+   |
+
+error: this `impl` can be derived
+  --> crates\rathena-char\src\services\storage.rs:71:1
+   |
+71 | / impl Default for StorageTab {
+72 | |     fn default() -> Self {
+73 | |         Self {
+74 | |             tab_id: 0,
+...  |
+78 | | }
+   | |_^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#derivable_impls
+help: replace the manual implementation with a derive attribute
+   |
+66 + #[derive(Default)]
+67 | pub struct StorageTab {
+   |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\storage.rs:166:19
+    |
+166 |             .bind(i64::try_from(char_id).unwrap_or(0))
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u32` to `i64` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+166 -             .bind(i64::try_from(char_id).unwrap_or(0))
+166 +             .bind(From::from(char_id).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\storage.rs:173:23
+    |
+173 |                 .bind(i64::try_from(char_id).unwrap_or(0))
+    |                       ^^^^^^^^^^^^^
+    |
+    = note: converting `u32` to `i64` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+173 -                 .bind(i64::try_from(char_id).unwrap_or(0))
+173 +                 .bind(From::from(char_id).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\storage.rs:185:19
+    |
+185 |             .bind(i64::try_from(char_id).unwrap_or(0))
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u32` to `i64` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+185 -             .bind(i64::try_from(char_id).unwrap_or(0))
+185 +             .bind(From::from(char_id).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\storage.rs:186:19
+    |
+186 |             .bind(i32::try_from(tab_id).unwrap_or(0))
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u8` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+186 -             .bind(i32::try_from(tab_id).unwrap_or(0))
+186 +             .bind(From::from(tab_id).unwrap_or(0))
+    |
+
+error: slicing may panic
+   --> crates\rathena-char\src\handlers.rs:308:9
+    |
+308 |         buf[len_pos..len_pos + 2].copy_from_slice(&total_len.to_le_bytes());
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: consider using `.get(n..m)` or `.get_mut(n..m)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: casting `i32` to `u16` may truncate the value
+   --> crates\rathena-char\src\services\storage.rs:193:27
+    |
+193 |                     slot: row.try_get::<i32, _>("slot")? as u16,
+    |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+193 -                     slot: row.try_get::<i32, _>("slot")? as u16,
+193 +                     slot: u16::try_from(row.try_get::<i32, _>("slot")?),
+    |
+
+error: casting `i32` to `u16` may lose the sign of the value
+   --> crates\rathena-char\src\services\storage.rs:193:27
+    |
+193 |                     slot: row.try_get::<i32, _>("slot")? as u16,
+    |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i32` to `u16` may truncate the value
+   --> crates\rathena-char\src\services\storage.rs:194:29
+    |
+194 |                     nameid: row.try_get::<i32, _>("nameid")? as u16,
+    |                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+194 -                     nameid: row.try_get::<i32, _>("nameid")? as u16,
+194 +                     nameid: u16::try_from(row.try_get::<i32, _>("nameid")?),
+    |
+
+error: casting `i32` to `u16` may lose the sign of the value
+   --> crates\rathena-char\src\services\storage.rs:194:29
+    |
+194 |                     nameid: row.try_get::<i32, _>("nameid")? as u16,
+    |                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i64` to `u32` may truncate the value
+   --> crates\rathena-char\src\services\storage.rs:195:29
+    |
+195 |                     amount: row.try_get::<i64, _>("amount")? as u32,
+    |                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+195 -                     amount: row.try_get::<i64, _>("amount")? as u32,
+195 +                     amount: u32::try_from(row.try_get::<i64, _>("amount")?),
+    |
+
+error: casting `i64` to `u32` may lose the sign of the value
+   --> crates\rathena-char\src\services\storage.rs:195:29
+    |
+195 |                     amount: row.try_get::<i64, _>("amount")? as u32,
+    |                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i32` to `u16` may truncate the value
+   --> crates\rathena-char\src\services\storage.rs:196:28
+    |
+196 |                     equip: row.try_get::<i32, _>("equip")? as u16,
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+196 -                     equip: row.try_get::<i32, _>("equip")? as u16,
+196 +                     equip: u16::try_from(row.try_get::<i32, _>("equip")?),
+    |
+
+error: casting `i32` to `u16` may lose the sign of the value
+   --> crates\rathena-char\src\services\storage.rs:196:28
+    |
+196 |                     equip: row.try_get::<i32, _>("equip")? as u16,
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i32` to `u8` may truncate the value
+   --> crates\rathena-char\src\services\storage.rs:197:31
+    |
+197 |                     identify: row.try_get::<i32, _>("identify")? as u8,
+    |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+197 -                     identify: row.try_get::<i32, _>("identify")? as u8,
+197 +                     identify: u8::try_from(row.try_get::<i32, _>("identify")?),
+    |
+
+error: casting `i32` to `u8` may lose the sign of the value
+   --> crates\rathena-char\src\services\storage.rs:197:31
+    |
+197 |                     identify: row.try_get::<i32, _>("identify")? as u8,
+    |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i32` to `u8` may truncate the value
+   --> crates\rathena-char\src\services\storage.rs:198:29
+    |
+198 |                     refine: row.try_get::<i32, _>("refine")? as u8,
+    |                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+198 -                     refine: row.try_get::<i32, _>("refine")? as u8,
+198 +                     refine: u8::try_from(row.try_get::<i32, _>("refine")?),
+    |
+
+error: casting `i32` to `u8` may lose the sign of the value
+   --> crates\rathena-char\src\services\storage.rs:198:29
+    |
+198 |                     refine: row.try_get::<i32, _>("refine")? as u8,
+    |                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i32` to `u16` may truncate the value
+   --> crates\rathena-char\src\services\storage.rs:199:27
+    |
+199 |                     attr: row.try_get::<i32, _>("attr")? as u16,
+    |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+199 -                     attr: row.try_get::<i32, _>("attr")? as u16,
+199 +                     attr: u16::try_from(row.try_get::<i32, _>("attr")?),
+    |
+
+error: casting `i32` to `u16` may lose the sign of the value
+   --> crates\rathena-char\src\services\storage.rs:199:27
+    |
+199 |                     attr: row.try_get::<i32, _>("attr")? as u16,
+    |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i32` to `u16` may truncate the value
+   --> crates\rathena-char\src\services\storage.rs:200:28
+    |
+200 |                     card0: row.try_get::<i32, _>("card0")? as u16,
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+200 -                     card0: row.try_get::<i32, _>("card0")? as u16,
+200 +                     card0: u16::try_from(row.try_get::<i32, _>("card0")?),
+    |
+
+error: casting `i32` to `u16` may lose the sign of the value
+   --> crates\rathena-char\src\services\storage.rs:200:28
+    |
+200 |                     card0: row.try_get::<i32, _>("card0")? as u16,
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i32` to `u16` may truncate the value
+   --> crates\rathena-char\src\services\storage.rs:201:28
+    |
+201 |                     card1: row.try_get::<i32, _>("card1")? as u16,
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+201 -                     card1: row.try_get::<i32, _>("card1")? as u16,
+201 +                     card1: u16::try_from(row.try_get::<i32, _>("card1")?),
+    |
+
+error: casting `i32` to `u16` may lose the sign of the value
+   --> crates\rathena-char\src\services\storage.rs:201:28
+    |
+201 |                     card1: row.try_get::<i32, _>("card1")? as u16,
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i32` to `u16` may truncate the value
+   --> crates\rathena-char\src\services\storage.rs:202:28
+    |
+202 |                     card2: row.try_get::<i32, _>("card2")? as u16,
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+202 -                     card2: row.try_get::<i32, _>("card2")? as u16,
+202 +                     card2: u16::try_from(row.try_get::<i32, _>("card2")?),
+    |
+
+error: casting `i32` to `u16` may lose the sign of the value
+   --> crates\rathena-char\src\services\storage.rs:202:28
+    |
+202 |                     card2: row.try_get::<i32, _>("card2")? as u16,
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i32` to `u16` may truncate the value
+   --> crates\rathena-char\src\services\storage.rs:203:28
+    |
+203 |                     card3: row.try_get::<i32, _>("card3")? as u16,
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+203 -                     card3: row.try_get::<i32, _>("card3")? as u16,
+203 +                     card3: u16::try_from(row.try_get::<i32, _>("card3")?),
+    |
+
+error: casting `i32` to `u16` may lose the sign of the value
+   --> crates\rathena-char\src\services\storage.rs:203:28
+    |
+203 |                     card3: row.try_get::<i32, _>("card3")? as u16,
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i32` to `u16` may truncate the value
+   --> crates\rathena-char\src\services\storage.rs:204:28
+    |
+204 |                     card4: row.try_get::<i32, _>("card4")? as u16,
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+204 -                     card4: row.try_get::<i32, _>("card4")? as u16,
+204 +                     card4: u16::try_from(row.try_get::<i32, _>("card4")?),
+    |
+
+error: casting `i32` to `u16` may lose the sign of the value
+   --> crates\rathena-char\src\services\storage.rs:204:28
+    |
+204 |                     card4: row.try_get::<i32, _>("card4")? as u16,
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i32` to `u16` may truncate the value
+   --> crates\rathena-char\src\services\storage.rs:205:28
+    |
+205 |                     card5: row.try_get::<i32, _>("card5")? as u16,
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+205 -                     card5: row.try_get::<i32, _>("card5")? as u16,
+205 +                     card5: u16::try_from(row.try_get::<i32, _>("card5")?),
+    |
+
+error: casting `i32` to `u16` may lose the sign of the value
+   --> crates\rathena-char\src\services\storage.rs:205:28
+    |
+205 |                     card5: row.try_get::<i32, _>("card5")? as u16,
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i32` to `u8` may truncate the value
+   --> crates\rathena-char\src\services\storage.rs:206:28
+    |
+206 |                     bound: row.try_get::<i32, _>("bound")? as u8,
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+    |
+206 -                     bound: row.try_get::<i32, _>("bound")? as u8,
+206 +                     bound: u8::try_from(row.try_get::<i32, _>("bound")?),
+    |
+
+error: casting `i32` to `u8` may lose the sign of the value
+   --> crates\rathena-char\src\services\storage.rs:206:28
+    |
+206 |                     bound: row.try_get::<i32, _>("bound")? as u8,
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\storage.rs:215:19
+    |
+215 |             .bind(i64::try_from(char_id).unwrap_or(0))
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u32` to `i64` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+215 -             .bind(i64::try_from(char_id).unwrap_or(0))
+215 +             .bind(From::from(char_id).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\storage.rs:247:27
+    |
+247 |                     .bind(i64::try_from(char_id).unwrap_or(0))
+    |                           ^^^^^^^^^^^^^
+    |
+    = note: converting `u32` to `i64` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+247 -                     .bind(i64::try_from(char_id).unwrap_or(0))
+247 +                     .bind(From::from(char_id).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\storage.rs:248:27
+    |
+248 |                     .bind(i32::try_from(tab_id).unwrap_or(0))
+    |                           ^^^^^^^^^^^^^
+    |
+    = note: converting `u8` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+248 -                     .bind(i32::try_from(tab_id).unwrap_or(0))
+248 +                     .bind(From::from(tab_id).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\storage.rs:249:27
+    |
+249 |                     .bind(i32::try_from(item.slot).unwrap_or(0))
+    |                           ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+249 -                     .bind(i32::try_from(item.slot).unwrap_or(0))
+249 +                     .bind(From::from(item.slot).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\storage.rs:250:27
+    |
+250 |                     .bind(i32::try_from(item.nameid).unwrap_or(0))
+    |                           ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+250 -                     .bind(i32::try_from(item.nameid).unwrap_or(0))
+250 +                     .bind(From::from(item.nameid).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\storage.rs:251:27
+    |
+251 |                     .bind(i64::try_from(item.amount).unwrap_or(0))
+    |                           ^^^^^^^^^^^^^
+    |
+    = note: converting `u32` to `i64` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+251 -                     .bind(i64::try_from(item.amount).unwrap_or(0))
+251 +                     .bind(From::from(item.amount).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\storage.rs:252:27
+    |
+252 |                     .bind(i32::try_from(item.equip).unwrap_or(0))
+    |                           ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+252 -                     .bind(i32::try_from(item.equip).unwrap_or(0))
+252 +                     .bind(From::from(item.equip).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\storage.rs:253:27
+    |
+253 |                     .bind(i32::try_from(item.identify).unwrap_or(0))
+    |                           ^^^^^^^^^^^^^
+    |
+    = note: converting `u8` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+253 -                     .bind(i32::try_from(item.identify).unwrap_or(0))
+253 +                     .bind(From::from(item.identify).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\storage.rs:254:27
+    |
+254 |                     .bind(i32::try_from(item.refine).unwrap_or(0))
+    |                           ^^^^^^^^^^^^^
+    |
+    = note: converting `u8` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+254 -                     .bind(i32::try_from(item.refine).unwrap_or(0))
+254 +                     .bind(From::from(item.refine).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\storage.rs:255:27
+    |
+255 |                     .bind(i32::try_from(item.attr).unwrap_or(0))
+    |                           ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+255 -                     .bind(i32::try_from(item.attr).unwrap_or(0))
+255 +                     .bind(From::from(item.attr).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\storage.rs:256:27
+    |
+256 |                     .bind(i32::try_from(item.card0).unwrap_or(0))
+    |                           ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+256 -                     .bind(i32::try_from(item.card0).unwrap_or(0))
+256 +                     .bind(From::from(item.card0).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\storage.rs:257:27
+    |
+257 |                     .bind(i32::try_from(item.card1).unwrap_or(0))
+    |                           ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+257 -                     .bind(i32::try_from(item.card1).unwrap_or(0))
+257 +                     .bind(From::from(item.card1).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\storage.rs:258:27
+    |
+258 |                     .bind(i32::try_from(item.card2).unwrap_or(0))
+    |                           ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+258 -                     .bind(i32::try_from(item.card2).unwrap_or(0))
+258 +                     .bind(From::from(item.card2).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\storage.rs:259:27
+    |
+259 |                     .bind(i32::try_from(item.card3).unwrap_or(0))
+    |                           ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+259 -                     .bind(i32::try_from(item.card3).unwrap_or(0))
+259 +                     .bind(From::from(item.card3).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\storage.rs:260:27
+    |
+260 |                     .bind(i32::try_from(item.card4).unwrap_or(0))
+    |                           ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+260 -                     .bind(i32::try_from(item.card4).unwrap_or(0))
+260 +                     .bind(From::from(item.card4).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\storage.rs:261:27
+    |
+261 |                     .bind(i32::try_from(item.card5).unwrap_or(0))
+    |                           ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+261 -                     .bind(i32::try_from(item.card5).unwrap_or(0))
+261 +                     .bind(From::from(item.card5).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\storage.rs:262:27
+    |
+262 |                     .bind(i32::try_from(item.bound).unwrap_or(0))
+    |                           ^^^^^^^^^^^^^
+    |
+    = note: converting `u8` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+262 -                     .bind(i32::try_from(item.bound).unwrap_or(0))
+262 +                     .bind(From::from(item.bound).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\storage.rs:273:15
+    |
+273 |         .bind(i64::try_from(char_id).unwrap_or(0))
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u32` to `i64` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+273 -         .bind(i64::try_from(char_id).unwrap_or(0))
+273 +         .bind(From::from(char_id).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\storage.rs:274:15
+    |
+274 |         .bind(i64::try_from(storage.zeny).unwrap_or(0))
+    |               ^^^^^^^^^^^^^
+    |
+    = note: converting `u32` to `i64` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+274 -         .bind(i64::try_from(storage.zeny).unwrap_or(0))
+274 +         .bind(From::from(storage.zeny).unwrap_or(0))
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+  --> crates\rathena-char\src\slots.rs:34:14
+   |
+34 |             (u16::try_from(self.base_config.normal_slots).unwrap_or(0)).saturating_add(self.vip_config.storage_slot_increase)
+   |              ^^^^^^^^^^^^^
+   |
+   = note: converting `u8` to `u16` cannot fail
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+   |
+34 -             (u16::try_from(self.base_config.normal_slots).unwrap_or(0)).saturating_add(self.vip_config.storage_slot_increase)
+34 +             (From::from(self.base_config.normal_slots).unwrap_or(0)).saturating_add(self.vip_config.storage_slot_increase)
+   |
+
+error: use of a fallible conversion when an infallible one could be used
+  --> crates\rathena-char\src\slots.rs:36:13
+   |
+36 |             u16::try_from(self.base_config.normal_slots).unwrap_or(0)
+   |             ^^^^^^^^^^^^^
+   |
+   = note: converting `u8` to `u16` cannot fail
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+   |
+36 -             u16::try_from(self.base_config.normal_slots).unwrap_or(0)
+36 +             From::from(self.base_config.normal_slots).unwrap_or(0)
+   |
+
+error: this `impl` can be derived
+   --> crates\rathena-char\src\lib.rs:244:1
+    |
+244 | / impl Default for BlockedCharacter {
+245 | |     fn default() -> Self {
+246 | |         Self {
+247 | |             gid: 0,
+...   |
+251 | | }
+    | |_^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#derivable_impls
+help: replace the manual implementation with a derive attribute
+    |
+239 + #[derive(Default)]
+240 | pub struct BlockedCharacter {
+    |
+
+error: this `impl` can be derived
+   --> crates\rathena-char\src\lib.rs:284:1
+    |
+284 | / impl Default for VipCharConfig {
+285 | |     fn default() -> Self {
+286 | |         Self {
+287 | |             char_slot_increase: 0,
+...   |
+291 | | }
+    | |_^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#derivable_impls
+help: replace the manual implementation with a derive attribute
+    |
+277 + #[derive(Default)]
+278 | pub struct VipCharConfig {
+    |
+
+error: slicing may panic
+   --> crates\rathena-char\src\lib.rs:411:9
+    |
+411 |         name_bytes[..copy_len].copy_from_slice(&name_bytes_slice[..copy_len]);
+    |         ^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: consider using `.get(..n)`or `.get_mut(..n)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: slicing may panic
+   --> crates\rathena-char\src\lib.rs:411:49
+    |
+411 |         name_bytes[..copy_len].copy_from_slice(&name_bytes_slice[..copy_len]);
+    |                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: consider using `.get(..n)`or `.get_mut(..n)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: slicing may panic
+   --> crates\rathena-char\src\lib.rs:416:9
+    |
+416 |         map_bytes[..copy_len].copy_from_slice(&map_bytes_slice[..copy_len]);
+    |         ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: consider using `.get(..n)`or `.get_mut(..n)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: slicing may panic
+   --> crates\rathena-char\src\lib.rs:416:48
+    |
+416 |         map_bytes[..copy_len].copy_from_slice(&map_bytes_slice[..copy_len]);
+    |                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: consider using `.get(..n)`or `.get_mut(..n)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\lib.rs:431:24
+    |
+431 |             job_level: i32::try_from(self.job_level).unwrap_or(0),
+    |                        ^^^^^^^^^^^^^
+    |
+    = note: converting `i16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+431 -             job_level: i32::try_from(self.job_level).unwrap_or(0),
+431 +             job_level: From::from(self.job_level).unwrap_or(0),
+    |
+
+error: useless conversion to the same type: `i16`
+   --> crates\rathena-char\src\lib.rs:450:21
+    |
+450 |             shield: i16::try_from(self.shield).unwrap_or(0),
+    |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: consider removing `i16::try_from()`
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#useless_conversion
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\lib.rs:462:19
+    |
+462 |             robe: i32::try_from(self.clothes_color).unwrap_or(0),
+    |                   ^^^^^^^^^^^^^
+    |
+    = note: converting `u16` to `i32` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+462 -             robe: i32::try_from(self.clothes_color).unwrap_or(0),
+462 +             robe: From::from(self.clothes_color).unwrap_or(0),
+    |
+
+error: use of a fallible conversion when an infallible one could be used
+   --> crates\rathena-char\src\services\storage.rs:444:40
+    |
+444 |         assert_eq!(storage.tabs.len(), usize::try_from(MAX_STORAGE_TABS).unwrap_or(0));
+    |                                        ^^^^^^^^^^^^^^^
+    |
+    = note: converting `u8` to `usize` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+help: use
+    |
+444 -         assert_eq!(storage.tabs.len(), usize::try_from(MAX_STORAGE_TABS).unwrap_or(0));
+444 +         assert_eq!(storage.tabs.len(), From::from(MAX_STORAGE_TABS).unwrap_or(0));
+    |
+
+error: could not compile `rathena-char` (lib) due to 233 previous errors
+warning: build failed, waiting for other jobs to finish...
+error: slicing may panic
+   --> crates\rathena-char\src\lib.rs:493:9
+    |
+493 |         ci.name[..test_name.len()].copy_from_slice(test_name);
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: consider using `.get(..n)`or `.get_mut(..n)` instead
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: could not compile `rathena-char` (lib test) due to 236 previous errors

@@ -1,0 +1,95 @@
+[ENV] .env geladen: DATABASE_URL=mysql://root:EllaSophie21@127.0.0.1:3306/rathena
+
+=== YGGDRASIL QUALITY GATES ===
+Project: C:\Hermes\Yggdrasil
+
+[GATE 0] Pruefe MariaDB Port 3306 auf 127.0.0.1...
+[GATE 0] PASSED - MariaDB Port 3306 erreichbar
+
+[GATE 1A] Scanning ALL crates/**.rs for #[ignore] (tests included)...
+[GATE 1A] PASSED - No #[ignore] anywhere under crates/
+
+[GATE 1B] Scanning for forbidden patterns in crates/*/src/ (rekursiv)...
+
+[GATE 1B] FAILED - Forbidden patterns found:
+
+File                                                       Line Pattern      Context                  
+----                                                       ---- -------      -------                  
+crates\rathena-char\src\character.rs                          4 #!?\[allow\( #![allow(                
+crates\rathena-char\src\handlers.rs                           4 #!?\[allow\( #![allow(                
+crates\rathena-char\src\lib.rs                               18 #!?\[allow\( #![allow(                
+crates\rathena-char\src\server.rs                             4 #!?\[allow\( #![allow(                
+crates\rathena-char\src\services\auction.rs                   5 #!?\[allow\( #![allow(                
+crates\rathena-char\src\services\global_vars.rs               5 #!?\[allow\( #![allow(                
+crates\rathena-char\src\services\guild.rs                     5 #!?\[allow\( #![allow(                
+crates\rathena-char\src\services\guild_storage.rs             6 #!?\[allow\( #![allow(                
+crates\rathena-char\src\services\mercenary_elemental.rs       5 #!?\[allow\( #![allow(                
+crates\rathena-char\src\services\mod.rs                      11 #!?\[allow\( #![allow(                
+crates\rathena-char\src\services\party.rs                     5 #!?\[allow\( #![allow(                
+crates\rathena-char\src\services\pet_homun.rs                 5 #!?\[allow\( #![allow(                
+crates\rathena-char\src\services\quest_achievement_clan.rs    5 #!?\[allow\( #![allow(                
+crates\rathena-char\src\services\rodex.rs                     5 #!?\[allow\( #![allow(                
+crates\rathena-char\src\services\storage.rs                   6 #!?\[allow\( #![allow(                
+crates\rathena-map\src\delayed_damage_queue.rs                5 #!?\[allow\( #![allow(                
+crates\rathena-map\src\elemental_ai.rs                        5 #!?\[allow\( #![allow(                
+crates\rathena-map\src\homunculus_ai.rs                       5 #!?\[allow\( #![allow(                
+crates\rathena-map\src\instances.rs                           5 #!?\[allow\( #![allow(                
+crates\rathena-map\src\item_ops.rs                            6 #!?\[allow\( #![allow(                
+crates\rathena-map\src\lib.rs                                20 #!?\[allow\( #![allow(                
+crates\rathena-map\src\line_of_sight.rs                       5 #!?\[allow\( #![allow(                
+crates\rathena-map\src\mapreg.rs                              5 #!?\[allow\( #![allow(                
+crates\rathena-map\src\map_actor.rs                           4 #!?\[allow\( #![allow(                
+crates\rathena-map\src\marketplace.rs                         8 #!?\[allow\( #![allow(                
+crates\rathena-map\src\mercenary_ai.rs                        5 #!?\[allow\( #![allow(                
+crates\rathena-map\src\mob_ai.rs                              6 #!?\[allow\( #![allow(                
+crates\rathena-map\src\navigation.rs                          5 #!?\[allow\( #![allow(                
+crates\rathena-map\src\npc_loader.rs                          6 #!?\[allow\( #![allow(unused_imports)]
+crates\rathena-map\src\npc_loader.rs                          7 #!?\[allow\( #![allow(                
+crates\rathena-map\src\pathfinding.rs                         4 #!?\[allow\( #![allow(                
+crates\rathena-map\src\pet_ai.rs                              5 #!?\[allow\( #![allow(                
+crates\rathena-map\src\player_entity.rs                       4 #!?\[allow\( #![allow(                
+crates\rathena-map\src\player_manager.rs                      4 #!?\[allow\( #![allow(                
+crates\rathena-map\src\quest_system.rs                        7 #!?\[allow\( #![allow(                
+crates\rathena-map\src\regs.rs                                4 #!?\[allow\( #![allow(                
+crates\rathena-map\src\script_host_impl.rs                   11 #!?\[allow\( #![allow(                
+crates\rathena-map\src\sc_data.rs                             5 #!?\[allow\( #![allow(                
+crates\rathena-map\src\skill_factory.rs                       6 #!?\[allow\( #![allow(                
+crates\rathena-map\src\slot_map.rs                            5 #!?\[allow\( #![allow(                
+crates\rathena-map\src\social_systems.rs                      6 #!?\[allow\( #![allow(                
+crates\rathena-map\src\status_change_engine.rs                6 #!?\[allow\( #![allow(                
+crates\rathena-map\src\unit_controller.rs                     7 #!?\[allow\( #![allow(                
+crates\rathena-map\src\world_directory.rs                     4 #!?\[allow\( #![allow(                
+crates\rathena-map\src\zones.rs                               5 #!?\[allow\( #![allow(                
+crates\rathena-map\src\skills\acolyte.rs                      3 #!?\[allow\( #![allow(                
+crates\rathena-map\src\skills\alchemist.rs                    5 #!?\[allow\( #![allow(                
+crates\rathena-map\src\skills\archer.rs                       3 #!?\[allow\( #![allow(unused_imports)]
+crates\rathena-map\src\skills\archer.rs                       4 #!?\[allow\( #![allow(                
+crates\rathena-map\src\skills\archetypes.rs                  12 #!?\[allow\( #![allow(                
+crates\rathena-map\src\skills\assassin.rs                     5 #!?\[allow\( #![allow(                
+crates\rathena-map\src\skills\auto_factory.rs                13 #!?\[allow\( #![allow(                
+crates\rathena-map\src\skills\blacksmith.rs                   5 #!?\[allow\( #![allow(                
+crates\rathena-map\src\skills\crusader.rs                     5 #!?\[allow\( #![allow(                
+crates\rathena-map\src\skills\fourth_jobs.rs                  4 #!?\[allow\( #![allow(                
+crates\rathena-map\src\skills\hunter.rs                       5 #!?\[allow\( #![allow(                
+crates\rathena-map\src\skills\knight.rs                       7 #!?\[allow\( #![allow(                
+crates\rathena-map\src\skills\mage.rs                         3 #!?\[allow\( #![allow(unused_imports)]
+crates\rathena-map\src\skills\mage.rs                         4 #!?\[allow\( #![allow(                
+crates\rathena-map\src\skills\merchant.rs                     3 #!?\[allow\( #![allow(unused_imports)]
+crates\rathena-map\src\skills\merchant.rs                     4 #!?\[allow\( #![allow(                
+crates\rathena-map\src\skills\monk.rs                         5 #!?\[allow\( #![allow(                
+crates\rathena-map\src\skills\novice.rs                       3 #!?\[allow\( #![allow(unused_imports)]
+crates\rathena-map\src\skills\novice.rs                       4 #!?\[allow\( #![allow(                
+crates\rathena-map\src\skills\performer.rs                    5 #!?\[allow\( #![allow(                
+crates\rathena-map\src\skills\priest.rs                       6 #!?\[allow\( #![allow(                
+crates\rathena-map\src\skills\rogue.rs                        5 #!?\[allow\( #![allow(                
+crates\rathena-map\src\skills\sage.rs                         5 #!?\[allow\( #![allow(                
+crates\rathena-map\src\skills\special_skills.rs               5 #!?\[allow\( #![allow(                
+crates\rathena-map\src\skills\swordman.rs                     3 #!?\[allow\( #![allow(unused_imports)]
+crates\rathena-map\src\skills\swordman.rs                     4 #!?\[allow\( #![allow(                
+crates\rathena-map\src\skills\thief.rs                        3 #!?\[allow\( #![allow(unused_imports)]
+crates\rathena-map\src\skills\thief.rs                        4 #!?\[allow\( #![allow(                
+crates\rathena-map\src\skills\third_jobs.rs                   4 #!?\[allow\( #![allow(                
+crates\rathena-map\src\skills\wizard.rs                       6 #!?\[allow\( #![allow(unused_imports)]
+crates\rathena-map\src\skills\wizard.rs                       7 #!?\[allow\( #![allow(                
+
+

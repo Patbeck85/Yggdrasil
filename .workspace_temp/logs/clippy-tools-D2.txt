@@ -1,0 +1,333 @@
+    Checking rathena-tools v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-tools)
+error: empty line after outer attribute
+   --> crates\rathena-tools\src\map_server_generator\main.rs:194:1
+    |
+194 | / #[cfg(test)]
+195 | |
+    | |_^
+196 |   mod tests {
+    |   --------- the attribute applies to this module
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#empty_line_after_outer_attr
+note: the lint level is defined here
+   --> crates\rathena-tools\src\map_server_generator\main.rs:6:5
+    |
+  6 |     clippy::all,
+    |     ^^^^^^^^^^^
+    = note: `#[deny(clippy::empty_line_after_outer_attr)]` implied by `#[deny(clippy::all)]`
+    = help: if the empty line is unintentional, remove it
+
+error: empty line after outer attribute
+   --> crates\rathena-tools\src\adduser\main.rs:152:1
+    |
+152 | / #[cfg(test)]
+153 | |
+    | |_^
+154 |   mod tests {
+    |   --------- the attribute applies to this module
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#empty_line_after_outer_attr
+note: the lint level is defined here
+   --> crates\rathena-tools\src\adduser\main.rs:6:5
+    |
+  6 |     clippy::all,
+    |     ^^^^^^^^^^^
+    = note: `#[deny(clippy::empty_line_after_outer_attr)]` implied by `#[deny(clippy::all)]`
+    = help: if the empty line is unintentional, remove it
+
+error: empty line after outer attribute
+   --> crates\rathena-tools\src\yaml2sql\main.rs:222:1
+    |
+222 | / #[cfg(test)]
+223 | |
+    | |_^
+224 |   mod tests {
+    |   --------- the attribute applies to this module
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#empty_line_after_outer_attr
+note: the lint level is defined here
+   --> crates\rathena-tools\src\yaml2sql\main.rs:6:5
+    |
+  6 |     clippy::all,
+    |     ^^^^^^^^^^^
+    = note: `#[deny(clippy::empty_line_after_outer_attr)]` implied by `#[deny(clippy::all)]`
+    = help: if the empty line is unintentional, remove it
+
+error: empty line after outer attribute
+   --> crates\rathena-tools\src\mapcache\main.rs:188:1
+    |
+188 | / #[cfg(test)]
+189 | |
+    | |_^
+190 |   mod tests {
+    |   --------- the attribute applies to this module
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#empty_line_after_outer_attr
+note: the lint level is defined here
+   --> crates\rathena-tools\src\mapcache\main.rs:6:5
+    |
+  6 |     clippy::all,
+    |     ^^^^^^^^^^^
+    = note: `#[deny(clippy::empty_line_after_outer_attr)]` implied by `#[deny(clippy::all)]`
+    = help: if the empty line is unintentional, remove it
+
+error: empty line after outer attribute
+   --> crates\rathena-tools\src\csv2yaml\main.rs:139:1
+    |
+139 | / #[cfg(test)]
+140 | |
+    | |_^
+141 |   mod tests {
+    |   --------- the attribute applies to this module
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#empty_line_after_outer_attr
+note: the lint level is defined here
+   --> crates\rathena-tools\src\csv2yaml\main.rs:7:5
+    |
+  7 |     clippy::all,
+    |     ^^^^^^^^^^^
+    = note: `#[deny(clippy::empty_line_after_outer_attr)]` implied by `#[deny(clippy::all)]`
+    = help: if the empty line is unintentional, remove it
+
+error: items after a test module
+   --> crates\rathena-tools\src\map_server_generator\main.rs:196:1
+    |
+196 | mod tests {
+    | ^^^^^^^^^
+...
+317 | fn main() {
+    | ^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#items_after_test_module
+    = note: `#[deny(clippy::items_after_test_module)]` implied by `#[deny(clippy::all)]`
+    = help: move the items to before the test module was defined
+
+error: used `expect()` on a `Result` value
+   --> crates\rathena-tools\src\map_server_generator\main.rs:273:22
+    |
+273 |         let result = run(args).expect("operation failed");
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: if this value is an `Err`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#expect_used
+note: the lint level is defined here
+   --> crates\rathena-tools\src\map_server_generator\main.rs:8:5
+    |
+  8 |     clippy::expect_used,
+    |     ^^^^^^^^^^^^^^^^^^^
+
+error: used `expect()` on a `Result` value
+   --> crates\rathena-tools\src\map_server_generator\main.rs:292:22
+    |
+292 |         let result = run(args).expect("operation failed");
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: if this value is an `Err`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#expect_used
+
+error: used `expect()` on a `Result` value
+   --> crates\rathena-tools\src\map_server_generator\main.rs:311:22
+    |
+311 |         let result = run(args).expect("operation failed");
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: if this value is an `Err`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#expect_used
+
+error: used `expect()` on an `Option` value
+   --> crates\rathena-tools\src\map_server_generator\main.rs:312:17
+    |
+312 |         assert!(result.login_config.expect("operation failed").contains("192.168.1.100"));
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: if this value is `None`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#expect_used
+
+error: items after a test module
+   --> crates\rathena-tools\src\adduser\main.rs:154:1
+    |
+154 | mod tests {
+    | ^^^^^^^^^
+...
+250 | fn main() {
+    | ^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#items_after_test_module
+    = note: `#[deny(clippy::items_after_test_module)]` implied by `#[deny(clippy::all)]`
+    = help: move the items to before the test module was defined
+
+error: used `expect()` on a `Result` value
+   --> crates\rathena-tools\src\adduser\main.rs:210:22
+    |
+210 |         let result = run(args, &mut accounts).expect("operation failed");
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: if this value is an `Err`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#expect_used
+note: the lint level is defined here
+   --> crates\rathena-tools\src\adduser\main.rs:8:5
+    |
+  8 |     clippy::expect_used,
+    |     ^^^^^^^^^^^^^^^^^^^
+
+error: used `expect()` on a `Result` value
+   --> crates\rathena-tools\src\adduser\main.rs:227:22
+    |
+227 |         let result = run(args, &mut accounts).expect("operation failed");
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: if this value is an `Err`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#expect_used
+
+error: used `unwrap_err()` on a `Result` value
+   --> crates\rathena-tools\src\adduser\main.rs:245:26
+    |
+245 |         assert!(matches!(result.unwrap_err(), AddUserError::AccountExists(_)));
+    |                          ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: if this value is an `Ok`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unwrap_used
+note: the lint level is defined here
+   --> crates\rathena-tools\src\adduser\main.rs:7:5
+    |
+  7 |     clippy::unwrap_used,
+    |     ^^^^^^^^^^^^^^^^^^^
+
+error: could not compile `rathena-tools` (bin "map-server-generator" test) due to 6 previous errors
+warning: build failed, waiting for other jobs to finish...
+error: items after a test module
+   --> crates\rathena-tools\src\mapcache\main.rs:190:1
+    |
+190 | mod tests {
+    | ^^^^^^^^^
+...
+286 | fn main() {
+    | ^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#items_after_test_module
+    = note: `#[deny(clippy::items_after_test_module)]` implied by `#[deny(clippy::all)]`
+    = help: move the items to before the test module was defined
+
+error: items after a test module
+   --> crates\rathena-tools\src\yaml2sql\main.rs:224:1
+    |
+224 | mod tests {
+    | ^^^^^^^^^
+...
+274 | fn main() {
+    | ^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#items_after_test_module
+    = note: `#[deny(clippy::items_after_test_module)]` implied by `#[deny(clippy::all)]`
+    = help: move the items to before the test module was defined
+
+error: it looks like the same item is being pushed into this `Vec`
+   --> crates\rathena-tools\src\mapcache\main.rs:209:13
+    |
+209 |             data.push(0x01);
+    |             ^^^^
+    |
+    = help: consider using `vec![0x01;SIZE]`
+    = help: or `data.extend(std::iter::repeat_n(0x01, SIZE))`
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#same_item_push
+    = note: `#[deny(clippy::same_item_push)]` implied by `#[deny(clippy::all)]`
+
+error: items after a test module
+   --> crates\rathena-tools\src\csv2yaml\main.rs:141:1
+    |
+141 | mod tests {
+    | ^^^^^^^^^
+...
+217 | fn main() {
+    | ^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#items_after_test_module
+    = note: `#[deny(clippy::items_after_test_module)]` implied by `#[deny(clippy::all)]`
+    = help: move the items to before the test module was defined
+
+error: used `expect()` on a `Result` value
+   --> crates\rathena-tools\src\mapcache\main.rs:217:20
+    |
+217 |         let grid = parse_map_cache(&data).expect("operation failed");
+    |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: if this value is an `Err`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#expect_used
+note: the lint level is defined here
+   --> crates\rathena-tools\src\mapcache\main.rs:8:5
+    |
+  8 |     clippy::expect_used,
+    |     ^^^^^^^^^^^^^^^^^^^
+
+error: used `expect()` on a `Result` value
+   --> crates\rathena-tools\src\mapcache\main.rs:227:20
+    |
+227 |         let grid = parse_map_cache(&data).expect("operation failed");
+    |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: if this value is an `Err`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#expect_used
+
+error: could not compile `rathena-tools` (bin "adduser" test) due to 5 previous errors
+error: equality checks against false can be replaced by a negation
+   --> crates\rathena-tools\src\mapcache\main.rs:230:17
+    |
+230 |         assert!(grid.cells[0].flags.shootable == false);
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try: `!grid.cells[0].flags.shootable`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#bool_comparison
+    = note: `#[deny(clippy::bool_comparison)]` implied by `#[deny(clippy::all)]`
+
+error: used `expect()` on a `Result` value
+   --> crates\rathena-tools\src\csv2yaml\main.rs:160:23
+    |
+160 |         let headers = reader.headers().expect("operation failed").clone();
+    |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: if this value is an `Err`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#expect_used
+note: the lint level is defined here
+   --> crates\rathena-tools\src\csv2yaml\main.rs:9:5
+    |
+  9 |     clippy::expect_used,
+    |     ^^^^^^^^^^^^^^^^^^^
+
+error: used `expect()` on a `Result` value
+   --> crates\rathena-tools\src\csv2yaml\main.rs:168:27
+    |
+168 |             let _record = result.expect("operation failed");
+    |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: if this value is an `Err`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#expect_used
+
+error: used `expect()` on a `Result` value
+   --> crates\rathena-tools\src\csv2yaml\main.rs:184:26
+    |
+184 |             let record = result.expect("operation failed");
+    |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: if this value is an `Err`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#expect_used
+
+error: used `expect()` on a `Result` value
+   --> crates\rathena-tools\src\csv2yaml\main.rs:199:23
+    |
+199 |         let headers = reader.headers().expect("operation failed").clone();
+    |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: if this value is an `Err`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#expect_used
+
+error: used `expect()` on a `Result` value
+   --> crates\rathena-tools\src\csv2yaml\main.rs:210:20
+    |
+210 |         let yaml = serde_yaml::to_string(&vec![row]).expect("operation failed");
+    |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: if this value is an `Err`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#expect_used
+
+error: could not compile `rathena-tools` (bin "mapcache" test) due to 6 previous errors
+error: could not compile `rathena-tools` (bin "csv2yaml" test) due to 7 previous errors
+error: could not compile `rathena-tools` (bin "yaml2sql" test) due to 2 previous errors

@@ -1,0 +1,34 @@
+    Checking rathena-common v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-common)
+    Checking sqlx-mysql v0.8.6
+    Checking axum v0.7.9
+error: unused import: `Array`
+   --> crates\rathena-common\src\crypto\mod.rs:190:18
+    |
+190 |         cipher::{Array, BlockCipherDecrypt, BlockCipherEncrypt, KeyInit},
+    |                  ^^^^^
+    |
+    = note: `-D unused-imports` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(unused_imports)]`
+
+error: enclosing `Ok` and `?` operator are unneeded
+  --> crates\rathena-common\src\rng.rs:94:9
+   |
+94 |         Ok(i32::try_from(result_i64).map_err(|_| RngError::InvalidRange { min, max })?)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_question_mark
+note: the lint level is defined here
+  --> crates\rathena-common\src\lib.rs:6:5
+   |
+ 6 |     clippy::all,
+   |     ^^^^^^^^^^^
+   = note: `#[deny(clippy::needless_question_mark)]` implied by `#[deny(clippy::all)]`
+help: remove the enclosing `Ok` and `?` operator
+   |
+94 -         Ok(i32::try_from(result_i64).map_err(|_| RngError::InvalidRange { min, max })?)
+94 +         i32::try_from(result_i64).map_err(|_| RngError::InvalidRange { min, max })
+   |
+
+error: could not compile `rathena-common` (lib) due to 2 previous errors
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `rathena-common` (lib test) due to 2 previous errors

@@ -1,7 +1,7 @@
 //! rAthena map server (port 5121) — binary entry point.
 //! Binds on 127.0.0.1 only. Zero unsafe_code, strict clippy.
 
-use axum::{routing::get, Router};
+use axum::{routing::get, Json, Router};
 use rathena_common::observability::{init_tracing, TracingConfig};
 use rathena_db::{
     repositories::{CharacterRepository, InventoryRepository},
@@ -12,6 +12,7 @@ use rathena_map::script_host_impl::MapScriptHostParams;
 use rathena_map::server::{start_map_server, MapConfigYaml, MapState, ShutdownCoordinator};
 use rathena_map::{MapConfig, MapScriptHost, MobAiController, NpcLoader, WorldDirectory};
 use rathena_protocol::codec::PacketEncoder;
+use serde::Serialize;
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -187,12 +188,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     Ok(())
 }
 
-async fn healthz() -> &'static str {
-    "ok"
+#[derive(Serialize)]
+struct HealthResponse {
+    status: String,
+    version: String,
 }
 
-async fn readyz() -> &'static str {
-    "ready"
+#[derive(Serialize)]
+struct ReadinessResponse {
+    status: String,
+}
+
+async fn healthz() -> Json<HealthResponse> {
+    Json(HealthResponse {
+        status: "ok".into(),
+        version: env!("CARGO_PKG_VERSION").into(),
+    })
+}
+
+async fn readyz() -> Json<ReadinessResponse> {
+    Json(ReadinessResponse { status: "ready".into() })
 }
 
 async fn metrics() -> &'static str {

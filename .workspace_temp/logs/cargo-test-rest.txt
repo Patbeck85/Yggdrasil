@@ -1,0 +1,178 @@
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.62s
+     Running unittests src\lib.rs (target\debug\deps\rathena_tests-c2a8fe13b2593c3d.exe)
+
+running 34 tests
+test chaos::tests::test_chaos_config_custom ... ok
+test chaos::tests::test_chaos_config_default ... ok
+test chaos::tests::test_from_test_config ... ok
+test chaos::tests::test_chaos_engine_run ... ok
+test chaos::tests::test_chaos_engine_default ... ok
+test dupe::tests::test_dupe_engine_default ... ok
+test chaos::tests::test_chaos_engine_new ... ok
+test dupe::tests::test_dupe_result_passed ... ok
+test dupe::tests::test_dupe_config_custom ... ok
+test dupe::tests::test_dupe_config_default ... ok
+test chaos::tests::test_chaos_result_failed ... ok
+test dupe::tests::test_dupe_engine_new ... ok
+test chaos::tests::test_chaos_result_passed ... ok
+test dupe::tests::test_dupe_result_failed ... ok
+test chaos::tests::test_random_chaos_type_deterministic ... ok
+test dupe::tests::test_dupe_engine_run ... ok
+test dupe::tests::test_dupe_test_state_create_and_destroy ... ok
+test dupe::tests::test_dupe_test_state_insufficient_items ... ok
+test dupe::tests::test_dupe_test_state_transfer ... ok
+test dupe::tests::test_from_test_config ... ok
+test soak::tests::test_from_test_config ... ok
+test soak::tests::test_soak_config_custom ... ok
+test soak::tests::test_soak_config_default ... ok
+test soak::tests::test_soak_engine_default ... ok
+test soak::tests::test_soak_engine_new ... ok
+test soak::tests::test_soak_engine_run_short ... ok
+test soak::tests::test_soak_result_failed ... ok
+test soak::tests::test_soak_result_passed ... ok
+test tests::test_config_custom ... ok
+test tests::test_config_default ... ok
+test tests::test_harness_default ... ok
+test tests::test_harness_new ... ok
+test tests::test_harness_run_all ... ok
+test tests::test_result_is_passed ... ok
+
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\chaos_tests.rs (target\debug\deps\chaos_tests-dcc5b5dd2af4dd0e.exe)
+
+running 5 tests
+test test_chaos_deterministic_seed ... ok
+test test_chaos_from_test_config ... ok
+test test_chaos_low_probability_passes ... ok
+test test_chaos_higher_probability_still_passes ... ok
+test test_chaos_injection_count_tracked ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\dupe_tests.rs (target\debug\deps\dupe_tests-d8c31dfc482159e5.exe)
+
+running 5 tests
+test test_dupe_operations_count ... ok
+test test_dupe_low_concurrency_passes ... ok
+test test_dupe_deterministic_seed ... ok
+test test_dupe_higher_concurrency_passes ... ok
+test test_dupe_no_duplicates_under_load ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\soak_tests.rs (target\debug\deps\soak_tests-bdc1502bdd37d828.exe)
+
+running 4 tests
+test test_soak_consistency_checks ... ok
+test test_soak_from_test_config ... ok
+test test_soak_memory_no_leaks ... ok
+test test_soak_short_duration_passes ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\rathena_tools-e716e9a85b4a82ec.exe)
+
+running 1 test
+test tests::target_packetver_is_20260219 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\adduser\main.rs (target\debug\deps\adduser-42b72dfa80336377.exe)
+
+running 9 tests
+test tests::test_run_create_account ... ok
+test tests::test_run_dry_run ... ok
+test tests::test_run_duplicate_account ... ok
+test tests::test_validate_email_invalid ... ok
+test tests::test_validate_password_valid ... ok
+test tests::test_validate_email_valid ... ok
+test tests::test_validate_password_invalid ... ok
+test tests::test_validate_username_invalid ... ok
+test tests::test_validate_username_valid ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\csv2yaml\main.rs (target\debug\deps\csv2yaml-18a504a713641378.exe)
+
+running 4 tests
+test tests::test_csv2yaml_without_header ... ok
+test tests::test_csv2yaml_with_header ... ok
+test tests::test_custom_delimiter ... ok
+test tests::test_serde_yaml_serialization ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\map_server_generator\main.rs (target\debug\deps\map_server_generator-d276aa99201ad12c.exe)
+
+running 6 tests
+test tests::test_generate_map_config ... ok
+test tests::test_generate_char_config ... ok
+test tests::test_generate_login_config ... ok
+test tests::test_bind_ip_custom ... ok
+test tests::test_generate_login_only ... ok
+test tests::test_generate_all ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src\mapcache\main.rs (target\debug\deps\mapcache-c48578ce9b4b358e.exe)
+
+running 7 tests
+test tests::test_cell_flags_default ... ok
+test tests::test_cell_flags_set ... ok
+test tests::test_parse_cell_flags ... ok
+test tests::test_hashmap_dedup ... ok
+test tests::test_parse_map_cache_header ... ok
+test tests::test_parse_invalid_magic ... ok
+test tests::test_parse_too_small ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\yaml2sql\main.rs (target\debug\deps\yaml2sql-79e29493ac8dabae.exe)
+
+running 4 tests
+test tests::test_count_sql_statements ... ok
+test tests::test_generate_sql_single_entry ... ok
+test tests::test_sql_escape_string ... ok
+test tests::test_sql_escape_value ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\rathena_web-0af2b75a7e24480e.exe)
+
+running 6 tests
+test server::tests::test_validate_gif_accepts_valid ... ok
+test tests::test_web_server_config_default ... ok
+test tests::test_web_server_creation ... ok
+test server::tests::test_validate_bemblem_rejects_non_bmp ... ok
+test tests::test_web_server_config_serialization ... ok
+test server::tests::test_validate_bemblem_rejects_too_large ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\main.rs (target\debug\deps\rathena_web-eeeb2b4dd3df9541.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\integration_test.rs (target\debug\deps\integration_test-338bdec642292070.exe)
+
+running 1 test
+test web_integration_round_trip ... FAILED
+
+failures:
+
+---- web_integration_round_trip stdout ----
+
+thread 'web_integration_round_trip' (5288) panicked at crates\rathena-web\tests\integration_test.rs:224:10:
+build pool: PoolCreation("Failed to create pool: encountered unexpected or invalid data: unknown authentication plugin: auth_gssapi_client (sqlx_mysql::protocol::auth:36)")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    web_integration_round_trip
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p rathena-web --test integration_test`

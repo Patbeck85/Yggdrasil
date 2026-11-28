@@ -261,7 +261,7 @@ async fn web_integration_round_trip() {
     let (status, body) = http_request(addr, "GET", "/readyz", Vec::new(), "text/plain").await;
     assert_eq!(status, 200, "readyz status: {body}");
     let v: Value = serde_json::from_str(&body).expect("readyz json");
-    assert_eq!(v["status"], "ok");
+    assert_eq!(v["status"], "ready");
 
     // 3. /metrics
     let (status, _body) = http_request(addr, "GET", "/metrics", Vec::new(), "text/plain").await;

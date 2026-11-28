@@ -1,0 +1,111 @@
+[ENV] .env geladen: DATABASE_URL=mysql://root:EllaSophie21@127.0.0.1:3306/rathena
+
+=== YGGDRASIL QUALITY GATES ===
+Project: C:\Hermes\Yggdrasil
+
+[GATE 0] Pruefe MariaDB Port 3306 auf 127.0.0.1...
+[GATE 0] PASSED - MariaDB Port 3306 erreichbar
+
+[GATE 1A] Scanning ALL crates/**.rs for #[ignore] (tests included)...
+[GATE 1A] PASSED - No #[ignore] anywhere under crates/
+
+[GATE 1B] Scanning for forbidden patterns in crates/*/src/ (rekursiv)...
+
+[GATE 1B] FAILED - Forbidden patterns found:
+
+File                                                       Line Pattern      Context                                   
+----                                                       ---- -------      -------                                   
+crates\rathena-char\src\character.rs                          4 #!?\[allow\( #![allow(                                 
+crates\rathena-char\src\handlers.rs                           4 #!?\[allow\( #![allow(                                 
+crates\rathena-char\src\handlers.rs                          39 #!?\[allow\( #[allow(dead_code)]                       
+crates\rathena-char\src\lib.rs                               18 #!?\[allow\( #![allow(                                 
+crates\rathena-char\src\server.rs                            68 #!?\[allow\( #[allow(dead_code)]                       
+crates\rathena-char\src\server.rs                           870 #!?\[allow\( #[allow(clippy::expect_used)]             
+crates\rathena-char\src\server.rs                           882 .expect(     .expect("Timeout: Verbindung zum Login-...
+crates\rathena-char\src\server.rs                           883 .expect(     .expect("Verbindung zum Login-Server fe...
+crates\rathena-char\src\server.rs                           895 .expect(     let mut mac = HmacSha256::new_from_slic...
+crates\rathena-char\src\server.rs                           909 .expect(     .expect("Timeout: Inter-Server Auth sen...
+crates\rathena-char\src\server.rs                           910 .expect(     .expect("Inter-Server Auth senden fehlg...
+crates\rathena-char\src\server.rs                           915 .expect(     .expect("Timeout: Inter-Server-Ack lesen")
+crates\rathena-char\src\server.rs                           916 .expect(     .expect("Inter-Server-Ack lesen fehlges...
+crates\rathena-char\src\services\mod.rs                      11 #!?\[allow\( #![allow(                                 
+crates\rathena-char\src\services\quest_achievement_clan.rs   86 #!?\[allow\( #[allow(dead_code)]                       
+crates\rathena-char\src\services\quest_achievement_clan.rs   88 #!?\[allow\( #[allow(dead_code)]                       
+crates\rathena-common\src\config.rs                         342 #!?\[allow\( #[allow(clippy::cast_possible_truncation)]
+crates\rathena-common\src\rng.rs                             79 #!?\[allow\( #[allow(clippy::cast_possible_truncatio...
+crates\rathena-common\src\timer.rs                          161 #!?\[allow\( #[allow(clippy::cast_sign_loss, clippy:...
+crates\rathena-common\src\crypto\mod.rs                     231 #!?\[allow\( #[allow(deprecated)]                      
+crates\rathena-common\src\crypto\mod.rs                     268 #!?\[allow\( #[allow(deprecated)]                      
+crates\rathena-login\src\account_reg.rs                      60 #!?\[allow\( #[allow(clippy::type_complexity)]         
+crates\rathena-login\src\loginchrif.rs                      407 .expect(     Ok(vec![packet_data.expect("packet_data...
+crates\rathena-login\src\loginchrif.rs                      472 .expect(     .expect("operation failed")               
+crates\rathena-login\src\loginchrif.rs                      758 .expect(     .expect("operation failed")               
+crates\rathena-login\src\loginchrif.rs                     1015 .expect(     Ok(vec![packet_data.expect("packet_data...
+crates\rathena-login\src\loginchrif.rs                     1086 .expect(     .expect("operation failed")               
+crates\rathena-login\src\loginchrif.rs                     1144 .expect(     .expect("operation failed")               
+crates\rathena-login\src\loginchrif.rs                     1233 .expect(     acc_data.expect("acc_data should be pre...
+crates\rathena-login\src\loginchrif.rs                     1304 .expect(     let at_pos = email.find('@').expect("op...
+crates\rathena-login\src\loginchrif.rs                     1305 .expect(     let dot_pos = email.rfind('.').expect("...
+crates\rathena-login\src\loginclif.rs                       279 .expect(     .expect("operation failed")               
+crates\rathena-login\src\loginclif.rs                       404 .expect(     .expect("operation failed")               
+crates\rathena-login\src\loginclif.rs                       586 .expect(     .expect("operation failed")               
+crates\rathena-login\src\loginclif.rs                       620 .expect(     .expect("operation failed")               
+crates\rathena-login\src\loginclif.rs                       645 #!?\[allow\( #[allow(dead_code)]                       
+crates\rathena-login\src\server.rs                           51 #!?\[allow\( #[allow(dead_code)]                       
+crates\rathena-login\src\server.rs                          153 #!?\[allow\( #[allow(dead_code)]                       
+crates\rathena-login\src\server.rs                          155 #!?\[allow\( #[allow(dead_code)]                       
+crates\rathena-map\src\battle_formula.rs                    194 #!?\[allow\( #[allow(clippy::cast_possible_truncatio...
+crates\rathena-map\src\battle_formula.rs                    208 #!?\[allow\( #[allow(clippy::cast_possible_truncatio...
+crates\rathena-map\src\battle_formula.rs                    294 #!?\[allow\( #[allow(                                  
+crates\rathena-map\src\delayed_damage_queue.rs               71 #!?\[allow\( #[allow(clippy::arithmetic_side_effects)] 
+crates\rathena-map\src\delayed_damage_queue.rs              177 #!?\[allow\( #[allow(clippy::arithmetic_side_effects)] 
+crates\rathena-map\src\delayed_damage_queue.rs              209 #!?\[allow\( #[allow(clippy::cast_possible_truncation)]
+crates\rathena-map\src\delayed_damage_queue.rs              216 #!?\[allow\( #[allow(clippy::cast_possible_truncation)]
+crates\rathena-map\src\lib.rs                                20 #!?\[allow\( #![allow(clippy::too_many_arguments)]     
+crates\rathena-map\src\line_of_sight.rs                      62 #!?\[allow\( #[allow(                                  
+crates\rathena-map\src\mapflags.rs                           61 #!?\[allow\( #[allow(clippy::arithmetic_side_effects)] 
+crates\rathena-map\src\mapreg.rs                             99 #!?\[allow\( #[allow(clippy::too_many_arguments)]      
+crates\rathena-map\src\mapreg.rs                            157 #!?\[allow\( #[allow(clippy::too_many_arguments)]      
+crates\rathena-map\src\navigation.rs                        258 #!?\[allow\( #[allow(                                  
+crates\rathena-map\src\npc_loader.rs                        103 #!?\[allow\( #[allow(dead_code)]                       
+crates\rathena-map\src\pathfinding.rs                       194 #!?\[allow\( #[allow(clippy::arithmetic_side_effects)] 
+crates\rathena-map\src\player_entity.rs                     204 #!?\[allow\( #[allow(clippy::manual_checked_ops, cli...
+crates\rathena-map\src\player_entity.rs                     214 #!?\[allow\( #[allow(clippy::manual_checked_ops, cli...
+crates\rathena-map\src\spatial_grid.rs                       80 #!?\[allow\( #[allow(clippy::arithmetic_side_effects)] 
+crates\rathena-map\src\status_change_engine.rs              139 #!?\[allow\( #[allow(dead_code)]                       
+crates\rathena-map\src\unit_controller.rs                    78 #!?\[allow\( #[allow(clippy::arithmetic_side_effects)] 
+crates\rathena-map\src\skills\acolyte.rs                      2 #!?\[allow\( #![allow(unused_imports)]                 
+crates\rathena-map\src\skills\archer.rs                       2 #!?\[allow\( #![allow(unused_imports)]                 
+crates\rathena-map\src\skills\auto_factory.rs                12 #!?\[allow\( #![allow(                                 
+crates\rathena-map\src\skills\behavior.rs                     2 #!?\[allow\( #![allow(unused_imports)]                 
+crates\rathena-map\src\skills\fourth_jobs.rs                  5 #!?\[allow\( #[allow(unused_macros)]                   
+crates\rathena-map\src\skills\mage.rs                         2 #!?\[allow\( #![allow(unused_imports)]                 
+crates\rathena-map\src\skills\merchant.rs                     2 #!?\[allow\( #![allow(unused_imports)]                 
+crates\rathena-map\src\skills\novice.rs                       2 #!?\[allow\( #![allow(unused_imports)]                 
+crates\rathena-map\src\skills\registry.rs                     2 #!?\[allow\( #![allow(unused_imports)]                 
+crates\rathena-map\src\skills\special_skills.rs               6 #!?\[allow\( #[allow(unused_macros)]                   
+crates\rathena-map\src\skills\swordman.rs                     2 #!?\[allow\( #![allow(unused_imports)]                 
+crates\rathena-map\src\skills\thief.rs                        2 #!?\[allow\( #![allow(unused_imports)]                 
+crates\rathena-map\src\skills\third_jobs.rs                   7 #!?\[allow\( #[allow(unused_macros)]                   
+crates\rathena-map\src\skills\wizard.rs                      11 #!?\[allow\( #[allow(unused_imports)]                  
+crates\rathena-protocol\src\codec.rs                         15 #!?\[allow\( #![allow(                                 
+crates\rathena-protocol\src\inter_server.rs                   6 #!?\[allow\( #![allow(                                 
+crates\rathena-protocol\src\lengths.rs                       12 #!?\[allow\( #![allow(clippy::indexing_slicing, clip...
+crates\rathena-protocol\src\obfuscation.rs                   20 #!?\[allow\( #![allow(                                 
+crates\rathena-protocol\src\rate_limit.rs                    10 #!?\[allow\( #![allow(clippy::cast_possible_truncati...
+crates\rathena-tests\src\chaos.rs                             4 #!?\[allow\( #![allow(                                 
+crates\rathena-tests\src\dupe.rs                              4 #!?\[allow\( #![allow(                                 
+crates\rathena-tests\src\lib.rs                              82 #!?\[allow\( #[allow(clippy::vec_init_then_push)]      
+crates\rathena-tests\src\soak.rs                              4 #!?\[allow\( #![allow(                                 
+crates\rathena-tools\src\lib.rs                              20 #!?\[allow\( #[allow(dead_code)]                       
+crates\rathena-tools\src\lib.rs                              28 #!?\[allow\( #[allow(dead_code)]                       
+crates\rathena-tools\src\lib.rs                              36 #!?\[allow\( #[allow(dead_code)]                       
+crates\rathena-tools\src\lib.rs                              44 #!?\[allow\( #[allow(dead_code)]                       
+crates\rathena-tools\src\lib.rs                              51 #!?\[allow\( #[allow(dead_code)]                       
+crates\rathena-tools\src\csv2yaml\main.rs                     4 #!?\[allow\( #![allow(clippy::indexing_slicing)]       
+crates\rathena-web\src\server.rs                              7 #!?\[allow\( #![allow(clippy::result_large_err)]       
+crates\rathena-web\src\server.rs                            266 #!?\[allow\( #[allow(clippy::indexing_slicing)]        
+crates\rathena-web\src\server.rs                            327 #!?\[allow\( #[allow(clippy::arithmetic_side_effects)] 
+crates\rathena-web\src\server.rs                            889 #!?\[allow\( #[allow(dead_code)]                       
+
+

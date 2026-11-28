@@ -768,8 +768,8 @@ async fn test_full_stack_login_char_map_web_e2e() {
         .expect("readyz failed");
     assert_eq!(ready.status().as_u16(), 200);
     let ready_json: serde_json::Value = ready.json().await.expect("Invalid ready JSON");
-    assert_eq!(ready_json["status"], "ok");
-    assert_eq!(ready_json["database"], "ok");
+    assert_eq!(ready_json["status"], "ready");
+    assert_eq!(ready_json["database"], "ready");
     info!("Web readyz OK: {:?}", ready_json);
 
     // ── 10. DB PERSISTENCE CHECK ──

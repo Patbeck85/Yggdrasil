@@ -1,0 +1,20 @@
+{"timestamp":"2026-11-28T08:21:37.123256Z","level":"INFO","fields":{"message":"Starting rathena-map server (port 5121)..."},"target":"rathena_map"}
+{"timestamp":"2026-11-28T08:21:37.123798Z","level":"INFO","fields":{"message":"Configuration loaded from conf/map_athena.conf"},"target":"rathena_map"}
+{"timestamp":"2026-11-28T08:21:37.142028Z","level":"INFO","fields":{"message":"Database pool created"},"target":"rathena_map"}
+{"timestamp":"2026-11-28T08:21:37.142236Z","level":"INFO","fields":{"message":"Character repository initialized"},"target":"rathena_map"}
+{"timestamp":"2026-11-28T08:21:37.142345Z","level":"INFO","fields":{"message":"Loading YAML database from: db/skill_db.yml"},"target":"rathena_db::yaml_loader"}
+{"timestamp":"2026-11-28T08:21:37.142635Z","level":"INFO","fields":{"message":"Loaded 0 entries from 3 layers"},"target":"rathena_db::yaml_loader"}
+{"timestamp":"2026-11-28T08:21:37.143087Z","level":"INFO","fields":{"message":"SkillRegistry::from_skill_db: 115 Skills registriert"},"target":"rathena_map::skills::registry"}
+{"timestamp":"2026-11-28T08:21:37.143205Z","level":"INFO","fields":{"message":"Skill Registry geladen: 115 Skills"},"target":"rathena_map"}
+{"timestamp":"2026-11-28T08:21:37.143303Z","level":"INFO","fields":{"message":"Loading YAML database from: db"},"target":"rathena_db::yaml_loader"}
+{"timestamp":"2026-11-28T08:21:37.143858Z","level":"WARN","fields":{"message":"Mob-DB konnte nicht geladen werden (Serialization error: Invalid Body sequence entry: missing 'Id' field), verwende leere DB"},"target":"rathena_map"}
+{"timestamp":"2026-11-28T08:21:37.143992Z","level":"INFO","fields":{"message":"Mob-DB geladen: 0 Einträge"},"target":"rathena_map"}
+{"timestamp":"2026-11-28T08:21:37.144221Z","level":"INFO","fields":{"message":"NPC-Config geladen: conf/scripts_main.conf"},"target":"rathena_map"}
+{"timestamp":"2026-11-28T08:21:37.144333Z","level":"INFO","fields":{"message":"0 NPC-Scripts registriert"},"target":"rathena_map"}
+{"timestamp":"2026-11-28T08:21:37.144433Z","level":"INFO","fields":{"message":"WorldDirectory: registered map 1 (prontera.gat)"},"target":"rathena_map::world_directory"}
+{"timestamp":"2026-11-28T08:21:37.145394Z","level":"INFO","fields":{"message":"Map server listening on 127.0.0.1:5121"},"target":"rathena_map::server"}
+{"timestamp":"2026-11-28T08:21:37.145530Z","level":"INFO","fields":{"message":"WorldDirectory: registered map 1 (prontera.gat)"},"target":"rathena_map::world_directory"}
+{"timestamp":"2026-11-28T08:21:37.145636Z","level":"INFO","fields":{"message":"rathena-map server started: map=prontera.gat addr=127.0.0.1:5121"},"target":"rathena_map"}
+{"timestamp":"2026-11-28T08:21:37.145660Z","level":"INFO","fields":{"message":"Connecting to Char inter-server at 127.0.0.1:6122"},"target":"rathena_map::server"}
+{"timestamp":"2026-11-28T08:21:37.146630Z","level":"INFO","fields":{"message":"HTTP health endpoints on 127.0.0.1:5123"},"target":"rathena_map"}
+{"timestamp":"2026-11-28T08:21:47.164025Z","level":"ERROR","fields":{"message":"Inter-client task error: Inter-server error: Timeout reading ack: deadline has elapsed"},"target":"rathena_map::server"}

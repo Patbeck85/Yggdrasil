@@ -1,0 +1,343 @@
+    Checking sqlx-core v0.8.6
+    Checking rathena-script v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-script)
+    Checking axum v0.7.9
+    Checking sqlx-mysql v0.8.6
+    Checking sqlx v0.8.6
+    Checking rathena-db v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-db)
+    Checking rathena-map v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-map)
+    Checking rathena-tests v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-tests)
+error: empty line after doc comment
+  --> crates\rathena-tests\src\lib.rs:81:5
+   |
+81 | /     /// Run all test suites and return results.
+82 | |
+   | |_^
+83 |       pub fn run_all(&self) -> Vec<TestResult> {
+   |       -------------- the comment documents this function
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#empty_line_after_doc_comments
+note: the lint level is defined here
+  --> crates\rathena-tests\src\lib.rs:6:5
+   |
+ 6 |     clippy::all,
+   |     ^^^^^^^^^^^
+   = note: `#[deny(clippy::empty_line_after_doc_comments)]` implied by `#[deny(clippy::all)]`
+   = help: if the empty line is unintentional, remove it
+
+error: empty line after outer attribute
+   --> crates\rathena-tests\src\chaos.rs:231:1
+    |
+231 | / #[cfg(test)]
+232 | |
+    | |_^
+233 |   mod tests {
+    |   --------- the attribute applies to this module
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#empty_line_after_outer_attr
+note: the lint level is defined here
+   --> crates\rathena-tests\src\lib.rs:6:5
+    |
+  6 |     clippy::all,
+    |     ^^^^^^^^^^^
+    = note: `#[deny(clippy::empty_line_after_outer_attr)]` implied by `#[deny(clippy::all)]`
+    = help: if the empty line is unintentional, remove it
+
+error: empty line after outer attribute
+   --> crates\rathena-tests\src\dupe.rs:355:1
+    |
+355 | / #[cfg(test)]
+356 | |
+    | |_^
+357 |   mod tests {
+    |   --------- the attribute applies to this module
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#empty_line_after_outer_attr
+    = help: if the empty line is unintentional, remove it
+
+error: empty line after outer attribute
+   --> crates\rathena-tests\src\soak.rs:179:1
+    |
+179 | / #[cfg(test)]
+180 | |
+    | |_^
+181 |   mod tests {
+    |   --------- the attribute applies to this module
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#empty_line_after_outer_attr
+    = help: if the empty line is unintentional, remove it
+
+error: empty line after doc comment
+  --> crates\rathena-tests\src\lib.rs:81:5
+   |
+81 | /     /// Run all test suites and return results.
+82 | |
+   | |_^
+83 |       pub fn run_all(&self) -> Vec<TestResult> {
+   |       -------------- the comment documents this function
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#empty_line_after_doc_comments
+   = note: `#[deny(clippy::empty_line_after_doc_comments)]` implied by `#[deny(clippy::all)]`
+   = help: if the empty line is unintentional, remove it
+
+error: empty line after outer attribute
+   --> crates\rathena-tests\src\lib.rs:123:1
+    |
+123 | / #[cfg(test)]
+124 | |
+    | |_^
+125 |   mod tests {
+    |   --------- the attribute applies to this module
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#empty_line_after_outer_attr
+    = help: if the empty line is unintentional, remove it
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+  --> crates\rathena-tests\src\chaos.rs:98:17
+   |
+98 |                 injections += 1;
+   |                 ^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+note: the lint level is defined here
+  --> crates\rathena-tests\src\lib.rs:11:5
+   |
+11 |     clippy::arithmetic_side_effects,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-tests\src\chaos.rs:106:29
+    |
+106 | ...                   corruptions += 1;
+    |                       ^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-tests\src\chaos.rs:109:29
+    |
+109 | ...                   duplicates += 1;
+    |                       ^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: this `if` statement can be collapsed
+   --> crates\rathena-tests\src\chaos.rs:116:13
+    |
+116 | /             if i % 100 == 0 {
+117 | |                 if self.check_system_consistency().is_err() {
+118 | |                     corruptions += 1;
+119 | |                 }
+120 | |             }
+    | |_____________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#collapsible_if
+    = note: `#[deny(clippy::collapsible_if)]` implied by `#[deny(clippy::all)]`
+help: collapse nested if block
+    |
+116 ~             if i % 100 == 0
+117 ~                 && self.check_system_consistency().is_err() {
+118 |                     corruptions += 1;
+119 ~                 }
+    |
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-tests\src\chaos.rs:118:21
+    |
+118 |                     corruptions += 1;
+    |                     ^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-tests\src\chaos.rs:126:33
+    |
+126 |                     iterations: i + 1,
+    |                                 ^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-tests\src\dupe.rs:141:38
+    |
+141 |             from_inv.insert(item_id, current - quantity);
+    |                                      ^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-tests\src\dupe.rs:146:9
+    |
+146 |         *to_inv.entry(item_id).or_insert(0) += quantity;
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-tests\src\dupe.rs:158:9
+    |
+158 |         *inv.entry(item_id).or_insert(0) += quantity;
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-tests\src\dupe.rs:160:9
+    |
+160 |         *db.items.entry(item_id).or_insert(0) += quantity;
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-tests\src\dupe.rs:161:9
+    |
+161 |         *created += quantity;
+    |         ^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-tests\src\dupe.rs:186:33
+    |
+186 |             inv.insert(item_id, current - quantity);
+    |                                 ^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-tests\src\dupe.rs:191:38
+    |
+191 |             db.items.insert(item_id, db_count - quantity);
+    |                                      ^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-tests\src\dupe.rs:194:9
+    |
+194 |         *destroyed += quantity;
+    |         ^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-tests\src\dupe.rs:279:17
+    |
+279 |                 operations += 1;
+    |                 ^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-tests\src\dupe.rs:282:25
+    |
+282 |                         duplicates += 1;
+    |                         ^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-tests\src\dupe.rs:284:25
+    |
+284 |                         inconsistencies += 1;
+    |                         ^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-tests\src\dupe.rs:302:17
+    |
+302 |                 inconsistencies += 1;
+    |                 ^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+  --> crates\rathena-tests\src\soak.rs:78:32
+   |
+78 |         let total_iterations = self.config.duration_minutes * 60; // 60 checks per simulated minute
+   |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+  --> crates\rathena-tests\src\soak.rs:81:13
+   |
+81 |             iterations += 1;
+   |             ^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: manual implementation of `.is_multiple_of()`
+  --> crates\rathena-tests\src\soak.rs:84:16
+   |
+84 |             if iterations % self.config.check_interval == 0 {
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace with: `iterations.is_multiple_of(self.config.check_interval)`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#manual_is_multiple_of
+   = note: `#[deny(clippy::manual_is_multiple_of)]` implied by `#[deny(clippy::all)]`
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+  --> crates\rathena-tests\src\soak.rs:84:16
+   |
+84 |             if iterations % self.config.check_interval == 0 {
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+  --> crates\rathena-tests\src\soak.rs:88:25
+   |
+88 |                         consistency_violations += 1;
+   |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-tests\src\soak.rs:106:17
+    |
+106 |                 memory_leaks += leaked;
+    |                 ^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: calls to `push` immediately after creation
+  --> crates\rathena-tests\src\lib.rs:84:9
+   |
+84 | /         let mut results = Vec::new();
+85 | |
+86 | |         // Run soak tests
+87 | |         results.push(self.run_soak());
+...  |
+93 | |         results.push(self.run_dupe());
+   | |______________________________________^ help: consider using the `vec![]` macro: `let results = vec![..];`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#vec_init_then_push
+   = note: `#[deny(clippy::vec_init_then_push)]` implied by `#[deny(clippy::all)]`
+
+error: could not compile `rathena-tests` (lib) due to 26 previous errors
+warning: build failed, waiting for other jobs to finish...
+error: used `unwrap()` on a `Result` value
+   --> crates\rathena-tests\src\dupe.rs:399:9
+    |
+399 |         state.destroy_item(1, 1001, 5).await.unwrap();
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: if this value is an `Err`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unwrap_used
+note: the lint level is defined here
+   --> crates\rathena-tests\src\lib.rs:7:5
+    |
+  7 |     clippy::unwrap_used,
+    |     ^^^^^^^^^^^^^^^^^^^
+
+error: used `unwrap()` on a `Result` value
+   --> crates\rathena-tests\src\dupe.rs:412:9
+    |
+412 |         state.transfer_item(1, 2, 1001, 5).await.unwrap();
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: if this value is an `Err`, it will panic
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unwrap_used
+
+error: could not compile `rathena-tests` (lib test) due to 32 previous errors

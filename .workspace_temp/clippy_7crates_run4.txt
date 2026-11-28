@@ -1,0 +1,14 @@
+    Checking rathena-common v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-common)
+    Checking sqlx v0.8.6
+error: unused import: `Array`
+   --> crates\rathena-common\src\crypto\mod.rs:190:18
+    |
+190 |         cipher::{Array, BlockCipherDecrypt, BlockCipherEncrypt, KeyInit},
+    |                  ^^^^^
+    |
+    = note: `-D unused-imports` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(unused_imports)]`
+
+error: could not compile `rathena-common` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `rathena-common` (lib test) due to 1 previous error

@@ -1,0 +1,6 @@
+    Updating crates.io index
+error: no matching package named `num_traits` found
+location searched: crates.io index
+required by package `rathena-map v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-map)`
+help: packages with similar names: num-traits
+

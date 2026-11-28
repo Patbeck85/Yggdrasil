@@ -12,7 +12,7 @@ enterprise_policy:
   require_dual_parity_oracle: true
   require_sqlx_offline_sync: true
 
-current_active_wp: "REM-6"
+current_active_wp: "COMPLETED"
 
 remediation_plan:
   - id: "REM-1"
@@ -46,8 +46,9 @@ remediation_plan:
   - id: "REM-6"
     phase: 12
     title: "Skills (WP-8.6)"
-    status: "todo"
+    status: "done"
     blocked_reason: null
+    commit_sha: "f25859d"
 
 
 work_packages:

@@ -1,0 +1,2 @@
+    Checking rathena-char v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-char)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 3.22s

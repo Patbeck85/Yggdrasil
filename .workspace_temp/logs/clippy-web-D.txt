@@ -1,0 +1,16 @@
+    Checking rathena-common v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-common)
+    Checking rathena-db v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-db)
+    Checking rathena-web v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-web)
+error[E0308]: mismatched types
+   --> crates\rathena-web\src\server.rs:535:29
+    |
+535 |         .unwrap_or_else(|_| json_error(StatusCode::INTERNAL_SERVER_ERROR, "build response")))
+    |                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Response<Body>`, found `WebResponseErr`
+    |
+    = note: expected struct `http::Response<axum::body::Body>`
+               found struct `server::WebResponseErr`
+
+For more information about this error, try `rustc --explain E0308`.
+error: could not compile `rathena-web` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `rathena-web` (lib test) due to 1 previous error

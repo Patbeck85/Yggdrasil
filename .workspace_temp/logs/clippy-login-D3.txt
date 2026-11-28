@@ -1,0 +1,13 @@
+    Checking rathena-login v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-login)
+error: unused imports: `C2sPacketLengthRegistry` and `S2cPacketLengthRegistry`
+  --> crates\rathena-login\src\loginclif.rs:12:55
+   |
+12 | use rathena_protocol::{obfuscation::SRPacketR2Engine, C2sPacketLengthRegistry, S2cPacketLengthRegistry};
+   |                                                       ^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `-D unused-imports` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[allow(unused_imports)]`
+
+error: could not compile `rathena-login` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `rathena-login` (lib test) due to 1 previous error

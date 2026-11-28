@@ -1,0 +1,52 @@
+    Checking rathena-login v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-login)
+error: function call inside of `expect`
+  --> crates\rathena-login\tests\integration_test.rs:57:10
+   |
+57 |         .expect(&format!("Verbindung zu {addr} fehlgeschlagen"));
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try: `unwrap_or_else(|_| panic!("Verbindung zu {addr} fehlgeschlagen"))`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#expect_fun_call
+   = note: `-D clippy::expect-fun-call` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[allow(clippy::expect_fun_call)]`
+
+error: function call inside of `expect`
+  --> crates\rathena-login\tests\integration_test.rs:56:10
+   |
+56 |         .expect(&format!("Timeout: Verbindung zu {addr} fehlgeschlagen"))
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try: `unwrap_or_else(|_| panic!("Timeout: Verbindung zu {addr} fehlgeschlagen"))`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#expect_fun_call
+
+error: function call inside of `expect`
+  --> crates\rathena-login\tests\integration_test.rs:87:10
+   |
+87 |         .expect(&format!("read_exact({len}) fehlgeschlagen"));
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try: `unwrap_or_else(|_| panic!("read_exact({len}) fehlgeschlagen"))`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#expect_fun_call
+
+error: function call inside of `expect`
+  --> crates\rathena-login\tests\integration_test.rs:86:10
+   |
+86 |         .expect(&format!("Timeout: read_exact({len}) fehlgeschlagen"))
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try: `unwrap_or_else(|_| panic!("Timeout: read_exact({len}) fehlgeschlagen"))`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#expect_fun_call
+
+error: function call inside of `expect`
+   --> crates\rathena-login\tests\integration_test.rs:120:10
+    |
+120 |         .expect(&format!("Verbindung zu {addr} fehlgeschlagen"));
+    |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try: `unwrap_or_else(|_| panic!("Verbindung zu {addr} fehlgeschlagen"))`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#expect_fun_call
+
+error: function call inside of `expect`
+   --> crates\rathena-login\tests\integration_test.rs:119:10
+    |
+119 |         .expect(&format!("Timeout: Verbindung zu {addr} fehlgeschlagen"))
+    |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try: `unwrap_or_else(|_| panic!("Timeout: Verbindung zu {addr} fehlgeschlagen"))`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#expect_fun_call
+
+error: could not compile `rathena-login` (test "integration_test") due to 6 previous errors
