@@ -161,11 +161,12 @@ if (-not $allHealthy) {
 }
 
 Write-Host ""
-Write-Host "=== ALLE 4 SERVER LAEUFTEN UND HEALTHY ===" -ForegroundColor Green
+Write-Host "=== ALLE 4 SERVER + ADMIN PANEL LAUFEN UND HEALTHY ===" -ForegroundColor Green
 Write-Host "Login:  http://127.0.0.1:6902  (Health: /healthz, Ready: /readyz)"
 Write-Host "Char:   http://127.0.0.1:6123  (Health: /healthz, Ready: /readyz)"
 Write-Host "Web:    http://127.0.0.1:8888  (Health: /healthz, Ready: /readyz)"
 Write-Host "Map:    http://127.0.0.1:5123  (Health: /healthz, Ready: /readyz)"
+Write-Host "Admin:  http://127.0.0.1:8890  (GM-99 Control Panel, GET / -> UI)"
 
 if ($NoWait) {
     Write-Host ""

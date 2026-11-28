@@ -1,10 +1,13 @@
-//! rAthena web service (port 8888) - entry point.
+//! rAthena web service (port 8888) + Admin Panel (port 8890) - entry point.
 //! Connects ResilientPool (MariaDB Port 3306 from .env), loads conf/web_athena.conf
-//! (without passwords) and starts the Axum HTTP server.
+//! (without passwords) and starts both Axum HTTP servers.
 
 use rathena_common::config::ConfigLoader;
 use rathena_db::pool::PoolBuilder;
-use rathena_web::{start_web_server, CancellationToken, WebServerConfig, WebState};
+use rathena_web::{
+    admin_server::start_admin_server, start_web_server, AdminSessionStore, AppState, CancellationToken,
+    WebServerConfig, WebState,
+};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::signal::ctrl_c;
@@ -14,19 +17,28 @@ use tracing::info;
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let _ = dotenvy::dotenv();
     tracing_subscriber::fmt::init();
-    tracing::info!("rathena-web starting (port 8888)");
+    tracing::info!("rathena-web starting (web: 8888, admin: 8890)");
 
     // 1. Database pool from .env (DATABASE_URL -> MariaDB Port 3306).
     let database_url =
         std::env::var("DATABASE_URL").unwrap_or_else(|_| "mysql://root:@127.0.0.1:3306/rathena".to_string());
-    let pool = PoolBuilder::new().database_url(database_url).build().await?;
+    let pool = PoolBuilder::new().database_url(database_url.clone()).build().await?;
 
     // 2. Load conf/web_athena.conf (no passwords in the repo).
     let mut loader = ConfigLoader::new("conf");
     loader.load_file(std::path::Path::new("conf/web_athena.conf"))?;
+
+    // Admin port from conf (default 8890, separated from client port 8888).
+    let admin_port = loader
+        .get_int("admin_bind_port")
+        .and_then(|v| u16::try_from(v).ok())
+        .unwrap_or(8890);
+
     let config = WebServerConfig {
         bind_addr: SocketAddr::from(([0, 0, 0, 0], 8888)),
         port: 8888,
+        admin_bind_addr: SocketAddr::from(([127, 0, 0, 1], admin_port)),
+        admin_port,
         max_emblem_size: loader
             .get_int("max_emblem_size")
             .and_then(|v| usize::try_from(v).ok())
@@ -47,15 +59,41 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         require_auth: loader.get_bool("require_auth").unwrap_or(true),
     };
 
-    let state = Arc::new(WebState { pool, config });
-    let addr = SocketAddr::from(([0, 0, 0, 0], 8888));
+    // 3. Web state for client-facing server (port 8888).
+    let web_state = Arc::new(WebState {
+        pool: pool.clone(),
+        config: config.clone(),
+    });
+
+    // 4. Admin state for GM-99 control panel (port 8890).
+    //    Session store is fully separate from login.web_auth_token.
+    let session_store = Arc::new(AdminSessionStore::new());
+    let app_state = Arc::new(AppState {
+        pool,
+        config,
+        session_store,
+    });
+
+    // 5. Shared shutdown token for both servers.
     let shutdown = CancellationToken::new();
 
-    let _local_addr = start_web_server(state, addr, shutdown.clone()).await?;
+    // 6. Start client-facing web server on 0.0.0.0:8888.
+    let _web_addr = start_web_server(web_state, SocketAddr::from(([0, 0, 0, 0], 8888)), shutdown.clone()).await?;
 
-    info!("rathena-web server started on {}", addr);
+    // 7. Start admin panel server on 127.0.0.1:8890 (localhost only).
+    let _admin_addr = start_admin_server(
+        app_state,
+        SocketAddr::from(([127, 0, 0, 1], admin_port)),
+        shutdown.clone(),
+    )
+    .await?;
 
-    // Wait for shutdown signal (Ctrl+C)
+    info!(
+        "rathena-web started: web on 0.0.0.0:8888, admin panel on 127.0.0.1:{}",
+        admin_port
+    );
+
+    // Wait for shutdown signal (Ctrl+C).
     let shutdown_clone = shutdown.clone();
     let shutdown_wait = async move {
         if ctrl_c().await.is_ok() {
@@ -64,12 +102,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         }
     };
 
-    // Block until shutdown is triggered
+    // Block until shutdown is triggered.
     tokio::select! {
         _ = shutdown_wait => {},
         _ = shutdown.cancelled() => {},
     }
 
-    info!("rathena-web server stopped gracefully.");
+    info!("rathena-web stopped gracefully.");
     Ok(())
 }

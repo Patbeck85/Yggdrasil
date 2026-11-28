@@ -1,6 +1,7 @@
-//! rAthena Web Service (Port 8888)
+//! rAthena Web Service (Port 8888 + Admin Panel on Port 8890)
 //! Zero unsafe_code, strict clippy.
 //! Provides Axum-based HTTP server with token auth, rate limiting, and TLS.
+//! A second, separated Axum router serves the GM-99 admin control panel.
 
 #![forbid(unsafe_code)]
 #![deny(
@@ -16,13 +17,59 @@
     clippy::cast_possible_wrap,
     rust_2018_idioms
 )]
+#![cfg_attr(
+    test,
+    allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::indexing_slicing,
+        clippy::expect_fun_call
+    )
+)]
 
+pub mod admin_auth;
+pub mod admin_handlers;
+pub mod admin_server;
+pub mod admin_session;
 pub mod server;
 
+pub use admin_handlers::ServerModeConfig;
+pub use admin_session::AdminSessionStore;
 pub use server::{start_web_server, CancellationToken, WebState};
 
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::Json;
+use rathena_db::ResilientPool;
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
+use std::sync::Arc;
+
+/// Boxed HTTP response error shared between client and admin servers.
+pub struct AdminResponseErr(Box<Response>);
+
+impl IntoResponse for AdminResponseErr {
+    fn into_response(self) -> Response {
+        *self.0
+    }
+}
+
+/// JSON error response returning a boxed error.
+pub fn admin_error(status: StatusCode, message: impl Into<String>) -> AdminResponseErr {
+    let body = serde_json::json!({ "error": message.into(), "code": status.as_u16() });
+    AdminResponseErr(Box::new((status, Json(body)).into_response()))
+}
+
+/// Shared application state for the admin panel server.
+/// Completely separate from `login.web_auth_token` — admin sessions live
+/// only in the in-memory `AdminSessionStore`.
+#[derive(Debug, Clone)]
+pub struct AppState {
+    pub pool: ResilientPool,
+    pub config: WebServerConfig,
+    pub session_store: Arc<AdminSessionStore>,
+}
 
 /// Web server configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -31,6 +78,10 @@ pub struct WebServerConfig {
     pub bind_addr: SocketAddr,
     /// Web server port
     pub port: u16,
+    /// Admin panel bind address (default 127.0.0.1:8890)
+    pub admin_bind_addr: SocketAddr,
+    /// Admin panel port (default 8890, separated from client port 8888)
+    pub admin_port: u16,
     /// Max emblem size in bytes (RO default: 50000)
     pub max_emblem_size: usize,
     /// Emblem transparency limit (100 = check disabled)
@@ -50,6 +101,8 @@ impl Default for WebServerConfig {
         Self {
             bind_addr: SocketAddr::from(([0, 0, 0, 0], 8888)),
             port: 8888,
+            admin_bind_addr: SocketAddr::from(([127, 0, 0, 1], 8890)),
+            admin_port: 8890,
             max_emblem_size: 50_000,
             emblem_transparency_limit: 100,
             allow_gifs: true,

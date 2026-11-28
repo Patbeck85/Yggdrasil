@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Yggdrasil Admin Control Panel</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #0f172a; color: #e2e8f0; line-height: 1.6; }
+  a { color: #38bdf8; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .container { max-width: 1400px; margin: 0 auto; padding: 24px; }
+  header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 24px; border-bottom: 1px solid #334155; margin-bottom: 24px; }
+  header h1 { font-size: 1.5rem; font-weight: 700; color: #38bdf8; display: flex; align-items: center; gap: 12px; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: 700; background: #1e293b; color: #94a3b8; border: 1px solid #334155; }
+  .badge.online { background: #064e3b; color: #4ade80; border-color: #10b981; }
+  .badge.offline { background: #450a0a; color: #fca5a5; border-color: #ef4444; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; }
+  .card { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 20px; }
+  .card h2 { font-size: 1rem; margin-bottom: 16px; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; }
+  .status-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #334155; }
+  .status-row:last-child { border-bottom: none; }
+  .server-name { font-weight: 600; color: #cbd5e1; }
+  .server-port { font-family: monospace; font-size: 0.875rem; color: #64748b; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border: none; border-radius: 6px; font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: all 0.2s; white-space: nowrap; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-primary { background: #38bdf8; color: #0f172a; }
+  .btn-primary:hover:not(:disabled) { background: #7dd3fc; }
+  .btn-danger { background: #ef4444; color: #ffffff; }
+  .btn-danger:hover:not(:disabled) { background: #f87171; }
+  .btn-success { background: #22c55e; color: #ffffff; }
+  .btn-success:hover:not(:disabled) { background: #4ade80; }
+  .btn-outline { background: transparent; color: #38bdf8; border: 1px solid #38bdf8; }
+  .btn-outline:hover:not(:disabled) { background: rgba(56,189,248,0.1); }
+  .form-group { margin-bottom: 16px; }
+  .form-group label { display: block; margin-bottom: 6px; font-size: 0.875rem; color: #94a3b8; }
+  .form-control { width: 100%; padding: 10px; background: #0f172a; border: 1px solid #334155; border-radius: 6px; color: #e2e8f0; font-size: 0.9rem; }
+  .form-control:focus { outline: none; border-color: #38bdf8; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+  th, td { padding: 10px; text-align: left; border-bottom: 1px solid #334155; font-size: 0.875rem; }
+  th { background: #0f172a; color: #94a3b8; font-weight: 600; text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.05em; }
+  tr:hover { background: rgba(56,189,248,0.05); }
+  .map-toggle { display: flex; align-items: center; gap: 8px; }
+  .map-toggle input[type="checkbox"] { width: 18px; height: 18px; accent-color: #38bdf8; }
+  .mode-switch { display: flex; gap: 8px; margin-top: 12px; }
+  .mode-btn { flex: 1; padding: 10px; border: 1px solid #334155; background: #0f172a; color: #94a3b8; border-radius: 6px; cursor: pointer; font-weight: 600; }
+  .mode-btn.active { background: #38bdf8; color: #0f172a; border-color: #38bdf8; }
+  .mode-btn:hover { border-color: #38bdf8; }
+  .search-box { width: 100%; padding: 10px; background: #0f172a; border: 1px solid #334155; border-radius: 6px; color: #e2e8f0; font-size: 0.9rem; margin-bottom: 16px; }
+  .search-box:focus { outline: none; border-color: #38bdf8; }
+  .alert { padding: 12px 16px; border-radius: 6px; margin-bottom: 16px; font-size: 0.9rem; }
+  .alert.error { background: rgba(239,68,68,0.15); border: 1px solid #ef4444; color: #fca5a5; }
+  .alert.success { background: rgba(34,197,94,0.15); border: 1px solid #22c55e; color: #4ade80; }
+  .hidden { display: none !important; }
+  .login-card { max-width: 400px; margin: 60px auto; background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 32px; }
+  .login-card h2 { text-align: center; margin-bottom: 24px; color: #38bdf8; }
+  .footer { margin-top: 40px; padding-top: 24px; border-top: 1px solid #334155; font-size: 0.8rem; color: #64748b; text-align: center; }
+  .loading { color: #38bdf8; font-size: 0.875rem; }
+  .stats { display: flex; gap: 16px; margin-bottom: 20px; }
+  .stat { flex: 1; background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 16px; }
+  .stat-value { font-size: 1.5rem; font-weight: 700; color: #38bdf8; display: block; }
+  .stat-label { font-size: 0.75rem; color: #94a3b8; text-transform: uppercase; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="container">
+    <header>
+      <h1>🛡️ Yggdrasil Admin Panel</h1>
+      <div>
+        <span id="userBadge" class="badge">Nicht angemeldet</span>
+        <button id="btnLogout" class="btn btn-danger" style="display:none;">Logout</button>
+      </div>
+    </header>
+
+    <!-- Login View -->
+    <div id="loginView" class="login-card">
+      <h2>Admin-Login</h2>
+      <div id="loginAlert" class="alert error hidden"></div>
+      <div class="form-group">
+        <label>Benutzername (userid)</label>
+        <input type="text" id="loginUserid" class="form-control" placeholder="z. B. testgm">
+      </div>
+      <div class="form-group">
+        <label>Passwort</label>
+        <input type="password" id="loginPassword" class="form-control" placeholder="••••••••">
+      </div>
+      <button id="btnLogin" class="btn btn-primary" style="width:100%;">Anmelden</button>
+      <div class="footer">Nur Accounts mit group_id >= 99 haben Zugang.</div>
+    </div>
+
+    <!-- App View (hidden until logged in) -->
+    <div id="appView" class="hidden">
+      <div class="stats">
+        <div class="stat"><span class="stat-value" id="statMode">—</span><span class="stat-label">Server-Modus</span></div>
+        <div class="stat"><span class="stat-value" id="statMaps">—</span><span class="stat-label">Aktive Maps</span></div>
+        <div class="stat"><span class="stat-value" id="statMobs">—</span><span class="stat-label">Geladene Mobs</span></div>
+        <div class="stat"><span class="stat-value" id="statSkills">—</span><span class="stat-label">Geladene Skills</span></div>
+      </div>
+
+      <div class="grid">
+        <!-- Server Status -->
+        <div class="card" style="grid-column: span 2;">
+          <h2>🖥️ Live-Server-Status</h2>
+          <div id="serverStatus">Lade Status...</div>
+        </div>
+
+        <!-- Mode Switch -->
+        <div class="card">
+          <h2>⚙️ Server-Modus</h2>
+          <div class="mode-switch">
+            <button class="mode-btn active" id="btnModePreRE" onclick="setMode('PreRenewal')">Pre-RE</button>
+            <button class="mode-btn" id="btnModeRE" onclick="setMode('Renewal')">Renewal</button>
+          </div>
+          <p style="font-size:0.85rem; color:#94a3b8; margin-top:10px;">Umschalten steuert MobDb, SkillDb, Battle-Formeln und NPCs (Pre-RE <-> RE Layer).</p>
+        </div>
+
+        <!-- Map Manager -->
+        <div class="card" style="grid-column: span 2;">
+          <h2>🗺️ Map-Manager (~1.295 Karten)</h2>
+          <input type="text" id="mapSearch" class="search-box" placeholder="Map suchen (z. B. prontera, geffen)...">
+          <div id="mapList">Lade Karten...</div>
+        </div>
+
+        <!-- Mob Inspector -->
+        <div class="card" style="grid-column: span 2;">
+          <h2>👹 Mob-Inspektor</h2>
+          <input type="text" id="mobSearch" class="search-box" placeholder="Mob suchen (z. B. Poring)...">
+          <table id="mobTable">
+            <thead><tr><th>ID</th><th>Name</th><th>Level</th><th>HP</th><th>EXP</th></tr></thead>
+            <tbody id="mobBody">Lade Mobs...</tbody>
+          </table>
+        </div>
+
+        <!-- Save & Reload -->
+        <div class="card" style="grid-column: span 2;">
+          <h2>💾 Speichern &amp; Reload</h2>
+          <div id="saveAlert" class="alert hidden"></div>
+          <div style="display:flex; gap:12px;">
+            <button id="btnSave" class="btn btn-success">server_mode.yml speichern</button>
+            <button id="btnReload" class="btn btn-outline">Map-Server Reload</button>
+          </div>
+          <p style="font-size:0.85rem; color:#94a3b8; margin-top:12px;">Speichert den aktuellen Modus und die Map-Einstellungen atomar in conf/import/server_mode.yml. Der Map-Server muss anschließend neu gestartet werden.</p>
+        </div>
+      </div>
+
+      <div class="footer">Yggdrasil Admin Control Panel — Port 8890 (getrennt vom Client-Port 8888)</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ========== State ==========
+let isLoggedIn = false;
+let currentMode = 'PreRenewal';
+let allMaps = [];
+let allMobs = [];
+
+// ========== Helpers ==========
+function $id(el){ return document.getElementById(el); }
+function showAlert(id, text, type){
+  const el = $id(id);
+  el.textContent = text;
+  el.className = 'alert ' + (type === 'success' ? 'success' : 'error');
+  el.classList.remove('hidden');
+  setTimeout(() => el.classList.add('hidden'), 5000);
+}
+async function api(path, method = 'GET', body = null){
+  const headers = {};
+  const token = getCookie('admin_session');
+  if (token) headers['Authorization'] = 'Bearer ' + token;
+  const opts = { method, headers };
+  if (body) opts.body = JSON.stringify(body);
+  const res = await fetch(path, opts);
+  return { status: res.status, json: await res.json().catch(() => ({})), text: await res.text().catch(() => '') };
+}
+function getCookie(name){
+  const v = document.cookie.match('(?:^|; )' + name.replace(/([\.$?*|{}\(\)\[\]\\\/\+^])/g, '\\$1') + '=([^;]*)');
+  return v ? decodeURIComponent(v[1]) : null;
+}
+function setCookie(name, value, hours){
+  const d = new Date(Date.now() + hours * 3600 * 1000);
+  document.cookie = name + '=' + encodeURIComponent(value) + '; expires=' + d.toUTCString() + '; path=/; HttpOnly; SameSite=Strict';
+}
+function deleteCookie(name){
+  document.cookie = name + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/; HttpOnly; SameSite=Strict';
+}
+function renderServerStatus(servers){
+  const el = $id('serverStatus');
+  if (!servers || servers.length === 0){ el.innerHTML = '<div style="color:#fca5a5;">Keine Server-Daten</div>'; return; }
+  el.innerHTML = servers.map(s => `
+    <div class="status-row">
+      <div>
+        <div class="server-name">${s.name}</div>
+        <div class="server-port">${s.host}:${s.port}</div>
+      </div>
+      <span class="badge ${s.online ? 'online' : 'offline'}">${s.online ? 'ONLINE' : 'OFFLINE'}</span>
+    </div>
+  `).join('');
+}
+
+// ========== Auth ==========
+$id('btnLogin').addEventListener('click', async () => {
+  const userid = $id('loginUserid').value.trim();
+  const password = $id('loginPassword').value.trim();
+  if (!userid || !password){ showAlert('loginAlert', 'Bitte Benutzername und Passwort eingeben.', 'error'); return; }
+  const res = await api('/admin/login', 'POST', { userid, password });
+  if (res.status === 200){
+    // Token from Set-Cookie or response body
+    const setCookie = res.headers ? null : null; // fetch headers not easily accessible here; rely on body
+    if (res.json.token){ setCookie('admin_session', res.json.token, 8); }
+    isLoggedIn = true;
+    $id('loginView').classList.add('hidden');
+    $id('appView').classList.remove('hidden');
+    $id('userBadge').textContent = 'Angemeldet als ' + userid;
+    $id('userBadge').className = 'badge online';
+    $id('btnLogout').style.display = 'inline-flex';
+    loadDashboard();
+    loadMaps();
+    loadMobs();
+  } else {
+    showAlert('loginAlert', res.json.error || 'Login fehlgeschlagen.', 'error');
+  }
+});
+
+$id('btnLogout').addEventListener('click', async () => {
+  await api('/admin/logout', 'POST');
+  deleteCookie('admin_session');
+  isLoggedIn = false;
+  $id('loginView').classList.remove('hidden');
+  $id('appView').classList.add('hidden');
+  $id('userBadge').textContent = 'Nicht angemeldet';
+  $id('userBadge').className = 'badge';
+  $id('btnLogout').style.display = 'none';
+});
+
+// ========== Dashboard ==========
+async function loadDashboard(){
+  const res = await api('/admin/dashboard');
+  if (res.status === 200){
+    const d = res.json;
+    currentMode = d.mode || 'PreRenewal';
+    $id('statMode').textContent = d.mode || '—';
+    $id('statMaps').textContent = d.map_count || '—';
+    $id('statMobs').textContent = d.mob_count || '—';
+    $id('statSkills').textContent = d.skill_count || '—';
+    // Update mode buttons
+    const isPre = currentMode === 'PreRenewal';
+    $id('btnModePreRE').className = 'mode-btn ' + (isPre ? 'active' : '');
+    $id('btnModeRE').className = 'mode-btn ' + (!isPre ? 'active' : '');
+    renderServerStatus(d.servers || []);
+  } else {
+    $id('serverStatus').innerHTML = '<div style="color:#fca5a5;">Dashboard nicht verfügbar (401/403)</div>';
+  }
+}
+
+// ========== Mode Switch ==========
+async function setMode(mode){
+  const res = await api('/admin/mode', 'POST', { mode });
+  if (res.status === 200){
+    currentMode = mode;
+    $id('statMode').textContent = mode;
+    const isPre = mode === 'PreRenewal';
+    $id('btnModePreRE').className = 'mode-btn ' + (isPre ? 'active' : '');
+    $id('btnModeRE').className = 'mode-btn ' + (!isPre ? 'active' : '');
+    showAlert('saveAlert', 'Modus auf ' + mode + ' umgestellt. Klicke "Speichern" um zu persistieren.', 'success');
+  } else {
+    showAlert('saveAlert', 'Modus-Wechsel fehlgeschlagen: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+// ========== Maps ==========
+async function loadMaps(){
+  const res = await api('/admin/maps');
+  if (res.status === 200){
+    allMaps = res.json.maps || [];
+    renderMaps();
+  } else {
+    $id('mapList').innerHTML = '<div style="color:#fca5a5;">Karten nicht verfügbar</div>';
+  }
+}
+function renderMaps(){
+  const q = $id('mapSearch').value.toLowerCase();
+  const el = $id('mapList');
+  const filtered = allMaps.filter(m => m.name.toLowerCase().includes(q));
+  if (filtered.length === 0){
+    el.innerHTML = '<div style="color:#94a3b8;">Keine Karten gefunden.</div>';
+    return;
+  }
+  el.innerHTML = '<table><thead><tr><th>Map-Name</th><th>Status</th><th>Aktion</th></tr></thead><tbody>' +
+    filtered.map(m => `
+      <tr>
+        <td><code>${m.name}</code></td>
+        <td><span class="badge ${m.enabled ? 'online' : 'offline'}">${m.enabled ? 'Aktiv' : 'Inaktiv'}</span></td>
+        <td><label class="map-toggle"><input type="checkbox" ${m.enabled ? 'checked' : ''} onchange="toggleMap('${m.name}', this.checked)"> ${m.enabled ? 'Aktivieren' : 'Deaktivieren'}</label></td>
+      </tr>
+    `).join('') + '</tbody></table>';
+}
+$id('mapSearch').addEventListener('input', renderMaps);
+async function toggleMap(mapname, enabled){
+  const res = await api('/admin/maps/' + encodeURIComponent(mapname) + '/toggle', 'POST', { enabled });
+  if (res.status === 200){
+    showAlert('saveAlert', 'Map ' + mapname + ' ' + (enabled ? 'aktiviert' : 'deaktiviert') + '. Klicke "Speichern".', 'success');
+  } else {
+    showAlert('saveAlert', 'Map-Toggle fehlgeschlagen: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+// ========== Mobs ==========
+async function loadMobs(){
+  const res = await api('/admin/mobs');
+  if (res.status === 200){
+    allMobs = res.json.mobs || [];
+    renderMobs();
+  } else {
+    $id('mobBody').innerHTML = '<tr><td colspan="5" style="color:#fca5a5;">Mobs nicht verfügbar</td></tr>';
+  }
+}
+function renderMobs(){
+  const q = $id('mobSearch').value.toLowerCase();
+  const el = $id('mobBody');
+  const filtered = allMobs.filter(m => (m.name || '').toLowerCase().includes(q));
+  el.innerHTML = filtered.map(m => `
+    <tr>
+      <td>${m.id}</td>
+      <td>${m.name}</td>
+      <td>${m.level}</td>
+      <td>${m.hp}</td>
+      <td>${m.exp}</td>
+    </tr>
+  `).join('');
+}
+$id('mobSearch').addEventListener('input', renderMobs);
+
+// ========== Save & Reload ==========
+$id('btnSave').addEventListener('click', async () => {
+  const res = await api('/admin/save', 'POST');
+  if (res.status === 200){
+    showAlert('saveAlert', 'server_mode.yml atomar gespeichert.', 'success');
+  } else {
+    showAlert('saveAlert', 'Speichern fehlgeschlagen: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+});
+
+$id('btnReload').addEventListener('click', async () => {
+  const res = await api('/admin/reload', 'POST');
+  if (res.status === 200){
+    showAlert('saveAlert', 'Reload-Trigger gesendet. Map-Server startet neu mit neuem Modus.', 'success');
+    setTimeout(loadDashboard, 2000);
+  } else {
+    showAlert('saveAlert', 'Reload fehlgeschlagen: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+});
+
+// ========== Init ==========
+if (getCookie('admin_session')){
+  // Try to validate existing session by loading dashboard
+  isLoggedIn = true;
+  $id('loginView').classList.add('hidden');
+  $id('appView').classList.remove('hidden');
+  $id('userBadge').textContent = 'Sitzung aktiv';
+  $id('userBadge').className = 'badge online';
+  $id('btnLogout').style.display = 'inline-flex';
+  loadDashboard();
+  loadMaps();
+  loadMobs();
+}
+</script>
+</body>
+</html>
