@@ -13,6 +13,7 @@ use crate::{
     world_directory::{MapConfig, WorldDirectory},
     MapScriptHost,
 };
+use rathena_common::server_mode::ServerMode;
 use rathena_common::{EntityId, GridCoord, MapId};
 use rathena_protocol::codec::PacketEncoder;
 use rathena_script::{
@@ -116,6 +117,7 @@ pub struct NpcLoader {
     monsters: Mutex<Vec<MonsterEntry>>,
     mapflags: Mutex<Vec<MapflagEntry>>,
     npc_scripts: Mutex<HashMap<u32, rathena_script::ast::Script>>,
+    server_mode: ServerMode,
 }
 
 #[derive(Clone)]
@@ -129,6 +131,8 @@ pub struct NpcLoaderParams {
     pub instance_manager: Arc<InstanceManager>,
     pub quest_controller: Arc<QuestController>,
     pub encoder: Arc<PacketEncoder>,
+    /// Server-Modus: steuert, ob Pre-RE- oder RE-NPC-Scripts bevorzugt werden.
+    pub server_mode: ServerMode,
 }
 
 #[derive(Clone, Debug)]
@@ -162,10 +166,12 @@ impl NpcLoader {
             monsters: Mutex::new(Vec::new()),
             mapflags: Mutex::new(Vec::new()),
             npc_scripts: Mutex::new(HashMap::new()),
+            server_mode: params.server_mode,
         }
     }
 
     pub fn load_conf(&self, conf_path: &str) -> Result<(), NpcLoaderError> {
+        info!("NPC-Loader im Modus {}", self.server_mode);
         let mut visited_confs: HashSet<PathBuf> = HashSet::new();
         self.load_conf_recursive(conf_path, &mut visited_confs)
     }
@@ -628,6 +634,7 @@ mod tests {
             instance_manager: Arc::new(InstanceManager::default()),
             quest_controller: Arc::new(QuestController::default()),
             encoder: Arc::new(PacketEncoder::new()),
+            server_mode: ServerMode::default(),
         });
         (loader, world, host)
     }

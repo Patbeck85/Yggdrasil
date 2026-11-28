@@ -305,6 +305,14 @@ async fn test_map_tcp_mariadb_integration() {
         skill_registry,
         mob_ai,
         mob_db,
+        battle_config: rathena_map::battle_formula::BattleConfig::default(),
+        server_status: Arc::new(tokio::sync::RwLock::new(rathena_common::server_mode::ServerStatus {
+            mode: rathena_common::server_mode::ServerMode::PreRenewal,
+            active_maps: 0,
+            active_mobs: 0,
+            active_skills: 0,
+            active_npcs: 0,
+        })),
     });
 
     // Register map.

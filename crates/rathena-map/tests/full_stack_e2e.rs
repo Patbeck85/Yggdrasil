@@ -419,6 +419,14 @@ async fn test_full_stack_login_char_map_web_e2e() {
         skill_registry,
         mob_ai,
         mob_db,
+        battle_config: rathena_map::battle_formula::BattleConfig::default(),
+        server_status: Arc::new(tokio::sync::RwLock::new(rathena_common::server_mode::ServerStatus {
+            mode: rathena_common::server_mode::ServerMode::PreRenewal,
+            active_maps: 0,
+            active_mobs: 0,
+            active_skills: 0,
+            active_npcs: 0,
+        })),
     });
 
     let map_config = MapConfig {

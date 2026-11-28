@@ -299,6 +299,14 @@ async fn combat_skill_e2e() {
         skill_registry: skill_registry.clone(),
         mob_ai,
         mob_db,
+        battle_config: rathena_map::battle_formula::BattleConfig::default(),
+        server_status: Arc::new(tokio::sync::RwLock::new(rathena_common::server_mode::ServerStatus {
+            mode: rathena_common::server_mode::ServerMode::PreRenewal,
+            active_maps: 0,
+            active_mobs: 0,
+            active_skills: 0,
+            active_npcs: 0,
+        })),
     });
 
     // Server starten

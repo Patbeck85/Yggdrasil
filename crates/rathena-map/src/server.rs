@@ -2,7 +2,7 @@
 //! Verdrahtet WorldDirectory, SlotMap, MapActor und Char-Inter-Link.
 //! Zero unsafe_code, strict clippy, kein unwrap/expect/panic in Produktion.
 
-use crate::battle_formula::{BattleFormula, DamageCalcParams};
+use crate::battle_formula::{BattleConfig, BattleFormula, DamageCalcParams};
 use crate::script_host_impl::MapScriptHostParams;
 use crate::skills::behavior::{
     CasterResources, ExecuteContext, ExecuteResult, RequirementContext, RequirementResult, SkillEffect,
@@ -15,7 +15,7 @@ use crate::{
 use bytes::{BufMut, BytesMut};
 use futures;
 use hmac::{Hmac, Mac};
-use rathena_common::{CharId, EntityId, GridCoord, MapId};
+use rathena_common::{server_mode::ServerStatus, CharId, EntityId, GridCoord, MapId};
 use rathena_db::{Character, CharacterRepository, MobDb, ResilientPool};
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
 use rathena_protocol::gameplay_packets::{
@@ -103,6 +103,10 @@ pub struct MapState {
     pub mob_ai: Arc<tokio::sync::Mutex<MobAiController>>,
     /// Mob-Datenbank — Basiswerte (HP, EXP) pro Mob-ID aus mob_db.yml.
     pub mob_db: Arc<MobDb>,
+    /// Battle-Formel-Konfiguration (gesteuert durch Server-Modus: Pre-RE vs RE).
+    pub battle_config: BattleConfig,
+    /// Server-Status nach dem Boot (Modus + aktive Maps/Mobs/Skills/NPCs).
+    pub server_status: Arc<tokio::sync::RwLock<ServerStatus>>,
 }
 
 /// Client session tracked during an active map connection.
@@ -935,7 +939,7 @@ async fn handle_cz_request_act(
     };
 
     // Schaden berechnen (Spieler ATK 100 vs Mob DEF 10, vereinfacht)
-    let battle = BattleFormula::default();
+    let battle = BattleFormula::new(state.battle_config.clone());
     let dmg_result = battle.calc_physical_damage(DamageCalcParams {
         attacker_atk: 100,    // attacker_atk
         attacker_hit: 50,     // attacker_hit
@@ -1097,7 +1101,7 @@ async fn handle_cz_use_skill(
             let _cast_delay = behavior.calc_cast_delay(level);
 
             // Skill ausführen
-            let battle = BattleFormula::default();
+            let battle = BattleFormula::new(state.battle_config.clone());
             let targets: [(EntityId, u32, u32); 1] = [(EntityId(target_id), 10, 10)];
             let exec_ctx = ExecuteContext {
                 caster: sess.entity_id,
@@ -1716,7 +1720,7 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
                             }
 
                             // Mob-Angriff: Vereinfachte Schadenberechnung
-                            let battle = BattleFormula::default();
+                            let battle = BattleFormula::new(state.battle_config.clone());
                             let dmg_result = battle.calc_physical_damage(DamageCalcParams {
                                 attacker_atk: 20,    // mob_atk (Poring)
                                 attacker_hit: 10,    // mob_hit

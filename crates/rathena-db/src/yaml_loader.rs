@@ -1,10 +1,140 @@
 use crate::error::{DbError, DbResult};
-use serde::de::DeserializeOwned;
+use serde::de::{self, DeserializeOwned, DeserializeSeed, Deserializer};
 use serde::{Deserialize, Serialize};
-use serde_yaml::Value;
+use serde_yaml::{Mapping, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use tracing::{debug, info, warn};
+
+// ---------------------------------------------------------------------------
+// Verlustfreier YAML-Parser mit „last key wins“-Deduplizierung doppelter
+// Mapping-Keys (kompatibel zu rAthenas rapidyaml).
+//
+// serde_yaml wirft bei doppelten Mapping-Keys einen `DuplicateKeyError`
+// (serde_yaml/src/mapping.rs: `Mapping::deserialize::visit_map`) und bricht
+// das Einlesen der gesamten Datei ab. Dieser Parser überschreibt doppelte
+// Keys stattdessen mit dem letzten Wert, sodass kaputte Einzel-Layer
+// (z. B. db/re/mob_db.yml mit dupliziertem RaceGroups-Key) nicht mehr still
+// übersprungen werden. Jede Verschachtelungsebene wird rekursiv lenient
+// aufgelöst, sodass auch verschachtelte Duplikate (z. B. Body[2323].RaceGroups)
+// nicht zum Layer-Abbruch führen.
+// ---------------------------------------------------------------------------
+
+/// Seed, der einen YAML-Wert als `Value` mit „last key wins“-Semantik
+/// deserialisiert (rekursiv, jede Verschachtelungsebene).
+struct LossyValue;
+
+impl<'de> DeserializeSeed<'de> for LossyValue {
+    type Value = Value;
+
+    fn deserialize<D>(self, deserializer: D) -> Result<Self::Value, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        deserializer.deserialize_any(LossyVisitor)
+    }
+}
+
+/// Besucher, der YAML-Events in `Value` übersetzt und doppelte Mapping-Keys
+/// stillschweigend überschreibt („last key wins“).
+struct LossyVisitor;
+
+impl<'de> de::Visitor<'de> for LossyVisitor {
+    type Value = Value;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("any YAML value")
+    }
+
+    fn visit_bool<E>(self, v: bool) -> Result<Self::Value, E>
+    where
+        E: de::Error,
+    {
+        Ok(Value::Bool(v))
+    }
+
+    fn visit_i64<E>(self, v: i64) -> Result<Self::Value, E>
+    where
+        E: de::Error,
+    {
+        Ok(Value::Number(v.into()))
+    }
+
+    fn visit_u64<E>(self, v: u64) -> Result<Self::Value, E>
+    where
+        E: de::Error,
+    {
+        Ok(Value::Number(v.into()))
+    }
+
+    fn visit_f64<E>(self, v: f64) -> Result<Self::Value, E>
+    where
+        E: de::Error,
+    {
+        Ok(Value::Number(serde_yaml::Number::from(v)))
+    }
+
+    fn visit_string<E>(self, v: String) -> Result<Self::Value, E>
+    where
+        E: de::Error,
+    {
+        Ok(Value::String(v))
+    }
+
+    fn visit_str<E>(self, v: &str) -> Result<Self::Value, E>
+    where
+        E: de::Error,
+    {
+        Ok(Value::String(v.to_string()))
+    }
+
+    fn visit_none<E>(self) -> Result<Self::Value, E>
+    where
+        E: de::Error,
+    {
+        Ok(Value::Null)
+    }
+
+    fn visit_some<D>(self, deserializer: D) -> Result<Self::Value, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        deserializer.deserialize_any(self)
+    }
+
+    fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
+    where
+        A: de::SeqAccess<'de>,
+    {
+        let mut vec = Vec::new();
+        while let Some(elem) = seq.next_element_seed(LossyValue)? {
+            vec.push(elem);
+        }
+        Ok(Value::Sequence(vec))
+    }
+
+    fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
+    where
+        A: de::MapAccess<'de>,
+    {
+        let mut mapping = Mapping::new();
+        while let Some(key) = map.next_key_seed(LossyValue)? {
+            let value = map.next_value_seed(LossyValue)?;
+            mapping.insert(key, value); // letzte Wert gewinnt (kein Duplicate-Fehler)
+        }
+        Ok(Value::Mapping(mapping))
+    }
+}
+
+/// Parst YAML-Text in einen `Value` mit „last key wins“-Deduplizierung
+/// doppelter Mapping-Keys. Gibt niemals einen `DuplicateKeyError`; stattdessen
+/// gewinnt immer der zuletzt notierte Wert für einen Key.
+fn parse_yaml_lossy(content: &str) -> DbResult<Value> {
+    let deserializer = serde_yaml::Deserializer::from_str(content);
+    deserializer
+        .deserialize_any(LossyVisitor)
+        .map_err(|e| DbError::Serialization(format!("Failed to parse YAML: {e}")))
+}
 
 /// Represents the header metadata of a YAML database file.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -333,7 +463,7 @@ where
         let content = std::fs::read_to_string(path)
             .map_err(|e| DbError::Serialization(format!("Failed to read {}: {}", path.display(), e)))?;
 
-        let value: Value = serde_yaml::from_str(&content)
+        let value: Value = parse_yaml_lossy(&content)
             .map_err(|e| DbError::Serialization(format!("Failed to parse YAML {}: {}", path.display(), e)))?;
 
         // Extract header
@@ -843,5 +973,46 @@ Body:
         assert_eq!(db.get(&TestId(1002)).expect("Entry 1002 should exist")["Name"], "Third");
         let header = db.header().expect("Header should exist");
         assert_eq!(header.version, 2);
+    }
+
+    #[test]
+    fn test_duplicate_key_last_wins() {
+        // Ein Mapping mit doppeltem Key: der letzte Wert muss gewinnen
+        // (gleiches Verhalten wie rAthenas rapidyaml). Ohne die
+        // „last key wins“-Deduplizierung würde serde_yaml hier mit
+        // DuplicateKeyError abbrechen und den gesamten Layer still ueberspringen.
+        let temp_dir = TempDir::new().expect("Failed to create temp dir");
+        fs::create_dir_all(temp_dir.path().join("import")).expect("Failed to create import dir");
+
+        fs::write(
+            temp_dir.path().join("import/item.yml"),
+            r#"
+Header:
+  Type: "item_db"
+  Version: 1
+Body:
+  1001:
+    Name: "Erster"
+    Name: "Zweiter"   # doppelter Key -> letzter Wert gewinnt
+    Value: 42
+"#,
+        )
+        .expect("Failed to write test YAML file");
+
+        let db: YamlDb<TestId> =
+            YamlDb::load(YamlDbConfig::new(temp_dir.path())).expect("Failed to load YAML database");
+
+        assert_eq!(db.len(), 1);
+        let entry = db.get(&TestId(1001)).expect("Entry 1001 should exist");
+        assert_eq!(
+            entry["Name"],
+            Value::String("Zweiter".to_string()),
+            "Doppelter Key muss den letzten Wert behalten"
+        );
+        assert_eq!(
+            entry["Value"],
+            Value::Number(42i64.into()),
+            "Weitere Felder des Eintrags muessen erhalten bleiben"
+        );
     }
 }

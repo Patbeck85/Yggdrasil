@@ -3,11 +3,13 @@
 
 use axum::{routing::get, Json, Router};
 use rathena_common::observability::{init_tracing, TracingConfig};
+use rathena_common::server_mode::{ServerConfig, ServerStatus};
 use rathena_db::yaml_loader::YamlDbConfig;
 use rathena_db::{
     repositories::{CharacterRepository, InventoryRepository},
     MobDb, PoolBuilder,
 };
+use rathena_map::battle_formula::BattleConfig;
 use rathena_map::npc_loader::NpcLoaderParams;
 use rathena_map::script_host_impl::MapScriptHostParams;
 use rathena_map::server::{start_map_server, MapConfigYaml, MapState, ShutdownCoordinator};
@@ -32,6 +34,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let config_path = std::env::var("MAP_CONFIG_PATH").unwrap_or_else(|_| "conf/map_athena.conf".to_string());
     let yaml_config = load_map_config(&config_path)?;
     info!("Configuration loaded from {}", config_path);
+
+    // Zentrale Server-Modus- & Karten-Filter-Konfiguration (ADMIN-1).
+    let server_config = ServerConfig::load("conf").map_err(|e| format!("Failed to load server mode config: {e}"))?;
+    info!(
+        "Server-Modus: {} (Karten-Filter: {:?})",
+        server_config.mode, server_config.maps.mode
+    );
 
     let database_url =
         std::env::var("DATABASE_URL").map_err(|_| "DATABASE_URL Umgebungsvariable ist erforderlich".to_string())?;
@@ -61,19 +70,37 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         rathena_db::static_db::skill_db::SkillDb::empty()
     });
     let skill_registry = Arc::new(rathena_map::skills::registry::SkillRegistry::from_skill_db(&skill_db));
-    info!("Skill Registry geladen: {} Skills", skill_registry.len());
+    let skill_count = skill_registry.len();
+    info!("Skill Registry geladen: {skill_count} Skills");
 
-    // Mob-Datenbank laden — NUR mob_db.yml aus den Layern pre-re/re/import
+    // Battle-Formeln werden durch den Server-Modus gesteuert (Pre-RE vs RE).
+    let battle_config = BattleConfig {
+        renewal: server_config.is_renewal(),
+        ..Default::default()
+    };
+    info!("Battle-Formeln: Renewal={}", battle_config.renewal);
+
+    // Mob-Datenbank laden — NUR mob_db.yml aus den Layern pre-re/re/import.
     // (andere mob_*.yml ohne Id-Feld, z. B. mob_chat_db.yml, werden nicht mitgeladen
     // und führten früher zu 'missing Id field' und 0 Mobs)
+    //
+    // Der Server-Modus steuert die Layer-Reihenfolge (letzter Layer gewinnt):
+    //   Renewal   -> pre-re -> re -> import   (RE-Mobs ueberschreiben Pre-RE)
+    //   PreRenewal -> re -> pre-re -> import (Pre-RE-Mobs ueberschreiben RE)
     let mob_db_path = std::env::var("MOB_DB_PATH").unwrap_or_else(|_| "db".to_string());
+    let mob_layers = if server_config.is_renewal() {
+        vec!["pre-re".to_string(), "re".to_string(), "import".to_string()]
+    } else {
+        vec!["re".to_string(), "pre-re".to_string(), "import".to_string()]
+    };
     let mob_db = Arc::new(
-        MobDb::load_named(YamlDbConfig::new(&mob_db_path), "mob_db.yml").unwrap_or_else(|e| {
+        MobDb::load_named(YamlDbConfig::new(&mob_db_path).with_layers(mob_layers), "mob_db.yml").unwrap_or_else(|e| {
             warn!("Mob-DB konnte nicht geladen werden ({}), verwende leere DB", e);
             MobDb::empty()
         }),
     );
     info!("Mob-DB geladen: {} Einträge", mob_db.len());
+    let mob_count = mob_db.len();
 
     // Mob-AI-Controller initialisieren
     let mob_ai = Arc::new(tokio::sync::Mutex::new(MobAiController::new()));
@@ -103,6 +130,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         skill_registry,
         mob_ai,
         mob_db,
+        battle_config: battle_config.clone(),
+        server_status: Arc::new(tokio::sync::RwLock::new(ServerStatus {
+            mode: server_config.mode,
+            active_maps: 0, // wird nach der Karten-Registrierung gesetzt
+            active_mobs: mob_count,
+            active_skills: skill_count,
+            active_npcs: 0, // wird nach dem NPC-Laden gesetzt
+        })),
     });
 
     // --- NPC Loader: lädt NPC-Scripts beim Boot und registriert sie im MapState ---
@@ -130,6 +165,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         instance_manager: Arc::new(rathena_map::instances::InstanceManager::default()),
         quest_controller: Arc::new(rathena_map::quest_system::QuestController::default()),
         encoder: Arc::new(PacketEncoder::new()),
+        server_mode: server_config.mode,
     });
 
     let npc_conf_path = std::env::var("NPC_CONF_PATH").unwrap_or_else(|_| "conf/scripts_main.conf".to_string());
@@ -145,7 +181,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let mut ns = state.npc_scripts.write().await;
         *ns = scripts;
     }
-    info!("{} NPC-Scripts registriert", state.npc_scripts.read().await.len());
+    let npc_count = state.npc_scripts.read().await.len();
+    state.server_status.write().await.active_npcs = npc_count;
+    info!("{} NPC-Scripts registriert", npc_count);
 
     let map_config = MapConfig {
         map_id: state.map_id,
@@ -160,6 +198,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     // Alle Maps aus conf/maps_athena.conf (Fallback: db/map_index.txt) beim Boot registrieren,
     // statt nur die einzelne Start-Map prontera.gat.
     let boot_maps = load_boot_maps();
+
+    // Karten-Filterung (ADMIN-1): nur Karten, die der Server-Modus aktiv schaltet, registrieren.
+    let all_map_names: Vec<String> = boot_maps.iter().map(|(_, name)| name.clone()).collect();
+    let active_map_names: HashSet<String> = server_config.resolve_active_maps(&all_map_names).into_iter().collect();
+    let boot_maps: Vec<(u16, String)> = boot_maps
+        .into_iter()
+        .filter(|(_, name)| active_map_names.contains(name))
+        .collect();
+
     let mut maps_registered = 0usize;
     for (map_id, name) in &boot_maps {
         let config = MapConfig {
@@ -180,6 +227,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         info!("Fallback: einzelne Start-Map {} registriert", state.map_name);
     } else {
         info!("{} Maps beim Boot registriert", maps_registered);
+    }
+    state.server_status.write().await.active_maps = maps_registered;
+
+    // Finale Server-Status-Zusammenfassung (ADMIN-1).
+    {
+        let status = state.server_status.read().await;
+        info!(
+            "Server-Status: mode={} active_maps={} active_mobs={} active_skills={} active_npcs={}",
+            status.mode, status.active_maps, status.active_mobs, status.active_skills, status.active_npcs
+        );
     }
 
     let shutdown = CancellationToken::new();
