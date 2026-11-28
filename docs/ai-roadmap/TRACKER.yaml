@@ -43,6 +43,7 @@ remediation_plan:
     title: "NPC-Scripts (WP-10)"
     status: "done"
     blocked_reason: null
+    commit_sha: "5b99ca2"
   - id: "REM-6"
     phase: 12
     title: "Skills (WP-8.6)"
