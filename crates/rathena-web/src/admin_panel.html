@@ -56,6 +56,16 @@
   .login-card h2 { text-align: center; margin-bottom: 24px; color: #38bdf8; }
   .footer { margin-top: 40px; padding-top: 24px; border-top: 1px solid #334155; font-size: 0.8rem; color: #64748b; text-align: center; }
   .loading { color: #38bdf8; font-size: 0.875rem; }
+
+/* Tabs */
+.tabs { margin-top: 32px; }
+.tab-nav { display: flex; gap: 8px; margin-bottom: 20px; border-bottom: 1px solid #334155; padding-bottom: 12px; }
+.tab-btn { padding: 10px 20px; border: none; border-radius: 6px 6px 0 0; background: #0f172a; color: #94a3b8; cursor: pointer; font-weight: 600; border: 1px solid #334155; border-bottom: none; }
+.tab-btn.active { background: #38bdf8; color: #0f172a; border-color: #38bdf8; }
+.tab-btn:hover:not(.active) { background: rgba(56,189,248,0.1); }
+.tab-content { display: none; }
+.tab-content.active { display: block; animation: fadeIn 0.2s; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
   .stats { display: flex; gap: 16px; margin-bottom: 20px; }
   .stat { flex: 1; background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 16px; }
   .stat-value { font-size: 1.5rem; font-weight: 700; color: #38bdf8; display: block; }
@@ -141,6 +151,183 @@
             <button id="btnReload" class="btn btn-outline">Map-Server Reload</button>
           </div>
           <p style="font-size:0.85rem; color:#94a3b8; margin-top:12px;">Speichert den aktuellen Modus und die Map-Einstellungen atomar in conf/import/server_mode.yml. Der Map-Server muss anschließend neu gestartet werden.</p>
+        </div>
+      </div>
+
+      <!-- ========== ADMIN-4 TABS ========== -->
+      <div class="tabs" style="margin-top: 32px;">
+        <div class="tab-nav">
+          <button class="tab-btn active" onclick="openTab(event, 'accountsTab')">👥 Accounts & IP-Bans</button>
+          <button class="tab-btn" onclick="openTab(event, 'playersTab')">🎮 Spieler & RODEX</button>
+          <button class="tab-btn" onclick="openTab(event, 'broadcastTab')">📢 Broadcast</button>
+          <button class="tab-btn" onclick="openTab(event, 'logsTab')">📋 Live-Log-Viewer</button>
+        </div>
+
+        <!-- Tab 1: Accounts & IP-Bans -->
+        <div id="accountsTab" class="tab-content active">
+          <div class="grid">
+            <!-- Accounts Liste -->
+            <div class="card" style="grid-column: span 2;">
+              <h2>👥 Accounts</h2>
+              <div class="form-group" style="display:flex; gap:8px; align-items:flex-end;">
+                <input type="text" id="accSearch" class="form-control" placeholder="Nach userid suchen..." style="flex:1;">
+                <button id="btnSearchAcc" class="btn btn-primary" style="padding:10px 20px;">Suchen</button>
+              </div>
+              <div id="accAlert" class="alert hidden"></div>
+              <table id="accTable">
+                <thead><tr><th>ID</th><th>Userid</th><th>Group</th><th>State</th><th>Email</th><th>Last IP</th><th>Logins</th><th>Aktion</th></tr></thead>
+                <tbody id="accBody">Lade Accounts...</tbody>
+              </table>
+            </div>
+
+            <!-- Account erstellen -->
+            <div class="card">
+              <h2>➕ Account erstellen</h2>
+              <div id="createAccAlert" class="alert hidden"></div>
+              <div class="form-group">
+                <label>Userid (1-24 Zeichen)</label>
+                <input type="text" id="newUserid" class="form-control" placeholder="z. B. testuser">
+              </div>
+              <div class="form-group">
+                <label>Passwort (1-32 Zeichen)</label>
+                <input type="password" id="newPassword" class="form-control" placeholder="••••••••">
+              </div>
+              <div class="form-group">
+                <label>Email</label>
+                <input type="email" id="newEmail" class="form-control" placeholder="user@example.com">
+              </div>
+              <div class="form-group">
+                <label>Geschlecht</label>
+                <select id="newSex" class="form-control">
+                  <option value="M">Männlich</option>
+                  <option value="F">Weiblich</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>GM-Level (group_id)</label>
+                <input type="number" id="newGroupId" class="form-control" value="0" min="0" max="99">
+              </div>
+              <button id="btnCreateAcc" class="btn btn-success" style="width:100%;">Account erstellen</button>
+            </div>
+
+            <!-- IP-Bans -->
+            <div class="card" style="grid-column: span 2;">
+              <h2>🚫 IP-Bans</h2>
+              <div id="ipbanAlert" class="alert hidden"></div>
+              <table id="ipbanTable">
+                <thead><tr><th>IP / Subnet</th><th>Beginn</th><th>Ende</th><th>Grund</th><th>Aktion</th></tr></thead>
+                <tbody id="ipbanBody">Lade IP-Bans...</tbody>
+              </table>
+            </div>
+
+            <!-- IP-Ban erstellen -->
+            <div class="card">
+              <h2>🚫 IP sperren</h2>
+              <div id="createIpbanAlert" class="alert hidden"></div>
+              <div class="form-group">
+                <label>IP-Adresse</label>
+                <input type="text" id="banIp" class="form-control" placeholder="z. B. 192.168.1.100">
+              </div>
+              <div class="form-group">
+                <label>Dauer (Minuten)</label>
+                <input type="number" id="banDuration" class="form-control" value="60" min="1">
+              </div>
+              <div class="form-group">
+                <label>Grund</label>
+                <input type="text" id="banReason" class="form-control" value="Admin ban">
+              </div>
+              <button id="btnCreateIpban" class="btn btn-danger" style="width:100%;">IP sperren</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Spieler & RODEX -->
+        <div id="playersTab" class="tab-content">
+          <div class="grid">
+            <!-- Spielerliste -->
+            <div class="card" style="grid-column: span 2;">
+              <h2>🎮 Spieler</h2>
+              <div class="form-group" style="display:flex; gap:8px; align-items:flex-end;">
+                <input type="text" id="playerSearch" class="form-control" placeholder="Nach Char-Name suchen..." style="flex:1;">
+                <button id="btnSearchPlayer" class="btn btn-primary" style="padding:10px 20px;">Suchen</button>
+              </div>
+              <div id="playerAlert" class="alert hidden"></div>
+              <table id="playerTable">
+                <thead><tr><th>Char-ID</th><th>Account-ID</th><th>Name</th><th>Base Lvl</th><th>Job Lvl</th><th>Zeny</th><th>Cash</th><th>Map</th><th>Online</th><th>Inv</th><th>Storage</th><th>Aktion</th></tr></thead>
+                <tbody id="playerBody">Lade Spieler...</tbody>
+              </table>
+            </div>
+
+            <!-- RODEX senden -->
+            <div class="card">
+              <h2>📬 RODEX senden</h2>
+              <div id="rodexAlert" class="alert hidden"></div>
+              <div class="form-group">
+                <label>Empfänger (Char-Name)</label>
+                <input type="text" id="rodexDest" class="form-control" placeholder="Char-Name">
+              </div>
+              <div class="form-group">
+                <label>Titel</label>
+                <input type="text" id="rodexTitle" class="form-control" placeholder="Nachricht von Admin">
+              </div>
+              <div class="form-group">
+                <label>Nachricht</label>
+                <textarea id="rodexMessage" class="form-control" rows="3" placeholder="Nachrichtentext..."></textarea>
+              </div>
+              <div class="form-group">
+                <label>Zeny (optional)</label>
+                <input type="number" id="rodexZeny" class="form-control" value="0" min="0">
+              </div>
+              <div class="form-group">
+                <label>Item ID (optional)</label>
+                <input type="number" id="rodexItemId" class="form-control" placeholder="Item-ID">
+              </div>
+              <div class="form-group">
+                <label>Menge (optional)</label>
+                <input type="number" id="rodexAmount" class="form-control" placeholder="Menge">
+              </div>
+              <button id="btnSendRodex" class="btn btn-primary" style="width:100%;">RODEX senden</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Broadcast -->
+        <div id="broadcastTab" class="tab-content">
+          <div class="grid">
+            <div class="card" style="grid-column: span 2;">
+              <h2>📢 Ingame-Broadcast</h2>
+              <div id="broadcastAlert" class="alert hidden"></div>
+              <div class="form-group">
+                <label>Nachricht (1-255 Zeichen)</label>
+                <textarea id="broadcastMessage" class="form-control" rows="3" placeholder="Nachricht an alle Online-Spieler..."></textarea>
+              </div>
+              <button id="btnBroadcast" class="btn btn-primary" style="width:100%;">Broadcast senden</button>
+              <div id="broadcastResult" style="margin-top:12px; font-size:0.875rem; color:#94a3b8;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 4: Live-Log-Viewer -->
+        <div id="logsTab" class="tab-content">
+          <div class="grid">
+            <div class="card" style="grid-column: span 2;">
+              <h2>📋 Live-Log-Viewer</h2>
+              <div class="form-group" style="display:flex; gap:8px; align-items:flex-end;">
+                <select id="logSelect" class="form-control" style="flex:1;">
+                  <option value="map.log">map.log</option>
+                  <option value="login.log">login.log</option>
+                  <option value="char.log">char.log</option>
+                  <option value="web.log">web.log</option>
+                  <option value="admin_audit.log">admin_audit.log</option>
+                </select>
+                <input type="number" id="logLines" class="form-control" value="200" min="10" max="1000" style="width:120px;">
+                <button id="btnLoadLog" class="btn btn-primary" style="padding:10px 20px;">Laden</button>
+              </div>
+              <div id="logAlert" class="alert hidden"></div>
+              <div id="logContainer" style="background:#0f172a; border:1px solid #334155; border-radius:6px; padding:12px; font-family:monospace; font-size:0.8rem; color:#cbd5e1; overflow:auto; max-height:500px; white-space:pre-wrap;">Wähle ein Log und klicke "Laden".</div>
+              <div id="logInfo" style="margin-top:8px; font-size:0.8rem; color:#94a3b8;"></div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -351,6 +538,217 @@ $id('btnReload').addEventListener('click', async () => {
     showAlert('saveAlert', 'Reload fehlgeschlagen: ' + (res.json.error || 'unbekannt'), 'error');
   }
 });
+
+// ========== Tab-System ==========
+function openTab(evt, tabName) {
+  // Alle Tab-Buttons deaktivieren
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+  // Gewählten Tab aktivieren
+  evt.currentTarget.classList.add('active');
+  document.getElementById(tabName).classList.add('active');
+}
+
+// ========== Accounts & IP-Bans ==========
+async function loadAccounts() {
+  const q = $id('accSearch').value.trim() || '%';
+  const res = await api('/admin/accounts?search=' + encodeURIComponent(q));
+  if (res.status === 200) {
+    const accs = res.json.accounts || [];
+    $id('accBody').innerHTML = accs.map(a => `
+      <tr>
+        <td>${a.account_id}</td>
+        <td><code>${a.userid}</code></td>
+        <td>${a.group_id}</td>
+        <td>${a.state}</td>
+        <td>${a.email}</td>
+        <td>${a.last_ip}</td>
+        <td>${a.logincount}</td>
+        <td>
+          <button class="btn btn-outline btn-danger" style="padding:6px 12px; font-size:0.8rem;" onclick="setAccountState(${a.account_id}, 1, 'Ban')">BAN</button>
+          <button class="btn btn-outline btn-success" style="padding:6px 12px; font-size:0.8rem;" onclick="setAccountState(${a.account_id}, 0, 'Unban')">UNBAN</button>
+        </td>
+      </tr>
+    `).join('');
+  } else {
+    showAlert('accAlert', 'Accounts nicht verfügbar (' + res.status + ')', 'error');
+  }
+}
+
+async function createAccount() {
+  const userid = $id('newUserid').value.trim();
+  const password = $id('newPassword').value.trim();
+  const email = $id('newEmail').value.trim();
+  const sex = $id('newSex').value;
+  const group_id = parseInt($id('newGroupId').value) || 0;
+  if (!userid || !password) { showAlert('createAccAlert', 'Userid und Passwort erforderlich.', 'error'); return; }
+  const res = await api('/admin/accounts', 'POST', { userid, password, email, sex, group_id });
+  if (res.status === 200) {
+    showAlert('createAccAlert', 'Account erstellt: ' + userid + ' (ID ' + res.json.account_id + ')', 'success');
+    $id('newUserid').value = '';
+    $id('newPassword').value = '';
+    $id('newEmail').value = '';
+    loadAccounts();
+  } else {
+    showAlert('createAccAlert', res.json.error || 'Erstellen fehlgeschlagen.', 'error');
+  }
+}
+
+async function setAccountState(account_id, state, label) {
+  const res = await api('/admin/accounts/' + account_id + '/state', 'POST', { state: state });
+  if (res.status === 200) {
+    showAlert('accAlert', 'Account ' + account_id + ' ' + label + 't.', 'success');
+    loadAccounts();
+  } else {
+    showAlert('accAlert', label + ' fehlgeschlagen: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+async function loadIpbans() {
+  const res = await api('/admin/ipbans');
+  if (res.status === 200) {
+    const bans = res.json.ipbans || [];
+    $id('ipbanBody').innerHTML = bans.map(b => `
+      <tr>
+        <td><code>${b.list}</code></td>
+        <td>${b.btime}</td>
+        <td>${b.rtime}</td>
+        <td>${b.reason}</td>
+        <td>
+          <button class="btn btn-outline btn-danger" style="padding:6px 12px; font-size:0.8rem;" onclick="deleteIpban('${b.list.replace(/\*/g, '%2A')}')">ENTFERNEN</button>
+        </td>
+      </tr>
+    `).join('');
+  } else {
+    showAlert('ipbanAlert', 'IP-Bans nicht verfügbar.', 'error');
+  }
+}
+
+async function createIpban() {
+  const ip = $id('banIp').value.trim();
+  const duration = parseInt($id('banDuration').value) || 60;
+  const reason = $id('banReason').value.trim() || 'Admin ban';
+  if (!ip) { showAlert('createIpbanAlert', 'IP-Adresse erforderlich.', 'error'); return; }
+  const res = await api('/admin/ipbans', 'POST', { ip, duration_minutes: duration, reason });
+  if (res.status === 200) {
+    showAlert('createIpbanAlert', 'IP ' + ip + ' gesperrt.', 'success');
+    $id('banIp').value = '';
+    loadIpbans();
+  } else {
+    showAlert('createIpbanAlert', res.json.error || 'Sperre fehlgeschlagen.', 'error');
+  }
+}
+
+async function deleteIpban(ip) {
+  const res = await api('/admin/ipbans/' + decodeURIComponent(ip), 'DELETE');
+  if (res.status === 200) {
+    showAlert('ipbanAlert', 'IP-Ban entfernt.', 'success');
+    loadIpbans();
+  } else {
+    showAlert('ipbanAlert', 'Entfernen fehlgeschlagen: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+$id('btnSearchAcc').addEventListener('click', loadAccounts);
+$id('btnCreateAcc').addEventListener('click', createAccount);
+$id('btnCreateIpban').addEventListener('click', createIpban);
+
+// ========== Spieler & RODEX ==========
+async function loadPlayers() {
+  const q = $id('playerSearch').value.trim() || '%';
+  const res = await api('/admin/players?search=' + encodeURIComponent(q));
+  if (res.status === 200) {
+    const players = res.json.players || [];
+    $id('playerBody').innerHTML = players.map(p => `
+      <tr>
+        <td>${p.char_id}</td>
+        <td>${p.account_id}</td>
+        <td>${p.name}</td>
+        <td>${p.base_level}</td>
+        <td>${p.job_level}</td>
+        <td>${p.zeny}</td>
+        <td>${p.cashpoints}</td>
+        <td>${p.last_map}</td>
+        <td><span class="badge ${p.online ? 'online' : 'offline'}">${p.online ? 'Ja' : 'Nein'}</span></td>
+        <td>${p.inventory_count}</td>
+        <td>${p.storage_count}</td>
+        <td>
+          <button class="btn btn-outline btn-primary" style="padding:6px 12px; font-size:0.8rem;" onclick="rescuePlayer(${p.char_id})">RESCUE</button>
+        </td>
+      </tr>
+    `).join('');
+  } else {
+    showAlert('playerAlert', 'Spieler nicht verfügbar (' + res.status + ')', 'error');
+  }
+}
+
+async function rescuePlayer(char_id) {
+  const res = await api('/admin/players/' + char_id + '/rescue', 'POST');
+  if (res.status === 200) {
+    showAlert('playerAlert', 'Spieler ' + char_id + ' gerettet.', 'success');
+    loadPlayers();
+  } else {
+    showAlert('playerAlert', 'Rescue fehlgeschlagen: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+async function sendRodex() {
+  const dest = $id('rodexDest').value.trim();
+  const title = $id('rodexTitle').value.trim();
+  const message = $id('rodexMessage').value.trim();
+  const zeny = parseInt($id('rodexZeny').value) || 0;
+  const item_id = $id('rodexItemId').value.trim() ? parseInt($id('rodexItemId').value) : null;
+  const amount = $id('rodexAmount').value.trim() ? parseInt($id('rodexAmount').value) : null;
+  if (!dest || !title) { showAlert('rodexAlert', 'Empfänger und Titel erforderlich.', 'error'); return; }
+  const body = { dest_name: dest, title, message, zeny };
+  if (item_id) body.item_id = item_id;
+  if (amount) body.amount = amount;
+  const res = await api('/admin/rodex/send', 'POST', body);
+  if (res.status === 200) {
+    showAlert('rodexAlert', 'RODEX an ' + dest + ' gesendet (Mail-ID ' + res.json.mail_id + ').', 'success');
+    $id('rodexDest').value = '';
+    $id('rodexTitle').value = '';
+    $id('rodexMessage').value = '';
+    $id('rodexZeny').value = '0';
+  } else {
+    showAlert('rodexAlert', res.json.error || 'Senden fehlgeschlagen.', 'error');
+  }
+}
+
+$id('btnSearchPlayer').addEventListener('click', loadPlayers);
+$id('btnSendRodex').addEventListener('click', sendRodex);
+
+// ========== Broadcast ==========
+async function doBroadcast() {
+  const message = $id('broadcastMessage').value.trim();
+  if (!message) { showAlert('broadcastAlert', 'Nachricht erforderlich.', 'error'); return; }
+  const res = await api('/admin/broadcast', 'POST', { message });
+  if (res.status === 200) {
+    $id('broadcastResult').innerHTML = '<span style="color:#4ade80;">✓ Gesendet an alle Online-Spieler.</span>';
+    showAlert('broadcastAlert', 'Broadcast gesendet.', 'success');
+    $id('broadcastMessage').value = '';
+  } else {
+    showAlert('broadcastAlert', res.json.error || 'Broadcast fehlgeschlagen.', 'error');
+  }
+}
+
+$id('btnBroadcast').addEventListener('click', doBroadcast);
+
+// ========== Live-Log-Viewer ==========
+async function loadLog() {
+  const logName = $id('logSelect').value;
+  const lines = $id('logLines').value;
+  const res = await api('/admin/logs/' + encodeURIComponent(logName) + '?lines=' + lines);
+  if (res.status === 200) {
+    $id('logContainer').textContent = res.json.content || '(leer)';
+    $id('logInfo').textContent = 'Log: ' + res.json.log + ' — ' + res.json.lines + ' Zeilen angezeigt.';
+    $id('logContainer').scrollTop = $id('logContainer').scrollHeight;
+  } else {
+    showAlert('logAlert', 'Log nicht verfügbar: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+$id('btnLoadLog').addEventListener('click', loadLog);
 
 // ========== Init ==========
 if (getCookie('admin_session')){

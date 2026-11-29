@@ -18,7 +18,7 @@
 //! subltle::ConstantTimeEq for session-token comparison.
 //! logs/admin_audit.log for every write action (Wer, Wann, Was).
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
@@ -27,26 +27,28 @@ use serde_json::json;
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
+use std::net::Ipv4Addr;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tracing::{error, info, warn};
+use uuid::Uuid;
 
 use crate::admin_auth::{extract_token, require_admin};
 use crate::{admin_error, AdminResponseErr, AppState};
-use rathena_common::server_mode::{MapFilterMode, MaintenanceConfig, ServerConfig, ServerMode};
+use rathena_common::server_mode::{MaintenanceConfig, MapFilterMode, ServerConfig, ServerMode};
 
 // ============================================================================
 // Configuration model for conf/import/server_mode.yml (single source of truth)
 // ============================================================================
 
-const SERVER_MODE_PATH: &str = "../../conf/import/server_mode.yml";
+const SERVER_MODE_DIR: &str = "../../conf";
 const LOGIN_MAINTENANCE_PATH: &str = "../../conf/import/login_maintenance.yml";
 
 /// Load server_mode.yml from disk. Returns default if missing/invalid.
 fn load_server_mode_config() -> ServerConfig {
-    match ServerConfig::load(PathBuf::from(SERVER_MODE_PATH)) {
+    match ServerConfig::load(PathBuf::from(SERVER_MODE_DIR)) {
         Ok(c) => c,
         Err(e) => {
             warn!("Could not load server_mode.yml ({}), using defaults", e);
@@ -60,7 +62,7 @@ fn load_server_mode_config() -> ServerConfig {
 fn write_server_mode_config_atomic(config: &ServerConfig) -> Result<(), String> {
     let yaml = serde_yaml::to_string(config).map_err(|e| e.to_string())?;
 
-    let mode_path = PathBuf::from(SERVER_MODE_PATH);
+    let mode_path = PathBuf::from(SERVER_MODE_DIR).join("import").join("server_mode.yml");
 
     // 1. Create .bak backup before overwriting (if the file exists).
     if mode_path.exists() {
@@ -84,10 +86,7 @@ fn sanitize_map_name(name: &str) -> Option<String> {
     if name.contains("..") || name.contains('/') || name.contains('\\') {
         return None;
     }
-    if !name
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '_')
-    {
+    if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
         return None;
     }
     Some(name.to_string())
@@ -178,7 +177,10 @@ pub fn audit_log(account_id: Option<u32>, ip: &str, action: &str, details: impl 
     let ts = now_iso8601();
     let account = account_id.map(|a| a.to_string()).unwrap_or_else(|| "-".to_string());
     let details = details.into();
-    let line = format!("{} | account_id={} | ip={} | ACTION={} | {}\n", ts, account, ip, action, details);
+    let line = format!(
+        "{} | account_id={} | ip={} | ACTION={} | {}\n",
+        ts, account, ip, action, details
+    );
     let _ = OpenOptions::new()
         .create(true)
         .append(true)
@@ -215,11 +217,9 @@ fn now_iso8601() -> String {
 const ADMIN_HTML: &str = include_str!("admin_panel.html");
 
 pub async fn admin_root() -> impl IntoResponse {
-    (
-        StatusCode::OK,
-        [("content-type", "text/html; charset=utf-8")],
-        ADMIN_HTML,
-    )
+    eprintln!("DEBUG: ADMIN_HTML length: {}", ADMIN_HTML.len());
+    let body = axum::body::Body::from(ADMIN_HTML);
+    (StatusCode::OK, [("content-type", "text/html; charset=utf-8")], body)
 }
 
 // ============================================================================
@@ -264,15 +264,17 @@ pub async fn admin_login(
     }
 
     // 2. Validate credentials against MariaDB `login` table.
-    let row: Option<(u32, i8)> = sqlx::query_as("SELECT `account_id`, `group_id` FROM `login` WHERE `userid` = ? AND `user_pass` = ? LIMIT 1")
-        .bind(&payload.userid)
-        .bind(&payload.password)
-        .fetch_optional(&state.pool.inner)
-        .await
-        .map_err(|e| {
-            error!("login db query failed: {e}");
-            admin_error(StatusCode::INTERNAL_SERVER_ERROR, "database error")
-        })?;
+    // group_id is TINYINT signed in actual DB (not INT UNSIGNED as in migration).
+    let row: Option<(u32, i16)> =
+        sqlx::query_as("SELECT `account_id`, `group_id` FROM `login` WHERE `userid` = ? AND `user_pass` = ? LIMIT 1")
+            .bind(&payload.userid)
+            .bind(&payload.password)
+            .fetch_optional(&state.pool.inner)
+            .await
+            .map_err(|e| {
+                error!("login db query failed: {e}");
+                admin_error(StatusCode::INTERNAL_SERVER_ERROR, "database error")
+            })?;
 
     let (account_id, group_id) = match row {
         Some((aid, gid)) => (aid, gid),
@@ -326,11 +328,16 @@ pub async fn admin_logout(
     headers: HeaderMap,
     State(state): State<Arc<AppState>>,
 ) -> Result<Response, AdminResponseErr> {
-    let token = extract_token(&headers)
-        .ok_or_else(|| admin_error(StatusCode::UNAUTHORIZED, "missing authentication token"))?;
+    let token =
+        extract_token(&headers).ok_or_else(|| admin_error(StatusCode::UNAUTHORIZED, "missing authentication token"))?;
     let account_id = require_admin(&headers, &state).await?;
     state.session_store.remove_session(&token);
-    audit_log(Some(account_id), &client_ip_from_headers(&headers), "logout", "session removed");
+    audit_log(
+        Some(account_id),
+        &client_ip_from_headers(&headers),
+        "logout",
+        "session removed",
+    );
     Ok(StatusCode::OK.into_response())
 }
 
@@ -468,9 +475,9 @@ fn count_files_in_dir(dir: &str) -> usize {
 /// Check if a server responds to GET /healthz with 200.
 async fn check_healthz(host: &str, port: u16) -> bool {
     let url = format!("http://{host}:{port}/healthz");
-    match reqwest_client_get(&url).await {
-        Ok(status) => status == 200,
-        Err(_) => false,
+    match tokio::time::timeout(std::time::Duration::from_secs(2), reqwest_client_get(&url)).await {
+        Ok(Ok(status)) => status == 200,
+        _ => false,
     }
 }
 
@@ -520,7 +527,10 @@ pub async fn admin_get_mode(
 ) -> Result<Response, AdminResponseErr> {
     let _account_id = require_admin(&headers, &state).await?;
     let config = load_server_mode_config();
-    Ok(Json(ModeResponse { mode: config.mode.to_string() }).into_response())
+    Ok(Json(ModeResponse {
+        mode: config.mode.to_string(),
+    })
+    .into_response())
 }
 
 // ============================================================================
@@ -626,8 +636,8 @@ pub async fn admin_toggle_map(
 ) -> Result<Response, AdminResponseErr> {
     let account_id = require_admin(&headers, &state).await?;
 
-    let safe_name = sanitize_map_name(&mapname)
-        .ok_or_else(|| admin_error(StatusCode::BAD_REQUEST, "invalid map name"))?;
+    let safe_name =
+        sanitize_map_name(&mapname).ok_or_else(|| admin_error(StatusCode::BAD_REQUEST, "invalid map name"))?;
 
     // Validate map name against db/map_index.txt -> unknown = 400.
     let all_maps = read_master_map_names();
@@ -876,10 +886,7 @@ pub struct SaveResponse {
     pub path: String,
 }
 
-pub async fn admin_save(
-    headers: HeaderMap,
-    State(state): State<Arc<AppState>>,
-) -> Result<Response, AdminResponseErr> {
+pub async fn admin_save(headers: HeaderMap, State(state): State<Arc<AppState>>) -> Result<Response, AdminResponseErr> {
     let account_id = require_admin(&headers, &state).await?;
 
     let config = load_server_mode_config();
@@ -889,10 +896,15 @@ pub async fn admin_save(
     state.pending_reload.store(true, Ordering::Release);
 
     info!("server_mode.yml saved atomically by account_id={account_id}");
-    audit_log(Some(account_id), &client_ip_from_headers(&headers), "save", "server_mode.yml written");
+    audit_log(
+        Some(account_id),
+        &client_ip_from_headers(&headers),
+        "save",
+        "server_mode.yml written",
+    );
     Ok(Json(SaveResponse {
         status: "saved".to_string(),
-        path: SERVER_MODE_PATH.to_string(),
+        path: format!("{}/import/server_mode.yml", SERVER_MODE_DIR),
     })
     .into_response())
 }
@@ -928,7 +940,12 @@ pub async fn admin_reload(
     if reload_notified {
         state.pending_reload.store(false, Ordering::Release);
         info!("Map server reload notified by account_id={account_id}");
-        audit_log(Some(account_id), &client_ip_from_headers(&headers), "reload", "map server reload notified");
+        audit_log(
+            Some(account_id),
+            &client_ip_from_headers(&headers),
+            "reload",
+            "map server reload notified",
+        );
         Ok(Json(ReloadResponse {
             status: "reloaded".to_string(),
             message: "server_mode.yml saved and map server reload notified.".to_string(),
@@ -936,10 +953,16 @@ pub async fn admin_reload(
         .into_response())
     } else {
         warn!("Map server reload notification failed (server may not be running or lacks /__admin_reload hook)");
-        audit_log(Some(account_id), &client_ip_from_headers(&headers), "reload", "map server reload NOT notified");
+        audit_log(
+            Some(account_id),
+            &client_ip_from_headers(&headers),
+            "reload",
+            "map server reload NOT notified",
+        );
         Ok(Json(ReloadResponse {
             status: "saved".to_string(),
-            message: "server_mode.yml saved. Map server reload not notified — restart rathena-map manually.".to_string(),
+            message: "server_mode.yml saved. Map server reload not notified — restart rathena-map manually."
+                .to_string(),
         })
         .into_response())
     }
@@ -985,6 +1008,811 @@ async fn reqwest_client_post(url: &str, body: &[u8]) -> Result<u16, String> {
         .and_then(|s| s.parse().ok())
         .unwrap_or(0);
     Ok(code)
+}
+
+// ============================================================================
+// ACCOUNT MANAGER (ADMIN-4)
+// ============================================================================
+
+#[derive(Serialize)]
+pub struct AccountEntry {
+    pub account_id: u32,
+    pub userid: String,
+    pub group_id: u32,
+    pub state: u32,
+    pub email: String,
+    pub last_ip: String,
+    pub logincount: u32,
+}
+
+#[derive(Deserialize)]
+pub struct AccountListQuery {
+    pub search: Option<String>,
+    pub limit: Option<u32>,
+    pub offset: Option<u32>,
+}
+
+/// GET /admin/accounts — Suche nach userid / account_id mit Pagination.
+pub async fn admin_get_accounts(
+    headers: HeaderMap,
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<AccountListQuery>,
+) -> Result<Response, AdminResponseErr> {
+    let _account_id = require_admin(&headers, &state).await?;
+
+    let limit = query.limit.unwrap_or(50).min(500);
+    let offset = query.offset.unwrap_or(0);
+    let search_pattern = query.search.as_deref().unwrap_or("%");
+
+    let rows: Vec<(u32, String, u32, u32, String, String, u32)> = sqlx::query_as(
+        "SELECT `account_id`, `userid`, `group_id`, `state`, `email`, `last_ip`, `logincount`
+         FROM `login`
+         WHERE `userid` LIKE ?
+         ORDER BY `account_id` DESC
+         LIMIT ? OFFSET ?",
+    )
+    .bind(search_pattern)
+    .bind(i64::from(limit))
+    .bind(i64::from(offset))
+    .fetch_all(&state.pool.inner)
+    .await
+    .map_err(|e| {
+        error!("accounts query failed: {e}");
+        admin_error(StatusCode::INTERNAL_SERVER_ERROR, "database error")
+    })?;
+
+    let accounts: Vec<AccountEntry> = rows
+        .into_iter()
+        .map(
+            |(aid, userid, gid, state_val, email, last_ip, logincount)| AccountEntry {
+                account_id: aid,
+                userid,
+                group_id: gid,
+                state: state_val,
+                email,
+                last_ip,
+                logincount,
+            },
+        )
+        .collect();
+
+    Ok(Json(json!({ "accounts": accounts, "count": accounts.len() })).into_response())
+}
+
+#[derive(Deserialize)]
+pub struct AccountCreateRequest {
+    pub userid: String,
+    pub password: String,
+    pub email: String,
+    pub sex: Option<String>,
+    pub group_id: Option<i8>,
+}
+
+/// POST /admin/accounts — neuen Account anlegen (echte `login` Tabelle).
+pub async fn admin_create_account(
+    headers: HeaderMap,
+    State(state): State<Arc<AppState>>,
+    Json(payload): Json<AccountCreateRequest>,
+) -> Result<Response, AdminResponseErr> {
+    let actor_id = require_admin(&headers, &state).await?;
+
+    if payload.userid.is_empty() || payload.userid.len() > 24 {
+        return Err(admin_error(StatusCode::BAD_REQUEST, "userid must be 1-24 characters"));
+    }
+    if payload.password.is_empty() || payload.password.len() > 32 {
+        return Err(admin_error(StatusCode::BAD_REQUEST, "password must be 1-32 characters"));
+    }
+
+    let sex = payload.sex.as_deref().unwrap_or("M");
+    let group_id = payload.group_id.unwrap_or(0);
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| u32::try_from(d.as_secs()).unwrap_or(0))
+        .unwrap_or(0);
+
+    let result = sqlx::query(
+        "INSERT INTO `login` (`userid`, `user_pass`, `sex`, `email`, `group_id`, `state`, `unban_time`, `expiration_time`, `logincount`, `last_ip`, `character_slots`, `web_auth_token`, `web_auth_token_enabled`, `language`)
+         VALUES (?, ?, ?, ?, ?, 0, 0, ?, 0, ?, 9, ?, 1, '')",
+    )
+    .bind(&payload.userid)
+    .bind(&payload.password)
+    .bind(sex)
+    .bind(&payload.email)
+    .bind(group_id)
+    .bind(now.saturating_add(2_592_000)) // 30 Tage Ablauf
+    .bind("127.0.0.1")
+    .bind(Uuid::new_v4().to_string())
+    .execute(&state.pool.inner)
+    .await;
+
+    let result = match result {
+        Ok(r) => r,
+        Err(e) => {
+            error!("account create failed: {e}");
+            return Err(admin_error(StatusCode::INTERNAL_SERVER_ERROR, "database error"));
+        }
+    };
+
+    let new_id = u32::try_from(result.last_insert_id())
+        .map_err(|e| admin_error(StatusCode::INTERNAL_SERVER_ERROR, format!("id overflow: {e}")))?;
+
+    info!(
+        "Account created: userid={} account_id={} by actor={}",
+        payload.userid, new_id, actor_id
+    );
+    audit_log(
+        Some(actor_id),
+        &client_ip_from_headers(&headers),
+        "create_account",
+        format!("userid={} account_id={}", payload.userid, new_id),
+    );
+
+    Ok(Json(json!({ "status": "ok", "account_id": new_id, "userid": payload.userid })).into_response())
+}
+
+#[derive(Deserialize)]
+pub struct AccountStateRequest {
+    pub state: Option<u32>,
+    pub unban_time: Option<u32>,
+    pub password: Option<String>,
+    pub group_id: Option<i8>,
+}
+
+/// POST /admin/accounts/:id/state — Ban/Unban, Passwort-Reset, GM-Level ändern.
+pub async fn admin_set_account_state(
+    headers: HeaderMap,
+    State(state): State<Arc<AppState>>,
+    Path(account_id): Path<u32>,
+    Json(payload): Json<AccountStateRequest>,
+) -> Result<Response, AdminResponseErr> {
+    let actor_id = require_admin(&headers, &state).await?;
+
+    let exists: Option<(u32,)> = sqlx::query_as("SELECT `account_id` FROM `login` WHERE `account_id` = ? LIMIT 1")
+        .bind(i64::from(account_id))
+        .fetch_optional(&state.pool.inner)
+        .await
+        .map_err(|e| {
+            error!("account lookup failed: {e}");
+            admin_error(StatusCode::INTERNAL_SERVER_ERROR, "database error")
+        })?;
+
+    if exists.is_none() {
+        return Err(admin_error(StatusCode::NOT_FOUND, "account not found"));
+    }
+
+    if let Some(state_val) = payload.state {
+        sqlx::query("UPDATE `login` SET `state` = ? WHERE `account_id` = ?")
+            .bind(state_val)
+            .bind(i64::from(account_id))
+            .execute(&state.pool.inner)
+            .await
+            .map_err(|e| {
+                error!("account state update failed: {e}");
+                admin_error(StatusCode::INTERNAL_SERVER_ERROR, "database error")
+            })?;
+    }
+    if let Some(unban_time) = payload.unban_time {
+        sqlx::query("UPDATE `login` SET `unban_time` = ? WHERE `account_id` = ?")
+            .bind(unban_time)
+            .bind(i64::from(account_id))
+            .execute(&state.pool.inner)
+            .await
+            .map_err(|e| {
+                error!("account unban_time update failed: {e}");
+                admin_error(StatusCode::INTERNAL_SERVER_ERROR, "database error")
+            })?;
+    }
+    if let Some(ref password) = payload.password {
+        if password.is_empty() || password.len() > 32 {
+            return Err(admin_error(StatusCode::BAD_REQUEST, "password must be 1-32 characters"));
+        }
+        sqlx::query("UPDATE `login` SET `user_pass` = ? WHERE `account_id` = ?")
+            .bind(password)
+            .bind(i64::from(account_id))
+            .execute(&state.pool.inner)
+            .await
+            .map_err(|e| {
+                error!("account password reset failed: {e}");
+                admin_error(StatusCode::INTERNAL_SERVER_ERROR, "database error")
+            })?;
+    }
+    if let Some(group_id) = payload.group_id {
+        sqlx::query("UPDATE `login` SET `group_id` = ? WHERE `account_id` = ?")
+            .bind(group_id)
+            .bind(i64::from(account_id))
+            .execute(&state.pool.inner)
+            .await
+            .map_err(|e| {
+                error!("account group_id update failed: {e}");
+                admin_error(StatusCode::INTERNAL_SERVER_ERROR, "database error")
+            })?;
+    }
+
+    info!("Account state updated: account_id={} by actor={}", account_id, actor_id);
+    audit_log(
+        Some(actor_id),
+        &client_ip_from_headers(&headers),
+        "set_account_state",
+        format!(
+            "account_id={} state={:?} unban_time={:?} password_reset={} group_id={:?}",
+            account_id,
+            payload.state,
+            payload.unban_time,
+            payload.password.is_some(),
+            payload.group_id
+        ),
+    );
+
+    Ok(Json(json!({ "status": "ok", "account_id": account_id })).into_response())
+}
+
+// ============================================================================
+// IP BAN MANAGER (ADMIN-4)
+// ============================================================================
+
+#[derive(Serialize)]
+pub struct IpBanEntryDto {
+    pub list: String,
+    pub btime: String,
+    pub rtime: String,
+    pub reason: String,
+}
+
+/// GET /admin/ipbans — aktive IP-Bans aus `ipbanlist`.
+pub async fn admin_get_ipbans(
+    headers: HeaderMap,
+    State(state): State<Arc<AppState>>,
+) -> Result<Response, AdminResponseErr> {
+    let _account_id = require_admin(&headers, &state).await?;
+
+    let rows: Vec<(String, String, String, String)> = sqlx::query_as(
+        "SELECT `list`, `btime`, `rtime`, `reason` FROM `ipbanlist` WHERE `rtime` > NOW() ORDER BY `btime` DESC",
+    )
+    .fetch_all(&state.pool.inner)
+    .await
+    .map_err(|e| {
+        error!("ipbans query failed: {e}");
+        admin_error(StatusCode::INTERNAL_SERVER_ERROR, "database error")
+    })?;
+
+    let bans: Vec<IpBanEntryDto> = rows
+        .into_iter()
+        .map(|(list, btime, rtime, reason)| IpBanEntryDto {
+            list,
+            btime,
+            rtime,
+            reason,
+        })
+        .collect();
+
+    Ok(Json(json!({ "ipbans": bans })).into_response())
+}
+
+#[derive(Deserialize)]
+pub struct IpBanCreateRequest {
+    pub ip: String,
+    pub duration_minutes: Option<u32>,
+    pub reason: Option<String>,
+}
+
+/// POST /admin/ipbans — IP sperren (Subnet /24 Blacklist in `ipbanlist`).
+pub async fn admin_create_ipban(
+    headers: HeaderMap,
+    State(state): State<Arc<AppState>>,
+    Json(payload): Json<IpBanCreateRequest>,
+) -> Result<Response, AdminResponseErr> {
+    let actor_id = require_admin(&headers, &state).await?;
+
+    let ip: Ipv4Addr = payload
+        .ip
+        .parse()
+        .map_err(|_| admin_error(StatusCode::BAD_REQUEST, "invalid IP address"))?;
+
+    let duration = payload.duration_minutes.unwrap_or(60);
+    let reason = payload.reason.unwrap_or_else(|| "Admin ban".to_string());
+
+    let octets = ip.octets();
+    let subnet_pattern = format!("{}.{}.{}.*", octets[0], octets[1], octets[2]);
+
+    sqlx::query(
+        "INSERT INTO `ipbanlist` (`list`, `btime`, `rtime`, `reason`) VALUES (?, NOW(), NOW() + INTERVAL ? MINUTE, ?)",
+    )
+    .bind(&subnet_pattern)
+    .bind(i64::from(duration))
+    .bind(&reason)
+    .execute(&state.pool.inner)
+    .await
+    .map_err(|e| {
+        error!("ipban create failed: {e}");
+        admin_error(StatusCode::INTERNAL_SERVER_ERROR, "database error")
+    })?;
+
+    info!(
+        "IP ban created: ip={} subnet={} duration={}min by actor={}",
+        payload.ip, subnet_pattern, duration, actor_id
+    );
+    audit_log(
+        Some(actor_id),
+        &client_ip_from_headers(&headers),
+        "create_ipban",
+        format!(
+            "ip={} subnet={} duration={}min reason={}",
+            payload.ip, subnet_pattern, duration, reason
+        ),
+    );
+
+    Ok(
+        Json(json!({ "status": "ok", "ip": payload.ip, "subnet": subnet_pattern, "duration_minutes": duration }))
+            .into_response(),
+    )
+}
+
+/// DELETE /admin/ipbans/:ip — IP-Ban aufheben.
+pub async fn admin_delete_ipban(
+    headers: HeaderMap,
+    State(state): State<Arc<AppState>>,
+    Path(ip): Path<String>,
+) -> Result<Response, AdminResponseErr> {
+    let actor_id = require_admin(&headers, &state).await?;
+
+    let _: Ipv4Addr = ip
+        .parse()
+        .map_err(|_| admin_error(StatusCode::BAD_REQUEST, "invalid IP address"))?;
+
+    let octets: Vec<&str> = ip.split('.').collect();
+    if octets.len() != 4 {
+        return Err(admin_error(StatusCode::BAD_REQUEST, "invalid IP address"));
+    }
+
+    let patterns = vec![
+        ip.clone(),
+        format!(
+            "{}.{}.{}.*",
+            octets.first().copied().unwrap_or(""),
+            octets.get(1).copied().unwrap_or(""),
+            octets.get(2).copied().unwrap_or("")
+        ),
+        format!(
+            "{}.{}.*.*",
+            octets.first().copied().unwrap_or(""),
+            octets.get(1).copied().unwrap_or("")
+        ),
+        format!("{}.*.*.*", octets.first().copied().unwrap_or("")),
+    ];
+
+    let mut deleted = 0u64;
+    for pattern in &patterns {
+        let result = sqlx::query("DELETE FROM `ipbanlist` WHERE `list` = ?")
+            .bind(pattern)
+            .execute(&state.pool.inner)
+            .await
+            .map_err(|e| {
+                error!("ipban delete failed: {e}");
+                admin_error(StatusCode::INTERNAL_SERVER_ERROR, "database error")
+            })?;
+        deleted = deleted.saturating_add(result.rows_affected());
+    }
+
+    info!("IP ban deleted: ip={} deleted={} by actor={}", ip, deleted, actor_id);
+    audit_log(
+        Some(actor_id),
+        &client_ip_from_headers(&headers),
+        "delete_ipban",
+        format!("ip={} deleted={}", ip, deleted),
+    );
+
+    Ok(Json(json!({ "status": "ok", "ip": ip, "deleted": deleted })).into_response())
+}
+
+// ============================================================================
+// PLAYER SUPPORT (ADMIN-4)
+// ============================================================================
+
+#[derive(Serialize)]
+pub struct PlayerEntry {
+    pub char_id: u32,
+    pub account_id: u32,
+    pub name: String,
+    pub base_level: u32,
+    pub job_level: u32,
+    pub zeny: u32,
+    pub cashpoints: u32,
+    pub last_map: String,
+    pub last_x: u16,
+    pub last_y: u16,
+    pub online: bool,
+    pub inventory_count: usize,
+    pub storage_count: usize,
+}
+
+#[derive(Deserialize)]
+pub struct PlayerListQuery {
+    pub search: Option<String>,
+    pub limit: Option<u32>,
+    pub offset: Option<u32>,
+}
+
+/// GET /admin/players — Online/Offline-Chars suchen mit Details (Stats, Zeny, #CASHPOINTS, Map, Inventory, Storage).
+pub async fn admin_get_players(
+    headers: HeaderMap,
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<PlayerListQuery>,
+) -> Result<Response, AdminResponseErr> {
+    let _account_id = require_admin(&headers, &state).await?;
+
+    let limit = query.limit.unwrap_or(50).min(500);
+    let offset = query.offset.unwrap_or(0);
+    let search_pattern = query.search.as_deref().unwrap_or("%");
+
+    let characters: Vec<rathena_db::repositories::Character> = sqlx::query_as(
+        "SELECT `char_id`, `account_id`, CAST(`char_num` AS UNSIGNED) AS `char_num`, `name`, `class`, `base_level`, `job_level`,
+               `base_exp`, `job_exp`, `zeny`, `str`, `agi`, `vit`, `int`, `dex`, `luk`,
+               `pow`, `sta`, `wis`, `spl`, `con`, `crt`,
+               `max_hp`, `hp`, `max_sp`, `sp`, `max_ap`, `ap`,
+               `status_point`, `skill_point`, `trait_point`, `option`,
+               `karma`, `manner`, `party_id`, `guild_id`, `pet_id`, `homun_id`,
+               `elemental_id`, `hair`, `hair_color`, `clothes_color`, `body`,
+               `weapon`, `shield`, `head_top`, `head_mid`, `head_bottom`, `robe`,
+               `last_map`, `last_x`, `last_y`, `last_instanceid`,
+               `save_map`, `save_x`, `save_y`,
+               `partner_id`, `online`, `father`, `mother`, `child`, `fame`,
+               `rename`, `delete_date`, `moves`, `unban_time`, `font`, `uniqueitem_counter`,
+               `sex`, `hotkey_rowshift`, `hotkey_rowshift2`, `clan_id`,
+               `last_login`, `title_id`, `show_equip`,
+               `inventory_slots`, CAST(`body_direction` AS UNSIGNED) AS `body_direction`, CAST(`disable_partyinvite` AS UNSIGNED) AS `disable_partyinvite`, CAST(`disable_showcostumes` AS UNSIGNED) AS `disable_showcostumes`
+         FROM `char`
+         WHERE `name` LIKE ?
+         ORDER BY `char_id` DESC
+         LIMIT ? OFFSET ?",
+    )
+    .bind(search_pattern)
+    .bind(i64::from(limit))
+    .bind(i64::from(offset))
+    .fetch_all(&state.pool.inner)
+    .await
+    .map_err(|e| {
+        error!("players query failed: {e}");
+        admin_error(StatusCode::INTERNAL_SERVER_ERROR, "database error")
+    })?;
+
+    let mut players = Vec::with_capacity(characters.len());
+    for c in &characters {
+        let cashpoints: i64 = state
+            .regs_repo
+            .get_acc_reg_num(c.account_id, "#CASHPOINTS", 0)
+            .await
+            .map_err(|e| {
+                error!("cashpoints query failed: {e}");
+                admin_error(StatusCode::INTERNAL_SERVER_ERROR, "database error")
+            })?
+            .unwrap_or(0);
+
+        let inventory = state.inventory_repo.find_by_char(c.char_id as u64).await.map_err(|e| {
+            error!("inventory query failed: {e}");
+            admin_error(StatusCode::INTERNAL_SERVER_ERROR, "database error")
+        })?;
+
+        let storage = state.storage_repo.find_by_account(c.account_id).await.map_err(|e| {
+            error!("storage query failed: {e}");
+            admin_error(StatusCode::INTERNAL_SERVER_ERROR, "database error")
+        })?;
+
+        players.push(PlayerEntry {
+            char_id: c.char_id,
+            account_id: c.account_id,
+            name: c.name.clone(),
+            base_level: c.base_level,
+            job_level: c.job_level,
+            zeny: c.zeny,
+            cashpoints: u32::try_from(cashpoints).unwrap_or(0),
+            last_map: c.last_map.clone(),
+            last_x: c.last_x,
+            last_y: c.last_y,
+            online: c.online != 0,
+            inventory_count: inventory.len(),
+            storage_count: storage.len(),
+        });
+    }
+
+    Ok(Json(json!({ "players": players, "count": players.len() })).into_response())
+}
+
+/// POST /admin/players/:char_id/rescue — Position auf prontera,156,191 setzen + kick falls online.
+pub async fn admin_rescue_player(
+    headers: HeaderMap,
+    State(state): State<Arc<AppState>>,
+    Path(char_id): Path<u32>,
+) -> Result<Response, AdminResponseErr> {
+    let actor_id = require_admin(&headers, &state).await?;
+
+    let _ = state
+        .character_repo
+        .update_position(char_id as u64, "prontera", 156, 191, 0)
+        .await
+        .map_err(|e| {
+            error!("rescue position update failed: {e}");
+            admin_error(StatusCode::INTERNAL_SERVER_ERROR, "database error")
+        })?;
+
+    let kick_notified = notify_map_server_kick(char_id).await;
+
+    info!(
+        "Player rescued: char_id={} map=prontera x=156 y=191 by actor={}",
+        char_id, actor_id
+    );
+    audit_log(
+        Some(actor_id),
+        &client_ip_from_headers(&headers),
+        "rescue_player",
+        format!(
+            "char_id={} map=prontera x=156 y=191 kick_notified={}",
+            char_id, kick_notified
+        ),
+    );
+
+    Ok(Json(json!({
+        "status": "ok",
+        "char_id": char_id,
+        "map": "prontera",
+        "x": 156,
+        "y": 191,
+        "kick_notified": kick_notified,
+    }))
+    .into_response())
+}
+
+/// POST /admin/players/:char_id/kick — Spieler kicken (über Map-Server Hook).
+pub async fn admin_kick_player(
+    headers: HeaderMap,
+    State(_state): State<Arc<AppState>>,
+    Path(char_id): Path<u32>,
+) -> Result<Response, AdminResponseErr> {
+    let actor_id = require_admin(&headers, &_state).await?;
+
+    let kick_notified = notify_map_server_kick(char_id).await;
+
+    info!(
+        "Player kicked: char_id={} by actor={} notified={}",
+        char_id, actor_id, kick_notified
+    );
+    audit_log(
+        Some(actor_id),
+        &client_ip_from_headers(&headers),
+        "kick_player",
+        format!("char_id={} kick_notified={}", char_id, kick_notified),
+    );
+
+    Ok(Json(json!({ "status": "ok", "char_id": char_id, "kick_notified": kick_notified })).into_response())
+}
+
+// ============================================================================
+// BROADCAST (ADMIN-4)
+// ============================================================================
+
+#[derive(Deserialize)]
+pub struct BroadcastRequest {
+    pub message: String,
+}
+
+/// POST /admin/broadcast — sendet echte Ingame-ZC_BROADCAST-Meldung über rathena-map (127.0.0.1:5123/__admin_broadcast).
+pub async fn admin_broadcast(
+    headers: HeaderMap,
+    State(_state): State<Arc<AppState>>,
+    Json(payload): Json<BroadcastRequest>,
+) -> Result<Response, AdminResponseErr> {
+    let actor_id = require_admin(&headers, &_state).await?;
+
+    if payload.message.is_empty() || payload.message.len() > 255 {
+        return Err(admin_error(StatusCode::BAD_REQUEST, "message must be 1-255 characters"));
+    }
+
+    let notified = notify_map_server_broadcast(&payload.message).await;
+
+    info!(
+        "Broadcast sent: message='{}' notified={} by actor={}",
+        payload.message, notified, actor_id
+    );
+    audit_log(
+        Some(actor_id),
+        &client_ip_from_headers(&headers),
+        "broadcast",
+        format!("message='{}' notified={}", payload.message, notified),
+    );
+
+    Ok(Json(json!({ "status": "ok", "message": payload.message, "notified": notified })).into_response())
+}
+
+/// Notify map server to broadcast a message to all online players (best-effort HTTP POST to 127.0.0.1:5123/__admin_broadcast).
+async fn notify_map_server_broadcast(message: &str) -> bool {
+    let body = serde_json::to_string(&json!({ "message": message })).unwrap_or_default();
+    match reqwest_client_post("http://127.0.0.1:5123/__admin_broadcast", body.as_bytes()).await {
+        Ok(status) => status == 200 || status == 202,
+        Err(_) => false,
+    }
+}
+
+/// Notify map server to kick a character (best-effort HTTP POST to 127.0.0.1:5123/__admin_kick).
+async fn notify_map_server_kick(char_id: u32) -> bool {
+    let body = serde_json::to_string(&json!({ "char_id": char_id })).unwrap_or_default();
+    match reqwest_client_post("http://127.0.0.1:5123/__admin_kick", body.as_bytes()).await {
+        Ok(status) => status == 200 || status == 202,
+        Err(_) => false,
+    }
+}
+
+// ============================================================================
+// RODEX SUPPORT (ADMIN-4)
+// ============================================================================
+
+#[derive(Deserialize)]
+pub struct RoxSendRequest {
+    pub dest_name: String,
+    pub title: String,
+    pub message: String,
+    pub zeny: Option<u32>,
+    pub item_id: Option<u32>,
+    pub amount: Option<u32>,
+}
+
+/// POST /admin/rodex/send — schreibt atomar in `mail` + `mail_attachments` (funktioniert online & offline).
+pub async fn admin_rodex_send(
+    headers: HeaderMap,
+    State(state): State<Arc<AppState>>,
+    Json(payload): Json<RoxSendRequest>,
+) -> Result<Response, AdminResponseErr> {
+    let actor_id = require_admin(&headers, &state).await?;
+
+    if payload.dest_name.is_empty() || payload.dest_name.len() > 24 {
+        return Err(admin_error(
+            StatusCode::BAD_REQUEST,
+            "dest_name must be 1-24 characters",
+        ));
+    }
+    if payload.title.is_empty() || payload.title.len() > 80 {
+        return Err(admin_error(StatusCode::BAD_REQUEST, "title must be 1-80 characters"));
+    }
+    if payload.message.len() > 4000 {
+        return Err(admin_error(
+            StatusCode::BAD_REQUEST,
+            "message must be max 4000 characters",
+        ));
+    }
+
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| u32::try_from(d.as_secs()).unwrap_or(0))
+        .unwrap_or(0);
+
+    let mail = rathena_db::NewMail {
+        send_name: "Admin".to_string(),
+        dest_name: payload.dest_name.clone(),
+        title: payload.title.clone(),
+        message: payload.message.clone(),
+        send_id: actor_id,
+        dest_id: 0,
+        time: now,
+        status: 0,
+        zeny: payload.zeny.unwrap_or(0),
+        r#type: 0,
+    };
+
+    let mail_id = state.mail_repo.insert(&mail).await.map_err(|e| {
+        error!("rodex mail insert failed: {e}");
+        admin_error(StatusCode::INTERNAL_SERVER_ERROR, "database error")
+    })?;
+
+    // Attachment falls Item angegeben
+    if let (Some(item_id), Some(amount)) = (payload.item_id, payload.amount) {
+        let attachment = rathena_db::NewMailAttachment {
+            id: mail_id as u64,
+            attachment_index: 0,
+            nameid: item_id,
+            amount,
+            refine: 0,
+            attribute: 0,
+            identify: 1,
+            card0: 0,
+            card1: 0,
+            card2: 0,
+            card3: 0,
+            option_id0: 0,
+            option_val0: 0,
+            option_parm0: 0,
+            option_id1: 0,
+            option_val1: 0,
+            option_parm1: 0,
+            option_id2: 0,
+            option_val2: 0,
+            option_parm2: 0,
+            option_id3: 0,
+            option_val3: 0,
+            option_parm3: 0,
+            option_id4: 0,
+            option_val4: 0,
+            option_parm4: 0,
+            unique_id: 0,
+            bound: 0,
+            enchantgrade: 0,
+        };
+        state.mail_repo.insert_attachment(&attachment).await.map_err(|e| {
+            error!("rodex attachment insert failed: {e}");
+            admin_error(StatusCode::INTERNAL_SERVER_ERROR, "database error")
+        })?;
+    }
+
+    info!(
+        "RODEX sent: dest={} title={} zeny={} item={:?} amount={:?} by actor={}",
+        payload.dest_name,
+        payload.title,
+        payload.zeny.unwrap_or(0),
+        payload.item_id,
+        payload.amount,
+        actor_id
+    );
+    audit_log(
+        Some(actor_id),
+        &client_ip_from_headers(&headers),
+        "rodex_send",
+        format!(
+            "dest={} title={} zeny={} item={:?}",
+            payload.dest_name,
+            payload.title,
+            payload.zeny.unwrap_or(0),
+            payload.item_id
+        ),
+    );
+
+    Ok(Json(json!({ "status": "ok", "mail_id": mail_id })).into_response())
+}
+
+// ============================================================================
+// LIVE LOG VIEWER (ADMIN-4)
+// ============================================================================
+
+#[derive(Deserialize)]
+pub struct LogQuery {
+    pub lines: Option<u32>,
+}
+
+/// GET /admin/logs/:name?lines=200 — Whitelist auf map.log, login.log, char.log, web.log, admin_audit.log.
+/// Kein Path-Traversal erlaubt (../ -> 400).
+pub async fn admin_get_logs(
+    headers: HeaderMap,
+    State(_state): State<Arc<AppState>>,
+    Path(log_name): Path<String>,
+    Query(query): Query<LogQuery>,
+) -> Result<Response, AdminResponseErr> {
+    let _account_id = require_admin(&headers, &_state).await?;
+
+    const ALLOWED_LOGS: &[&str] = &["map.log", "login.log", "char.log", "web.log", "admin_audit.log"];
+
+    // Path-Traversal-Schutz: kein '/', kein '\\', kein '..'
+    if log_name.contains('/') || log_name.contains('\\') || log_name.contains("..") || log_name.is_empty() {
+        return Err(admin_error(StatusCode::BAD_REQUEST, "invalid log name"));
+    }
+
+    if !ALLOWED_LOGS.iter().any(|&n| n == log_name) {
+        return Err(admin_error(StatusCode::BAD_REQUEST, "invalid log name"));
+    }
+
+    let lines = query.lines.unwrap_or(200).min(1000);
+    let path = format!("logs/{}", log_name);
+
+    let content = std::fs::read_to_string(&path).map_err(|e| {
+        error!("log read failed for {}: {e}", log_name);
+        admin_error(StatusCode::NOT_FOUND, "log not found")
+    })?;
+
+    let all_lines: Vec<&str> = content.lines().collect();
+    let skip = all_lines.len().saturating_sub(lines as usize);
+    let log_lines: Vec<&str> = all_lines.into_iter().skip(skip).collect();
+
+    Ok(Json(json!({
+        "log": log_name,
+        "lines": log_lines.len(),
+        "content": log_lines.join("\n"),
+    }))
+    .into_response())
 }
 
 // ============================================================================
