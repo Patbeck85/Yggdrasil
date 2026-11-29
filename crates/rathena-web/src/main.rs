@@ -3,7 +3,9 @@
 //! (without passwords) and starts both Axum HTTP servers.
 
 use rathena_common::config::ConfigLoader;
-use rathena_db::pool::PoolBuilder;
+use rathena_db::{
+    pool::PoolBuilder, CharacterRepository, InventoryRepository, MailRepository, RegsRepository, StorageRepository,
+};
 use rathena_web::{
     admin_server::start_admin_server, start_web_server, AdminSessionStore, AppState, CancellationToken,
     LoginRateLimiter, WebServerConfig, WebState,
@@ -70,12 +72,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     // 4. Admin state for GM-99 control panel (port 8890).
     //    Session store is fully separate from login.web_auth_token.
     let session_store = Arc::new(AdminSessionStore::new());
+    // Repositories aus dem gemeinsamen Pool (char, inventory, storage, mail, regs).
+    let character_repo = Arc::new(CharacterRepository::new(pool.clone()));
+    let inventory_repo = Arc::new(InventoryRepository::new(pool.clone()));
+    let storage_repo = Arc::new(StorageRepository::new(pool.clone()));
+    let mail_repo = Arc::new(MailRepository::new(pool.clone()));
+    let regs_repo = Arc::new(RegsRepository::new(pool.clone()));
     let app_state = Arc::new(AppState {
         pool,
         config,
         session_store,
         rate_limiter: Arc::new(Mutex::new(LoginRateLimiter::default())),
         pending_reload: Arc::new(AtomicBool::new(false)),
+        character_repo,
+        inventory_repo,
+        storage_repo,
+        mail_repo,
+        regs_repo,
     });
 
     // 5. Shared shutdown token for both servers.

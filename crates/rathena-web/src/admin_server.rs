@@ -2,7 +2,7 @@
 //! Separate from the client-facing web server on port 8888.
 //! Zero unsafe_code, strict clippy, no unwrap/expect/panic in production.
 
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::Router;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -10,8 +10,10 @@ use tokio::net::TcpListener;
 use tracing::{error, info};
 
 use crate::admin_handlers::{
-    admin_dashboard, admin_get_maps, admin_get_mobs, admin_get_mode, admin_login, admin_logout,
-    admin_maintenance, admin_reload, admin_root, admin_save, admin_set_mode, admin_toggle_map,
+    admin_broadcast, admin_create_account, admin_create_ipban, admin_dashboard, admin_delete_ipban, admin_get_accounts,
+    admin_get_ipbans, admin_get_logs, admin_get_maps, admin_get_mobs, admin_get_mode, admin_get_players,
+    admin_kick_player, admin_login, admin_logout, admin_maintenance, admin_reload, admin_rescue_player,
+    admin_rodex_send, admin_root, admin_save, admin_set_account_state, admin_set_mode, admin_toggle_map,
 };
 use crate::server::WebError;
 
@@ -72,6 +74,22 @@ fn build_admin_router(state: Arc<crate::AppState>) -> Router {
         .route("/admin/mobs", get(admin_get_mobs))
         // Wartungsmodus
         .route("/admin/maintenance", post(admin_maintenance))
+        // Account Manager
+        .route("/admin/accounts", get(admin_get_accounts).post(admin_create_account))
+        .route("/admin/accounts/:id/state", post(admin_set_account_state))
+        // IP Ban Manager
+        .route("/admin/ipbans", get(admin_get_ipbans).post(admin_create_ipban))
+        .route("/admin/ipbans/:ip", delete(admin_delete_ipban))
+        // Player Support
+        .route("/admin/players", get(admin_get_players))
+        .route("/admin/players/:char_id/rescue", post(admin_rescue_player))
+        .route("/admin/players/:char_id/kick", post(admin_kick_player))
+        // Broadcast
+        .route("/admin/broadcast", post(admin_broadcast))
+        // RODEX
+        .route("/admin/rodex/send", post(admin_rodex_send))
+        // Live Log Viewer
+        .route("/admin/logs/:name", get(admin_get_logs))
         // Save & reload
         .route("/admin/save", post(admin_save))
         .route("/admin/reload", post(admin_reload))

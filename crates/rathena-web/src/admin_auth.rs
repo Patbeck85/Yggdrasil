@@ -59,13 +59,13 @@ pub async fn check_admin_auth(state: &AppState, token: &str) -> Result<u32, Admi
             return Err(admin_error(
                 StatusCode::UNAUTHORIZED,
                 "invalid or expired admin session",
-            ))
+            ));
         }
     };
 
     // 2. Check group_id >= 99 against MariaDB `login` table.
-    //    Use parameterised query — 100% SQLi-free.
-    let row: Option<(i8,)> = sqlx::query_as("SELECT `group_id` FROM `login` WHERE `account_id` = ? LIMIT 1")
+    // group_id is TINYINT signed in actual DB (not INT UNSIGNED as in migration).
+    let row: Option<(i16,)> = sqlx::query_as("SELECT `group_id` FROM `login` WHERE `account_id` = ? LIMIT 1")
         .bind(i64::from(account_id))
         .fetch_optional(&state.pool.inner)
         .await

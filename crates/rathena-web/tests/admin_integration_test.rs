@@ -18,9 +18,38 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::LazyLock;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::Mutex;
+
+/// Serialisiert den gleichzeitigen Zugriff auf conf/import/*.yml zwischen
+/// den dateischreibenden ADMIN-3-Integrationstests.
+static FILE_TEST_LOCK: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
+
+/// Pfad zu conf/import/server_mode.yml (relativ zum Crate-Root; identisch
+/// mit dem Produktionspfad admin_handlers::SERVER_MODE_DIR + import).
+const SERVER_MODE_PATH: &str = "../../conf/import/server_mode.yml";
+
+/// Pfad zu conf/import/login_maintenance.yml.
+const LOGIN_MAINTENANCE_PATH: &str = "../../conf/import/login_maintenance.yml";
+
+/// Baut einen JSON-Request-Body aus einem serde_json::Value.
+fn json_body(value: &serde_json::Value) -> Vec<u8> {
+    serde_json::to_string(value).unwrap().into_bytes()
+}
+
+/// Liest den Inhalt einer Konfigurationsdatei (leerer String, falls sie fehlt).
+fn read_conf_file(path: &str) -> String {
+    fs::read_to_string(path).unwrap_or_default()
+}
+
+/// Stellt den originalen Inhalt einer Konfigurationsdatei wieder her.
+fn restore_conf_file(path: &str, original: Option<&str>) {
+    if let Some(content) = original {
+        let _ = fs::write(path, content);
+    }
+}
 
 /// Load .env and return DATABASE_URL for tests.
 fn test_database_url() -> String {
@@ -179,12 +208,14 @@ async fn admin_auth_401_without_token() {
         .expect("bind throwaway");
     let test_port = throwaway.local_addr().unwrap().port();
     drop(throwaway);
+    eprintln!("DEBUG: after throwaway drop, before pool2 build");
 
     let pool2 = PoolBuilder::new()
         .database_url(database_url)
         .build()
         .await
         .expect("build pool2");
+    eprintln!("DEBUG: pool2 built");
     setup_db(&pool2).await;
 
     let state = Arc::new(AppState {
@@ -235,12 +266,14 @@ async fn admin_auth_403_for_normal_player() {
         .expect("bind throwaway");
     let test_port = throwaway.local_addr().unwrap().port();
     drop(throwaway);
+    eprintln!("DEBUG: after throwaway drop, before pool2 build");
 
     let pool2 = PoolBuilder::new()
         .database_url(database_url)
         .build()
         .await
         .expect("build pool2");
+    eprintln!("DEBUG: pool2 built");
     setup_db(&pool2).await;
 
     let state = Arc::new(AppState {
@@ -273,7 +306,7 @@ async fn admin_auth_403_for_normal_player() {
     shutdown.cancel();
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn admin_auth_200_for_gm99() {
     let database_url = test_database_url();
     let pool = PoolBuilder::new()
@@ -288,12 +321,14 @@ async fn admin_auth_200_for_gm99() {
         .expect("bind throwaway");
     let test_port = throwaway.local_addr().unwrap().port();
     drop(throwaway);
+    eprintln!("DEBUG: after throwaway drop, before pool2 build");
 
     let pool2 = PoolBuilder::new()
         .database_url(database_url)
         .build()
         .await
         .expect("build pool2");
+    eprintln!("DEBUG: pool2 built");
     setup_db(&pool2).await;
 
     let state = Arc::new(AppState {
@@ -352,12 +387,14 @@ async fn admin_root_returns_html() {
         .expect("bind throwaway");
     let test_port = throwaway.local_addr().unwrap().port();
     drop(throwaway);
+    eprintln!("DEBUG: after throwaway drop, before pool2 build");
 
     let pool2 = PoolBuilder::new()
         .database_url(database_url)
         .build()
         .await
         .expect("build pool2");
+    eprintln!("DEBUG: pool2 built");
     setup_db(&pool2).await;
 
     let state = Arc::new(AppState {
@@ -433,12 +470,14 @@ async fn admin_login_rate_limit_429_after_5_failures() {
         .expect("bind throwaway");
     let test_port = throwaway.local_addr().unwrap().port();
     drop(throwaway);
+    eprintln!("DEBUG: after throwaway drop, before pool2 build");
 
     let pool2 = PoolBuilder::new()
         .database_url(database_url)
         .build()
         .await
         .expect("build pool2");
+    eprintln!("DEBUG: pool2 built");
     setup_db(&pool2).await;
 
     let state = Arc::new(AppState {
@@ -1092,7 +1131,7 @@ async fn admin_players_search_with_stats_and_inventory() {
 
     // Test-Char fuer testplayer (account_id=100) anlegen
     sqlx::query(
-        "INSERT IGNORE INTO `char` (`account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`, `zeny`, `last_map`, `last_x`, `last_y`, `online`, `sex`, `hair`, `hair_color`, `clothes_color`, `body`, `weapon`, `shield`, `head_top`, `head_mid`, `head_bottom`, `robe`, `inventory_slots`)\n         VALUES (100, 0, 'TestChar1', 1, 50, 25, 12345, 'prontera', 156, 191, 0, 'M', 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 100)",
+        "INSERT IGNORE INTO `char` (`account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`, `zeny`, `last_map`, `last_x`, `last_y`, `online`, `sex`, `hair`, `hair_color`, `clothes_color`, `body`, `weapon`, `shield`, `head_top`, `head_mid`, `head_bottom`, `robe`, `inventory_slots`)\n         VALUES (100, 0, 'TestChar1', 1, 50, 25, 12345, 'prontera', 156, 191, 0, 'M', 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)",
     )
     .execute(&pool.inner)
     .await

@@ -217,7 +217,6 @@ fn now_iso8601() -> String {
 const ADMIN_HTML: &str = include_str!("admin_panel.html");
 
 pub async fn admin_root() -> impl IntoResponse {
-    eprintln!("DEBUG: ADMIN_HTML length: {}", ADMIN_HTML.len());
     let body = axum::body::Body::from(ADMIN_HTML);
     (StatusCode::OK, [("content-type", "text/html; charset=utf-8")], body)
 }
@@ -1459,7 +1458,7 @@ pub async fn admin_get_players(
                `rename`, `delete_date`, `moves`, `unban_time`, `font`, `uniqueitem_counter`,
                `sex`, `hotkey_rowshift`, `hotkey_rowshift2`, `clan_id`,
                `last_login`, `title_id`, `show_equip`,
-               `inventory_slots`, CAST(`body_direction` AS UNSIGNED) AS `body_direction`, CAST(`disable_partyinvite` AS UNSIGNED) AS `disable_partyinvite`, CAST(`disable_showcostumes` AS UNSIGNED) AS `disable_showcostumes`
+               `inventory_slots`, CAST(`body_direction` AS UNSIGNED) AS `body_direction`, `disable_call`, CAST(`disable_partyinvite` AS UNSIGNED) AS `disable_partyinvite`, CAST(`disable_showcostumes` AS UNSIGNED) AS `disable_showcostumes`
          FROM `char`
          WHERE `name` LIKE ?
          ORDER BY `char_id` DESC

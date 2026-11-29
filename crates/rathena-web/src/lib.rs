@@ -41,7 +41,9 @@ pub use server::{start_web_server, CancellationToken, WebState};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use rathena_db::ResilientPool;
+use rathena_db::{
+    CharacterRepository, InventoryRepository, MailRepository, RegsRepository, ResilientPool, StorageRepository,
+};
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 use std::sync::atomic::AtomicBool;
@@ -73,6 +75,16 @@ pub struct AppState {
     pub session_store: Arc<AdminSessionStore>,
     pub rate_limiter: Arc<Mutex<LoginRateLimiter>>,
     pub pending_reload: Arc<AtomicBool>,
+    /// Character repository (char table) — player lookup, rescue, stats.
+    pub character_repo: Arc<CharacterRepository>,
+    /// Inventory repository (inventory table) — player items.
+    pub inventory_repo: Arc<InventoryRepository>,
+    /// Storage repository (storage table) — account storage.
+    pub storage_repo: Arc<StorageRepository>,
+    /// Mail repository (mail / mail_attachments tables) — RODEX support.
+    pub mail_repo: Arc<MailRepository>,
+    /// Registers repository (acc_reg_num etc.) — #CASHPOINTS and account vars.
+    pub regs_repo: Arc<RegsRepository>,
 }
 
 /// Web server configuration
