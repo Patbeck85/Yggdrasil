@@ -168,6 +168,27 @@ Write-Host "Web:    http://127.0.0.1:8888  (Health: /healthz, Ready: /readyz)"
 Write-Host "Map:    http://127.0.0.1:5123  (Health: /healthz, Ready: /readyz)"
 Write-Host "Admin:  http://127.0.0.1:8890  (GM-99 Control Panel, GET / -> UI)"
 
+# Map-Server Supervisor: Startet rathena-map.exe automatisch neu, wenn es durch
+# POST /__admin_reload sauber beendet wurde (außer während Stop-Flag gesetzt ist).
+$stopFlag = Join-Path $logsDir ".stopping"
+$supervisorJob = Start-Job -ScriptBlock {
+    param($releaseDir, $projectRoot, $logsDir, $stopFlag)
+    $mapExe = Join-Path $releaseDir "rathena-map.exe"
+    $logFile = Join-Path $logsDir "map.log"
+    while (-not (Test-Path $stopFlag)) {
+        if (-not (Get-Process -Name "rathena-map" -ErrorAction SilentlyContinue)) {
+            if (-not (Test-Path $stopFlag)) {
+                Write-Host "[Supervisor] rathena-map.exe beendet, starte neu in 2s..." -ForegroundColor Yellow
+                Start-Sleep -Seconds 2
+                if (-not (Test-Path $stopFlag)) {
+                    Start-Process -FilePath $mapExe -WorkingDirectory $projectRoot -RedirectStandardOutput $logFile -NoNewWindow
+                }
+            }
+        }
+        Start-Sleep -Seconds 1
+    }
+} -ArgumentList $releaseDir, $projectRoot, $logsDir, $stopFlag | Out-Null
+
 if ($NoWait) {
     Write-Host ""
     Write-Host "-NoWait angegeben, Script endet. Server laufen im Hintergrund." -ForegroundColor Yellow
@@ -178,9 +199,14 @@ Write-Host ""
 Write-Host "Druecke STRG+C zum Stoppen aller Server..." -ForegroundColor Yellow
 try {
     while ($true) { Start-Sleep -Seconds 10 }
-} finally {
+finally {
     Write-Host ""
-    Write-Host "Stoppe Server..." -ForegroundColor Yellow
+    Write-Host "Stoppe Server und Supervisor..." -ForegroundColor Yellow
+    # Supervisor-Job stoppen (verhindert automatischen Neustart)
+    if ($supervisorJob) {
+        Stop-Job -Id $supervisorJob.Id -ErrorAction SilentlyContinue
+        Remove-Job -Id $supervisorJob.Id -ErrorAction SilentlyContinue
+    }
     foreach ($srv in $processes) {
         if (-not $srv.Process.HasExited) {
             $pid = $srv.Process.Id

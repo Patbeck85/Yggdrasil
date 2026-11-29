@@ -6,6 +6,15 @@ $ErrorActionPreference = "Continue"
 
 Write-Host "=== Yggdrasil Server Stop ===" -ForegroundColor Cyan
 
+# Stop-Flag setzen, damit der Map-Server-Supervisor nicht neu startet
+$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
+$projectRoot = Split-Path -Parent $scriptDir
+$logsDir = Join-Path $projectRoot "logs"
+if (-not (Test-Path $logsDir)) { New-Item -ItemType Directory -Path $logsDir | Out-Null }
+$stopFlag = Join-Path $logsDir ".stopping"
+New-Item -ItemType File -Path $stopFlag -Force | Out-Null
+Write-Host "Stop-Flag gesetzt: $stopFlag" -ForegroundColor Gray
+
 $servers = @("rathena-login", "rathena-char", "rathena-web", "rathena-map")
 $anyStopped = $false
 
@@ -48,4 +57,10 @@ if ($anyStopped) {
     Write-Host "`n=== Alle Server gestoppt ===" -ForegroundColor Green
 } else {
     Write-Host "`n=== Keine Server liefen ===" -ForegroundColor Yellow
+}
+
+# Stop-Flag entfernen, damit Supervisor beim nächsten Start wieder arbeitet
+if (Test-Path $stopFlag) {
+    Remove-Item -Path $stopFlag -Force
+    Write-Host "Stop-Flag entfernt." -ForegroundColor Gray
 }
