@@ -307,6 +307,8 @@ async fn combat_skill_e2e() {
             active_skills: 0,
             active_npcs: 0,
         })),
+        broadcast_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
+        kick_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
     });
 
     // Server starten

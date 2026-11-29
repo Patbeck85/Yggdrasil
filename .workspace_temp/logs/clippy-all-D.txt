@@ -1,8 +1,0 @@
-    Checking rathena-protocol v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-protocol)
-    Checking rathena-tools v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-tools)
-    Checking rathena-web v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-web)
-    Checking rathena-login v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-login)
-    Checking rathena-map v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-map)
-    Checking rathena-char v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-char)
-    Checking rathena-tests v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-tests)
-    Finished `dev` profile [optimized + debuginfo] target(s) in 9.51s

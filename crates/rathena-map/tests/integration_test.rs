@@ -313,6 +313,8 @@ async fn test_map_tcp_mariadb_integration() {
             active_skills: 0,
             active_npcs: 0,
         })),
+        broadcast_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
+        kick_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
     });
 
     // Register map.

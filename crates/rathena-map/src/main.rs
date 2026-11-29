@@ -15,7 +15,7 @@ use rathena_map::script_host_impl::MapScriptHostParams;
 use rathena_map::server::{start_map_server, MapConfigYaml, MapError, MapState, ShutdownCoordinator};
 use rathena_map::{MapConfig, MapScriptHost, MobAiController, NpcLoader, WorldDirectory};
 use rathena_protocol::codec::PacketEncoder;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -138,6 +138,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             active_skills: skill_count,
             active_npcs: 0, // wird nach dem NPC-Laden gesetzt
         })),
+        broadcast_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
+        kick_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
     });
 
     // --- NPC Loader: lädt NPC-Scripts beim Boot und registriert sie im MapState ---
@@ -252,6 +254,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .route("/readyz", get(readyz))
         .route("/metrics", get(metrics))
         .route("/__admin_reload", post(reload_handler))
+        .route("/__admin_broadcast", post(admin_broadcast_handler))
+        .route("/__admin_kick", post(admin_kick_handler))
         .with_state(Arc::clone(&state));
 
     let http_listener = TcpListener::bind(http_addr).await?;
@@ -382,4 +386,38 @@ fn load_boot_maps() -> Vec<(u16, String)> {
     }
 
     entries
+}
+
+// ============================================================================
+// ADMIN-4: Map-Server Hooks für Broadcast & Kick
+// ============================================================================
+
+#[derive(Deserialize)]
+struct BroadcastRequest {
+    message: String,
+}
+
+#[derive(Deserialize)]
+struct KickRequest {
+    char_id: u32,
+}
+
+/// POST /__admin_broadcast — sendet Nachricht an alle verbundenen Clients über Broadcast-Channel.
+async fn admin_broadcast_handler(
+    State(state): State<Arc<MapState>>,
+    Json(payload): Json<BroadcastRequest>,
+) -> impl IntoResponse {
+    if payload.message.is_empty() || payload.message.len() > 255 {
+        return (StatusCode::BAD_REQUEST, "message must be 1-255 characters".to_string()).into_response();
+    }
+    let _ = state.broadcast_tx.send(payload.message.clone());
+    info!("Map-server broadcast queued: message='{}'", payload.message);
+    (StatusCode::OK, "broadcast queued".to_string()).into_response()
+}
+
+/// POST /__admin_kick — kickt einen Charakter über Kick-Channel.
+async fn admin_kick_handler(State(state): State<Arc<MapState>>, Json(payload): Json<KickRequest>) -> impl IntoResponse {
+    let _ = state.kick_tx.send(payload.char_id);
+    info!("Map-server kick queued: char_id={}", payload.char_id);
+    (StatusCode::OK, "kick queued".to_string()).into_response()
 }

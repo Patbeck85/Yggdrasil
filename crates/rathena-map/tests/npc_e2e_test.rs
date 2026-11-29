@@ -82,6 +82,8 @@ async fn start_test_server(db_pool: Arc<ResilientPool>) -> (SocketAddr, Arc<MapS
             active_skills: 0,
             active_npcs: 0,
         })),
+        broadcast_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
+        kick_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
     });
 
     // NPC-Script direkt im State registrieren (Dialog-Lookup über entity_id).

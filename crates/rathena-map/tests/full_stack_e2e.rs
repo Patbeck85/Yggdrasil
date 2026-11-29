@@ -427,6 +427,8 @@ async fn test_full_stack_login_char_map_web_e2e() {
             active_skills: 0,
             active_npcs: 0,
         })),
+        broadcast_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
+        kick_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
     });
 
     let map_config = MapConfig {

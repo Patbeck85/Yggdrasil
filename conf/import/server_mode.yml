@@ -1,33 +1,5 @@
-# ============================================================================
-# Yggdrasil Server-Modus & Karten-Filter (ADMIN-1)
-# ============================================================================
-#
-# mode: PreRenewal | Renewal
-#   Steuert gleichzeitig:
-#   * MobDb Layer        (db/pre-re vs db/re)
-#   * SkillDb Layer      (db/pre-re vs db/re)
-#   * ItemDb Layer       (db/pre-re vs db/re)
-#   * BattleMechanics    (Pre-RE vs RE Formeln)
-#   * NpcLoader Scripts  (Pre-RE vs RE)
-#
-# maps:
-#   mode: All | AllExcept | Only
-#     All         -> alle Karten aus conf/maps_athena.conf werden geladen
-#     AllExcept   -> alle Karten AUSSER den in disabled_maps gelisteten (Blacklist)
-#     Only        -> NUR die in enabled_maps gelisteten Karten (Whitelist)
-#
-# Beispiel (Renewal, alle Karten):
-# mode: Renewal
-# maps:
-#   mode: All
-
 mode: Renewal
-
 maps:
   mode: All
-  # enabled_maps:
-  #   - prontera
-  #   - geffen
-  # disabled_maps:
-  #   - pvp_room
-
+  disabled_maps: []
+  enabled_maps: []

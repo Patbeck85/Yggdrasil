@@ -1,2 +1,0 @@
-    Checking rathena-tools v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-tools)
-    Finished `dev` profile [optimized + debuginfo] target(s) in 0.82s

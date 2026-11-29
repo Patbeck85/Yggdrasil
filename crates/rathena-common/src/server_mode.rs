@@ -157,12 +157,7 @@ impl ServerConfig {
                 // Blacklist: alle Karten außer den explizit deaktivierten.
                 // Beim Deaktivieren einer einzelnen Karte bleiben ALLE übrigen
                 // Karten aktiv — es wird niemals die gesamte Kartenliste geleert.
-                let disabled: HashSet<&str> = self
-                    .maps
-                    .disabled_maps
-                    .iter()
-                    .map(|s| s.as_str())
-                    .collect();
+                let disabled: HashSet<&str> = self.maps.disabled_maps.iter().map(|s| s.as_str()).collect();
                 all_maps
                     .iter()
                     .filter(|m| !disabled.contains(m.as_str()))
@@ -184,7 +179,6 @@ impl ServerConfig {
     /// Validiert Karten-Namen gegen die Master-Liste (z. B. `db/map_index.txt`).
     /// Gibt `Ok(())` zurück, wenn alle Namen bekannt sind; andernfalls `Err` mit
     /// den ungültigen Namen (der Aufrufer muss dies als HTTP 400 behandeln).
-    #[must_use]
     pub fn validate_map_names(names: &[String], all_maps: &[String]) -> Result<(), Vec<String>> {
         let invalid: Vec<String> = names
             .iter()
@@ -238,8 +232,7 @@ impl MaintenanceConfig {
     /// Schreibt die Konfiguration atomar (tempfile + rename).
     pub fn save(&self, conf_dir: impl AsRef<std::path::Path>) -> Result<(), std::io::Error> {
         let path = conf_dir.as_ref().join("import").join("login_maintenance.yml");
-        let yaml =
-            serde_yaml::to_string(self).map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+        let yaml = serde_yaml::to_string(self).map_err(|e| std::io::Error::other(e.to_string()))?;
         let tmp = path.with_extension("yml.tmp");
         std::fs::write(&tmp, &yaml)?;
         std::fs::rename(&tmp, &path)?;
@@ -368,10 +361,7 @@ mod tests {
     #[test]
     fn validate_map_names_rejects_unknown_maps() {
         let all = vec!["prontera".to_string(), "geffen".to_string()];
-        let result = ServerConfig::validate_map_names(
-            &["prontera".to_string(), "nonexistent".to_string()],
-            &all,
-        );
+        let result = ServerConfig::validate_map_names(&["prontera".to_string(), "nonexistent".to_string()], &all);
         assert_eq!(result.err(), Some(vec!["nonexistent".to_string()]));
     }
 }

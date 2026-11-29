@@ -1,2 +1,0 @@
-    Checking rathena-web v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-web)
-    Finished `dev` profile [optimized + debuginfo] target(s) in 1.54s

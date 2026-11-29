@@ -17,3 +17,7 @@ Thumbs.db
 
 # Environment (may contain credentials)
 .env
+
+# Runtime logs — niemals ins Repo (SOUL.md RULE-001/002)
+logs/
+.workspace_temp/

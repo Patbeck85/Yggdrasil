@@ -1,2 +1,0 @@
-    Checking rathena-login v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-login)
-    Finished `dev` profile [optimized + debuginfo] target(s) in 0.73s

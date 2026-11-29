@@ -107,6 +107,10 @@ pub struct MapState {
     pub battle_config: BattleConfig,
     /// Server-Status nach dem Boot (Modus + aktive Maps/Mobs/Skills/NPCs).
     pub server_status: Arc<tokio::sync::RwLock<ServerStatus>>,
+    /// Broadcast-Kanal für Admin-Nachrichten an alle verbundenen Clients (ADMIN-4).
+    pub broadcast_tx: Arc<tokio::sync::broadcast::Sender<String>>,
+    /// Kick-Kanal für Admin-Charakter-Kicks (ADMIN-4).
+    pub kick_tx: Arc<tokio::sync::broadcast::Sender<u32>>,
 }
 
 /// Client session tracked during an active map connection.
@@ -263,6 +267,8 @@ async fn client_handler(state: Arc<MapState>, stream: TcpStream) -> Result<(), M
     let (mut read_half, mut write_half) = stream.into_split();
     let mut buffer = BytesMut::new();
     let mut shutdown_rx = state.shutdown.subscribe();
+    let mut broadcast_rx = state.broadcast_tx.subscribe();
+    let mut kick_rx = state.kick_tx.subscribe();
     let mut session: Option<ClientSession> = None;
 
     loop {
@@ -311,8 +317,7 @@ async fn client_handler(state: Arc<MapState>, stream: TcpStream) -> Result<(), M
                                     Ok(None) => break,
                                     Err(e) => {
                                         error!(
-                                            "Packet decode error from {}: {}",
-                                            peer_addr, e
+                                            "Packet decode error from {}: {}", peer_addr, e
                                         );
                                         break;
                                     }
@@ -325,13 +330,27 @@ async fn client_handler(state: Arc<MapState>, stream: TcpStream) -> Result<(), M
                         break;
                     }
                 }
-            }
+            },
+            Ok(message) = broadcast_rx.recv() => {
+                // Admin-Broadcast: sende ZC_BROADCAST an diesen Client (wenn authentifiziert).
+                if let Some(ref _sess) = session {
+                    let _ = send_broadcast_packet(&mut write_half, &message).await;
+                }
+            },
+            Ok(kick_char_id) = kick_rx.recv() => {
+                // Admin-Kick: trenne diesen Client wenn seine char_id übereinstimmt.
+                if let Some(ref sess) = session {
+                    if sess.char_id.0 == kick_char_id {
+                        info!("Kick signal received for char_id {}, closing connection {}", kick_char_id, peer_addr);
+                        break;
+                    }
+                }
+            },
             _ = async {
                 let _ = shutdown_rx.recv().await;
             } => {
                 info!(
-                    "Shutdown signal received, closing client connection {}",
-                    peer_addr
+                    "Shutdown signal received, closing client connection {}", peer_addr
                 );
                 break;
             }
@@ -346,6 +365,22 @@ async fn client_handler(state: Arc<MapState>, stream: TcpStream) -> Result<(), M
     }
 
     Ok(())
+}
+
+/// Sendet ein ZC_BROADCAST-Paket an einen Client (ADMIN-4).
+/// Sendet ein ZC_BROADCAST-Paket an einen Client (ADMIN-4).
+async fn send_broadcast_packet(write_half: &mut tokio::net::tcp::OwnedWriteHalf, message: &str) {
+    use tokio::io::AsyncWriteExt;
+    let msg_bytes = message.as_bytes();
+    // Paket: [2B ID: 0x002C][2B TotalLen][1B Type=0x00][N Bytes Message]
+    let total_len: u16 = 4u16.saturating_add(u16::try_from(msg_bytes.len()).unwrap_or(0));
+    let mut wire = Vec::with_capacity(4usize.saturating_add(msg_bytes.len()));
+    wire.extend_from_slice(&0x002Cu16.to_le_bytes()); // ZC_BROADCAST
+    wire.extend_from_slice(&total_len.to_le_bytes());
+    wire.push(0x00); // type: normal chat
+    wire.extend_from_slice(msg_bytes);
+    let _ = write_half.write_all(&wire).await;
+    let _ = write_half.flush().await;
 }
 
 /// Routes a decoded C2S packet to the appropriate handler.
