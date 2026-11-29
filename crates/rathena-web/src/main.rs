@@ -6,11 +6,13 @@ use rathena_common::config::ConfigLoader;
 use rathena_db::pool::PoolBuilder;
 use rathena_web::{
     admin_server::start_admin_server, start_web_server, AdminSessionStore, AppState, CancellationToken,
-    WebServerConfig, WebState,
+    LoginRateLimiter, WebServerConfig, WebState,
 };
 use std::net::SocketAddr;
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use tokio::signal::ctrl_c;
+use tokio::sync::Mutex;
 use tracing::info;
 
 #[tokio::main]
@@ -72,6 +74,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         pool,
         config,
         session_store,
+        rate_limiter: Arc::new(Mutex::new(LoginRateLimiter::default())),
+        pending_reload: Arc::new(AtomicBool::new(false)),
     });
 
     // 5. Shared shutdown token for both servers.

@@ -15,6 +15,7 @@ use chrono::DateTime;
 use rathena_common::crypto::auth_hash::{md5_hex, verify_md5_hex};
 use rathena_common::graceful_shutdown::ShutdownCoordinator;
 use rathena_common::observability::{init_tracing, TracingConfig};
+use rathena_common::server_mode::MaintenanceConfig;
 use rathena_db::{PoolConfig, ResilientPool};
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder};
 use rathena_protocol::login_char_packets::{AcAcceptLoginPacket, AcRefuseLoginPacket, CaLoginPacket};
@@ -158,6 +159,7 @@ pub struct LoginState {
     pub shutdown: Arc<ShutdownCoordinator>,
     pub hmac_key: Vec<u8>,
     pub hmac_required: bool,
+    pub maintenance: Arc<std::sync::RwLock<MaintenanceConfig>>,
 }
 
 /// Baut den LoginState aus einer YAML-Konfiguration (Pool, Repos, Handler, HMAC-Key).
@@ -223,6 +225,13 @@ pub async fn build_login_state(
     };
     let hmac_required = yaml.hmac_required.unwrap_or(true);
 
+    // Wartungsmodus-Konfiguration laden (ADMIN-3).
+    let maintenance_config = MaintenanceConfig::load("conf").unwrap_or_else(|e| {
+        warn!("Konnte login_maintenance.yml nicht laden ({}), Wartungsmodus aus", e);
+        MaintenanceConfig::default()
+    });
+    let maintenance = Arc::new(std::sync::RwLock::new(maintenance_config));
+
     Ok(Arc::new(LoginState {
         config: login_config,
         account_repo,
@@ -234,6 +243,7 @@ pub async fn build_login_state(
         shutdown: Arc::new(ShutdownCoordinator::new()),
         hmac_key,
         hmac_required,
+        maintenance,
     }))
 }
 
@@ -453,6 +463,23 @@ async fn handle_client_login(
             if !password_valid {
                 let _ = state.ipban_service.log_failure(client_ip).await;
                 let _ = state.loginlog_service.log_failed_password(client_ip, &userid).await;
+                return Ok(encode_refuse_login(1));
+            }
+
+            // 4b. Wartungsmodus (ADMIN-3): Nur Accounts mit group_id >= min_group_id
+            // duerfen einloggen; normale Spieler erhalten AC_REFUSE_LOGIN.
+            let refuse = {
+                let maint = match state.maintenance.read() {
+                    Ok(g) => g,
+                    Err(e) => e.into_inner(),
+                };
+                maint.enabled && account.group_id < maint.min_group_id
+            }; // Guard wird hier verworfen, bevor auf .await wird
+            if refuse {
+                let _ = state
+                    .loginlog_service
+                    .log(client_ip, &userid, 0, "maintenance mode refused")
+                    .await;
                 return Ok(encode_refuse_login(1));
             }
 

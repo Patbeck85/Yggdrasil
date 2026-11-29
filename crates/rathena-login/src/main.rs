@@ -1,15 +1,16 @@
 //! rAthena Login Server - Binary Entry Point
 //! Ruft direkt rathena_login::server::start_login_listeners() auf.
 
-use axum::{routing::get, Json, Router};
+use axum::{extract::State, http::StatusCode, response::IntoResponse, routing::get, routing::post, Json, Router};
 use rathena_common::observability::{init_tracing, TracingConfig};
-use rathena_login::server::{build_login_state, load_config, start_login_listeners};
-use serde::Serialize;
+use rathena_login::server::{build_login_state, load_config, start_login_listeners, LoginState};
+use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
-use tracing::info;
+use tracing::{info, warn};
 
 #[derive(Serialize)]
 struct HealthResponse {
@@ -33,6 +34,49 @@ async fn readyz() -> Json<ReadinessResponse> {
     Json(ReadinessResponse { status: "ready".into() })
 }
 
+/// Wartungsmodus-Umschaltung via interner Hook (POST /__admin/maintenance).
+/// Wird vom Admin-Panel aufgerufen (localhost-only Port 6902).
+#[derive(Deserialize)]
+struct MaintenanceRequest {
+    enabled: bool,
+}
+
+async fn maintenance_handler(
+    State(state): State<Arc<LoginState>>,
+    Json(payload): Json<MaintenanceRequest>,
+) -> impl IntoResponse {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+
+    let mut guard = match state.maintenance.write() {
+        Ok(g) => g,
+        Err(e) => e.into_inner(),
+    };
+    guard.enabled = payload.enabled;
+    guard.min_group_id = 99;
+    guard.set_at = now;
+    guard.set_by = 0; // interner Hook; der ausloesende Admin wird im Audit-Log des Web-Panels erfasst
+    let config = guard.clone();
+    drop(guard);
+
+    if let Err(e) = config.save("conf") {
+        warn!("Konnte login_maintenance.yml nicht schreiben: {e}");
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("failed to persist maintenance config: {e}"),
+        )
+            .into_response();
+    }
+
+    info!(
+        "Wartungsmodus per internem Hook {} (set_at={now})",
+        if payload.enabled { "aktiviert" } else { "deaktiviert" }
+    );
+    (StatusCode::OK, "maintenance updated".to_string()).into_response()
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let _ = dotenvy::dotenv();
@@ -53,11 +97,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     info!("rathena-login server started: client={}, inter={}", c_addr, i_addr);
 
-    // HTTP health endpoints
+    // HTTP health endpoints + admin maintenance hook (localhost only, 127.0.0.1:6902)
     let http_addr: SocketAddr = "127.0.0.1:6902".parse()?;
     let app = Router::new()
         .route("/healthz", get(healthz))
-        .route("/readyz", get(readyz));
+        .route("/readyz", get(readyz))
+        .route("/__admin/maintenance", post(maintenance_handler))
+        .with_state(Arc::clone(&state));
 
     let http_listener = TcpListener::bind(http_addr).await?;
     info!("HTTP health endpoints on {}", http_addr);

@@ -34,7 +34,7 @@ pub mod admin_server;
 pub mod admin_session;
 pub mod server;
 
-pub use admin_handlers::ServerModeConfig;
+pub use admin_handlers::LoginRateLimiter;
 pub use admin_session::AdminSessionStore;
 pub use server::{start_web_server, CancellationToken, WebState};
 
@@ -44,7 +44,9 @@ use axum::Json;
 use rathena_db::ResilientPool;
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use tokio::sync::Mutex;
 
 /// Boxed HTTP response error shared between client and admin servers.
 pub struct AdminResponseErr(Box<Response>);
@@ -69,6 +71,8 @@ pub struct AppState {
     pub pool: ResilientPool,
     pub config: WebServerConfig,
     pub session_store: Arc<AdminSessionStore>,
+    pub rate_limiter: Arc<Mutex<LoginRateLimiter>>,
+    pub pending_reload: Arc<AtomicBool>,
 }
 
 /// Web server configuration

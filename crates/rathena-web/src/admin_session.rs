@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 use std::sync::RwLock;
 use std::time::{SystemTime, UNIX_EPOCH};
+use subtle::ConstantTimeEq;
 use uuid::Uuid;
 
 /// Lifetime of an admin session: 8 hours.
@@ -56,18 +57,35 @@ impl AdminSessionStore {
     }
 
     /// Validates a token and returns the associated `account_id` if still
-    /// valid (not expired, exists). Returns `None` on invalid/expired/missing.
+    /// valid (not expired, exists). Uses `subtle::ConstantTimeEq` for the
+    /// token comparison so the decision does not short-circuit on the first
+    /// differing byte (timing-safe).
     pub fn validate_session(&self, token: &str) -> Option<u32> {
         let guard = match self.sessions.read() {
             Ok(g) => g,
             Err(e) => e.into_inner(),
         };
-        let session = guard.get(token)?;
         let now = now_secs();
-        if now > session.expires_at {
+
+        // Phase 1: constant-time match decision over all non-expired sessions.
+        let mut any_match = subtle::Choice::from(0u8);
+        for (stored_token, session) in guard.iter() {
+            if now > session.expires_at {
+                continue;
+            }
+            any_match |= stored_token.as_bytes().ct_eq(token.as_bytes());
+        }
+        if any_match.unwrap_u8() == 0 {
             return None;
         }
-        Some(session.account_id)
+
+        // Phase 2: retrieve the account id of the matching session.
+        for (stored_token, session) in guard.iter() {
+            if stored_token == token && now <= session.expires_at {
+                return Some(session.account_id);
+            }
+        }
+        None
     }
 
     /// Removes a session by token (logout). No-op if token is unknown.

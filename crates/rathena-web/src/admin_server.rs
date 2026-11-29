@@ -10,8 +10,8 @@ use tokio::net::TcpListener;
 use tracing::{error, info};
 
 use crate::admin_handlers::{
-    admin_dashboard, admin_get_maps, admin_get_mobs, admin_get_mode, admin_login, admin_logout, admin_reload,
-    admin_root, admin_save, admin_set_mode, admin_toggle_map,
+    admin_dashboard, admin_get_maps, admin_get_mobs, admin_get_mode, admin_login, admin_logout,
+    admin_maintenance, admin_reload, admin_root, admin_save, admin_set_mode, admin_toggle_map,
 };
 use crate::server::WebError;
 
@@ -70,6 +70,8 @@ fn build_admin_router(state: Arc<crate::AppState>) -> Router {
         .route("/admin/maps/:name/toggle", post(admin_toggle_map))
         // Mobs
         .route("/admin/mobs", get(admin_get_mobs))
+        // Wartungsmodus
+        .route("/admin/maintenance", post(admin_maintenance))
         // Save & reload
         .route("/admin/save", post(admin_save))
         .route("/admin/reload", post(admin_reload))

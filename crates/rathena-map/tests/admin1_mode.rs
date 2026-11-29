@@ -186,7 +186,7 @@ fn resolve_active_maps_disabled_werden_nicht_gespawnt() {
     let config = ServerConfig {
         mode: ServerMode::PreRenewal,
         maps: MapFilterConfig {
-            mode: MapFilterMode::List,
+            mode: MapFilterMode::AllExcept,
             disabled_maps: vec!["geffen".to_string(), "payon".to_string()],
             ..Default::default()
         },
@@ -203,7 +203,7 @@ fn resolve_active_maps_enabled_allowlist() {
     let config = ServerConfig {
         mode: ServerMode::PreRenewal,
         maps: MapFilterConfig {
-            mode: MapFilterMode::List,
+            mode: MapFilterMode::Only,
             enabled_maps: vec!["prontera".to_string()],
             ..Default::default()
         },

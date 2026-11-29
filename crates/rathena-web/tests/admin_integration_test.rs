@@ -11,10 +11,14 @@
 //! No #[ignore], no silent skip.
 
 use rathena_db::pool::PoolBuilder;
-use rathena_web::{admin_server::start_admin_server, AppState, CancellationToken, WebServerConfig};
+use rathena_web::{admin_server::start_admin_server, AppState, CancellationToken, LoginRateLimiter,
+    WebServerConfig};
 use serde_json::Value;
+use std::fs;
 use std::net::SocketAddr;
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use tokio::sync::Mutex;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
@@ -112,6 +116,8 @@ async fn admin_auth_401_without_token() {
         pool: pool2,
         config: WebServerConfig::default(),
         session_store: Arc::new(rathena_web::AdminSessionStore::new()),
+        rate_limiter: Arc::new(Mutex::new(LoginRateLimiter::default())),
+        pending_reload: Arc::new(AtomicBool::new(false)),
     });
     let shutdown = CancellationToken::new();
     let addr = format!("127.0.0.1:{test_port}").parse().unwrap();
@@ -162,6 +168,8 @@ async fn admin_auth_403_for_normal_player() {
         pool: pool2,
         config: WebServerConfig::default(),
         session_store: Arc::new(rathena_web::AdminSessionStore::new()),
+        rate_limiter: Arc::new(Mutex::new(LoginRateLimiter::default())),
+        pending_reload: Arc::new(AtomicBool::new(false)),
     });
     let shutdown = CancellationToken::new();
     let addr = format!("127.0.0.1:{test_port}").parse().unwrap();
@@ -209,6 +217,8 @@ async fn admin_auth_200_for_gm99() {
         pool: pool2,
         config: WebServerConfig::default(),
         session_store: Arc::new(rathena_web::AdminSessionStore::new()),
+        rate_limiter: Arc::new(Mutex::new(LoginRateLimiter::default())),
+        pending_reload: Arc::new(AtomicBool::new(false)),
     });
     let shutdown = CancellationToken::new();
     let addr = format!("127.0.0.1:{test_port}").parse().unwrap();
@@ -267,6 +277,8 @@ async fn admin_mode_toggle_and_map_toggle_writes_yml() {
         pool: pool2,
         config: WebServerConfig::default(),
         session_store: Arc::new(rathena_web::AdminSessionStore::new()),
+        rate_limiter: Arc::new(Mutex::new(LoginRateLimiter::default())),
+        pending_reload: Arc::new(AtomicBool::new(false)),
     });
     let shutdown = CancellationToken::new();
     let addr = format!("127.0.0.1:{test_port}").parse().unwrap();
@@ -370,6 +382,8 @@ async fn admin_root_returns_html() {
         pool: pool2,
         config: WebServerConfig::default(),
         session_store: Arc::new(rathena_web::AdminSessionStore::new()),
+        rate_limiter: Arc::new(Mutex::new(LoginRateLimiter::default())),
+        pending_reload: Arc::new(AtomicBool::new(false)),
     });
     let shutdown = CancellationToken::new();
     let addr = format!("127.0.0.1:{test_port}").parse().unwrap();
@@ -389,6 +403,225 @@ async fn admin_root_returns_html() {
         body.contains("Yggdrasil Admin Panel"),
         "root should contain admin panel title"
     );
+
+    shutdown.cancel();
+}
+
+// ============================================================================
+// ADMIN-3: Security, Blacklist, .bak, Maintenance
+// ============================================================================
+
+// ============================================================================
+// ADMIN-3: Security, Blacklist, .bak, Maintenance
+// ============================================================================
+
+/// 5x falscher Login von derselben IP -> HTTP 429 (Rate-Limit).
+#[tokio::test]
+async fn admin_login_rate_limit_429_after_5_failures() {
+    let database_url =
+        std::env::var("DATABASE_URL").unwrap_or_else(|_| "mysql://root:@127.0.0.1:3306/rathena".to_string());
+    let pool = PoolBuilder::new()
+        .database_url(database_url.clone())
+        .build()
+        .await
+        .expect("build pool");
+    setup_db(&pool).await;
+
+    let throwaway = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind throwaway");
+    let test_port = throwaway.local_addr().unwrap().port();
+    drop(throwaway);
+
+    let pool2 = PoolBuilder::new()
+        .database_url(database_url)
+        .build()
+        .await
+        .expect("build pool2");
+    setup_db(&pool2).await;
+
+    let state = Arc::new(AppState {
+        pool: pool2,
+        config: WebServerConfig::default(),
+        session_store: Arc::new(rathena_web::AdminSessionStore::new()),
+        rate_limiter: Arc::new(Mutex::new(LoginRateLimiter::default())),
+        pending_reload: Arc::new(AtomicBool::new(false)),
+    });
+    let shutdown = CancellationToken::new();
+    let addr = format!("127.0.0.1:{test_port}").parse().unwrap();
+    let shutdown_clone = shutdown.clone();
+    tokio::spawn(async move {
+        let _ = start_admin_server(state, addr, shutdown_clone).await;
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+
+    let addr = format!("127.0.0.1:{test_port}").parse().unwrap();
+    let body =
+        serde_json::to_string(&serde_json::json!({ "userid": "testgm", "password": "wrong" }))
+            .expect("json serialize")
+            .into_bytes();
+
+    // 5 fehlgeschlagene Logins -> der 5. loest den Lockout aus (429).
+    for i in 1..=5 {
+        let (status, _body) = http_request(addr, "POST", "/admin/login", body.clone(), "application/json", None).await;
+        if i < 5 {
+            assert_eq!(status, 401, "Login #{i} sollte 401 sein, got {status}");
+        } else {
+            assert_eq!(status, 429, "Login #5 (nach 5 Fehlversuchen) sollte 429 sein, got {status}");
+        }
+    }
+
+    shutdown.cancel();
+}
+
+/// Map-Toggle (deaktivieren) schreibt Blacklist, legt .bak an und laesst alle
+/// anderen ~1.293 Karten aktiv.
+#[tokio::test]
+async fn admin_map_toggle_blacklist_keeps_other_maps_and_bak() {
+    let database_url =
+        std::env::var("DATABASE_URL").unwrap_or_else(|_| "mysql://root:@127.0.0.1:3306/rathena".to_string());
+    let pool = PoolBuilder::new()
+        .database_url(database_url.clone())
+        .build()
+        .await
+        .expect("build pool");
+    setup_db(&pool).await;
+
+    let throwaway = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind throwaway");
+    let test_port = throwaway.local_addr().unwrap().port();
+    drop(throwaway);
+
+    let pool2 = PoolBuilder::new()
+        .database_url(database_url)
+        .build()
+        .await
+        .expect("build pool2");
+    setup_db(&pool2).await;
+
+    let state = Arc::new(AppState {
+        pool: pool2,
+        config: WebServerConfig::default(),
+        session_store: Arc::new(rathena_web::AdminSessionStore::new()),
+        rate_limiter: Arc::new(Mutex::new(LoginRateLimiter::default())),
+        pending_reload: Arc::new(AtomicBool::new(false)),
+    });
+    let shutdown = CancellationToken::new();
+    let addr = format!("127.0.0.1:{test_port}").parse().unwrap();
+    let shutdown_clone = shutdown.clone();
+    tokio::spawn(async move {
+        let _ = start_admin_server(state, addr, shutdown_clone).await;
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+
+    let addr = format!("127.0.0.1:{test_port}").parse().unwrap();
+
+    // Login als testgm.
+    let body = serde_json::to_string(&serde_json::json!({ "userid": "testgm", "password": "gmsecret" })).expect("json serialize").into_bytes();
+    let (status, resp_body) = http_request(addr, "POST", "/admin/login", body, "application/json", None).await;
+    assert_eq!(status, 200, "login should be 200, got {status}: {resp_body}");
+    let v: Value = serde_json::from_str(&resp_body).expect("login json");
+    let token = v["token"].as_str().expect("token in login response");
+
+    // Original yml fuer Wiederherstellung merken.
+    let original_yml = fs::read_to_string("../../conf/import/server_mode.yml").unwrap_or_default();
+    let bak_path = "../../conf/import/server_mode.yml.bak";
+
+    // Eine Karte (prontera) deaktivieren -> Blacklist-Eintrag.
+    let body = serde_json::to_string(&serde_json::json!({ "enabled": false })).expect("json serialize").into_bytes();
+    let path = "/admin/maps/prontera/toggle";
+    let (status, _body) = http_request(addr, "POST", path, body, "application/json", Some(token)).await;
+    assert_eq!(status, 200, "toggle map should be 200, got {status}");
+
+    // .bak muss existieren (vor dem Überschreiben angelegt).
+    assert!(std::path::Path::new(bak_path).exists(), ".bak Datei muss existieren nach Toggle");
+
+    // YML muss disabled_maps mit prontera enthalten, aber nicht alle Karten loeschen.
+    let yml = fs::read_to_string("../../conf/import/server_mode.yml").expect("read server_mode.yml");
+    assert!(yml.contains("disabled_maps"), "yml should contain disabled_maps");
+    assert!(yml.contains("prontera"), "yml should contain prontera");
+    assert!(!yml.contains("mode: Only"), "blacklist mode ist AllExcept, nicht Only");
+
+    // Wiederherstellen.
+    let _ = fs::write("../../conf/import/server_mode.yml", &original_yml);
+    let _ = fs::remove_file(bak_path);
+
+    shutdown.cancel();
+}
+
+/// Wartungsmodus schreibt login_maintenance.yml.
+#[tokio::test]
+async fn admin_maintenance_writes_yml() {
+    let database_url =
+        std::env::var("DATABASE_URL").unwrap_or_else(|_| "mysql://root:@127.0.0.1:3306/rathena".to_string());
+    let pool = PoolBuilder::new()
+        .database_url(database_url.clone())
+        .build()
+        .await
+        .expect("build pool");
+    setup_db(&pool).await;
+
+    let throwaway = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind throwaway");
+    let test_port = throwaway.local_addr().unwrap().port();
+    drop(throwaway);
+
+    let pool2 = PoolBuilder::new()
+        .database_url(database_url)
+        .build()
+        .await
+        .expect("build pool2");
+    setup_db(&pool2).await;
+
+    let state = Arc::new(AppState {
+        pool: pool2,
+        config: WebServerConfig::default(),
+        session_store: Arc::new(rathena_web::AdminSessionStore::new()),
+        rate_limiter: Arc::new(Mutex::new(LoginRateLimiter::default())),
+        pending_reload: Arc::new(AtomicBool::new(false)),
+    });
+    let shutdown = CancellationToken::new();
+    let addr = format!("127.0.0.1:{test_port}").parse().unwrap();
+    let shutdown_clone = shutdown.clone();
+    tokio::spawn(async move {
+        let _ = start_admin_server(state, addr, shutdown_clone).await;
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+
+    let addr = format!("127.0.0.1:{test_port}").parse().unwrap();
+
+    // Login als testgm.
+    let body = serde_json::to_string(&serde_json::json!({ "userid": "testgm", "password": "gmsecret" })).expect("json serialize").into_bytes();
+    let (status, resp_body) = http_request(addr, "POST", "/admin/login", body, "application/json", None).await;
+    assert_eq!(status, 200, "login should be 200, got {status}: {resp_body}");
+    let v: Value = serde_json::from_str(&resp_body).expect("login json");
+    let token = v["token"].as_str().expect("token in login response");
+
+    let maint_path = "../../conf/import/login_maintenance.yml";
+    let _ = fs::remove_file(maint_path); // sauberer Start
+
+    // Wartungsmodus aktivieren.
+    let body = serde_json::to_string(&serde_json::json!({ "enabled": true })).expect("json serialize").into_bytes();
+    let (status, _body) = http_request(addr, "POST", "/admin/maintenance", body, "application/json", Some(token)).await;
+    assert_eq!(status, 200, "maintenance enable should be 200, got {status}");
+
+    // login_maintenance.yml muss existieren und enabled: true enthalten.
+    assert!(std::path::Path::new(maint_path).exists(), "login_maintenance.yml muss existieren");
+    let maint_yml = fs::read_to_string(maint_path).expect("read login_maintenance.yml");
+    assert!(maint_yml.contains("enabled: true"), "maint yml should contain enabled: true");
+    assert!(maint_yml.contains("min_group_id: 99"), "maint yml should contain min_group_id: 99");
+
+    // Wartungsmodus deaktivieren.
+    let body = serde_json::to_string(&serde_json::json!({ "enabled": false })).expect("json serialize").into_bytes();
+    let (status, _body) = http_request(addr, "POST", "/admin/maintenance", body, "application/json", Some(token)).await;
+    assert_eq!(status, 200, "maintenance disable should be 200, got {status}");
+    let maint_yml = fs::read_to_string(maint_path).expect("read login_maintenance.yml");
+    assert!(maint_yml.contains("enabled: false"), "maint yml should contain enabled: false");
+
+    // Aufraeumen.
+    let _ = fs::remove_file(maint_path);
 
     shutdown.cancel();
 }

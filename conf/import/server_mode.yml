@@ -11,9 +11,10 @@
 #   * NpcLoader Scripts  (Pre-RE vs RE)
 #
 # maps:
-#   mode: All | List
-#     All     -> alle Karten aus conf/maps_athena.conf werden geladen
-#     List    -> nur enabled_maps (bzw. alle minus disabled_maps)
+#   mode: All | AllExcept | Only
+#     All         -> alle Karten aus conf/maps_athena.conf werden geladen
+#     AllExcept   -> alle Karten AUSSER den in disabled_maps gelisteten (Blacklist)
+#     Only        -> NUR die in enabled_maps gelisteten Karten (Whitelist)
 #
 # Beispiel (Renewal, alle Karten):
 # mode: Renewal
@@ -29,3 +30,4 @@ maps:
   #   - geffen
   # disabled_maps:
   #   - pvp_room
+
