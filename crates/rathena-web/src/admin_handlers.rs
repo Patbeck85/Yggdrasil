@@ -1112,7 +1112,8 @@ async fn notify_map_server_reload() -> bool {
     }
 }
 
-/// Simple HTTP POST using tokio::net::TcpStream.
+/// Simple HTTP POST using tokio::net::TcpStream mit expliziten Timeouts
+/// (vermeidet Hänger, wenn z. B. der Map-Server-Reload-Endpoint nicht lauscht).
 async fn reqwest_client_post(url: &str, body: &[u8]) -> Result<u16, String> {
     let (host_port, path) = match url.strip_prefix("http://") {
         Some(stripped) => match stripped.split_once('/') {
@@ -1121,12 +1122,24 @@ async fn reqwest_client_post(url: &str, body: &[u8]) -> Result<u16, String> {
         },
         None => return Err("invalid url".to_string()),
     };
-    let stream = tokio::net::TcpStream::connect(host_port.as_str())
-        .await
-        .map_err(|e| e.to_string())?;
+    use std::time::Duration;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::time::timeout;
+
+    let stream = timeout(
+        Duration::from_secs(5),
+        tokio::net::TcpStream::connect(host_port.as_str()),
+    )
+    .await
+    .map_err(|e| format!("connect timeout: {e}"))?
+    .map_err(|e| e.to_string())?;
     let request = format!(
-        "POST {path} HTTP/1.1\r\nHost: {host}\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n",
+        "POST {path} HTTP/1.1\
+\\nHost: {host}\
+\\nContent-Length: {len}\
+\\nConnection: close\
+\\n\
+\\n",
         host = host_port,
         len = body.len(),
     );
@@ -1134,7 +1147,10 @@ async fn reqwest_client_post(url: &str, body: &[u8]) -> Result<u16, String> {
     wr.write_all(request.as_bytes()).await.map_err(|e| e.to_string())?;
     wr.write_all(body).await.map_err(|e| e.to_string())?;
     let mut buf = Vec::new();
-    rd.read_to_end(&mut buf).await.map_err(|e| e.to_string())?;
+    timeout(Duration::from_secs(5), rd.read_to_end(&mut buf))
+        .await
+        .map_err(|e| format!("read timeout: {e}"))?
+        .map_err(|e| e.to_string())?;
     let response = String::from_utf8_lossy(&buf);
     let status_line = response.lines().next().unwrap_or("HTTP/1.1 000");
     let code: u16 = status_line

@@ -15,7 +15,7 @@ use rathena_web::{admin_server::start_admin_server, AppState, CancellationToken,
 use serde_json::Value;
 use std::fs;
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::sync::LazyLock;
@@ -125,7 +125,7 @@ async fn http_request(
         body.len()
     );
     if let Some(token) = auth_token {
-        request.push_str(&format!("Authorization: Bearer {token}"));
+        request.push_str(&format!("Authorization: Bearer {token}\r\n"));
     }
     request.push_str("\r\n");
     stream.write_all(request.as_bytes()).await.expect("write request");
@@ -1335,4 +1335,242 @@ async fn admin_top_zeny_requires_auth() {
     )
     .await;
     assert_eq!(status, 401, "GET /admin/economy/top-zeny without token should be 401");
+}
+
+// ============================================================================
+// ADMIN-5a: Rates — Funktionstests (200 / Zustand + .bak + Wiederherstellung)
+// ============================================================================
+
+/// Pfad zu battle_conf.txt (identisch mit admin_handlers::BATTLE_CONF_PATH;
+/// relativ zum Crate-Root bei `cargo test -p rathena-web`).
+const BATTLE_CONF_TEST_PATH: &str = "../../conf/import/battle_conf.txt";
+
+/// POST /admin/rates mit GM-99 Token -> 200; battle_conf.txt + .bak auf Platte geprüft;
+/// Original danach wiederhergestellt.
+#[tokio::test]
+async fn admin_rates_save_and_verify() {
+    // Serialisierter Dateizugriff wie bei den ADMIN-3-Tests.
+    let _guard = FILE_TEST_LOCK.lock().await;
+
+    let database_url = test_database_url();
+    let pool = PoolBuilder::new()
+        .database_url(database_url.clone())
+        .build()
+        .await
+        .expect("build pool");
+    setup_db(&pool).await;
+
+    let pool2 = PoolBuilder::new()
+        .database_url(database_url)
+        .build()
+        .await
+        .expect("build pool2");
+    setup_db(&pool2).await;
+
+    let state = build_state(pool2);
+    let addr = start_server(state).await;
+    let token = gm_login(addr).await;
+
+    // Original sichern.
+    let original = fs::read_to_string(BATTLE_CONF_TEST_PATH).unwrap_or_default();
+
+    // Neue Raten senden.
+    let body = json_body(&serde_json::json!({
+        "base_exp_rate": 200,
+        "job_exp_rate": 150,
+        "item_rate_common": 50,
+        "max_lv": 200,
+    }));
+    let (status, resp_body) = http_request(addr, "POST", "/admin/rates", body, "application/json", Some(&token)).await;
+    assert_eq!(
+        status, 200,
+        "POST /admin/rates should be 200, got {status}: {resp_body}"
+    );
+    let v: Value = serde_json::from_str(&resp_body).expect("rates save json");
+    assert_eq!(v["status"], "saved", "rates save status");
+    assert_eq!(v["rates"]["base_exp_rate"], 200, "base_exp_rate echoed");
+    assert_eq!(v["rates"]["job_exp_rate"], 150, "job_exp_rate echoed");
+    assert_eq!(v["rates"]["max_lv"], 200, "max_lv echoed");
+
+    // battle_conf.txt auf Platte geprüft.
+    let saved = fs::read_to_string(BATTLE_CONF_TEST_PATH).expect("read battle_conf after save");
+    assert!(
+        saved.contains("base_exp_rate: 200"),
+        "battle_conf.txt contains base_exp_rate: 200"
+    );
+    assert!(
+        saved.contains("job_exp_rate: 150"),
+        "battle_conf.txt contains job_exp_rate: 150"
+    );
+
+    // .bak Backup existiert.
+    let bak_path = format!("{BATTLE_CONF_TEST_PATH}.bak");
+    assert!(
+        Path::new(&bak_path).exists(),
+        ".bak Backup existiert nach Schreibvorgang"
+    );
+
+    // Original wiederherstellen.
+    fs::write(BATTLE_CONF_TEST_PATH, &original).expect("restore battle_conf.txt");
+    let _ = fs::remove_file(&bak_path);
+
+    // GET /admin/rates liefert nach Wiederherstellung nicht mehr die Testwerte.
+    let (status, resp_body) = http_request(
+        addr,
+        "GET",
+        "/admin/rates",
+        Vec::new(),
+        "application/json",
+        Some(&token),
+    )
+    .await;
+    assert_eq!(status, 200, "GET /admin/rates after restore should be 200");
+    let v: Value = serde_json::from_str(&resp_body).expect("rates get json");
+    assert_ne!(
+        v["rates"]["base_exp_rate"], 200,
+        "base_exp_rate restored to original (not 200)"
+    );
+}
+
+/// GET /admin/gamelogs/picklog mit GM-99 Token -> 200 OK gegen MariaDB.
+#[tokio::test]
+async fn admin_gamelogs_picklog_200() {
+    let database_url = test_database_url();
+    let pool = PoolBuilder::new()
+        .database_url(database_url.clone())
+        .build()
+        .await
+        .expect("build pool");
+    setup_db(&pool).await;
+
+    // Test-Picklog-Eintrag einfügen.
+    sqlx::query(
+        "INSERT IGNORE INTO `picklog` (`time`, `char_id`, `type`, `nameid`, `amount`, `map`) \
+         VALUES (NOW(), 100, 'P', 1001, 1, 'prontera')",
+    )
+    .execute(&pool.inner)
+    .await
+    .expect("insert picklog entry");
+
+    let pool2 = PoolBuilder::new()
+        .database_url(database_url)
+        .build()
+        .await
+        .expect("build pool2");
+    setup_db(&pool2).await;
+
+    let state = build_state(pool2);
+    let addr = start_server(state).await;
+    let token = gm_login(addr).await;
+
+    let (status, resp_body) = http_request(
+        addr,
+        "GET",
+        "/admin/gamelogs/picklog",
+        Vec::new(),
+        "application/json",
+        Some(&token),
+    )
+    .await;
+    assert_eq!(
+        status, 200,
+        "GET /admin/gamelogs/picklog should be 200, got {status}: {resp_body}"
+    );
+    let v: Value = serde_json::from_str(&resp_body).expect("gamelogs json");
+    assert_eq!(v["table"], "picklog", "gamelogs table name");
+    assert!(
+        !v["entries"].as_array().expect("entries array").is_empty(),
+        "mindestens ein Picklog-Eintrag"
+    );
+}
+
+/// GET /admin/gamelogs/users -> 400 (Tabelle nicht in Whitelist).
+#[tokio::test]
+async fn admin_gamelogs_users_400() {
+    let database_url = test_database_url();
+    let pool = PoolBuilder::new()
+        .database_url(database_url.clone())
+        .build()
+        .await
+        .expect("build pool");
+    setup_db(&pool).await;
+
+    let pool2 = PoolBuilder::new()
+        .database_url(database_url)
+        .build()
+        .await
+        .expect("build pool2");
+    setup_db(&pool2).await;
+
+    let state = build_state(pool2);
+    let addr = start_server(state).await;
+    let token = gm_login(addr).await;
+
+    let (status, resp_body) = http_request(
+        addr,
+        "GET",
+        "/admin/gamelogs/users",
+        Vec::new(),
+        "application/json",
+        Some(&token),
+    )
+    .await;
+    assert_eq!(
+        status, 400,
+        "GET /admin/gamelogs/users should be 400 (not whitelisted), got {status}: {resp_body}"
+    );
+}
+
+/// GET /admin/economy/top-zeny mit GM-99 Token -> 200 OK gegen MariaDB char-Tabelle.
+#[tokio::test]
+async fn admin_top_zeny_200() {
+    let database_url = test_database_url();
+    let pool = PoolBuilder::new()
+        .database_url(database_url.clone())
+        .build()
+        .await
+        .expect("build pool");
+    setup_db(&pool).await;
+
+    // Test-Char mit Zeny anlegen.
+    sqlx::query(
+        "INSERT IGNORE INTO `char` (`account_id`, `char_num`, `name`, `class`, `base_level`, \
+         `job_level`, `zeny`, `last_map`, `last_x`, `last_y`, `online`, `sex`, `hair`, \
+         `hair_color`, `clothes_color`, `body`, `weapon`, `shield`, `head_top`, `head_mid`, \
+         `head_bottom`, `robe`, `inventory_slots`) \
+         VALUES (100, 0, 'ZenyChar', 1, 50, 25, 500000, 'prontera', 156, 191, 0, 'M', 1, 0, 0, \
+         0, 0, 0, 0, 0, 0, 0, 0)",
+    )
+    .execute(&pool.inner)
+    .await
+    .expect("insert zeny test char");
+
+    let pool2 = PoolBuilder::new()
+        .database_url(database_url)
+        .build()
+        .await
+        .expect("build pool2");
+    setup_db(&pool2).await;
+
+    let state = build_state(pool2);
+    let addr = start_server(state).await;
+    let token = gm_login(addr).await;
+
+    let (status, resp_body) = http_request(
+        addr,
+        "GET",
+        "/admin/economy/top-zeny",
+        Vec::new(),
+        "application/json",
+        Some(&token),
+    )
+    .await;
+    assert_eq!(
+        status, 200,
+        "GET /admin/economy/top-zeny should be 200, got {status}: {resp_body}"
+    );
+    let v: Value = serde_json::from_str(&resp_body).expect("top-zeny json");
+    assert!(v["top_zeny"].is_array(), "top_zeny is array");
+    let entries = v["top_zeny"].as_array().expect("top_zeny array");
+    assert!(!entries.is_empty(), "mindestens ein Charakter in top-zeny");
 }
