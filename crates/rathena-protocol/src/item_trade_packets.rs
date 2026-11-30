@@ -42,7 +42,7 @@ pub struct ZcItemThrowAckPacket {
 }
 
 impl ZcItemThrowAckPacket {
-    pub const PACKET_ID: u16 = 0x0096;
+    pub const PACKET_ID: u16 = 0x00AF;
     pub const WIRE_SIZE: usize = 6;
 }
 
@@ -971,7 +971,7 @@ mod tests {
     #[test]
     fn packet_ids_match() {
         assert_eq!(ZcItemPickupAckPacket::PACKET_ID, 0x0095);
-        assert_eq!(ZcItemThrowAckPacket::PACKET_ID, 0x0096);
+        assert_eq!(ZcItemThrowAckPacket::PACKET_ID, 0x00AF);
         assert_eq!(CzReqTradePacket::PACKET_ID, 0x009D);
         assert_eq!(ZcReqTradePacket::PACKET_ID, 0x009E);
         assert_eq!(CzTradeAddItemPacket::PACKET_ID, 0x009F);
