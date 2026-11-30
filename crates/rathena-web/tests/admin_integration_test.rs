@@ -58,40 +58,24 @@ fn test_database_url() -> String {
 }
 
 async fn setup_db(pool: &rathena_db::ResilientPool) {
-    // Ensure login table has test accounts.
-    let del_result = sqlx::query("DELETE FROM `login` WHERE `userid` IN ('testgm', 'testplayer')")
-        .execute(&pool.inner)
-        .await
-        .expect("delete test accounts");
-    eprintln!("DELETE affected rows: {}", del_result.rows_affected());
-
-    let ins_result = sqlx::query(
+    // Ensure login table has test accounts. Use INSERT IGNORE without DELETE
+    // to avoid race conditions when multiple tests run concurrently and
+    // all call setup_db against the same `testgm`/`testplayer` accounts.
+    let _ = sqlx::query(
         "INSERT IGNORE INTO `login` (`account_id`, `userid`, `user_pass`, `group_id`, `state`, `web_auth_token_enabled`)
          VALUES (99, 'testgm', 'gmsecret', 99, 0, 1)",
     )
     .execute(&pool.inner)
-    .await
-    .expect("insert testgm account");
-    eprintln!(
-        "INSERT testgm affected rows: {}, last_insert_id: {}",
-        ins_result.rows_affected(),
-        ins_result.last_insert_id()
-    );
+    .await;
 
-    let ins_result2 = sqlx::query(
+    let _ = sqlx::query(
         "INSERT IGNORE INTO `login` (`account_id`, `userid`, `user_pass`, `group_id`, `state`, `web_auth_token_enabled`)
          VALUES (100, 'testplayer', 'playersecret', 0, 0, 1)",
     )
     .execute(&pool.inner)
-    .await
-    .expect("insert testplayer account");
-    eprintln!(
-        "INSERT testplayer affected rows: {}, last_insert_id: {}",
-        ins_result2.rows_affected(),
-        ins_result2.last_insert_id()
-    );
+    .await;
 
-    // Verify the inserts
+    // Verify the inserts (non-fatal: another concurrent test may have created them).
     let row: Option<(u32, i16, String)> =
         sqlx::query_as("SELECT `account_id`, `group_id`, `user_pass` FROM `login` WHERE `userid` = 'testgm' LIMIT 1")
             .fetch_optional(&pool.inner)
@@ -1573,4 +1557,516 @@ async fn admin_top_zeny_200() {
     assert!(v["top_zeny"].is_array(), "top_zeny is array");
     let entries = v["top_zeny"].as_array().expect("top_zeny array");
     assert!(!entries.is_empty(), "mindestens ein Charakter in top-zeny");
+}
+
+// ============================================================================
+// ADMIN-5b: Item & Skill Inspector — auth required
+// ============================================================================
+
+#[tokio::test]
+async fn admin_items_requires_auth() {
+    let database_url = test_database_url();
+    let pool = PoolBuilder::new()
+        .database_url(database_url.clone())
+        .build()
+        .await
+        .expect("build pool");
+    setup_db(&pool).await;
+
+    let pool2 = PoolBuilder::new()
+        .database_url(database_url)
+        .build()
+        .await
+        .expect("build pool2");
+    setup_db(&pool2).await;
+
+    let state = build_state(pool2);
+    let addr = start_server(state).await;
+
+    // Ohne Token -> 401
+    let (status, _) = http_request(addr, "GET", "/admin/items", Vec::new(), "application/json", None).await;
+    assert_eq!(status, 401, "GET /admin/items without token should be 401");
+
+    shutdown_addr(addr).await;
+}
+
+#[tokio::test]
+async fn admin_skills_requires_auth() {
+    let database_url = test_database_url();
+    let pool = PoolBuilder::new()
+        .database_url(database_url.clone())
+        .build()
+        .await
+        .expect("build pool");
+    setup_db(&pool).await;
+
+    let pool2 = PoolBuilder::new()
+        .database_url(database_url)
+        .build()
+        .await
+        .expect("build pool2");
+    setup_db(&pool2).await;
+
+    let state = build_state(pool2);
+    let addr = start_server(state).await;
+
+    let (status, _) = http_request(addr, "GET", "/admin/skills", Vec::new(), "application/json", None).await;
+    assert_eq!(status, 401, "GET /admin/skills without token should be 401");
+
+    shutdown_addr(addr).await;
+}
+
+// ============================================================================
+// ADMIN-5b: Item & Skill Inspector — Funktionstests (200)
+// ============================================================================
+
+#[tokio::test]
+async fn admin_items_200() {
+    let database_url = test_database_url();
+    let pool = PoolBuilder::new()
+        .database_url(database_url.clone())
+        .build()
+        .await
+        .expect("build pool");
+    setup_db(&pool).await;
+
+    let pool2 = PoolBuilder::new()
+        .database_url(database_url)
+        .build()
+        .await
+        .expect("build pool2");
+    setup_db(&pool2).await;
+
+    let state = build_state(pool2);
+    let addr = start_server(state).await;
+    let token = gm_login(addr).await;
+
+    // Ohne Suchfilter -> 200 mit Items
+    let (status, resp_body) = http_request(
+        addr,
+        "GET",
+        "/admin/items",
+        Vec::new(),
+        "application/json",
+        Some(&token),
+    )
+    .await;
+    assert_eq!(status, 200, "GET /admin/items should be 200, got {status}: {resp_body}");
+    let v: Value = serde_json::from_str(&resp_body).expect("items json");
+    assert!(v["items"].is_array(), "items is array");
+    assert!(
+        !v["items"].as_array().unwrap().is_empty(),
+        "mindestens ein Item erwartet"
+    );
+    let first = &v["items"].as_array().unwrap()[0];
+    assert!(first["id"].is_number(), "item hat id");
+    assert!(first["name"].is_string(), "item hat name");
+    assert!(first["aegis_name"].is_string(), "item hat aegis_name");
+    assert!(first["type"].is_string(), "item hat type");
+    assert!(first["slots"].is_number(), "item hat slots");
+    assert!(first["weight"].is_number(), "item hat weight");
+    assert!(first["buy"].is_number(), "item hat buy");
+    assert!(first["sell"].is_number(), "item hat sell");
+
+    // Mit Suchfilter
+    let (status, resp_body) = http_request(
+        addr,
+        "GET",
+        "/admin/items?search=Sword",
+        Vec::new(),
+        "application/json",
+        Some(&token),
+    )
+    .await;
+    assert_eq!(
+        status, 200,
+        "GET /admin/items?search=Sword should be 200, got {status}: {resp_body}"
+    );
+    let v: Value = serde_json::from_str(&resp_body).expect("items search json");
+    let items = v["items"].as_array().expect("items array");
+    assert!(!items.is_empty(), "Suchfilter sollte Items liefern");
+
+    shutdown_addr(addr).await;
+}
+
+#[tokio::test]
+async fn admin_skills_200() {
+    let database_url = test_database_url();
+    let pool = PoolBuilder::new()
+        .database_url(database_url.clone())
+        .build()
+        .await
+        .expect("build pool");
+    setup_db(&pool).await;
+
+    let pool2 = PoolBuilder::new()
+        .database_url(database_url)
+        .build()
+        .await
+        .expect("build pool2");
+    setup_db(&pool2).await;
+
+    let state = build_state(pool2);
+    let addr = start_server(state).await;
+    let token = gm_login(addr).await;
+
+    // Ohne Suchfilter -> 200 mit Skills
+    let (status, resp_body) = http_request(
+        addr,
+        "GET",
+        "/admin/skills",
+        Vec::new(),
+        "application/json",
+        Some(&token),
+    )
+    .await;
+    assert_eq!(
+        status, 200,
+        "GET /admin/skills should be 200, got {status}: {resp_body}"
+    );
+    let v: Value = serde_json::from_str(&resp_body).expect("skills json");
+    assert!(v["skills"].is_array(), "skills is array");
+    assert!(
+        !v["skills"].as_array().unwrap().is_empty(),
+        "mindestens ein Skill erwartet"
+    );
+    let first = &v["skills"].as_array().unwrap()[0];
+    assert!(first["id"].is_number(), "skill hat id");
+    assert!(first["name"].is_string(), "skill hat name");
+    assert!(first["description"].is_string(), "skill hat description");
+    assert!(first["max_level"].is_number(), "skill hat max_level");
+    assert!(first["sp_cost"].is_string(), "skill hat sp_cost");
+
+    shutdown_addr(addr).await;
+}
+
+// ============================================================================
+// ADMIN-5b: Gilden, WoE, NPCs — auth required
+// ============================================================================
+
+#[tokio::test]
+async fn admin_guilds_requires_auth() {
+    let database_url = test_database_url();
+    let pool = PoolBuilder::new()
+        .database_url(database_url.clone())
+        .build()
+        .await
+        .expect("build pool");
+    setup_db(&pool).await;
+
+    let pool2 = PoolBuilder::new()
+        .database_url(database_url)
+        .build()
+        .await
+        .expect("build pool2");
+    setup_db(&pool2).await;
+
+    let state = build_state(pool2);
+    let addr = start_server(state).await;
+
+    let (status, _) = http_request(addr, "GET", "/admin/guilds", Vec::new(), "application/json", None).await;
+    assert_eq!(status, 401, "GET /admin/guilds without token should be 401");
+
+    shutdown_addr(addr).await;
+}
+
+#[tokio::test]
+async fn admin_guilds_200() {
+    let database_url = test_database_url();
+    let pool = PoolBuilder::new()
+        .database_url(database_url.clone())
+        .build()
+        .await
+        .expect("build pool");
+    setup_db(&pool).await;
+
+    // Test-Gilde anlegen (ohne festes guild_id, da auto_increment)
+    let result = sqlx::query(
+        "INSERT IGNORE INTO `guild` (`name`, `master`, `guild_lv`, `connect_member`, `max_member`, `average_lv`, `exp`, `next_exp`, `skill_point`, `mes1`, `mes2`, `emblem_len`, `emblem_id`, `emblem_data`, `last_master_change`)\n         VALUES ('TestGuild', 'TestMaster', 5, 10, 50, 100, 0, 0, 0, '', '', 0, 0, NULL, NOW())",
+    )
+    .execute(&pool.inner)
+    .await
+    .expect("insert test guild");
+    let guild_id = u32::try_from(result.last_insert_id()).expect("guild id");
+
+    // Test-Guild-Member
+    sqlx::query("INSERT IGNORE INTO `guild_member` (`guild_id`, `char_id`, `exp`, `position`) VALUES (?, 100, 0, 0)")
+        .bind(i64::from(guild_id))
+        .execute(&pool.inner)
+        .await
+        .expect("insert test guild member");
+
+    let pool2 = PoolBuilder::new()
+        .database_url(database_url)
+        .build()
+        .await
+        .expect("build pool2");
+    setup_db(&pool2).await;
+
+    let state = build_state(pool2);
+    let addr = start_server(state).await;
+    let token = gm_login(addr).await;
+
+    let (status, resp_body) = http_request(
+        addr,
+        "GET",
+        "/admin/guilds",
+        Vec::new(),
+        "application/json",
+        Some(&token),
+    )
+    .await;
+    assert_eq!(
+        status, 200,
+        "GET /admin/guilds should be 200, got {status}: {resp_body}"
+    );
+    let v: Value = serde_json::from_str(&resp_body).expect("guilds json");
+    assert!(v["guilds"].is_array(), "guilds is array");
+    let guilds = v["guilds"].as_array().expect("guilds array");
+    assert!(!guilds.is_empty(), "mindestens eine Gilde erwartet");
+    // Gefundene Gilde mit unserer eingefügten guild_id suchen
+    let found = guilds
+        .iter()
+        .find(|g| g["guild_id"].as_u64().unwrap_or(0) == guild_id as u64);
+    assert!(
+        found.is_some(),
+        "eingefügte Gilde mit id={} sollte in der Liste sein",
+        guild_id
+    );
+    let g = found.unwrap();
+    assert_eq!(g["name"], "TestGuild", "gildenname");
+    assert_eq!(g["master"], "TestMaster", "gildenmaster");
+    assert_eq!(g["guild_level"], 5, "gildenlevel");
+    assert!(g["member_count"].as_u64().unwrap_or(0) >= 1, "mitgliederzahl >= 1");
+    assert!(g["emblem_url"].is_string(), "emblem_url vorhanden");
+
+    shutdown_addr(addr).await;
+}
+
+#[tokio::test]
+async fn admin_woe_200() {
+    let database_url = test_database_url();
+    let pool = PoolBuilder::new()
+        .database_url(database_url.clone())
+        .build()
+        .await
+        .expect("build pool");
+    setup_db(&pool).await;
+
+    let pool2 = PoolBuilder::new()
+        .database_url(database_url)
+        .build()
+        .await
+        .expect("build pool2");
+    setup_db(&pool2).await;
+
+    let state = build_state(pool2);
+    let addr = start_server(state).await;
+    let token = gm_login(addr).await;
+
+    // POST /admin/woe start -> 200 (best-effort, Map-Server muss nicht laufen)
+    let body = serde_json::to_string(&serde_json::json!({ "action": "start" }))
+        .expect("json serialize")
+        .into_bytes();
+    let (status, resp_body) = http_request(addr, "POST", "/admin/woe", body, "application/json", Some(&token)).await;
+    assert_eq!(
+        status, 200,
+        "POST /admin/woe start should be 200, got {status}: {resp_body}"
+    );
+    let v: Value = serde_json::from_str(&resp_body).expect("woe json");
+    assert_eq!(v["action"], "start", "woe action echoed");
+    assert_eq!(v["status"], "ok", "woe status ok");
+
+    // POST /admin/woe stop -> 200
+    let body = serde_json::to_string(&serde_json::json!({ "action": "stop" }))
+        .expect("json serialize")
+        .into_bytes();
+    let (status, resp_body) = http_request(addr, "POST", "/admin/woe", body, "application/json", Some(&token)).await;
+    assert_eq!(
+        status, 200,
+        "POST /admin/woe stop should be 200, got {status}: {resp_body}"
+    );
+    let v: Value = serde_json::from_str(&resp_body).expect("woe stop json");
+    assert_eq!(v["action"], "stop", "woe action stop");
+
+    // POST /admin/woe invalid action -> 400
+    let body = serde_json::to_string(&serde_json::json!({ "action": "invalid" }))
+        .expect("json serialize")
+        .into_bytes();
+    let (status, _) = http_request(addr, "POST", "/admin/woe", body, "application/json", Some(&token)).await;
+    assert_eq!(
+        status, 400,
+        "POST /admin/woe invalid action should be 400, got {status}"
+    );
+
+    shutdown_addr(addr).await;
+}
+
+#[tokio::test]
+async fn admin_npcs_requires_auth() {
+    let database_url = test_database_url();
+    let pool = PoolBuilder::new()
+        .database_url(database_url.clone())
+        .build()
+        .await
+        .expect("build pool");
+    setup_db(&pool).await;
+
+    let pool2 = PoolBuilder::new()
+        .database_url(database_url)
+        .build()
+        .await
+        .expect("build pool2");
+    setup_db(&pool2).await;
+
+    let state = build_state(pool2);
+    let addr = start_server(state).await;
+
+    let (status, _) = http_request(addr, "GET", "/admin/npcs", Vec::new(), "application/json", None).await;
+    assert_eq!(status, 401, "GET /admin/npcs without token should be 401");
+
+    shutdown_addr(addr).await;
+}
+
+#[tokio::test]
+async fn admin_npcs_200() {
+    let database_url = test_database_url();
+    let pool = PoolBuilder::new()
+        .database_url(database_url.clone())
+        .build()
+        .await
+        .expect("build pool");
+    setup_db(&pool).await;
+
+    let pool2 = PoolBuilder::new()
+        .database_url(database_url)
+        .build()
+        .await
+        .expect("build pool2");
+    setup_db(&pool2).await;
+
+    let state = build_state(pool2);
+    let addr = start_server(state).await;
+    let token = gm_login(addr).await;
+
+    let (status, resp_body) =
+        http_request(addr, "GET", "/admin/npcs", Vec::new(), "application/json", Some(&token)).await;
+    assert_eq!(status, 200, "GET /admin/npcs should be 200, got {status}: {resp_body}");
+    let v: Value = serde_json::from_str(&resp_body).expect("npcs json");
+    assert!(v["npcs"].is_array(), "npcs is array");
+    let npcs = v["npcs"].as_array().expect("npcs array");
+    assert!(!npcs.is_empty(), "mindestens ein NPC-Eintrag erwartet");
+    let n = &npcs[0];
+    assert!(n["path"].is_string(), "npc hat path");
+    assert!(n["referenced_from"].is_string(), "npc hat referenced_from");
+
+    shutdown_addr(addr).await;
+}
+
+// ============================================================================
+// ADMIN-5b: 1-Klick-MariaDB-Backup — Funktionstest (200 + Cleanup)
+// ============================================================================
+
+/// Hilfsfunktion: Server-Adresse herunterfahren (shutdown token senden).
+async fn shutdown_addr(addr: std::net::SocketAddr) {
+    // Shutdown erfolgt implizit durch Test-Ende (Server läuft im tokio::spawn).
+    // Keine explizite Aktion nötig, aber Funktion existiert für Lesbarkeit.
+    let _ = addr;
+}
+
+#[tokio::test]
+async fn admin_backup_create_and_list() {
+    // Serialisierter Dateizugriff wie bei den ADMIN-3-Tests.
+    let _guard = FILE_TEST_LOCK.lock().await;
+
+    let database_url = test_database_url();
+    let pool = PoolBuilder::new()
+        .database_url(database_url.clone())
+        .build()
+        .await
+        .expect("build pool");
+    setup_db(&pool).await;
+
+    let pool2 = PoolBuilder::new()
+        .database_url(database_url)
+        .build()
+        .await
+        .expect("build pool2");
+    setup_db(&pool2).await;
+
+    let state = build_state(pool2);
+    let addr = start_server(state).await;
+    let token = gm_login(addr).await;
+
+    // Vorher: Backups zählen
+    let (status_before, resp_body_before) = http_request(
+        addr,
+        "GET",
+        "/admin/backups",
+        Vec::new(),
+        "application/json",
+        Some(&token),
+    )
+    .await;
+    assert_eq!(
+        status_before, 200,
+        "GET /admin/backups should be 200, got {status_before}"
+    );
+    let v_before: Value = serde_json::from_str(&resp_body_before).expect("backups before json");
+    let count_before = v_before["count"].as_u64().unwrap_or(0);
+
+    // POST /admin/backup -> 200, echtes .sql-Backup erstellt
+    let (status, resp_body) = http_request(
+        addr,
+        "POST",
+        "/admin/backup",
+        Vec::new(),
+        "application/json",
+        Some(&token),
+    )
+    .await;
+    assert_eq!(
+        status, 200,
+        "POST /admin/backup should be 200, got {status}: {resp_body}"
+    );
+    let v: Value = serde_json::from_str(&resp_body).expect("backup json");
+    assert_eq!(v["status"], "ok", "backup status ok");
+    assert!(v["file"].is_string(), "backup file name string");
+    assert!(v["size"].is_number(), "backup size number");
+    let file_name = v["file"].as_str().expect("file name").to_string();
+    assert!(
+        file_name.starts_with("rathena_") && file_name.ends_with(".sql"),
+        "backup file name format: rathena_YYYYMMDD_HHMMSS.sql, got {file_name}"
+    );
+
+    // Backup-Datei auf Platte existiert
+    let backup_path = std::path::Path::new("../../backups").join(&file_name);
+    assert!(
+        backup_path.exists(),
+        "Backup-Datei muss auf Platte existieren: {:?}",
+        backup_path
+    );
+
+    // GET /admin/backups -> Backup ist in der Liste
+    let (status_list, resp_body_list) = http_request(
+        addr,
+        "GET",
+        "/admin/backups",
+        Vec::new(),
+        "application/json",
+        Some(&token),
+    )
+    .await;
+    assert_eq!(
+        status_list, 200,
+        "GET /admin/backups after create should be 200, got {status_list}"
+    );
+    let v_list: Value = serde_json::from_str(&resp_body_list).expect("backups after json");
+    let count_after = v_list["count"].as_u64().unwrap_or(0);
+    assert_eq!(count_after, count_before + 1, "Backup-Liste um 1 erhoeht");
+
+    // === Cleanup: Test-Backup wieder loeschen ===
+    let _ = std::fs::remove_file(&backup_path);
+
+    shutdown_addr(addr).await;
 }

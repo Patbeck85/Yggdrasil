@@ -70,6 +70,39 @@
   .stat { flex: 1; background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 16px; }
   .stat-value { font-size: 1.5rem; font-weight: 700; color: #38bdf8; display: block; }
   .stat-label { font-size: 0.75rem; color: #94a3b8; text-transform: uppercase; }
+
+/* ===== Responsive Mobile UI (ADMIN-5b) ===== */
+@media (max-width: 768px) {
+  .container { padding: 12px; }
+  header { flex-direction: column; gap: 12px; align-items: flex-start; }
+  .grid { grid-template-columns: 1fr; gap: 16px; }
+  .grid > .card { grid-column: span 1 !important; }
+  table { font-size: 0.8rem; }
+  th, td { padding: 6px 8px; white-space: nowrap; }
+  .tab-nav { overflow-x: auto; white-space: nowrap; gap: 4px; padding-bottom: 8px; }
+  .tab-btn { padding: 8px 12px; font-size: 0.75rem; white-space: nowrap; }
+  .btn { width: 100%; justify-content: center; padding: 12px; font-size: 0.9rem; }
+  .form-group { margin-bottom: 12px; }
+  .search-box { font-size: 0.85rem; padding: 8px; }
+  .stat { padding: 12px; }
+  .stat-value { font-size: 1.25rem; }
+  .status-row { flex-direction: column; gap: 4px; align-items: flex-start; }
+  .login-card { margin: 20px auto; padding: 20px; }
+  .mode-switch { flex-direction: column; }
+  .mode-btn { width: 100%; }
+  .map-toggle { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .table-wrap { overflow-x: auto; width: 100%; margin-top: 8px; }
+  .stats { flex-direction: column; gap: 12px; }
+  .alert { font-size: 0.85rem; padding: 10px 14px; }
+}
+
+/* Scrollbare Tabellen-Container */
+.table-wrap {
+  overflow-x: auto;
+  width: 100%;
+  border: 1px solid #334155;
+  border-radius: 6px;
+}
 </style>
 </head>
 <body>
@@ -163,6 +196,9 @@
           <button class="tab-btn" onclick="openTab(event, 'logsTab')">📋 Live-Log-Viewer</button>
           <button class="tab-btn" onclick="openTab(event, 'ratesTab')">📊 Raten (EXP/Drop)</button>
           <button class="tab-btn" onclick="openTab(event, 'gamelogsTab')">📜 Game-Logs</button>
+          <button class="tab-btn" onclick="openTab(event, 'itemsTab')">📦 Items & Skills</button>
+          <button class="tab-btn" onclick="openTab(event, 'guildsTab')">🏰 Gilden / WoE / NPCs</button>
+          <button class="tab-btn" onclick="openTab(event, 'backupsTab')">💾 Backups</button>
         </div>
 
         <!-- Tab 1: Accounts & IP-Bans -->
@@ -423,6 +459,120 @@
               <thead><tr><th>#</th><th>Char-Name</th><th>Zeny</th></tr></thead>
               <tbody id="topZenyBody">—</tbody>
             </table>
+          </div>
+        <!-- Tab 7: Items & Skills (ADMIN-5b) -->
+        <div id="itemsTab" class="tab-content">
+          <div class="grid">
+            <!-- Items Inspector -->
+            <div class="card" style="grid-column: span 2;">
+              <h2>📦 Item-Inspektor</h2>
+              <div id="itemsAlert" class="alert hidden"></div>
+              <div class="form-group" style="display:flex; gap:8px; align-items:flex-end;">
+                <input type="text" id="itemSearch" class="form-control" placeholder="Nach Name oder AegisName suchen..." style="flex:1;">
+                <button id="btnLoadItems" class="btn btn-primary" style="padding:10px 20px;">Laden</button>
+              </div>
+              <div id="itemsInfo" style="font-size:0.8rem; color:#94a3b8; margin:8px 0;"></div>
+              <div class="table-wrap">
+              <table id="itemsTable">
+                <thead><tr><th>ID</th><th>AegisName</th><th>Name</th><th>Type</th><th>Slots</th><th>Weight</th><th>Buy</th><th>Sell</th></tr></thead>
+                <tbody id="itemsBody">Waehle "Laden" um Items anzuzeigen.</tbody>
+              </table>
+              </div>
+            </div>
+
+            <!-- Skills Inspector -->
+            <div class="card" style="grid-column: span 2; margin-top:24px;">
+              <h2>🧙 Skill-Inspektor</h2>
+              <div id="skillsAlert" class="alert hidden"></div>
+              <div class="form-group" style="display:flex; gap:8px; align-items:flex-end;">
+                <input type="text" id="skillSearch" class="form-control" placeholder="Nach Name oder Beschreibung suchen..." style="flex:1;">
+                <button id="btnLoadSkills" class="btn btn-primary" style="padding:10px 20px;">Laden</button>
+              </div>
+              <div id="skillsInfo" style="font-size:0.8rem; color:#94a3b8; margin:8px 0;"></div>
+              <div class="table-wrap">
+              <table id="skillsTable">
+                <thead><tr><th>ID</th><th>Name</th><th>Beschreibung</th><th>MaxLevel</th><th>SP-Kosten</th></tr></thead>
+                <tbody id="skillsBody">Waehle "Laden" um Skills anzuzeigen.</tbody>
+              </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 8: Gilden / WoE / NPCs (ADMIN-5b) -->
+        <div id="guildsTab" class="tab-content">
+          <div class="grid">
+            <!-- Guilds -->
+            <div class="card" style="grid-column: span 2;">
+              <h2>🏰 Gilden-Manager</h2>
+              <div id="guildsAlert" class="alert hidden"></div>
+              <div style="display:flex; gap:12px; align-items:flex-end; margin-bottom:12px;">
+                <button id="btnLoadGuilds" class="btn btn-primary">Gilden laden</button>
+              </div>
+              <div id="guildsInfo" style="font-size:0.8rem; color:#94a3b8; margin:8px 0;"></div>
+              <div class="table-wrap">
+              <table id="guildsTable">
+                <thead><tr><th>ID</th><th>Name</th><th>Master</th><th>Level</th><th>Mitglieder</th><th>Castle</th><th>Emblem</th></tr></thead>
+                <tbody id="guildsBody">Klicke "Gilden laden".</tbody>
+              </table>
+              </div>
+            </div>
+
+            <!-- WoE Control -->
+            <div class="card">
+              <h2>⚔️ War of Emperium (WoE)</h2>
+              <div id="woeAlert" class="alert hidden"></div>
+              <div style="display:flex; gap:12px; flex-wrap:wrap;">
+                <button id="btnWoeStart" class="btn btn-success">WoE starten (agitstart)</button>
+                <button id="btnWoeStop" class="btn btn-danger">WoE stoppen (agitend)</button>
+              </div>
+              <div id="woeInfo" style="margin-top:12px; font-size:0.85rem; color:#94a3b8;"></div>
+              <p style="font-size:0.85rem; color:#94a3b8; margin-top:12px;">
+                Sendet POST /__admin_woe an rathena-map (127.0.0.1:5123, 5s Timeout).
+              </p>
+            </div>
+
+            <!-- NPC Manager -->
+            <div class="card" style="grid-column: span 2; margin-top:24px;">
+              <h2>🤖 NPC-Manager</h2>
+              <div id="npcsAlert" class="alert hidden"></div>
+              <div style="display:flex; gap:12px; align-items:flex-end; margin-bottom:12px; flex-wrap:wrap;">
+                <button id="btnLoadNpcs" class="btn btn-primary">NPC-Dateien laden</button>
+                <button id="btnReloadNpcs" class="btn btn-outline">Skripte neu laden</button>
+              </div>
+              <div id="npcsInfo" style="font-size:0.8rem; color:#94a3b8; margin:8px 0;"></div>
+              <div class="table-wrap">
+              <table id="npcsTable">
+                <thead><tr><th>Pfad</th><th>Referenziert in</th></tr></thead>
+                <tbody id="npcsBody">Klicke "NPC-Dateien laden".</tbody>
+              </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 9: Backups (ADMIN-5b) -->
+        <div id="backupsTab" class="tab-content">
+          <div class="grid">
+            <div class="card" style="grid-column: span 2;">
+              <h2>💾 1-Klick-MariaDB-Backup</h2>
+              <div id="backupsAlert" class="alert hidden"></div>
+              <div style="display:flex; gap:12px; align-items:flex-end; margin-bottom:16px;">
+                <button id="btnCreateBackup" class="btn btn-success">Backup erstellen</button>
+                <button id="btnRefreshBackups" class="btn btn-outline">Liste aktualisieren</button>
+              </div>
+              <div id="backupInfo" style="font-size:0.8rem; color:#94a3b8; margin:8px 0;"></div>
+              <div class="table-wrap">
+              <table id="backupsTable">
+                <thead><tr><th>Datei</th><th>Groesse</th><th>Erstellt</th></tr></thead>
+                <tbody id="backupsBody">Keine Backups vorhanden.</tbody>
+              </table>
+              </div>
+              <p style="font-size:0.85rem; color:#94a3b8; margin-top:12px;">
+                Backups werden unter backups/rathena_YYYYMMDD_HHMMSS.sql gespeichert.<br>
+                Das Passwort wird sicher ueber die MYSQL_PWD-Umgebungsvariable uebergeben (keine Shell-Injection).
+              </p>
+            </div>
           </div>
         </div>
       </div>
@@ -936,6 +1086,178 @@ async function loadTopZeny(){
 
 $id('btnLoadGamelogs').addEventListener('click', loadGameLogs);
 $id('btnLoadTopZeny').addEventListener('click', loadTopZeny);
+
+// ========== ADMIN-5b: Items & Skills ==========
+async function loadItems(){
+  const search = $id('itemSearch').value.trim();
+  let url = '/admin/items?';
+  const params = [];
+  if (search) params.push('search=' + encodeURIComponent(search));
+  url += params.join('&');
+
+  const res = await api(url, 'GET');
+  if (res.status === 200){
+    const items = res.json.items || [];
+    $id('itemsInfo').textContent = 'Angezeigt: ' + items.length + ' von ' + res.json.total + ' Items';
+    $id('itemsBody').innerHTML = items.map(i => `
+      <tr>
+        <td>${i.id}</td>
+        <td><code>${i.aegis_name}</code></td>
+        <td>${i.name}</td>
+        <td>${i.type}</td>
+        <td>${i.slots}</td>
+        <td>${i.weight}</td>
+        <td>${i.buy}</td>
+        <td>${i.sell}</td>
+      </tr>
+    `).join('');
+    if (items.length === 0){
+      $id('itemsBody').innerHTML = '<tr><td colspan="8" style="color:#94a3b8;">Keine Items gefunden.</td></tr>';
+    }
+  } else {
+    showAlert('itemsAlert', 'Items nicht verfügbar: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+async function loadSkills(){
+  const search = $id('skillSearch').value.trim();
+  let url = '/admin/skills?';
+  const params = [];
+  if (search) params.push('search=' + encodeURIComponent(search));
+  url += params.join('&');
+
+  const res = await api(url, 'GET');
+  if (res.status === 200){
+    const skills = res.json.skills || [];
+    $id('skillsInfo').textContent = 'Angezeigt: ' + skills.length + ' von ' + res.json.total + ' Skills';
+    $id('skillsBody').innerHTML = skills.map(s => `
+      <tr>
+        <td>${s.id}</td>
+        <td><code>${s.name}</code></td>
+        <td>${s.description}</td>
+        <td>${s.max_level}</td>
+        <td>${s.sp_cost}</td>
+      </tr>
+    `).join('');
+    if (skills.length === 0){
+      $id('skillsBody').innerHTML = '<tr><td colspan="5" style="color:#94a3b8;">Keine Skills gefunden.</td></tr>';
+    }
+  } else {
+    showAlert('skillsAlert', 'Skills nicht verfügbar: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+$id('btnLoadItems').addEventListener('click', loadItems);
+$id('itemSearch').addEventListener('input', loadItems);
+$id('btnLoadSkills').addEventListener('click', loadSkills);
+$id('skillSearch').addEventListener('input', loadSkills);
+
+// ========== ADMIN-5b: Gilden / WoE / NPCs ==========
+async function loadGuilds(){
+  const res = await api('/admin/guilds', 'GET');
+  if (res.status === 200){
+    const guilds = res.json.guilds || [];
+    $id('guildsInfo').textContent = guilds.length + ' Gilden';
+    $id('guildsBody').innerHTML = guilds.map(g => `
+      <tr>
+        <td>${g.guild_id}</td>
+        <td>${g.name}</td>
+        <td>${g.master}</td>
+        <td>${g.guild_level}</td>
+        <td>${g.member_count}</td>
+        <td>${g.castle_owner ? '<span class="badge online">Ja</span>' : 'Nein'}</td>
+        <td><a href="${g.emblem_url}" target="_blank" style="color:#38bdf8;">Emblem</a></td>
+      </tr>
+    `).join('');
+    if (guilds.length === 0){
+      $id('guildsBody').innerHTML = '<tr><td colspan="7" style="color:#94a3b8;">Keine Gilden gefunden.</td></tr>';
+    }
+  } else {
+    showAlert('guildsAlert', 'Gilden nicht verfügbar: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+async function doWoe(action){
+  const res = await api('/admin/woe', 'POST', { action });
+  if (res.status === 200){
+    showAlert('woeAlert', 'WoE ' + (action === 'start' ? 'gestartet' : 'gestoppt') + '. Benachrichtigt: ' + res.json.notified, 'success');
+    $id('woeInfo').textContent = 'Aktion: ' + action + ' | Map-Server benachrichtigt: ' + res.json.notified;
+  } else {
+    showAlert('woeAlert', 'WoE fehlgeschlagen: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+async function loadNpcs(){
+  const res = await api('/admin/npcs', 'GET');
+  if (res.status === 200){
+    const npcs = res.json.npcs || [];
+    $id('npcsInfo').textContent = npcs.length + ' NPC-Einträge';
+    $id('npcsBody').innerHTML = npcs.map(n => `
+      <tr>
+        <td><code>${n.path}</code></td>
+        <td>${n.referenced_from}</td>
+      </tr>
+    `).join('');
+    if (npcs.length === 0){
+      $id('npcsBody').innerHTML = '<tr><td colspan="2" style="color:#94a3b8;">Keine NPC-Dateien gefunden.</td></tr>';
+    }
+  } else {
+    showAlert('npcsAlert', 'NPCs nicht verfügbar: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+async function reloadNpcs(){
+  const res = await api('/admin/npcs/reload', 'POST');
+  if (res.status === 200){
+    showAlert('npcsAlert', 'NPC-Skripte neu geladen: ' + res.json.notified, 'success');
+  } else {
+    showAlert('npcsAlert', 'Reload fehlgeschlagen: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+$id('btnLoadGuilds').addEventListener('click', loadGuilds);
+$id('btnWoeStart').addEventListener('click', () => doWoe('start'));
+$id('btnWoeStop').addEventListener('click', () => doWoe('stop'));
+$id('btnLoadNpcs').addEventListener('click', loadNpcs);
+$id('btnReloadNpcs').addEventListener('click', reloadNpcs);
+
+// ========== ADMIN-5b: Backups ==========
+async function loadBackups(){
+  const res = await api('/admin/backups', 'GET');
+  if (res.status === 200){
+    const backups = res.json.backups || [];
+    $id('backupInfo').textContent = backups.length + ' Backup(s) vorhanden';
+    $id('backupsBody').innerHTML = backups.map(b => {
+      const date = new Date(b.modified * 1000).toLocaleString('de-DE');
+      const sizeKB = (b.size / 1024).toFixed(1);
+      return `
+        <tr>
+          <td><code>${b.file_name}</code></td>
+          <td>${sizeKB} KB</td>
+          <td>${date}</td>
+        </tr>
+      `;
+    }).join('');
+    if (backups.length === 0){
+      $id('backupsBody').innerHTML = '<tr><td colspan="3" style="color:#94a3b8;">Keine Backups vorhanden.</td></tr>';
+    }
+  } else {
+    showAlert('backupsAlert', 'Backups nicht verfügbar: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+async function createBackup(){
+  const res = await api('/admin/backup', 'POST');
+  if (res.status === 200){
+    showAlert('backupsAlert', 'Backup erstellt: ' + res.json.file + ' (' + Math.round(res.json.size/1024) + ' KB).', 'success');
+    loadBackups();
+  } else {
+    showAlert('backupsAlert', 'Backup fehlgeschlagen: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+$id('btnCreateBackup').addEventListener('click', createBackup);
+$id('btnRefreshBackups').addEventListener('click', loadBackups);
 
 // ========== Init ==========
 if (getCookie('admin_session')){

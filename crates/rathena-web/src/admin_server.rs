@@ -10,11 +10,12 @@ use tokio::net::TcpListener;
 use tracing::{error, info};
 
 use crate::admin_handlers::{
-    admin_broadcast, admin_create_account, admin_create_ipban, admin_dashboard, admin_delete_ipban, admin_get_accounts,
-    admin_get_gamelogs, admin_get_ipbans, admin_get_logs, admin_get_maps, admin_get_mobs, admin_get_mode,
-    admin_get_players, admin_get_rates, admin_get_top_zeny, admin_kick_player, admin_login, admin_logout,
-    admin_maintenance, admin_reload, admin_rescue_player, admin_rodex_send, admin_root, admin_save,
-    admin_set_account_state, admin_set_mode, admin_set_rates, admin_toggle_map,
+    admin_backup_create, admin_broadcast, admin_create_account, admin_create_ipban, admin_dashboard,
+    admin_delete_ipban, admin_get_accounts, admin_get_gamelogs, admin_get_guilds, admin_get_ipbans, admin_get_items,
+    admin_get_logs, admin_get_maps, admin_get_mobs, admin_get_mode, admin_get_npcs, admin_get_players, admin_get_rates,
+    admin_get_skills, admin_get_top_zeny, admin_kick_player, admin_list_backups, admin_login, admin_logout,
+    admin_maintenance, admin_npcs_reload, admin_reload, admin_rescue_player, admin_rodex_send, admin_root, admin_save,
+    admin_set_account_state, admin_set_mode, admin_set_rates, admin_toggle_map, admin_woe,
 };
 use crate::server::WebError;
 
@@ -73,6 +74,17 @@ fn build_admin_router(state: Arc<crate::AppState>) -> Router {
         .route("/admin/maps/:name/toggle", post(admin_toggle_map))
         // Mobs
         .route("/admin/mobs", get(admin_get_mobs))
+        // Item & Skill Inspector (ADMIN-5b)
+        .route("/admin/items", get(admin_get_items))
+        .route("/admin/skills", get(admin_get_skills))
+        // Guild / WoE / NPC Manager (ADMIN-5b)
+        .route("/admin/guilds", get(admin_get_guilds))
+        .route("/admin/woe", post(admin_woe))
+        .route("/admin/npcs", get(admin_get_npcs))
+        .route("/admin/npcs/reload", post(admin_npcs_reload))
+        // 1-Click MariaDB Backup (ADMIN-5b)
+        .route("/admin/backup", post(admin_backup_create))
+        .route("/admin/backups", get(admin_list_backups))
         // Rates (EXP/Drop)
         .route("/admin/rates", get(admin_get_rates).post(admin_set_rates))
         // Game Logs Inspector (Dupe- & Cheat-Radar)

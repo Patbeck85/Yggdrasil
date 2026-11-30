@@ -25,7 +25,7 @@ use axum::Json;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::{Column, Row};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::net::Ipv4Addr;
@@ -2186,6 +2186,555 @@ pub async fn admin_get_logs(
         "content": log_lines.join("\n"),
     }))
     .into_response())
+}
+
+// ============================================================================
+// ITEM & SKILL INSPEKTOR (ADMIN-5b)
+// ============================================================================
+
+#[derive(Serialize)]
+pub struct ItemDto {
+    pub id: u32,
+    pub aegis_name: String,
+    pub name: String,
+    #[serde(rename = "type")]
+    pub type_: String,
+    pub slots: u32,
+    pub weight: u32,
+    pub buy: u32,
+    pub sell: u32,
+}
+
+#[derive(Deserialize)]
+pub struct ItemListQuery {
+    pub search: Option<String>,
+    pub limit: Option<u32>,
+    pub offset: Option<u32>,
+}
+
+#[derive(Deserialize)]
+struct ItemDbFile {
+    #[serde(rename = "Body")]
+    body: Vec<ItemRaw>,
+}
+
+#[derive(Deserialize)]
+struct ItemRaw {
+    #[serde(rename = "Id")]
+    id: u32,
+    #[serde(rename = "AegisName")]
+    aegis_name: String,
+    #[serde(rename = "Name")]
+    name: String,
+    #[serde(rename = "Type")]
+    type_: String,
+    #[serde(default, rename = "Slots")]
+    slots: u32,
+    #[serde(default, rename = "Weight")]
+    weight: u32,
+    #[serde(default, rename = "Buy")]
+    buy: u32,
+    #[serde(default, rename = "Sell")]
+    sell: u32,
+}
+
+/// Liest alle item_db*.yml-Dateien aus dem angegebenen Layer (pre-re oder re).
+fn load_items_from_layer(layer: &str) -> Vec<ItemDto> {
+    let dir = format!("{}/", layer);
+    let mut items: Vec<ItemDto> = Vec::new();
+    let dir_entries = match fs::read_dir(&dir) {
+        Ok(e) => e,
+        Err(_) => return items,
+    };
+    for entry in dir_entries.flatten() {
+        let path = entry.path();
+        let file_name = match path.file_name() {
+            Some(n) => n.to_string_lossy().to_string(),
+            None => continue,
+        };
+        if !file_name.starts_with("item_db") || path.extension().is_none_or(|e| e != "yml") {
+            continue;
+        }
+        let content = match fs::read_to_string(&path) {
+            Ok(c) => c,
+            Err(_) => continue,
+        };
+        let db: ItemDbFile = match serde_yaml::from_str(&content) {
+            Ok(d) => d,
+            Err(_) => continue,
+        };
+        for raw in db.body {
+            items.push(ItemDto {
+                id: raw.id,
+                aegis_name: raw.aegis_name,
+                name: raw.name,
+                type_: raw.type_,
+                slots: raw.slots,
+                weight: raw.weight,
+                buy: raw.buy,
+                sell: raw.sell,
+            });
+        }
+    }
+    items.sort_by_key(|i| i.id);
+    items
+}
+
+/// GET /admin/items — durchsuchbare Item-Liste aus ItemDb (ID, AegisName, Name, Type, Slots, Weight, Buy/Sell).
+pub async fn admin_get_items(
+    headers: HeaderMap,
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<ItemListQuery>,
+) -> Result<Response, AdminResponseErr> {
+    let _account_id = require_admin(&headers, &state).await?;
+    let config = load_server_mode_config();
+    let layer = if config.mode == ServerMode::PreRenewal {
+        "../../db/pre-re"
+    } else {
+        "../../db/re"
+    };
+    let mut items = load_items_from_layer(layer);
+    if let Some(ref search) = query.search {
+        let s = search.to_lowercase();
+        items.retain(|i| i.name.to_lowercase().contains(&s) || i.aegis_name.to_lowercase().contains(&s));
+    }
+    let total = items.len();
+    let offset = query.offset.unwrap_or(0) as usize;
+    let limit = query.limit.unwrap_or(50).min(500) as usize;
+    let page: Vec<ItemDto> = items.into_iter().skip(offset).take(limit).collect();
+    Ok(Json(json!({ "items": page, "count": page.len(), "total": total })).into_response())
+}
+
+// --- Skills ---
+
+#[derive(Serialize)]
+pub struct SkillDto {
+    pub id: u32,
+    pub name: String,
+    pub description: String,
+    pub max_level: u32,
+    pub sp_cost: String,
+}
+
+#[derive(Deserialize)]
+pub struct SkillListQuery {
+    pub search: Option<String>,
+    pub limit: Option<u32>,
+    pub offset: Option<u32>,
+}
+
+#[derive(Deserialize)]
+struct SkillDbFile {
+    #[serde(rename = "Body")]
+    body: Vec<SkillRaw>,
+}
+
+#[derive(Deserialize)]
+struct SkillRaw {
+    #[serde(rename = "Id")]
+    id: u32,
+    #[serde(rename = "Name")]
+    name: String,
+    #[serde(rename = "Description")]
+    description: String,
+    #[serde(rename = "MaxLevel")]
+    max_level: u32,
+    #[serde(default)]
+    requires: Option<SkillRequiresRaw>,
+}
+
+#[derive(Deserialize, Default)]
+struct SkillRequiresRaw {
+    #[serde(default, rename = "SpCost")]
+    sp_cost: Option<Vec<SpCostRaw>>,
+}
+
+#[derive(Deserialize, Default)]
+struct SpCostRaw {
+    #[serde(default, rename = "Amount")]
+    amount: u32,
+}
+
+/// Liest skill_db.yml aus dem angegebenen Layer (pre-re oder re).
+fn load_skills_from_layer(layer: &str) -> Vec<SkillDto> {
+    let path = format!("{}/skill_db.yml", layer);
+    let mut skills: Vec<SkillDto> = Vec::new();
+    let content = match fs::read_to_string(&path) {
+        Ok(c) => c,
+        Err(_) => return skills,
+    };
+    let db: SkillDbFile = match serde_yaml::from_str(&content) {
+        Ok(d) => d,
+        Err(_) => return skills,
+    };
+    for raw in db.body {
+        let sp_cost = raw
+            .requires
+            .and_then(|r| r.sp_cost)
+            .map(|costs| costs.iter().map(|c| c.amount).max().unwrap_or(0))
+            .unwrap_or(0);
+        skills.push(SkillDto {
+            id: raw.id,
+            name: raw.name,
+            description: raw.description,
+            max_level: raw.max_level,
+            sp_cost: sp_cost.to_string(),
+        });
+    }
+    skills.sort_by_key(|s| s.id);
+    skills
+}
+
+/// GET /admin/skills — durchsuchbare Skill-Liste aus SkillDb (ID, Name, Beschreibung, MaxLevel, SP-Kosten).
+pub async fn admin_get_skills(
+    headers: HeaderMap,
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<SkillListQuery>,
+) -> Result<Response, AdminResponseErr> {
+    let _account_id = require_admin(&headers, &state).await?;
+    let config = load_server_mode_config();
+    let layer = if config.mode == ServerMode::PreRenewal {
+        "../../db/pre-re"
+    } else {
+        "../../db/re"
+    };
+    let mut skills = load_skills_from_layer(layer);
+    if let Some(ref search) = query.search {
+        let s = search.to_lowercase();
+        skills.retain(|skill| skill.name.to_lowercase().contains(&s) || skill.description.to_lowercase().contains(&s));
+    }
+    let total = skills.len();
+    let offset = query.offset.unwrap_or(0) as usize;
+    let limit = query.limit.unwrap_or(50).min(500) as usize;
+    let page: Vec<SkillDto> = skills.into_iter().skip(offset).take(limit).collect();
+    Ok(Json(json!({ "skills": page, "count": page.len(), "total": total })).into_response())
+}
+
+// ============================================================================
+// GILDEN-, WO- & NPC-MANAGER (ADMIN-5b)
+// ============================================================================
+
+#[derive(Serialize)]
+pub struct GuildDto {
+    pub guild_id: u32,
+    pub name: String,
+    pub master: String,
+    pub guild_level: u32,
+    pub member_count: u32,
+    pub castle_owner: bool,
+    pub emblem_url: String,
+}
+
+/// GET /admin/guilds — Gildenliste aus MariaDB mit Mitgliederzahl, Level, Castle-Besitzer, Emblem-URL.
+pub async fn admin_get_guilds(
+    headers: HeaderMap,
+    State(state): State<Arc<AppState>>,
+) -> Result<Response, AdminResponseErr> {
+    let _account_id = require_admin(&headers, &state).await?;
+
+    let guild_rows: Vec<(u32, String, String, u32)> =
+        sqlx::query_as("SELECT `guild_id`, `name`, `master`, `guild_lv` FROM `guild` ORDER BY `guild_id`")
+            .fetch_all(&state.pool.inner)
+            .await
+            .map_err(|e| {
+                error!("guilds query failed: {e}");
+                admin_error(StatusCode::INTERNAL_SERVER_ERROR, "database error")
+            })?;
+
+    // Castle-Besitzer: guild_ids, die in guild_castle als Owner eingetragen sind.
+    let castle_rows: Vec<(u32,)> =
+        sqlx::query_as("SELECT DISTINCT `guild_id` FROM `guild_castle` WHERE `guild_id` != 0")
+            .fetch_all(&state.pool.inner)
+            .await
+            .unwrap_or_default();
+    let castle_owners: HashSet<u32> = castle_rows.into_iter().map(|(gid,)| gid).collect();
+
+    let mut guilds: Vec<GuildDto> = Vec::with_capacity(guild_rows.len());
+    for (guild_id, name, master, guild_level) in guild_rows {
+        let member_count: Option<(i64,)> =
+            sqlx::query_as("SELECT COUNT(*) AS `cnt` FROM `guild_member` WHERE `guild_id` = ?")
+                .bind(i64::from(guild_id))
+                .fetch_optional(&state.pool.inner)
+                .await
+                .ok()
+                .flatten();
+        let member_count = member_count.map(|(c,)| u32::try_from(c).unwrap_or(0)).unwrap_or(0);
+
+        guilds.push(GuildDto {
+            guild_id,
+            name,
+            master,
+            guild_level,
+            member_count,
+            castle_owner: castle_owners.contains(&guild_id),
+            emblem_url: format!("/emblem/download?guild_id={}", guild_id),
+        });
+    }
+
+    Ok(Json(json!({ "guilds": guilds, "count": guilds.len() })).into_response())
+}
+
+#[derive(Deserialize)]
+pub struct WoeRequest {
+    pub action: String,
+}
+
+/// POST /admin/woe — Startet/stoppt WoE via sicheren 127.0.0.1:5123 Hook POST /__admin_woe (5s Timeout).
+pub async fn admin_woe(
+    headers: HeaderMap,
+    State(_state): State<Arc<AppState>>,
+    Json(payload): Json<WoeRequest>,
+) -> Result<Response, AdminResponseErr> {
+    let _account_id = require_admin(&headers, &_state).await?;
+    let action = payload.action.trim();
+    if action != "start" && action != "stop" {
+        return Err(admin_error(StatusCode::BAD_REQUEST, "action must be 'start' or 'stop'"));
+    }
+    let notified = notify_map_server_woe(action).await;
+    audit_log(
+        None,
+        "unknown",
+        "woe",
+        format!("action={} notified={}", action, notified),
+    );
+    Ok(Json(json!({ "status": "ok", "action": action, "notified": notified })).into_response())
+}
+
+async fn notify_map_server_woe(action: &str) -> bool {
+    let body = serde_json::to_string(&json!({ "action": action })).unwrap_or_default();
+    match reqwest_client_post("http://127.0.0.1:5123/__admin_woe", body.as_bytes()).await {
+        Ok(status) => status == 200 || status == 202,
+        Err(_) => false,
+    }
+}
+
+#[derive(Serialize)]
+pub struct NpcFileDto {
+    pub path: String,
+    pub referenced_from: String,
+}
+
+/// GET /admin/npcs — Listet NPC-Dateien aus conf/scripts_*.conf.
+pub async fn admin_get_npcs(
+    headers: HeaderMap,
+    State(_state): State<Arc<AppState>>,
+) -> Result<Response, AdminResponseErr> {
+    let _account_id = require_admin(&headers, &_state).await?;
+    let conf_dir = "../../conf";
+    let mut npcs: Vec<NpcFileDto> = Vec::new();
+    let entries = match fs::read_dir(conf_dir) {
+        Ok(e) => e,
+        Err(_) => return Ok(Json(json!({ "npcs": npcs, "count": 0 })).into_response()),
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let file_name = match path.file_name() {
+            Some(n) => n.to_string_lossy().to_string(),
+            None => continue,
+        };
+        if !file_name.starts_with("scripts_") || path.extension().is_none_or(|e| e != "conf") {
+            continue;
+        }
+        let content = match fs::read_to_string(&path) {
+            Ok(c) => c,
+            Err(_) => continue,
+        };
+        for line in content.lines() {
+            let trimmed = line.trim();
+            if let Some(rest) = trimmed.strip_prefix("npc:") {
+                let npc_path = rest.trim();
+                if !npc_path.is_empty() {
+                    npcs.push(NpcFileDto {
+                        path: npc_path.to_string(),
+                        referenced_from: file_name.clone(),
+                    });
+                }
+            } else if let Some(rest) = trimmed.strip_prefix("import:") {
+                let import_path = rest.trim();
+                if !import_path.is_empty() && import_path.contains("npc/") {
+                    npcs.push(NpcFileDto {
+                        path: import_path.to_string(),
+                        referenced_from: file_name.clone(),
+                    });
+                }
+            }
+        }
+    }
+    npcs.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(Json(json!({ "npcs": npcs, "count": npcs.len() })).into_response())
+}
+
+/// POST /admin/npcs/reload — lädt NPC-Skripte neu via 127.0.0.1:5123 Hook /__admin_reload_scripts.
+pub async fn admin_npcs_reload(
+    headers: HeaderMap,
+    State(_state): State<Arc<AppState>>,
+) -> Result<Response, AdminResponseErr> {
+    let _account_id = require_admin(&headers, &_state).await?;
+    let notified = notify_map_server_reload_scripts().await;
+    audit_log(None, "unknown", "npcs_reload", format!("notified={}", notified));
+    Ok(Json(json!({ "status": "ok", "notified": notified })).into_response())
+}
+
+async fn notify_map_server_reload_scripts() -> bool {
+    match reqwest_client_post("http://127.0.0.1:5123/__admin_reload_scripts", b"").await {
+        Ok(status) => status == 200 || status == 202,
+        Err(_) => false,
+    }
+}
+
+// ============================================================================
+// 1-KLICK-MARIADB-BACKUP (ADMIN-5b)
+// ============================================================================
+
+#[derive(Serialize)]
+pub struct BackupInfo {
+    pub file_name: String,
+    pub size: u64,
+    pub modified: u64,
+}
+
+const BACKUP_DIR: &str = "../../backups";
+const MARIADB_DUMP_PATHS: &[&str] = &[
+    "C:/Program Files/MariaDB 13.0/bin/mariadb-dump.exe",
+    "C:/Program Files/MariaDB 13.0/bin/mysqldump.exe",
+    "C:/Program Files (x86)/MariaDB 13.0/bin/mariadb-dump.exe",
+    "C:/Program Files (x86)/MariaDB 13.0/bin/mysqldump.exe",
+];
+
+fn find_mariadb_dump() -> Option<String> {
+    for path in MARIADB_DUMP_PATHS {
+        if std::path::Path::new(path).exists() {
+            return Some(path.to_string());
+        }
+    }
+    None
+}
+
+fn parse_database_url(url: &str) -> Option<(String, String, String, u16, String)> {
+    let stripped = url.strip_prefix("mysql://")?;
+    let (auth, rest) = stripped.split_once('@')?;
+    let (user, password) = auth.split_once(':').unwrap_or((auth, ""));
+    let (host_port, database) = rest.split_once('/').unwrap_or((rest, ""));
+    let (host, port_str) = host_port.split_once(':').unwrap_or((host_port, "3306"));
+    let port: u16 = port_str.parse().ok()?;
+    Some((
+        user.to_string(),
+        password.to_string(),
+        host.to_string(),
+        port,
+        database.to_string(),
+    ))
+}
+
+/// POST /admin/backup — erstellt ein 1-Klick-MariaDB-Backup (keine Shell-Injection, Passwort über MYSQL_PWD Env).
+pub async fn admin_backup_create(
+    headers: HeaderMap,
+    State(state): State<Arc<AppState>>,
+) -> Result<Response, AdminResponseErr> {
+    let account_id = require_admin(&headers, &state).await?;
+
+    let database_url =
+        std::env::var("DATABASE_URL").unwrap_or_else(|_| "mysql://root:@127.0.0.1:3306/rathena".to_string());
+    let (_user, password, host, port, database) = parse_database_url(&database_url)
+        .ok_or_else(|| admin_error(StatusCode::INTERNAL_SERVER_ERROR, "invalid DATABASE_URL"))?;
+
+    let dump_path = find_mariadb_dump()
+        .ok_or_else(|| admin_error(StatusCode::INTERNAL_SERVER_ERROR, "mariadb-dump.exe not found"))?;
+
+    let _ = fs::create_dir_all(BACKUP_DIR);
+
+    let timestamp = chrono::Local::now().format("%Y%m%d_%H%M%S").to_string();
+    let file_name = format!("rathena_{}.sql", timestamp);
+    let backup_path = std::path::Path::new(BACKUP_DIR).join(&file_name);
+
+    let mut cmd = std::process::Command::new(&dump_path);
+    cmd.env("MYSQL_PWD", &password);
+    cmd.arg(format!("--host={}", host));
+    cmd.arg(format!("--port={}", port));
+    cmd.arg(format!("--user={}", _user));
+    cmd.arg(&database);
+
+    let output_file = std::fs::File::create(&backup_path).map_err(|e| {
+        admin_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("cannot create backup file: {e}"),
+        )
+    })?;
+    cmd.stdout(output_file);
+
+    let status = cmd
+        .status()
+        .map_err(|e| admin_error(StatusCode::INTERNAL_SERVER_ERROR, format!("mariadb-dump failed: {e}")))?;
+
+    if !status.success() {
+        let _ = std::fs::remove_file(&backup_path);
+        return Err(admin_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "mariadb-dump exited with error",
+        ));
+    }
+
+    let metadata = std::fs::metadata(&backup_path).map_err(|e| {
+        admin_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("cannot read backup metadata: {e}"),
+        )
+    })?;
+
+    audit_log(
+        Some(account_id),
+        &client_ip_from_headers(&headers),
+        "backup_create",
+        format!("database={} file={} size={}", database, file_name, metadata.len()),
+    );
+
+    info!("MariaDB backup created: {} by account_id={}", file_name, account_id);
+
+    Ok(Json(json!({
+        "status": "ok",
+        "file": file_name,
+        "size": metadata.len(),
+    }))
+    .into_response())
+}
+
+/// GET /admin/backups — listet alle vorhandenen Backups im backups/-Verzeichnis.
+pub async fn admin_list_backups(
+    headers: HeaderMap,
+    State(_state): State<Arc<AppState>>,
+) -> Result<Response, AdminResponseErr> {
+    let _account_id = require_admin(&headers, &_state).await?;
+
+    let mut backups: Vec<BackupInfo> = Vec::new();
+    let entries = match fs::read_dir(BACKUP_DIR) {
+        Ok(e) => e,
+        Err(_) => return Ok(Json(json!({ "backups": backups, "count": 0 })).into_response()),
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().is_none_or(|e| e != "sql") {
+            continue;
+        }
+        let file_name = match path.file_name() {
+            Some(n) => n.to_string_lossy().to_string(),
+            None => continue,
+        };
+        let metadata = match path.metadata() {
+            Ok(m) => m,
+            Err(_) => continue,
+        };
+        let modified = metadata
+            .modified()
+            .map(|t| t.duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0))
+            .unwrap_or(0);
+        backups.push(BackupInfo {
+            file_name,
+            size: metadata.len(),
+            modified,
+        });
+    }
+    backups.sort_by_key(|a| std::cmp::Reverse(a.modified));
+    Ok(Json(json!({ "backups": backups, "count": backups.len() })).into_response())
 }
 
 // ============================================================================
