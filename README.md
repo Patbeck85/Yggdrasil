@@ -192,6 +192,11 @@ Before any change is considered complete, `scripts/check_gates.ps1` must exit `0
 
 * `docs/ARCHITECTURE.md` — System architecture, crate DAG, dual-identity entity model, combat/skill design, coroutine script VM.
 * `docs/PROTOCOL_AND_CLIENT.md` — Network protocol, RODecomp 20260219 spec, framing, flows, web endpoints, clientinfo reference.
+* `docs/CONFIGURATION_AND_DATABASE.md` — Configuration files (`conf/*.conf`), MariaDB schema, YAML database layers.
+* `docs/ADMIN_PANEL_USER_GUIDE.md` — GM-99 Admin Panel user guide (port 8890).
+* `docs/OPERATIONS_AND_RUNBOOK.md` — Production/Windows operation: release build, `scripts/start_servers.ps1` & `stop_servers.ps1`, observability (`/healthz`, `/readyz`, `/metrics`), backup & disaster recovery, troubleshooting playbook.
+* `docs/SECURITY_AND_COMPLIANCE.md` — Enterprise security model (`#![forbid(unsafe_code)]`, Zero-Panic, SQLi protection, `AdminSessionStore`, rate limiting, `cargo deny check`) and eliminated legacy rAthena vulnerabilities B-01 … B-12 (incl. 0x0BF7).
+* `docs/DEVELOPER_AND_TESTING_GUIDE.md` — Build & test setup, quality gates `scripts/check_gates.ps1` (Gate 0–4), E2E test suite, CLI tool reference (`adduser`, `yaml2sql`, `csv2yaml`, `mapcache`, `map-server-generator`).
 
 ---
 
