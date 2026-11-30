@@ -76,6 +76,7 @@ async fn start_test_server(db_pool: Arc<ResilientPool>) -> (SocketAddr, Arc<MapS
         mob_ai,
         mob_db,
         rate_limiter: Arc::new(RateLimiter::default()),
+        warp_entries: Arc::new(RwLock::new(HashMap::new())),
         battle_config: rathena_map::battle_formula::BattleConfig::default(),
         battle_conf_rates: Arc::new(RwLock::new(rathena_common::battle_conf::BattleRates::default())),
         server_status: Arc::new(tokio::sync::RwLock::new(rathena_common::server_mode::ServerStatus {

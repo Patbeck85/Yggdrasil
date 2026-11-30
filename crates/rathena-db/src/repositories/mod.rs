@@ -3,7 +3,7 @@
 
 /// Re-export all repository types
 pub use self::account::{Account, AccountRepository, NewAccount};
-pub use self::character::{Character, CharacterRepository, NewCharacter};
+pub use self::character::{Character, CharacterRepository, CharacterStats, NewCharacter};
 pub use self::guild::{Guild, GuildMember, GuildRepository, GuildSkill, NewGuild};
 pub use self::hotkey::{Hotkey, HotkeyRepository, NewHotkey};
 pub use self::inventory::{InventoryItem, InventoryRepository, NewInventoryItem};

@@ -14,7 +14,7 @@ use rathena_map::battle_formula::BattleConfig;
 use rathena_map::npc_loader::NpcLoaderParams;
 use rathena_map::script_host_impl::MapScriptHostParams;
 use rathena_map::server::{start_map_server, MapConfigYaml, MapError, MapState, ShutdownCoordinator};
-use rathena_map::{MapConfig, MapScriptHost, MobAiController, NpcLoader, WorldDirectory};
+use rathena_map::{MapConfig, MapScriptHost, MobAiController, NpcLoader, WarpEntry, WorldDirectory};
 use rathena_protocol::codec::PacketEncoder;
 use rathena_protocol::rate_limit::RateLimiter;
 use serde::{Deserialize, Serialize};
@@ -144,6 +144,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         broadcast_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
         kick_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
         rate_limiter: Arc::new(RateLimiter::default()),
+        warp_entries: Arc::new(RwLock::new(HashMap::new())),
     });
 
     // --- NPC Loader: lädt NPC-Scripts beim Boot und registriert sie im MapState ---
@@ -190,6 +191,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let npc_count = state.npc_scripts.read().await.len();
     state.server_status.write().await.active_npcs = npc_count;
     info!("{} NPC-Scripts registriert", npc_count);
+
+    // Populate warp_entries in MapState from NpcLoader (grouped by source map)
+    let warp_entries = npc_loader.warps();
+    let mut warp_map: HashMap<String, Vec<WarpEntry>> = HashMap::new();
+    for w in warp_entries {
+        warp_map.entry(w.map.clone()).or_default().push(w);
+    }
+    {
+        let mut we = state.warp_entries.write().await;
+        *we = warp_map;
+    }
+    let warp_count = state.warp_entries.read().await.values().map(|v| v.len()).sum::<usize>();
+    info!("{} Warp-Einträge registriert", warp_count);
 
     let map_config = MapConfig {
         map_id: state.map_id,

@@ -418,6 +418,7 @@ async fn test_full_stack_login_char_map_web_e2e() {
         character_cache: Arc::new(RwLock::new(HashMap::new())),
         npc_scripts: Arc::new(RwLock::new(HashMap::new())),
         rate_limiter: Arc::new(RateLimiter::default()),
+        warp_entries: Arc::new(RwLock::new(HashMap::new())),
         skill_registry,
         mob_ai,
         mob_db,

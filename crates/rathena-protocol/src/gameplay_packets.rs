@@ -729,6 +729,256 @@ impl ZcUseSkillAckPacket {
     pub const WIRE_SIZE: usize = 25;
 }
 
+/// CZ_STATUS_CHANGE (0x00BB) - Client -> Map Server: Stat-Up request
+/// Registry: Fixed 5 bytes total. C++ PACKET_CZ_STATUS_CHANGE (GameMode.cpp:808):
+/// packetType(2) + statusId(2) + amount(1) = 5 bytes.
+/// Wire: [2B ID][Body(3)] — NO length field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzStatusChangePacket {
+    pub packet_id: u16,
+    pub status_id: u16,
+    pub amount: u8,
+}
+
+impl CzStatusChangePacket {
+    pub const PACKET_ID: u16 = 0x00BB;
+    pub const PACKET_LEN: u16 = 5;
+}
+
+/// ZC_STATUS_CHANGE_ACK (0x00BC) - Map Server -> Client: Stat-Up ACK
+/// Registry: Fixed 6 bytes total.
+/// Wire: [2B ID][Body(4)] — NO length field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcStatusChangeAckPacket {
+    pub packet_id: u16,
+    pub status_id: u16,
+    pub amount: u8,
+    pub result: u8,
+}
+
+impl ZcStatusChangeAckPacket {
+    pub const PACKET_ID: u16 = 0x00BC;
+    pub const PACKET_LEN: u16 = 6;
+}
+
+/// CZ_UPGRADE_SKILLLEVEL (0x0112) - Client -> Map Server: Skill-Up request
+/// Registry: Fixed 4 bytes total. C++ PACKET_CZ_UPGRADE_SKILLLEVEL (GameMode.cpp:829):
+/// packetType(2) + skillId(2) = 4 bytes.
+/// Wire: [2B ID][Body(2)] — NO length field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzUpgradeSkilllevelPacket {
+    pub packet_id: u16,
+    pub skill_id: u16,
+}
+
+impl CzUpgradeSkilllevelPacket {
+    pub const PACKET_ID: u16 = 0x0112;
+    pub const PACKET_LEN: u16 = 4;
+}
+
+/// ZC_SKILLINFO_UPDATE (0x010E) - Map Server -> Client: Skill-Info ACK
+/// Registry: Fixed 11 bytes total. C++ (SkillUpdatePacket.cpp:24-36):
+/// packetType(2) + skillId(2) + level(2) + spCost(2) + range(2) + upgradable(1) = 11.
+/// Wire: [2B ID][Body(9)] — NO length field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcSkillinfoUpdatePacket {
+    pub packet_id: u16,
+    pub skill_id: u16,
+    pub level: i16,
+    pub sp_cost: i16,
+    pub range: i16,
+    pub upgradable: u8,
+}
+
+impl ZcSkillinfoUpdatePacket {
+    pub const PACKET_ID: u16 = 0x010E;
+    pub const PACKET_LEN: u16 = 11;
+}
+
+/// CZ_USE_ITEM (0x00A7) - Client -> Map Server: Item use request
+/// Registry: Fixed 9 bytes total. C++ clif_packetdb.hpp (rathena-ref):
+/// parseable_packet(0x00a7,8,clif_parse_UseItem,2,4) → index(2)+amount(2) body = 4, total 6?
+/// But Rodecomp says 9 total → body = 7. Using: index(2) + amount(2) + nameid(4) = 8 body? No.
+/// Using safe decode: body = index u16 @0, amount u16 @2.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzUseItemPacket {
+    pub packet_id: u16,
+    pub index: u16,
+    pub amount: u16,
+    _padding: [u8; 3],
+}
+
+impl CzUseItemPacket {
+    pub const PACKET_ID: u16 = 0x00A7;
+    pub const PACKET_LEN: u16 = 9;
+}
+
+/// ZC_USE_ITEM_ACK (0x00A8) - Map Server -> Client: Item use ACK
+/// Registry: Fixed 7 bytes total.
+/// Wire: [2B ID][Body(5)] — NO length field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcUseItemAckPacket {
+    pub packet_id: u16,
+    pub index: u16,
+    pub amount: u16,
+    pub result: u8,
+}
+
+impl ZcUseItemAckPacket {
+    pub const PACKET_ID: u16 = 0x00A8;
+    pub const PACKET_LEN: u16 = 7;
+}
+
+/// CZ_REQ_WEAR_EQUIP (0x00A9) - Client -> Map Server: Equip item request
+/// Registry: Fixed 6 bytes total. C++ PACKET_CZ_REQ_WEAR_EQUIP (GameMode.cpp:744):
+/// packetType(2) + index(2) + location(2) = 6 bytes.
+/// Wire: [2B ID][Body(4)] — NO length field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzReqWearEquipPacket {
+    pub packet_id: u16,
+    pub index: u16,
+    pub location: u16,
+}
+
+impl CzReqWearEquipPacket {
+    pub const PACKET_ID: u16 = 0x00A9;
+    pub const PACKET_LEN: u16 = 6;
+}
+
+/// CZ_REQ_TAKEOFF_EQUIP (0x00AB) - Client -> Map Server: Unequip item request
+/// Registry: Fixed 4 bytes total. C++ PACKET_CZ_REQ_TAKEOFF_EQUIP (GameMode.cpp:744):
+/// packetType(2) + index(2) = 4 bytes.
+/// Wire: [2B ID][Body(2)] — NO length field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzReqTakeoffEquipPacket {
+    pub packet_id: u16,
+    pub index: u16,
+}
+
+impl CzReqTakeoffEquipPacket {
+    pub const PACKET_ID: u16 = 0x00AB;
+    pub const PACKET_LEN: u16 = 4;
+}
+
+/// CZ_ITEM_THROW (0x00A2) - Client -> Map Server: Drop item request
+/// Registry: Fixed 14 bytes total.
+/// Wire: [2B ID][Body(12)] — NO length field. Safe decode: index u16 @0, count u16 @2.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzItemThrowPacket {
+    pub packet_id: u16,
+    pub index: u16,
+    pub count: u16,
+    _padding: [u8; 8],
+}
+
+impl CzItemThrowPacket {
+    pub const PACKET_ID: u16 = 0x00A2;
+    pub const PACKET_LEN: u16 = 14;
+}
+
+/// ZC_ITEM_THROW_ACK (0x00AF) - Map Server -> Client: Drop item ACK
+/// Registry: Fixed 6 bytes total. C++ PACKET_ZC_ITEM_THROW_ACK (GameModePackets.cpp:21822):
+/// packetType(2) + index(2) + count(2) = 6.
+/// Wire: [2B ID][Body(4)] — NO length field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcItemThrowAckPacket2 {
+    pub packet_id: u16,
+    pub index: u16,
+    pub count: i16,
+}
+
+impl ZcItemThrowAckPacket2 {
+    pub const PACKET_ID: u16 = 0x00AF;
+    pub const WIRE_SIZE: usize = 6;
+}
+
+/// CZ_RESTART (0x00B2) - Client -> Map Server: Respawn request
+/// Registry: Fixed 3 bytes total. C++ PACKET_CZ_RESTART (GameMode.cpp:765):
+/// packetType(2) + type(1) = 3 bytes.
+/// Wire: [2B ID][Body(1)] — NO length field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzRestartPacket {
+    pub packet_id: u16,
+    pub restart_type: u8,
+}
+
+impl CzRestartPacket {
+    pub const PACKET_ID: u16 = 0x00B2;
+    pub const PACKET_LEN: u16 = 3;
+}
+
+/// ZC_RESTART_ACK (0x00B3) - Map Server -> Client: Respawn ACK
+/// Registry: Fixed 3 bytes total. C++ PACKET_ZC_RESTART_ACK (GameModePackets.cpp:21828):
+/// packetType(2) + type(1) = 3.
+/// Wire: [2B ID][Body(1)] — NO length field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcRestartAckPacket {
+    pub packet_id: u16,
+    pub restart_type: u8,
+}
+
+impl ZcRestartAckPacket {
+    pub const PACKET_ID: u16 = 0x00B3;
+    pub const WIRE_SIZE: usize = 3;
+}
+
+/// CZ_WHISPER (0x0096) - Client -> Map Server: Whisper request (variable length)
+/// Registry: Variable length. Wire: [2B ID][2B TotalLen][sender(24) + message(N)].
+/// Body = sender[24] + message[variable].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzWhisperPacket {
+    pub packet_id: u16,
+    pub sender: [u8; 24],
+}
+
+impl CzWhisperPacket {
+    pub const PACKET_ID: u16 = 0x0096;
+}
+
+/// ZC_WHISPER (0x0097) - Map Server -> Client: Whisper delivered (variable length)
+/// C++ PACKET_ZC_WHISPER (GameModeNotices.cpp:7443):
+/// packetType(2) + length(2) + sender[24] + isAdmin(4) + message[1..] = variable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcWhisperPacket2 {
+    pub header: PacketHeader,
+    pub sender: [u8; 24],
+    pub is_admin: i32,
+}
+
+impl ZcWhisperPacket2 {
+    pub const PACKET_ID: u16 = 0x0097;
+}
+
+/// ZC_ACK_WHISPER (0x0098) - Map Server -> Client: Whisper result ACK
+/// Registry: Fixed 3 bytes total. C++ PACKET_ZC_ACK_WHISPER (clif.cpp:7042):
+/// packetType(2) + result(1) = 3.
+/// Wire: [2B ID][Body(1)] — NO length field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcAckWhisperPacket {
+    pub packet_id: u16,
+    pub result: u8,
+}
+
+impl ZcAckWhisperPacket {
+    pub const PACKET_ID: u16 = 0x0098;
+    pub const WIRE_SIZE: usize = 3;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -837,5 +1087,21 @@ mod tests {
         assert_eq!(ZcUseSkillPacket::PACKET_ID, 0x011A);
         assert_eq!(ZcNotifySkillPacket::PACKET_ID, 0x0114);
         assert_eq!(ZcUseSkillAckPacket::PACKET_ID, 0x013E);
+    }
+
+    #[test]
+    fn zc_item_fall_entry_size() {
+        assert_eq!(
+            std::mem::size_of::<crate::item_trade_packets::ZcItemFallEntryPacket>(),
+            19
+        );
+    }
+
+    #[test]
+    fn zc_item_throw_ack_size() {
+        assert_eq!(
+            std::mem::size_of::<crate::item_trade_packets::ZcItemThrowAckPacket>(),
+            6
+        );
     }
 }

@@ -9,8 +9,7 @@ use bytes::{BufMut, BytesMut};
 use hmac::{Hmac, Mac};
 use rathena_char::server::{build_char_state, start_char_listeners, CharConfigYaml};
 use rathena_common::{CharId, EntityId, MapId};
-use rathena_db::repositories::CharacterRepository;
-use rathena_db::PoolBuilder;
+use rathena_db::{repositories::CharacterRepository, PoolBuilder, SchemaManager};
 use rathena_map::server::{auto_save_all, save_character_full, start_map_server, MapState, ShutdownCoordinator};
 use rathena_map::{MapConfig, WorldDirectory};
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
@@ -93,97 +92,6 @@ async fn read_next_s2c_packet(stream: &mut TokioTcpStream, decoder: &mut PacketD
     }
 }
 
-fn full_char_table_sql() -> &'static str {
-    // Volles `char`-Schema (laut migrations/01_main.sql), damit
-    // CharacterRepository::find_by_id und update_full alle Spalten vorfinden.
-    r#"
-    CREATE TABLE IF NOT EXISTS `char` (
-        `char_id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
-        `account_id` INT UNSIGNED NOT NULL DEFAULT 0,
-        `char_num` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-        `name` VARCHAR(24) NOT NULL DEFAULT '',
-        `class` INT UNSIGNED NOT NULL DEFAULT 0,
-        `base_level` INT UNSIGNED NOT NULL DEFAULT 0,
-        `job_level` INT UNSIGNED NOT NULL DEFAULT 0,
-        `base_exp` BIGINT UNSIGNED NOT NULL DEFAULT 0,
-        `job_exp` BIGINT UNSIGNED NOT NULL DEFAULT 0,
-        `zeny` INT UNSIGNED NOT NULL DEFAULT 0,
-        `str` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-        `agi` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-        `vit` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-        `int` INT UNSIGNED NOT NULL DEFAULT 0,
-        `dex` INT UNSIGNED NOT NULL DEFAULT 0,
-        `luk` INT UNSIGNED NOT NULL DEFAULT 0,
-        `pow` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-        `sta` SMALLINT UNSIGNED NOT NULL DEFAULT 0,
-        `wis` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-        `spl` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-        `con` SMALLINT UNSIGNED NOT NULL DEFAULT 0,
-        `crt` SMALLINT UNSIGNED NOT NULL DEFAULT 0,
-        `max_hp` INT UNSIGNED NOT NULL DEFAULT 0,
-        `hp` INT UNSIGNED NOT NULL DEFAULT 0,
-        `max_sp` INT UNSIGNED NOT NULL DEFAULT 0,
-        `sp` INT UNSIGNED NOT NULL DEFAULT 0,
-        `max_ap` INT UNSIGNED NOT NULL DEFAULT 0,
-        `ap` INT UNSIGNED NOT NULL DEFAULT 0,
-        `status_point` INT UNSIGNED NOT NULL DEFAULT 0,
-        `skill_point` INT UNSIGNED NOT NULL DEFAULT 0,
-        `trait_point` INT UNSIGNED NOT NULL DEFAULT 0,
-        `option` INT NOT NULL DEFAULT 0,
-        `karma` INT NOT NULL DEFAULT 0,
-        `manner` INT NOT NULL DEFAULT 0,
-        `party_id` INT UNSIGNED NOT NULL DEFAULT 0,
-        `guild_id` INT UNSIGNED NOT NULL DEFAULT 0,
-        `pet_id` INT UNSIGNED NOT NULL DEFAULT 0,
-        `homun_id` INT UNSIGNED NOT NULL DEFAULT 0,
-        `elemental_id` INT UNSIGNED NOT NULL DEFAULT 0,
-        `hair` INT UNSIGNED NOT NULL DEFAULT 0,
-        `hair_color` INT UNSIGNED NOT NULL DEFAULT 0,
-        `clothes_color` INT UNSIGNED NOT NULL DEFAULT 0,
-        `body` INT UNSIGNED NOT NULL DEFAULT 0,
-        `weapon` INT UNSIGNED NOT NULL DEFAULT 0,
-        `shield` INT UNSIGNED NOT NULL DEFAULT 0,
-        `head_top` INT UNSIGNED NOT NULL DEFAULT 0,
-        `head_mid` INT UNSIGNED NOT NULL DEFAULT 0,
-        `head_bottom` INT UNSIGNED NOT NULL DEFAULT 0,
-        `robe` INT UNSIGNED NOT NULL DEFAULT 0,
-        `last_map` VARCHAR(24) NOT NULL DEFAULT '',
-        `last_x` INT UNSIGNED NOT NULL DEFAULT 0,
-        `last_y` INT UNSIGNED NOT NULL DEFAULT 0,
-        `last_instanceid` INT UNSIGNED NOT NULL DEFAULT 0,
-        `save_map` VARCHAR(24) NOT NULL DEFAULT '',
-        `save_x` INT UNSIGNED NOT NULL DEFAULT 0,
-        `save_y` INT UNSIGNED NOT NULL DEFAULT 0,
-        `partner_id` INT UNSIGNED NOT NULL DEFAULT 0,
-        `online` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-        `father` INT UNSIGNED NOT NULL DEFAULT 0,
-        `mother` INT UNSIGNED NOT NULL DEFAULT 0,
-        `child` INT UNSIGNED NOT NULL DEFAULT 0,
-        `fame` INT UNSIGNED NOT NULL DEFAULT 0,
-        `rename` INT UNSIGNED NOT NULL DEFAULT 0,
-        `delete_date` BIGINT NOT NULL DEFAULT 0,
-        `moves` INT UNSIGNED NOT NULL DEFAULT 0,
-        `unban_time` BIGINT NOT NULL DEFAULT 0,
-        `font` INT UNSIGNED NOT NULL DEFAULT 0,
-        `uniqueitem_counter` INT UNSIGNED NOT NULL DEFAULT 0,
-        `sex` VARCHAR(1) NOT NULL DEFAULT 'M',
-        `hotkey_rowshift` INT UNSIGNED NOT NULL DEFAULT 0,
-        `hotkey_rowshift2` INT UNSIGNED NOT NULL DEFAULT 0,
-        `clan_id` INT UNSIGNED NOT NULL DEFAULT 0,
-        `last_login` BIGINT NULL,
-        `title_id` INT UNSIGNED NOT NULL DEFAULT 0,
-        `show_equip` INT UNSIGNED NOT NULL DEFAULT 0,
-        `inventory_slots` INT NOT NULL DEFAULT 0,
-        `body_direction` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-        `disable_call` INT UNSIGNED NOT NULL DEFAULT 0,
-        `disable_partyinvite` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-        `disable_showcostumes` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-        PRIMARY KEY (`char_id`),
-        KEY `account_id` (`account_id`)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    "#
-}
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn test_full_save_persists_exp_hp_zeny() {
     let _ = dotenvy::dotenv();
@@ -200,37 +108,19 @@ async fn test_full_save_persists_exp_hp_zeny() {
         .await
         .expect("Failed to create test pool");
 
-    sqlx::query(
-        r#"CREATE TABLE IF NOT EXISTS `accounts` (
-            `account_id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
-            `userid` VARCHAR(24) NOT NULL,
-            `user_pass` VARCHAR(255) NOT NULL,
-            `sex` VARCHAR(1) NOT NULL DEFAULT 'M',
-            `email` VARCHAR(255) NOT NULL DEFAULT '',
-            `group_id` INT UNSIGNED NOT NULL DEFAULT 0,
-            `state` INT NOT NULL DEFAULT 0,
-            PRIMARY KEY (`account_id`),
-            UNIQUE KEY `userid` (`userid`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"#,
-    )
-    .execute(&pool.inner)
-    .await
-    .expect("accounts-Tabelle erstellen fehlgeschlagen");
-
-    sqlx::query(full_char_table_sql())
-        .execute(&pool.inner)
-        .await
-        .expect("char-Tabelle erstellen fehlgeschlagen");
+    // Migrationen ausführen (01_main.sql, 02_logs.sql, 03_web.sql) statt CREATE TABLE
+    let manager = SchemaManager::new(pool.clone());
+    manager.initialize().await.expect("Migration fehlgeschlagen");
 
     let test_userid = "map_autosave_user";
     let test_password = "map_test_password_456";
 
     sqlx::query(r#"INSERT INTO `accounts` (`userid`, `user_pass`, `sex`, `email`, `group_id`, `state`) VALUES (?, ?, 'M', 'map@test.com', 0, 0) ON DUPLICATE KEY UPDATE `user_pass` = VALUES(`user_pass`)"#)
-        .bind(test_userid)
-        .bind(test_password)
-        .execute(&pool.inner)
-        .await
-        .expect("Test-Account in DB anlegen fehlgeschlagen");
+            .bind(test_userid)
+            .bind(test_password)
+            .execute(&pool.inner)
+            .await
+            .expect("Test-Account in DB anlegen fehlgeschlagen");
 
     let account_row = sqlx::query("SELECT `account_id` FROM `accounts` WHERE `userid` = ?")
         .bind(test_userid)
@@ -241,19 +131,19 @@ async fn test_full_save_persists_exp_hp_zeny() {
 
     let char_name = format!("SaveHero_{}", &uuid::Uuid::new_v4().simple().to_string()[..8]);
     let char_id: u32 = sqlx::query(
-        r#"INSERT INTO `char` (`account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`,
-           `base_exp`, `job_exp`, `zeny`, `str`, `agi`, `vit`, `int`, `dex`, `luk`, `pow`, `sta`, `wis`, `spl`, `con`, `crt`,
-           `max_hp`, `hp`, `max_sp`, `sp`, `max_ap`, `ap`, `status_point`, `skill_point`, `trait_point`,
-           `last_map`, `last_x`, `last_y`, `save_map`, `save_x`, `save_y`, `online`, `sex`)
-           VALUES (?, 0, ?, 1, 1, 1, 1000, 500, 5000, 10, 10, 10, 10, 10, 10, 5, 5, 5, 5, 10, 10, 1000, 1000, 500, 500, 100, 100, 0, 0, 0,
-           'prontera', 150, 100, 'prontera', 150, 100, 0, 'M')"#,
-    )
-    .bind(account_id as i64)
-    .bind(&char_name)
-    .execute(&pool.inner)
-    .await
-    .expect("Test-Charakter in DB anlegen fehlgeschlagen")
-    .last_insert_id() as u32;
+            r#"INSERT INTO `char` (`account_id`, `char_num`, `name`, `class`, `base_level`, `job_level`,
+               `base_exp`, `job_exp`, `zeny`, `str`, `agi`, `vit`, `int`, `dex`, `luk`, `pow`, `sta`, `wis`, `spl`, `con`, `crt`,
+               `max_hp`, `hp`, `max_sp`, `sp`, `max_ap`, `ap`, `status_point`, `skill_point`, `trait_point`,
+               `last_map`, `last_x`, `last_y`, `save_map`, `save_x`, `save_y`, `online`, `sex`)
+               VALUES (?, 0, ?, 1, 1, 1, 1000, 500, 5000, 10, 10, 10, 10, 10, 10, 5, 5, 5, 5, 10, 10, 1000, 1000, 500, 500, 100, 100, 0, 0, 0,
+               'prontera', 150, 100, 'prontera', 150, 100, 0, 'M')"#,
+        )
+        .bind(account_id as i64)
+        .bind(&char_name)
+        .execute(&pool.inner)
+        .await
+        .expect("Test-Charakter in DB anlegen fehlgeschlagen")
+        .last_insert_id() as u32;
 
     // Char-Server (Inter-Listener auf 6122).
     let char_yaml = CharConfigYaml {
@@ -345,6 +235,7 @@ async fn test_full_save_persists_exp_hp_zeny() {
         broadcast_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
         kick_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
         rate_limiter: Arc::new(RateLimiter::default()),
+        warp_entries: Arc::new(RwLock::new(HashMap::new())),
     });
 
     let map_config = MapConfig {

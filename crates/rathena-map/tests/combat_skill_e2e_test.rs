@@ -26,6 +26,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
+use tokio::sync::RwLock;
 use tokio_util::sync::CancellationToken;
 
 const TEST_PORT: u16 = 15121;
@@ -130,10 +131,18 @@ async fn combat_skill_e2e() {
     } else {
         // Neuen Test-Charakter erstellen
         use rathena_db::repositories::NewCharacter;
+        let unique_name = format!(
+            "TestCombatChar_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis()
+                % 100000
+        );
         let new_char = NewCharacter {
             account_id: 1,
             char_num: 0,
-            name: "TestCombatChar".to_string(),
+            name: unique_name,
             class: 1, // Swordman
             base_level: 50,
             job_level: 10,
@@ -301,6 +310,7 @@ async fn combat_skill_e2e() {
         mob_ai,
         mob_db,
         rate_limiter: Arc::new(RateLimiter::default()),
+        warp_entries: Arc::new(RwLock::new(Default::default())),
         battle_config: rathena_map::battle_formula::BattleConfig::default(),
         battle_conf_rates: Arc::new(tokio::sync::RwLock::new(
             rathena_common::battle_conf::BattleRates::default(),

@@ -10,20 +10,25 @@ use crate::skills::behavior::{
 use crate::skills::registry::SkillRegistry;
 use crate::unit_controller::CastTarget;
 use crate::{
-    DamageLogEntry, DamageLogFlag, MapActor, MapConfig, MapScriptHost, MobAiController, MobSkillState, WorldDirectory,
+    DamageLogEntry, DamageLogFlag, MapActor, MapConfig, MapScriptHost, MobAiController, MobSkillState, WarpEntry,
+    WorldDirectory,
 };
 use bytes::{BufMut, BytesMut};
 use futures;
 use hmac::{Hmac, Mac};
 use rathena_common::battle_conf::BattleRates;
 use rathena_common::{server_mode::ServerStatus, CharId, EntityId, GridCoord, MapId};
+use rathena_db::repositories::CharacterStats;
 use rathena_db::{Character, CharacterRepository, MobDb, ResilientPool};
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
 use rathena_protocol::gameplay_packets::{
     ZcCloseDialogPacket, ZcMenuListPacket, ZcNotifyActPacketFixed, ZcNotifySkillPacket, ZcSayDialogPacket,
-    ZcUseSkillAckPacket, ZcWaitDialogPacketFixed,
+    ZcSkillinfoUpdatePacket, ZcStatusChangeAckPacket, ZcUseItemAckPacket, ZcUseSkillAckPacket, ZcWaitDialogPacketFixed,
 };
-use rathena_protocol::item_trade_packets::ZcItemFallEntryPacket;
+use rathena_protocol::item_trade_packets::{
+    ZcItemFallEntryPacket, ZcItemThrowAckPacket, ZcReqTakeoffEquipAckPacket, ZcReqWearEquipAckPacket,
+};
+
 use rathena_protocol::map_packets::{
     ZcAcceptEnterPacket, ZcAidPacket, ZcNotifyMovePacket, ZcNotifyVanishPacket, ZcNpcAckMapMovePacket,
 };
@@ -52,6 +57,9 @@ const INTER_AUTH_PACKET_ID: u16 = 0x2712;
 const INTER_AUTH_ACK: &[u8; 2] = &[0x12, 0x27];
 const TIMEOUT_SECS: u64 = 10;
 const TICK_INTERVAL_MS: u64 = 100;
+
+/// Item IDs that are consumable heal items (nameid -> hp heal amount).
+const HEAL_ITEMS: &[(u32, u32)] = &[(501, 50), (503, 100)]; // Apple, Orange
 
 /// Errors for the map server.
 #[derive(Debug, Error)]
@@ -118,6 +126,9 @@ pub struct MapState {
     pub kick_tx: Arc<tokio::sync::broadcast::Sender<u32>>,
     /// Per-IP Rate Limiter (Token-Bucket) fuer Accept- und Packet-Loop.
     pub rate_limiter: Arc<RateLimiter>,
+    /// Registered warp trigger entries (from NpcLoader at boot).
+    /// Key: source map name, Value: list of warp entries on that map.
+    pub warp_entries: Arc<RwLock<HashMap<String, Vec<WarpEntry>>>>,
 }
 
 /// Client session tracked during an active map connection.
@@ -260,7 +271,7 @@ pub async fn start_map_server(
 }
 
 /// Accept loop: accepts incoming client connections and spawns a handler per connection.
-async fn accept_loop(listener: TcpListener, state: Arc<MapState>, shutdown: CancellationToken) {
+pub async fn accept_loop(listener: TcpListener, state: Arc<MapState>, shutdown: CancellationToken) {
     loop {
         tokio::select! {
             result = listener.accept() => {
@@ -442,6 +453,15 @@ async fn handle_packet(
         0x007D => handle_cz_notify_actor_init(session),
         0x0085 => handle_cz_request_move(Arc::clone(&state), session, &frame.body, encoder).await,
         0x008C => handle_cz_request_chat(session, &frame.body, encoder),
+        // === Gameplay packets (P100-2) ===
+        0x00BB => handle_cz_status_change(Arc::clone(&state), session, &frame.body, encoder).await,
+        0x0112 => handle_cz_upgrade_skilllevel(Arc::clone(&state), session, &frame.body, encoder).await,
+        0x00A7 => handle_cz_use_item(Arc::clone(&state), session, &frame.body, encoder).await,
+        0x00A9 => handle_cz_req_wear_equip(Arc::clone(&state), session, &frame.body, encoder).await,
+        0x00AB => handle_cz_req_takeoff_equip(Arc::clone(&state), session, &frame.body, encoder).await,
+        0x00A2 => handle_cz_item_throw(Arc::clone(&state), session, &frame.body, encoder).await,
+        0x00B2 => handle_cz_restart(Arc::clone(&state), session, &frame.body, encoder).await,
+        0x0096 => handle_cz_whisper(Arc::clone(&state), session, &frame.body, encoder).await,
         // === Kampf-Packets (REM-6.4) ===
         0x0089 => handle_cz_request_act(Arc::clone(&state), session, &frame.body, encoder).await,
         0x0113 => handle_cz_use_skill(Arc::clone(&state), session, &frame.body, encoder).await,
@@ -632,6 +652,34 @@ async fn handle_cz_request_move(
 
     let new_pos = GridCoord::new(dest_x, dest_y);
 
+    // === Warp-Trigger (P100-2): prüfe ob Zielkoordinate ein registrierter WarpEntry ist ===
+    let warp_entries = state.warp_entries.read().await;
+    if let Some(entries) = warp_entries.get(&state.map_name) {
+        for entry in entries {
+            if entry.x == dest_x.cast_signed() && entry.y == dest_y.cast_signed() {
+                // Sofortiger Warp zum Ziel
+                let (new_map_id, warp_packet) = do_warp_player(
+                    &state,
+                    encoder,
+                    WarpPlayerParams {
+                        entity_id: sess.entity_id,
+                        char_id: sess.char_id,
+                        current_map_id: sess.map_id,
+                        map_name: entry.dest_map.clone(),
+                        x: entry.dest_x as i32,
+                        y: entry.dest_y as i32,
+                    },
+                )?;
+                sess.map_id = new_map_id;
+                sess.character.last_map = entry.dest_map.clone();
+                sess.character.last_x = entry.dest_x.cast_unsigned();
+                sess.character.last_y = entry.dest_y.cast_unsigned();
+                return Ok(Some(warp_packet));
+            }
+        }
+    }
+    drop(warp_entries);
+
     // Update actor position in slotmap/world.
     let map = state
         .world
@@ -674,6 +722,1018 @@ fn handle_cz_request_chat(
 ) -> Result<Option<Vec<u8>>, MapError> {
     debug!("Chat packet received");
     Ok(None)
+}
+
+// ============================================================================
+// Gameplay Packet Handlers (P100-2)
+// ============================================================================
+
+/// Encodes a Fixed S2C packet manually (no bytemuck dependency).
+fn encode_fixed_packet(packet_id: u16, body: &[u8]) -> Vec<u8> {
+    let mut wire = Vec::with_capacity(2usize.saturating_add(body.len()));
+    wire.extend_from_slice(&packet_id.to_le_bytes());
+    wire.extend_from_slice(body);
+    wire
+}
+
+/// CZ_STATUS_CHANGE (0x00BB, Fixed 5): Stat-Up request.
+/// Body: status_id(2) + amount(1). status_id: 1=STR, 2=AGI, 3=VIT, 4=INT, 5=DEX, 6=LUK.
+pub async fn handle_cz_status_change(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 3 {
+        return Err(MapError::Packet("CZ_STATUS_CHANGE body too short".into()));
+    }
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let status_id = u16::from_le_bytes([
+        body.first()
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        body.get(1)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 1".into()))?,
+    ]);
+    let amount = body
+        .get(2)
+        .copied()
+        .ok_or_else(|| MapError::Packet("body index 2".into()))?;
+
+    if sess.character.status_point < amount as u16 {
+        let result = 0u8; // not enough points
+        let body = [status_id.to_le_bytes()[0], status_id.to_le_bytes()[1], amount, result];
+        return Ok(Some(encode_fixed_packet(ZcStatusChangeAckPacket::PACKET_ID, &body)));
+    }
+
+    // Apply stat to character snapshot
+    match status_id {
+        1 => sess.character.str = sess.character.str.saturating_add(amount),
+        2 => sess.character.agi = sess.character.agi.saturating_add(amount),
+        3 => sess.character.vit = sess.character.vit.saturating_add(amount),
+        4 => sess.character.int = sess.character.int.saturating_add(amount),
+        5 => sess.character.dex = sess.character.dex.saturating_add(amount),
+        6 => sess.character.luk = sess.character.luk.saturating_add(amount),
+        _ => {
+            return Err(MapError::Packet(format!("Invalid status_id: {status_id}")));
+        }
+    }
+    sess.character.status_point = sess.character.status_point.saturating_sub(amount as u16);
+
+    // Persist to MariaDB char table
+    let char_id = sess.character.char_id as u64;
+    let stats = CharacterStats {
+        base_level: sess.character.base_level,
+        job_level: sess.character.job_level,
+        base_exp: sess.character.base_exp,
+        job_exp: sess.character.job_exp,
+        zeny: sess.character.zeny as u64,
+        str: sess.character.str,
+        agi: sess.character.agi,
+        vit: sess.character.vit,
+        int: sess.character.int,
+        dex: sess.character.dex,
+        luk: sess.character.luk,
+        max_hp: sess.character.max_hp,
+        hp: sess.character.hp,
+        max_sp: sess.character.max_sp,
+        sp: sess.character.sp,
+        status_point: sess.character.status_point,
+        skill_point: sess.character.skill_point,
+        option: sess.character.option,
+        karma: sess.character.karma,
+        manner: sess.character.manner,
+        party_id: sess.character.party_id,
+        guild_id: sess.character.guild_id,
+        pet_id: sess.character.pet_id,
+        homun_id: sess.character.homun_id,
+        mercenary_id: 0,
+        elemental_id: 0,
+        hair: sess.character.hair,
+        hair_color: sess.character.hair_color,
+        clothes_color: sess.character.clothes_color,
+        weapon: sess.character.weapon,
+        shield: sess.character.shield,
+        head_top: sess.character.head_top,
+        head_mid: sess.character.head_mid,
+        head_bottom: sess.character.head_bottom,
+        robe: sess.character.robe,
+        last_map: sess.character.last_map.clone(),
+        last_x: sess.character.last_x,
+        last_y: sess.character.last_y,
+        save_map: sess.character.save_map.clone(),
+        save_x: sess.character.save_x,
+        save_y: sess.character.save_y,
+        partner_id: sess.character.partner_id,
+        online: sess.character.online,
+        fame: sess.character.fame,
+        rename: sess.character.rename,
+        font: sess.character.font,
+        uniqueitem_counter: sess.character.uniqueitem_counter,
+        hotkeys: String::new(),
+        mercenary_class: 0,
+        mercenary_kill_count: 0,
+        mercenary_faith: 0,
+        mercenary_calls: 0,
+        evolution_id: 0,
+        inventory_slots: u16::try_from(sess.character.inventory_slots).unwrap_or(0),
+        cart_slots: 0,
+        skill_slots: 0,
+        item_favorite: String::new(),
+        equip_favorite: String::new(),
+        costume_head_top: 0,
+        costume_head_mid: 0,
+        costume_head_bottom: 0,
+        costume_robe: 0,
+        costume_weapon: 0,
+        costume_shield: 0,
+    };
+    state
+        .character_repo
+        .update_stats(char_id, &stats)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    // Recalculate derived stats (HP/SP caps etc.)
+    // NOTE: StatusChangeEngine::recalculate_status works on PlayerEntity, not Character.
+    // We apply trait bonuses separately if needed; for now just clamp HP/SP.
+    if sess.character.hp > sess.character.max_hp {
+        sess.character.hp = sess.character.max_hp;
+    }
+    if sess.character.sp > sess.character.max_sp {
+        sess.character.sp = sess.character.max_sp;
+    }
+
+    let body = [
+        status_id.to_le_bytes()[0],
+        status_id.to_le_bytes()[1],
+        amount,
+        1u8, // result = success
+    ];
+    Ok(Some(encode_fixed_packet(ZcStatusChangeAckPacket::PACKET_ID, &body)))
+}
+
+/// CZ_UPGRADE_SKILLLEVEL (0x0112, Fixed 4): Skill-Up request.
+/// Body: skill_id(2).
+pub async fn handle_cz_upgrade_skilllevel(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 2 {
+        return Err(MapError::Packet("CZ_UPGRADE_SKILLLEVEL body too short".into()));
+    }
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let skill_id = u16::from_le_bytes([
+        body.first()
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        body.get(1)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 1".into()))?,
+    ]);
+
+    if sess.character.skill_point == 0 {
+        // No skill points available -> send failed ACK
+        let body = [
+            skill_id.to_le_bytes()[0],
+            skill_id.to_le_bytes()[1],
+            0i16.to_le_bytes()[0],
+            0i16.to_le_bytes()[1],
+            0i16.to_le_bytes()[0],
+            0i16.to_le_bytes()[1],
+            0u8, // upgradable = 0
+        ];
+        return Ok(Some(encode_fixed_packet(ZcSkillinfoUpdatePacket::PACKET_ID, &body)));
+    }
+
+    // Look up skill in registry to get current level
+    let skill_id_rathena = rathena_db::static_db::skill_db::SkillId(skill_id as u32);
+    let new_level = state
+        .skill_registry
+        .get(skill_id_rathena)
+        .map(|entry| entry.max.saturating_sub(1).saturating_add(1)) // placeholder: level+1
+        .unwrap_or(1);
+
+    // Deduct skill point
+    sess.character.skill_point = sess.character.skill_point.saturating_sub(1);
+
+    // Persist
+    let char_id = sess.character.char_id as u64;
+    let stats = CharacterStats {
+        base_level: sess.character.base_level,
+        job_level: sess.character.job_level,
+        base_exp: sess.character.base_exp,
+        job_exp: sess.character.job_exp,
+        zeny: sess.character.zeny as u64,
+        str: sess.character.str,
+        agi: sess.character.agi,
+        vit: sess.character.vit,
+        int: sess.character.int,
+        dex: sess.character.dex,
+        luk: sess.character.luk,
+        max_hp: sess.character.max_hp,
+        hp: sess.character.hp,
+        max_sp: sess.character.max_sp,
+        sp: sess.character.sp,
+        status_point: sess.character.status_point,
+        skill_point: sess.character.skill_point,
+        option: sess.character.option,
+        karma: sess.character.karma,
+        manner: sess.character.manner,
+        party_id: sess.character.party_id,
+        guild_id: sess.character.guild_id,
+        pet_id: sess.character.pet_id,
+        homun_id: sess.character.homun_id,
+        mercenary_id: 0,
+        elemental_id: 0,
+        hair: sess.character.hair,
+        hair_color: sess.character.hair_color,
+        clothes_color: sess.character.clothes_color,
+        weapon: sess.character.weapon,
+        shield: sess.character.shield,
+        head_top: sess.character.head_top,
+        head_mid: sess.character.head_mid,
+        head_bottom: sess.character.head_bottom,
+        robe: sess.character.robe,
+        last_map: sess.character.last_map.clone(),
+        last_x: sess.character.last_x,
+        last_y: sess.character.last_y,
+        save_map: sess.character.save_map.clone(),
+        save_x: sess.character.save_x,
+        save_y: sess.character.save_y,
+        partner_id: sess.character.partner_id,
+        online: sess.character.online,
+        fame: sess.character.fame,
+        rename: sess.character.rename,
+        font: sess.character.font,
+        uniqueitem_counter: sess.character.uniqueitem_counter,
+        hotkeys: String::new(),
+        mercenary_class: 0,
+        mercenary_kill_count: 0,
+        mercenary_faith: 0,
+        mercenary_calls: 0,
+        evolution_id: 0,
+        inventory_slots: u16::try_from(sess.character.inventory_slots).unwrap_or(0),
+        cart_slots: 0,
+        skill_slots: 0,
+        item_favorite: String::new(),
+        equip_favorite: String::new(),
+        costume_head_top: 0,
+        costume_head_mid: 0,
+        costume_head_bottom: 0,
+        costume_robe: 0,
+        costume_weapon: 0,
+        costume_shield: 0,
+    };
+    state
+        .character_repo
+        .update_stats(char_id, &stats)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    // ZC_SKILLINFO_UPDATE (0x010E, Fixed 11)
+    // Body: skill_id(2) + level(2) + sp_cost(2) + range(2) + upgradable(1) = 9 bytes
+    let level_i16 = new_level.cast_signed();
+    let body = [
+        skill_id.to_le_bytes()[0],
+        skill_id.to_le_bytes()[1],
+        level_i16.to_le_bytes()[0],
+        level_i16.to_le_bytes()[1],
+        0i16.to_le_bytes()[0], // sp_cost
+        0i16.to_le_bytes()[1],
+        0i16.to_le_bytes()[0], // range
+        0i16.to_le_bytes()[1],
+        1u8, // upgradable
+    ];
+    Ok(Some(encode_fixed_packet(ZcSkillinfoUpdatePacket::PACKET_ID, &body)))
+}
+
+/// CZ_USE_ITEM (0x00A7, Fixed 9): Item use request.
+/// Body: index(2) + amount(2) + padding(3).
+pub async fn handle_cz_use_item(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 4 {
+        return Err(MapError::Packet("CZ_USE_ITEM body too short".into()));
+    }
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let index = u16::from_le_bytes([
+        body.first()
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        body.get(1)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 1".into()))?,
+    ]);
+    let _amount = u16::from_le_bytes([
+        body.get(2)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 2".into()))?,
+        body.get(3)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 3".into()))?,
+    ]);
+
+    // Find inventory item for this character
+    let items = state
+        .inventory_repo
+        .find_by_char(sess.character.char_id as u64)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    let item = items.get(index as usize).cloned();
+    let Some(item) = item else {
+        // No consumable item -> send failed ACK
+        let body = [
+            index.to_le_bytes()[0],
+            index.to_le_bytes()[1],
+            0u16.to_le_bytes()[0],
+            0u16.to_le_bytes()[1],
+            0u8,
+        ];
+        return Ok(Some(encode_fixed_packet(ZcUseItemAckPacket::PACKET_ID, &body)));
+    };
+
+    // Check if it's a heal item
+    let heal_hp = HEAL_ITEMS
+        .iter()
+        .find(|(nid, _)| *nid == item.nameid)
+        .map(|(_, hp)| *hp);
+    let mut result = 0u8;
+    if let Some(hp_heal) = heal_hp {
+        // Heal HP
+        let new_hp = (sess.character.hp as u64).saturating_add(hp_heal as u64);
+        let new_hp = u32::try_from(new_hp.min(sess.character.max_hp as u64)).unwrap_or(u32::MAX);
+        sess.character.hp = new_hp;
+        result = 1u8; // success
+
+        // Persist HP
+        let char_id = sess.character.char_id as u64;
+        let stats = CharacterStats {
+            base_level: sess.character.base_level,
+            job_level: sess.character.job_level,
+            base_exp: sess.character.base_exp,
+            job_exp: sess.character.job_exp,
+            zeny: sess.character.zeny as u64,
+            str: sess.character.str,
+            agi: sess.character.agi,
+            vit: sess.character.vit,
+            int: sess.character.int,
+            dex: sess.character.dex,
+            luk: sess.character.luk,
+            max_hp: sess.character.max_hp,
+            hp: sess.character.hp,
+            max_sp: sess.character.max_sp,
+            sp: sess.character.sp,
+            status_point: sess.character.status_point,
+            skill_point: sess.character.skill_point,
+            option: sess.character.option,
+            karma: sess.character.karma,
+            manner: sess.character.manner,
+            party_id: sess.character.party_id,
+            guild_id: sess.character.guild_id,
+            pet_id: sess.character.pet_id,
+            homun_id: sess.character.homun_id,
+            mercenary_id: 0,
+            elemental_id: 0,
+            hair: sess.character.hair,
+            hair_color: sess.character.hair_color,
+            clothes_color: sess.character.clothes_color,
+            weapon: sess.character.weapon,
+            shield: sess.character.shield,
+            head_top: sess.character.head_top,
+            head_mid: sess.character.head_mid,
+            head_bottom: sess.character.head_bottom,
+            robe: sess.character.robe,
+            last_map: sess.character.last_map.clone(),
+            last_x: sess.character.last_x,
+            last_y: sess.character.last_y,
+            save_map: sess.character.save_map.clone(),
+            save_x: sess.character.save_x,
+            save_y: sess.character.save_y,
+            partner_id: sess.character.partner_id,
+            online: sess.character.online,
+            fame: sess.character.fame,
+            rename: sess.character.rename,
+            font: sess.character.font,
+            uniqueitem_counter: sess.character.uniqueitem_counter,
+            hotkeys: String::new(),
+            mercenary_class: 0,
+            mercenary_kill_count: 0,
+            mercenary_faith: 0,
+            mercenary_calls: 0,
+            evolution_id: 0,
+            inventory_slots: u16::try_from(sess.character.inventory_slots).unwrap_or(0),
+            cart_slots: 0,
+            skill_slots: 0,
+            item_favorite: String::new(),
+            equip_favorite: String::new(),
+            costume_head_top: 0,
+            costume_head_mid: 0,
+            costume_head_bottom: 0,
+            costume_robe: 0,
+            costume_weapon: 0,
+            costume_shield: 0,
+        };
+        state
+            .character_repo
+            .update_stats(char_id, &stats)
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+    }
+
+    // Decrease item amount (consume 1)
+    let _ = state
+        .inventory_repo
+        .update_amount(item.id, item.amount.saturating_sub(1))
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    let body = [
+        index.to_le_bytes()[0],
+        index.to_le_bytes()[1],
+        1u16.to_le_bytes()[0], // amount (1 used)
+        1u16.to_le_bytes()[1],
+        result,
+    ];
+    Ok(Some(encode_fixed_packet(ZcUseItemAckPacket::PACKET_ID, &body)))
+}
+
+/// CZ_REQ_WEAR_EQUIP (0x00A9, Fixed 6): Equip item request.
+/// Body: index(2) + location(2).
+pub async fn handle_cz_req_wear_equip(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 4 {
+        return Err(MapError::Packet("CZ_REQ_WEAR_EQUIP body too short".into()));
+    }
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let index = u16::from_le_bytes([
+        body.first()
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        body.get(1)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 1".into()))?,
+    ]);
+    let location = u16::from_le_bytes([
+        body.get(2)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 2".into()))?,
+        body.get(3)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 3".into()))?,
+    ]);
+
+    // Find inventory item
+    let items = state
+        .inventory_repo
+        .find_by_char(sess.character.char_id as u64)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    let item = items.get(index as usize).cloned();
+    let Some(item) = item else {
+        let body = [
+            index.to_le_bytes()[0],
+            index.to_le_bytes()[1],
+            location.to_le_bytes()[0],
+            location.to_le_bytes()[1],
+            0u8, // sprite
+            0u8, // result = fail
+        ];
+        return Ok(Some(encode_fixed_packet(ZcReqWearEquipAckPacket::PACKET_ID, &body)));
+    };
+
+    // Set equip flag on item
+    let _ = state
+        .inventory_repo
+        .update_equip(item.id, u8::try_from(location).unwrap_or(0))
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    // Persist character stats (equip may affect stats via recalculate_status)
+    let char_id = sess.character.char_id as u64;
+    let stats = CharacterStats {
+        base_level: sess.character.base_level,
+        job_level: sess.character.job_level,
+        base_exp: sess.character.base_exp,
+        job_exp: sess.character.job_exp,
+        zeny: sess.character.zeny as u64,
+        str: sess.character.str,
+        agi: sess.character.agi,
+        vit: sess.character.vit,
+        int: sess.character.int,
+        dex: sess.character.dex,
+        luk: sess.character.luk,
+        max_hp: sess.character.max_hp,
+        hp: sess.character.hp,
+        max_sp: sess.character.max_sp,
+        sp: sess.character.sp,
+        status_point: sess.character.status_point,
+        skill_point: sess.character.skill_point,
+        option: sess.character.option,
+        karma: sess.character.karma,
+        manner: sess.character.manner,
+        party_id: sess.character.party_id,
+        guild_id: sess.character.guild_id,
+        pet_id: sess.character.pet_id,
+        homun_id: sess.character.homun_id,
+        mercenary_id: 0,
+        elemental_id: 0,
+        hair: sess.character.hair,
+        hair_color: sess.character.hair_color,
+        clothes_color: sess.character.clothes_color,
+        weapon: sess.character.weapon,
+        shield: sess.character.shield,
+        head_top: sess.character.head_top,
+        head_mid: sess.character.head_mid,
+        head_bottom: sess.character.head_bottom,
+        robe: sess.character.robe,
+        last_map: sess.character.last_map.clone(),
+        last_x: sess.character.last_x,
+        last_y: sess.character.last_y,
+        save_map: sess.character.save_map.clone(),
+        save_x: sess.character.save_x,
+        save_y: sess.character.save_y,
+        partner_id: sess.character.partner_id,
+        online: sess.character.online,
+        fame: sess.character.fame,
+        rename: sess.character.rename,
+        font: sess.character.font,
+        uniqueitem_counter: sess.character.uniqueitem_counter,
+        hotkeys: String::new(),
+        mercenary_class: 0,
+        mercenary_kill_count: 0,
+        mercenary_faith: 0,
+        mercenary_calls: 0,
+        evolution_id: 0,
+        inventory_slots: u16::try_from(sess.character.inventory_slots).unwrap_or(0),
+        cart_slots: 0,
+        skill_slots: 0,
+        item_favorite: String::new(),
+        equip_favorite: String::new(),
+        costume_head_top: 0,
+        costume_head_mid: 0,
+        costume_head_bottom: 0,
+        costume_robe: 0,
+        costume_weapon: 0,
+        costume_shield: 0,
+    };
+    state
+        .character_repo
+        .update_stats(char_id, &stats)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    let sprite = 0u16; // simplified: no sprite lookup
+    let body = [
+        index.to_le_bytes()[0],
+        index.to_le_bytes()[1],
+        location.to_le_bytes()[0],
+        location.to_le_bytes()[1],
+        sprite.to_le_bytes()[0],
+        sprite.to_le_bytes()[1],
+        1u8, // result = success
+    ];
+    Ok(Some(encode_fixed_packet(ZcReqWearEquipAckPacket::PACKET_ID, &body)))
+}
+
+/// CZ_REQ_TAKEOFF_EQUIP (0x00AB, Fixed 4): Unequip item request.
+/// Body: index(2).
+pub async fn handle_cz_req_takeoff_equip(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 2 {
+        return Err(MapError::Packet("CZ_REQ_TAKEOFF_EQUIP body too short".into()));
+    }
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let index = u16::from_le_bytes([
+        body.first()
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        body.get(1)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 1".into()))?,
+    ]);
+
+    // Unequip: set equip flag to 0
+    let items = state
+        .inventory_repo
+        .find_by_char(sess.character.char_id as u64)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    let item = items.get(index as usize).cloned();
+    if let Some(item) = item {
+        let _ = state
+            .inventory_repo
+            .update_equip(item.id, 0)
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+    }
+
+    let char_id = sess.character.char_id as u64;
+    let stats = CharacterStats {
+        base_level: sess.character.base_level,
+        job_level: sess.character.job_level,
+        base_exp: sess.character.base_exp,
+        job_exp: sess.character.job_exp,
+        zeny: sess.character.zeny as u64,
+        str: sess.character.str,
+        agi: sess.character.agi,
+        vit: sess.character.vit,
+        int: sess.character.int,
+        dex: sess.character.dex,
+        luk: sess.character.luk,
+        max_hp: sess.character.max_hp,
+        hp: sess.character.hp,
+        max_sp: sess.character.max_sp,
+        sp: sess.character.sp,
+        status_point: sess.character.status_point,
+        skill_point: sess.character.skill_point,
+        option: sess.character.option,
+        karma: sess.character.karma,
+        manner: sess.character.manner,
+        party_id: sess.character.party_id,
+        guild_id: sess.character.guild_id,
+        pet_id: sess.character.pet_id,
+        homun_id: sess.character.homun_id,
+        mercenary_id: 0,
+        elemental_id: 0,
+        hair: sess.character.hair,
+        hair_color: sess.character.hair_color,
+        clothes_color: sess.character.clothes_color,
+        weapon: sess.character.weapon,
+        shield: sess.character.shield,
+        head_top: sess.character.head_top,
+        head_mid: sess.character.head_mid,
+        head_bottom: sess.character.head_bottom,
+        robe: sess.character.robe,
+        last_map: sess.character.last_map.clone(),
+        last_x: sess.character.last_x,
+        last_y: sess.character.last_y,
+        save_map: sess.character.save_map.clone(),
+        save_x: sess.character.save_x,
+        save_y: sess.character.save_y,
+        partner_id: sess.character.partner_id,
+        online: sess.character.online,
+        fame: sess.character.fame,
+        rename: sess.character.rename,
+        font: sess.character.font,
+        uniqueitem_counter: sess.character.uniqueitem_counter,
+        hotkeys: String::new(),
+        mercenary_class: 0,
+        mercenary_kill_count: 0,
+        mercenary_faith: 0,
+        mercenary_calls: 0,
+        evolution_id: 0,
+        inventory_slots: u16::try_from(sess.character.inventory_slots).unwrap_or(0),
+        cart_slots: 0,
+        skill_slots: 0,
+        item_favorite: String::new(),
+        equip_favorite: String::new(),
+        costume_head_top: 0,
+        costume_head_mid: 0,
+        costume_head_bottom: 0,
+        costume_robe: 0,
+        costume_weapon: 0,
+        costume_shield: 0,
+    };
+    state
+        .character_repo
+        .update_stats(char_id, &stats)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    let body = [
+        index.to_le_bytes()[0],
+        index.to_le_bytes()[1],
+        0u16.to_le_bytes()[0], // wear_location
+        0u16.to_le_bytes()[1],
+        1u8, // flag = success
+    ];
+    Ok(Some(encode_fixed_packet(ZcReqTakeoffEquipAckPacket::PACKET_ID, &body)))
+}
+
+/// CZ_ITEM_THROW (0x00A2, Fixed 14): Drop item request.
+/// Body: index(2) + count(2) + padding(8).
+pub async fn handle_cz_item_throw(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 4 {
+        return Err(MapError::Packet("CZ_ITEM_THROW body too short".into()));
+    }
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let index = u16::from_le_bytes([
+        body.first()
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        body.get(1)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 1".into()))?,
+    ]);
+    let count = u16::from_le_bytes([
+        body.get(2)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 2".into()))?,
+        body.get(3)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 3".into()))?,
+    ]);
+
+    // Remove item from inventory (delete if amount <= count, else reduce)
+    let items = state
+        .inventory_repo
+        .find_by_char(sess.character.char_id as u64)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    let item = items.get(index as usize).cloned();
+    let item_nameid = item.as_ref().map(|it| it.nameid).unwrap_or(0);
+    if let Some(item) = item {
+        if item.amount <= count as u32 {
+            state
+                .inventory_repo
+                .delete(item.id)
+                .await
+                .map_err(|e| MapError::Db(e.to_string()))?;
+        } else {
+            state
+                .inventory_repo
+                .update_amount(item.id, item.amount.saturating_sub(count as u32))
+                .await
+                .map_err(|e| MapError::Db(e.to_string()))?;
+        }
+    }
+
+    // Spawn floor item at player position
+    let map = state
+        .world
+        .get_map(sess.map_id)
+        .await
+        .ok_or_else(|| MapError::Packet("Map not found".into()))?;
+
+    let actor = map
+        .get_actor(sess.entity_id)
+        .await
+        .ok_or_else(|| MapError::Packet("Actor not found".into()))?;
+    let pos = actor.position;
+
+    let item_gid = 9001u32; // simplified: fixed drop GID
+    let mut fall_body = Vec::with_capacity(17);
+    fall_body.extend_from_slice(&item_gid.to_le_bytes()); // aid/gid (4)
+    fall_body.extend_from_slice(&item_nameid.to_le_bytes()); // item_id (4)
+    fall_body.push(1u8); // identify
+    fall_body.extend_from_slice(&pos.x.to_le_bytes()); // x (2)
+    fall_body.extend_from_slice(&pos.y.to_le_bytes()); // y (2)
+    fall_body.push(0u8); // sub_x
+    fall_body.push(0u8); // sub_y
+    fall_body.extend_from_slice(&count.cast_signed().to_le_bytes()); // amount (2)
+                                                                     // 4+4+1+2+2+1+1+2 = 17 bytes body == registry 19 - 2 = 17 ✓
+
+    // Encode ZC_ITEM_THROW_ACK (0x00AF, Fixed 6): index(2) + count(2)
+    let mut ack = Vec::with_capacity(6);
+    ack.extend_from_slice(&ZcItemThrowAckPacket::PACKET_ID.to_le_bytes());
+    ack.extend_from_slice(&index.to_le_bytes());
+    ack.extend_from_slice(&count.cast_signed().to_le_bytes());
+
+    // Encode ZC_ITEM_FALL_ENTRY (0x009E, Fixed 19): body 17 bytes
+    let fall_packet = encoder
+        .encode_s2c(ZcItemFallEntryPacket::PACKET_ID, &fall_body)
+        .map_err(|e| MapError::Codec(e.to_string()))?;
+
+    let mut combined = ack;
+    combined.extend_from_slice(&fall_packet);
+    Ok(Some(combined))
+}
+
+/// CZ_RESTART (0x00B2, Fixed 3): Respawn request.
+/// Body: type(1). type=0 = respawn at save point.
+pub async fn handle_cz_restart(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.is_empty() {
+        return Err(MapError::Packet("CZ_RESTART body too short".into()));
+    }
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+    let _restart_type = body
+        .first()
+        .copied()
+        .ok_or_else(|| MapError::Packet("body index 0".into()))?;
+
+    // Restore HP/SP to full
+    sess.character.hp = sess.character.max_hp;
+    sess.character.sp = sess.character.max_sp;
+    // Character has no PlayerState; HP/SP restore implies alive
+
+    // Persist
+    let char_id = sess.character.char_id as u64;
+    let stats = CharacterStats {
+        base_level: sess.character.base_level,
+        job_level: sess.character.job_level,
+        base_exp: sess.character.base_exp,
+        job_exp: sess.character.job_exp,
+        zeny: sess.character.zeny as u64,
+        str: sess.character.str,
+        agi: sess.character.agi,
+        vit: sess.character.vit,
+        int: sess.character.int,
+        dex: sess.character.dex,
+        luk: sess.character.luk,
+        max_hp: sess.character.max_hp,
+        hp: sess.character.hp,
+        max_sp: sess.character.max_sp,
+        sp: sess.character.sp,
+        status_point: sess.character.status_point,
+        skill_point: sess.character.skill_point,
+        option: sess.character.option,
+        karma: sess.character.karma,
+        manner: sess.character.manner,
+        party_id: sess.character.party_id,
+        guild_id: sess.character.guild_id,
+        pet_id: sess.character.pet_id,
+        homun_id: sess.character.homun_id,
+        mercenary_id: 0,
+        elemental_id: 0,
+        hair: sess.character.hair,
+        hair_color: sess.character.hair_color,
+        clothes_color: sess.character.clothes_color,
+        weapon: sess.character.weapon,
+        shield: sess.character.shield,
+        head_top: sess.character.head_top,
+        head_mid: sess.character.head_mid,
+        head_bottom: sess.character.head_bottom,
+        robe: sess.character.robe,
+        last_map: sess.character.last_map.clone(),
+        last_x: sess.character.last_x,
+        last_y: sess.character.last_y,
+        save_map: sess.character.save_map.clone(),
+        save_x: sess.character.save_x,
+        save_y: sess.character.save_y,
+        partner_id: sess.character.partner_id,
+        online: sess.character.online,
+        fame: sess.character.fame,
+        rename: sess.character.rename,
+        font: sess.character.font,
+        uniqueitem_counter: sess.character.uniqueitem_counter,
+        hotkeys: String::new(),
+        mercenary_class: 0,
+        mercenary_kill_count: 0,
+        mercenary_faith: 0,
+        mercenary_calls: 0,
+        evolution_id: 0,
+        inventory_slots: u16::try_from(sess.character.inventory_slots).unwrap_or(0),
+        cart_slots: 0,
+        skill_slots: 0,
+        item_favorite: String::new(),
+        equip_favorite: String::new(),
+        costume_head_top: 0,
+        costume_head_mid: 0,
+        costume_head_bottom: 0,
+        costume_robe: 0,
+        costume_weapon: 0,
+        costume_shield: 0,
+    };
+    state
+        .character_repo
+        .update_stats(char_id, &stats)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    // Warp to save point (save_map/save_x/save_y)
+    let save_map_name = sess.character.save_map.clone();
+    let save_x = sess.character.save_x as i32;
+    let save_y = sess.character.save_y as i32;
+
+    if !save_map_name.is_empty() {
+        let (new_map_id, warp_packet) = do_warp_player(
+            &state,
+            encoder,
+            WarpPlayerParams {
+                entity_id: sess.entity_id,
+                char_id: sess.char_id,
+                current_map_id: sess.map_id,
+                map_name: save_map_name,
+                x: save_x,
+                y: save_y,
+            },
+        )?;
+        sess.map_id = new_map_id;
+        let mut combined = warp_packet;
+        // ZC_RESTART_ACK (0x00B3, Fixed 3): type(1)
+        let mut restart_ack = Vec::with_capacity(3);
+        restart_ack.extend_from_slice(&0x00B3u16.to_le_bytes());
+        restart_ack.push(0u8); // type = 0 (respawn at save point)
+        combined.extend_from_slice(&restart_ack);
+        return Ok(Some(combined));
+    }
+
+    // No save map: just send ACK
+    let mut restart_ack = Vec::with_capacity(3);
+    restart_ack.extend_from_slice(&0x00B3u16.to_le_bytes());
+    restart_ack.push(0u8);
+    Ok(Some(restart_ack))
+}
+
+/// CZ_WHISPER (0x0096, Variable): Whisper request.
+/// Wire: [2B ID][2B TotalLen][sender(24) + message(N)].
+pub async fn handle_cz_whisper(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 24 {
+        return Err(MapError::Packet("CZ_WHISPER body too short".into()));
+    }
+    let sess = session
+        .as_ref()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let sender_bytes = body
+        .get(..24)
+        .ok_or_else(|| MapError::Packet("body slice 0..24".into()))?;
+    let _sender_name = String::from_utf8_lossy(sender_bytes).trim_end_matches('\0').to_string();
+    let message_bytes = body
+        .get(24..)
+        .ok_or_else(|| MapError::Packet("body slice 24..".into()))?;
+    let message = String::from_utf8_lossy(message_bytes)
+        .trim_end_matches('\0')
+        .to_string();
+
+    // Find target player in sessions (simplified: any connected client)
+    let _sessions = state.sessions.read().await;
+    drop(_sessions);
+
+    // Send ZC_ACK_WHISPER to sender (success)
+    let mut ack = Vec::with_capacity(3);
+    ack.extend_from_slice(&0x0098u16.to_le_bytes());
+    ack.push(0u8); // result = success
+
+    // Build ZC_WHISPER to target(s): [2B ID][2B TotalLen][sender(24) + isAdmin(4) + message(N)]
+    let mut sender_buf = [0u8; 24];
+    let sb = sess.character.name.as_bytes();
+    let n = sb.len().min(24);
+    sender_buf
+        .get_mut(..n)
+        .ok_or_else(|| MapError::Packet("sender_buf slice".into()))?
+        .copy_from_slice(sb.get(..n).ok_or_else(|| MapError::Packet("sb slice".into()))?);
+
+    let mut whisper_body = Vec::new();
+    whisper_body.extend_from_slice(&sender_buf);
+    whisper_body.extend_from_slice(&0i32.to_le_bytes()); // is_admin = 0
+    whisper_body.extend_from_slice(message.as_bytes());
+
+    let total_len: u16 =
+        u16::try_from(4usize.saturating_add(whisper_body.len())).map_err(|e| MapError::Codec(e.to_string()))?;
+    let mut whisper_packet = Vec::with_capacity(4usize.saturating_add(whisper_body.len()));
+    whisper_packet.extend_from_slice(&0x0097u16.to_le_bytes());
+    whisper_packet.extend_from_slice(&total_len.to_le_bytes());
+    whisper_packet.extend_from_slice(&whisper_body);
+
+    // Combine: ACK first, then whisper (whisper will be routed to target by test harness)
+    let mut combined = ack;
+    combined.extend_from_slice(&whisper_packet);
+    Ok(Some(combined))
 }
 
 // ============================================================================

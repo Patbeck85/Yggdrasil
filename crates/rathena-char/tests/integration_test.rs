@@ -230,44 +230,6 @@ async fn test_login_char_tcp_mariadb_integration() {
     .await
     .expect("Test-Account in DB anlegen fehlgeschlagen");
 
-    sqlx::query(
-        r#"CREATE TABLE IF NOT EXISTS `char` (
-            `char_id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
-            `account_id` INT UNSIGNED NOT NULL,
-            `char_num` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-            `name` VARCHAR(24) NOT NULL DEFAULT '',
-            `class` INT UNSIGNED NOT NULL DEFAULT 0,
-            `base_level` INT UNSIGNED NOT NULL DEFAULT 0,
-            `job_level` INT UNSIGNED NOT NULL DEFAULT 0,
-            `base_exp` BIGINT UNSIGNED NOT NULL DEFAULT 0,
-            `job_exp` BIGINT UNSIGNED NOT NULL DEFAULT 0,
-            `zeny` INT UNSIGNED NOT NULL DEFAULT 0,
-            `str` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-            `agi` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-            `vit` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-            `int` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-            `dex` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-            `luk` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-            `max_hp` INT UNSIGNED NOT NULL DEFAULT 0,
-            `hp` INT UNSIGNED NOT NULL DEFAULT 0,
-            `max_sp` INT UNSIGNED NOT NULL DEFAULT 0,
-            `sp` INT UNSIGNED NOT NULL DEFAULT 0,
-            `last_map` VARCHAR(24) NOT NULL DEFAULT '',
-            `last_x` INT UNSIGNED NOT NULL DEFAULT 0,
-            `last_y` INT UNSIGNED NOT NULL DEFAULT 0,
-            `save_map` VARCHAR(24) NOT NULL DEFAULT '',
-            `save_x` INT UNSIGNED NOT NULL DEFAULT 0,
-            `save_y` INT UNSIGNED NOT NULL DEFAULT 0,
-            `online` TINYINT NOT NULL DEFAULT 0,
-            `sex` VARCHAR(1) NOT NULL DEFAULT 'M',
-            PRIMARY KEY (`char_id`),
-            KEY `account_id` (`account_id`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"#,
-    )
-    .execute(&pool.inner)
-    .await
-    .expect("char-Tabelle erstellen fehlgeschlagen");
-
     let login_yaml = LoginConfigYaml {
         bind_ip: Some("127.0.0.1".to_string()),
         bind_port: Some(6900),
@@ -454,16 +416,6 @@ async fn test_char_delete_char_and_pincode() {
         .bind(test_userid)
         .execute(&pool.inner)
         .await;
-
-    // Idempotenz: Tabellen neu erstellen (volles Schema fuer CharacterRepository::insert).
-    sqlx::query("DROP TABLE IF EXISTS `char`")
-        .execute(&pool.inner)
-        .await
-        .expect("char-Tabelle droppen fehlgeschlagen");
-    sqlx::query(crate_integration_full_char_table_sql())
-        .execute(&pool.inner)
-        .await
-        .expect("char-Tabelle erstellen fehlgeschlagen");
 
     sqlx::query(r#"INSERT INTO `login` (`userid`, `user_pass`, `sex`, `email`, `group_id`, `state`, `web_auth_token`, `web_auth_token_enabled`) VALUES (?, ?, 'M', 'delete@test.com', 0, 0, 'e2e_web_token_delete', 1)"#)
         .bind(test_userid)
@@ -686,95 +638,4 @@ async fn test_char_delete_char_and_pincode() {
         .execute(&pool.inner)
         .await;
     pool.shutdown().await;
-}
-
-/// Volles `char`-Schema (laut migrations/01_main.sql), damit
-/// CharacterRepository::insert / find_by_account alle Spalten vorfinden.
-fn crate_integration_full_char_table_sql() -> &'static str {
-    r#"
-    CREATE TABLE IF NOT EXISTS `char` (
-        `char_id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
-        `account_id` INT UNSIGNED NOT NULL DEFAULT 0,
-        `char_num` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-        `name` VARCHAR(24) NOT NULL DEFAULT '',
-        `class` INT UNSIGNED NOT NULL DEFAULT 0,
-        `base_level` INT UNSIGNED NOT NULL DEFAULT 0,
-        `job_level` INT UNSIGNED NOT NULL DEFAULT 0,
-        `base_exp` BIGINT UNSIGNED NOT NULL DEFAULT 0,
-        `job_exp` BIGINT UNSIGNED NOT NULL DEFAULT 0,
-        `zeny` INT UNSIGNED NOT NULL DEFAULT 0,
-        `str` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-        `agi` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-        `vit` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-        `int` INT UNSIGNED NOT NULL DEFAULT 0,
-        `dex` INT UNSIGNED NOT NULL DEFAULT 0,
-        `luk` INT UNSIGNED NOT NULL DEFAULT 0,
-        `pow` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-        `sta` SMALLINT UNSIGNED NOT NULL DEFAULT 0,
-        `wis` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-        `spl` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-        `con` SMALLINT UNSIGNED NOT NULL DEFAULT 0,
-        `crt` SMALLINT UNSIGNED NOT NULL DEFAULT 0,
-        `max_hp` INT UNSIGNED NOT NULL DEFAULT 0,
-        `hp` INT UNSIGNED NOT NULL DEFAULT 0,
-        `max_sp` INT UNSIGNED NOT NULL DEFAULT 0,
-        `sp` INT UNSIGNED NOT NULL DEFAULT 0,
-        `max_ap` INT UNSIGNED NOT NULL DEFAULT 0,
-        `ap` INT UNSIGNED NOT NULL DEFAULT 0,
-        `status_point` INT UNSIGNED NOT NULL DEFAULT 0,
-        `skill_point` INT UNSIGNED NOT NULL DEFAULT 0,
-        `trait_point` INT UNSIGNED NOT NULL DEFAULT 0,
-        `option` INT NOT NULL DEFAULT 0,
-        `karma` INT NOT NULL DEFAULT 0,
-        `manner` INT NOT NULL DEFAULT 0,
-        `party_id` INT UNSIGNED NOT NULL DEFAULT 0,
-        `guild_id` INT UNSIGNED NOT NULL DEFAULT 0,
-        `pet_id` INT UNSIGNED NOT NULL DEFAULT 0,
-        `homun_id` INT UNSIGNED NOT NULL DEFAULT 0,
-        `elemental_id` INT UNSIGNED NOT NULL DEFAULT 0,
-        `hair` INT UNSIGNED NOT NULL DEFAULT 0,
-        `hair_color` INT UNSIGNED NOT NULL DEFAULT 0,
-        `clothes_color` INT UNSIGNED NOT NULL DEFAULT 0,
-        `body` INT UNSIGNED NOT NULL DEFAULT 0,
-        `weapon` INT UNSIGNED NOT NULL DEFAULT 0,
-        `shield` INT UNSIGNED NOT NULL DEFAULT 0,
-        `head_top` INT UNSIGNED NOT NULL DEFAULT 0,
-        `head_mid` INT UNSIGNED NOT NULL DEFAULT 0,
-        `head_bottom` INT UNSIGNED NOT NULL DEFAULT 0,
-        `robe` INT UNSIGNED NOT NULL DEFAULT 0,
-        `last_map` VARCHAR(24) NOT NULL DEFAULT '',
-        `last_x` INT UNSIGNED NOT NULL DEFAULT 0,
-        `last_y` INT UNSIGNED NOT NULL DEFAULT 0,
-        `last_instanceid` INT UNSIGNED NOT NULL DEFAULT 0,
-        `save_map` VARCHAR(24) NOT NULL DEFAULT '',
-        `save_x` INT UNSIGNED NOT NULL DEFAULT 0,
-        `save_y` INT UNSIGNED NOT NULL DEFAULT 0,
-        `partner_id` INT UNSIGNED NOT NULL DEFAULT 0,
-        `online` TINYINT NOT NULL DEFAULT 0,
-        `father` INT UNSIGNED NOT NULL DEFAULT 0,
-        `mother` INT UNSIGNED NOT NULL DEFAULT 0,
-        `child` INT UNSIGNED NOT NULL DEFAULT 0,
-        `fame` INT UNSIGNED NOT NULL DEFAULT 0,
-        `rename` INT UNSIGNED NOT NULL DEFAULT 0,
-        `delete_date` BIGINT NOT NULL DEFAULT 0,
-        `moves` INT UNSIGNED NOT NULL DEFAULT 0,
-        `unban_time` BIGINT NOT NULL DEFAULT 0,
-        `font` INT UNSIGNED NOT NULL DEFAULT 0,
-        `uniqueitem_counter` INT UNSIGNED NOT NULL DEFAULT 0,
-        `sex` VARCHAR(1) NOT NULL DEFAULT 'M',
-        `hotkey_rowshift` INT UNSIGNED NOT NULL DEFAULT 0,
-        `hotkey_rowshift2` INT UNSIGNED NOT NULL DEFAULT 0,
-        `clan_id` INT UNSIGNED NOT NULL DEFAULT 0,
-        `last_login` BIGINT NULL,
-        `title_id` INT UNSIGNED NOT NULL DEFAULT 0,
-        `show_equip` INT UNSIGNED NOT NULL DEFAULT 0,
-        `inventory_slots` INT NOT NULL DEFAULT 0,
-        `body_direction` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-        `disable_call` INT UNSIGNED NOT NULL DEFAULT 0,
-        `disable_partyinvite` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-        `disable_showcostumes` TINYINT UNSIGNED NOT NULL DEFAULT 0,
-        PRIMARY KEY (`char_id`),
-        KEY `account_id` (`account_id`)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    "#
 }

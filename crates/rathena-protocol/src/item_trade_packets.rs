@@ -46,8 +46,10 @@ impl ZcItemThrowAckPacket {
     pub const WIRE_SIZE: usize = 6;
 }
 
-/// ZC_REQ_WEAR_EQUIP_ACK (0x009B) - Map Server -> Client: Wear equipment ack
-/// Registry: Fixed 10 bytes total.
+/// ZC_REQ_WEAR_EQUIP_ACK (0x00AA) - Map Server -> Client: Wear equipment ack
+/// Registry: Fixed 9 bytes total. C++ PACKET_ZC_REQ_WEAR_EQUIP_ACK (GameModePackets.cpp:21807):
+/// packetType(2) + index(2) + wearLocation(2) + wItemSpriteNumber(2) + result(1) = 9.
+/// Wire format for Fixed: [2B ID][Body(7)] — NO length field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(C, packed)]
 pub struct ZcReqWearEquipAckPacket {
@@ -59,12 +61,14 @@ pub struct ZcReqWearEquipAckPacket {
 }
 
 impl ZcReqWearEquipAckPacket {
-    pub const PACKET_ID: u16 = 0x009B;
-    pub const WIRE_SIZE: usize = 10;
+    pub const PACKET_ID: u16 = 0x00AA;
+    pub const WIRE_SIZE: usize = 9;
 }
 
-/// ZC_REQ_TAKEOFF_EQUIP_ACK (0x009C) - Map Server -> Client: Take off equipment ack
-/// Registry: Fixed 8 bytes total.
+/// ZC_REQ_TAKEOFF_EQUIP_ACK (0x00AC) - Map Server -> Client: Take off equipment ack
+/// Registry: Fixed 7 bytes total. C++ PACKET_ZC_REQ_TAKEOFF_EQUIP_ACK (GameModePackets.cpp:21815):
+/// packetType(2) + index(2) + wearLocation(2) + flag(1) = 7.
+/// Wire format for Fixed: [2B ID][Body(5)] — NO length field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(C, packed)]
 pub struct ZcReqTakeoffEquipAckPacket {
@@ -75,8 +79,8 @@ pub struct ZcReqTakeoffEquipAckPacket {
 }
 
 impl ZcReqTakeoffEquipAckPacket {
-    pub const PACKET_ID: u16 = 0x009C;
-    pub const WIRE_SIZE: usize = 8;
+    pub const PACKET_ID: u16 = 0x00AC;
+    pub const WIRE_SIZE: usize = 7;
 }
 
 /// CZ_REQ_ITEMINFO (0x0097) - Client -> Map Server: Request item info
@@ -748,28 +752,27 @@ impl ZcItemEntryPacket {
     pub const WIRE_SIZE: usize = 36;
 }
 
-/// ZC_ITEM_FALL_ENTRY (0x0148) - Map Server -> Client: Item fall entry (dropped)
-/// Registry: Fixed 36 bytes total. Same as ZC_ITEM_ENTRY.
+/// ZC_ITEM_FALL_ENTRY (0x009E) - Map Server -> Client: Item fall entry (dropped on ground)
+/// Registry: Fixed 19 bytes total. C++ PACKET_ZC_ITEM_FALL_ENTRY (GameModePackets.cpp:23213):
+/// packetType(2) + aid(4) + itemId(4) + identify(1) + x(2) + y(2) + subX(1) + subY(1) + amount(2) = 19.
+/// Wire format for Fixed: [2B ID][Body(17)] — NO length field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(C, packed)]
 pub struct ZcItemFallEntryPacket {
     pub packet_id: u16,
-    pub item_id: u32,
-    pub x: u16,
-    pub y: u16,
+    pub item_gid: u32,
+    pub item_id: i32,
+    pub identify: u8,
+    pub x: i16,
+    pub y: i16,
     pub sub_x: u8,
     pub sub_y: u8,
-    pub amount: u32,
-    pub type_: u8,
-    pub is_identified: u8,
-    pub is_damaged: u8,
-    pub refine: u8,
-    pub cards: [u32; 4],
+    pub amount: i16,
 }
 
 impl ZcItemFallEntryPacket {
     pub const PACKET_ID: u16 = 0x009E;
-    pub const WIRE_SIZE: usize = 36;
+    pub const WIRE_SIZE: usize = 19;
 }
 
 /// CZ_ITEM_PICKUP (0x0149) - Client -> Map Server: Pickup item
@@ -947,7 +950,7 @@ mod tests {
 
     #[test]
     fn zc_item_fall_entry_size() {
-        assert_eq!(std::mem::size_of::<ZcItemFallEntryPacket>(), 36);
+        assert_eq!(std::mem::size_of::<ZcItemFallEntryPacket>(), 19);
     }
 
     #[test]

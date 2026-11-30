@@ -2,7 +2,7 @@
 //! Starts `start_web_server` on a free 127.0.0.1 port against MariaDB Port 3306 and
 //! sends real HTTP requests over TCP. No #[ignore], no silent skip.
 
-use rathena_db::pool::PoolBuilder;
+use rathena_db::{pool::PoolBuilder, SchemaManager};
 use rathena_web::{start_web_server, CancellationToken, WebServerConfig, WebState};
 use serde_json::Value;
 use std::net::SocketAddr;
@@ -32,55 +32,9 @@ const MINI_BMP: &[u8] = &[
 const TOO_LARGE: &[u8] = &[0u8; 50_001];
 
 async fn setup_db(pool: &rathena_db::ResilientPool) {
-    sqlx::query(
-        "CREATE TABLE IF NOT EXISTS `guild_emblems` (
-            `world_name` varchar(32) NOT NULL,
-            `guild_id` int(11) unsigned NOT NULL,
-            `file_type` varchar(10) NOT NULL,
-            `file_data` mediumblob NOT NULL,
-            `version` int(11) unsigned NOT NULL DEFAULT '1',
-            PRIMARY KEY (`world_name`, `guild_id`)
-        ) ENGINE=MyISAM",
-    )
-    .execute(&pool.inner)
-    .await
-    .expect("create guild_emblems");
-    sqlx::query(
-        "CREATE TABLE IF NOT EXISTS `user_configs` (
-            `account_id` int(11) unsigned NOT NULL,
-            `world_name` varchar(32) NOT NULL,
-            `data` longtext NOT NULL,
-            PRIMARY KEY (`account_id`, `world_name`)
-        ) ENGINE=MyISAM",
-    )
-    .execute(&pool.inner)
-    .await
-    .expect("create user_configs");
-    sqlx::query(
-        "CREATE TABLE IF NOT EXISTS `char_configs` (
-            `account_id` int(11) unsigned NOT NULL,
-            `char_id` int(11) unsigned NOT NULL,
-            `world_name` varchar(32) NOT NULL,
-            `data` longtext NOT NULL,
-            PRIMARY KEY (`account_id`, `char_id`, `world_name`)
-        ) ENGINE=MyISAM",
-    )
-    .execute(&pool.inner)
-    .await
-    .expect("create char_configs");
-    sqlx::query(
-        "CREATE TABLE IF NOT EXISTS `merchant_configs` (
-            `account_id` int(11) unsigned NOT NULL,
-            `char_id` int(11) unsigned NOT NULL,
-            `world_name` varchar(32) NOT NULL,
-            `store_type` tinyint(3) unsigned NOT NULL,
-            `data` longtext NOT NULL,
-            PRIMARY KEY (`account_id`, `char_id`, `world_name`, `store_type`)
-        ) ENGINE=MyISAM",
-    )
-    .execute(&pool.inner)
-    .await
-    .expect("create merchant_configs");
+    // Migrationen ausführen (01_main.sql, 02_logs.sql, 03_web.sql) statt CREATE TABLE
+    let manager = SchemaManager::new(pool.clone());
+    manager.initialize().await.expect("Migration fehlgeschlagen");
 
     sqlx::query("DELETE FROM `login` WHERE `userid` = 'webtest'")
         .execute(&pool.inner)

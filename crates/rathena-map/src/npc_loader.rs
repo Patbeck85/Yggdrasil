@@ -170,6 +170,11 @@ impl NpcLoader {
         }
     }
 
+    /// Returns a snapshot of all registered warp entries (for MapState integration).
+    pub fn warps(&self) -> Vec<WarpEntry> {
+        self.warps.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
     pub fn load_conf(&self, conf_path: &str) -> Result<(), NpcLoaderError> {
         info!("NPC-Loader im Modus {}", self.server_mode);
         let mut visited_confs: HashSet<PathBuf> = HashSet::new();
