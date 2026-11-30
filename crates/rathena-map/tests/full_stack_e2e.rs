@@ -420,6 +420,7 @@ async fn test_full_stack_login_char_map_web_e2e() {
         mob_ai,
         mob_db,
         battle_config: rathena_map::battle_formula::BattleConfig::default(),
+        battle_conf_rates: Arc::new(RwLock::new(rathena_common::battle_conf::BattleRates::default())),
         server_status: Arc::new(tokio::sync::RwLock::new(rathena_common::server_mode::ServerStatus {
             mode: rathena_common::server_mode::ServerMode::PreRenewal,
             active_maps: 0,

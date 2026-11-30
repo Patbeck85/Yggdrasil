@@ -2,6 +2,7 @@
 //! Binds on 127.0.0.1 only. Zero unsafe_code, strict clippy.
 
 use axum::{extract::State, http::StatusCode, response::IntoResponse, routing::get, routing::post, Json, Router};
+use rathena_common::battle_conf::BattleRates;
 use rathena_common::observability::{init_tracing, TracingConfig};
 use rathena_common::server_mode::{ServerConfig, ServerStatus};
 use rathena_db::yaml_loader::YamlDbConfig;
@@ -131,6 +132,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         mob_ai,
         mob_db,
         battle_config: battle_config.clone(),
+        battle_conf_rates: Arc::new(RwLock::new(BattleRates::load("conf/import/battle_conf.txt"))),
         server_status: Arc::new(tokio::sync::RwLock::new(ServerStatus {
             mode: server_config.mode,
             active_maps: 0, // wird nach der Karten-Registrierung gesetzt
@@ -254,6 +256,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .route("/readyz", get(readyz))
         .route("/metrics", get(metrics))
         .route("/__admin_reload", post(reload_handler))
+        .route("/__admin_reload_battleconf", post(admin_reload_battleconf_handler))
         .route("/__admin_broadcast", post(admin_broadcast_handler))
         .route("/__admin_kick", post(admin_kick_handler))
         .with_state(Arc::clone(&state));
@@ -331,6 +334,17 @@ async fn reload_handler(State(state): State<Arc<MapState>>) -> impl IntoResponse
             (StatusCode::INTERNAL_SERVER_ERROR, format!("reload failed: {e}"))
         }
     }
+}
+
+/// POST /__admin_reload_battleconf — liest conf/import/battle_conf.txt neu und
+/// aktualisiert die in-memory BattleRates ohne Map-Server-Neustart.
+async fn admin_reload_battleconf_handler(State(state): State<Arc<MapState>>) -> impl IntoResponse {
+    let rates = BattleRates::load("conf/import/battle_conf.txt");
+    let mut guard = state.battle_conf_rates.write().await;
+    *guard = rates;
+    drop(guard);
+    info!("Battle-Raten neu geladen (ohne Map-Server-Neustart)");
+    (StatusCode::OK, "battle_conf reloaded".to_string()).into_response()
 }
 
 fn load_map_config(path: &str) -> Result<MapConfigYaml, Box<dyn std::error::Error + Send + Sync>> {

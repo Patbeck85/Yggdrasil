@@ -24,6 +24,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use sqlx::{Column, Row};
 use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -37,6 +38,7 @@ use uuid::Uuid;
 
 use crate::admin_auth::{extract_token, require_admin};
 use crate::{admin_error, AdminResponseErr, AppState};
+use rathena_common::battle_conf::{write_atomic, BattleRates};
 use rathena_common::server_mode::{MaintenanceConfig, MapFilterMode, ServerConfig, ServerMode};
 
 // ============================================================================
@@ -45,6 +47,7 @@ use rathena_common::server_mode::{MaintenanceConfig, MapFilterMode, ServerConfig
 
 const SERVER_MODE_DIR: &str = "../../conf";
 const LOGIN_MAINTENANCE_PATH: &str = "../../conf/import/login_maintenance.yml";
+const BATTLE_CONF_PATH: &str = "../../conf/import/battle_conf.txt";
 
 /// Load server_mode.yml from disk. Returns default if missing/invalid.
 fn load_server_mode_config() -> ServerConfig {
@@ -909,6 +912,139 @@ pub async fn admin_save(headers: HeaderMap, State(state): State<Arc<AppState>>) 
 }
 
 // ============================================================================
+// GET /admin/rates  (EXP/Drop-Raten aus battle_conf.txt)
+// ============================================================================
+
+#[derive(Serialize)]
+pub struct RatesResponse {
+    pub status: String,
+    pub rates: BattleRates,
+}
+
+/// GET /admin/rates — liest die aktuellen EXP/Drop-Raten aus battle_conf.txt.
+pub async fn admin_get_rates(
+    headers: HeaderMap,
+    State(_state): State<Arc<AppState>>,
+) -> Result<Response, AdminResponseErr> {
+    let _account_id = require_admin(&headers, &_state).await?;
+    let rates = BattleRates::load(BATTLE_CONF_PATH);
+    Ok(Json(RatesResponse {
+        status: "ok".to_string(),
+        rates,
+    })
+    .into_response())
+}
+
+/// Teilweises Update der Raten (unset Felder bleiben unveraendert).
+#[derive(Deserialize)]
+pub struct RatesUpdateRequest {
+    pub base_exp_rate: Option<u32>,
+    pub job_exp_rate: Option<u32>,
+    pub item_rate_common: Option<u32>,
+    pub item_rate_heal: Option<u32>,
+    pub item_rate_use: Option<u32>,
+    pub item_rate_equip: Option<u32>,
+    pub item_rate_card: Option<u32>,
+    pub item_rate_mvp: Option<u32>,
+    pub max_lv: Option<u32>,
+}
+
+#[derive(Serialize)]
+pub struct RatesSaveResponse {
+    pub status: String,
+    pub path: String,
+    pub rates: BattleRates,
+}
+
+/// POST /admin/rates — aendert die EXP/Drop-Raten atomar (.bak + Tempfile + Rename)
+/// und schreibt ins Audit-Log.
+pub async fn admin_set_rates(
+    headers: HeaderMap,
+    State(state): State<Arc<AppState>>,
+    Json(payload): Json<RatesUpdateRequest>,
+) -> Result<Response, AdminResponseErr> {
+    let account_id = require_admin(&headers, &state).await?;
+
+    // Aktuelle Raten laden und nur die uebermittelten Felder ueberschreiben.
+    let mut rates = BattleRates::load(BATTLE_CONF_PATH);
+    if let Some(v) = payload.base_exp_rate {
+        rates.base_exp_rate = v;
+    }
+    if let Some(v) = payload.job_exp_rate {
+        rates.job_exp_rate = v;
+    }
+    if let Some(v) = payload.item_rate_common {
+        rates.item_rate_common = v;
+    }
+    if let Some(v) = payload.item_rate_heal {
+        rates.item_rate_heal = v;
+    }
+    if let Some(v) = payload.item_rate_use {
+        rates.item_rate_use = v;
+    }
+    if let Some(v) = payload.item_rate_equip {
+        rates.item_rate_equip = v;
+    }
+    if let Some(v) = payload.item_rate_card {
+        rates.item_rate_card = v;
+    }
+    if let Some(v) = payload.item_rate_mvp {
+        rates.item_rate_mvp = v;
+    }
+    if let Some(v) = payload.max_lv {
+        rates.max_lv = v;
+    }
+
+    // Atomar schreiben (.bak Backup, Tempfile + Rename).
+    write_atomic(BATTLE_CONF_PATH, &rates).map_err(|e| {
+        admin_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("failed to write battle_conf: {e}"),
+        )
+    })?;
+
+    // Map-Server via Hook neu laden (best-effort, ohne Restart).
+    let _reloaded = notify_map_server_battle_conf_reload().await;
+
+    state.pending_reload.store(true, Ordering::Release);
+
+    info!("Battle-Raten geaendert von account_id={account_id}");
+    audit_log(
+        Some(account_id),
+        &client_ip_from_headers(&headers),
+        "set_rates",
+        format!(
+            "base_exp={} job_exp={} item_common={} item_heal={} item_use={} item_equip={} item_card={} item_mvp={} max_lv={}",
+            rates.base_exp_rate,
+            rates.job_exp_rate,
+            rates.item_rate_common,
+            rates.item_rate_heal,
+            rates.item_rate_use,
+            rates.item_rate_equip,
+            rates.item_rate_card,
+            rates.item_rate_mvp,
+            rates.max_lv
+        ),
+    );
+
+    Ok(Json(RatesSaveResponse {
+        status: "saved".to_string(),
+        path: BATTLE_CONF_PATH.to_string(),
+        rates,
+    })
+    .into_response())
+}
+
+/// Notify map server to reload battle_conf (best-effort HTTP POST to 127.0.0.1:5123/__admin_reload_battleconf).
+async fn notify_map_server_battle_conf_reload() -> bool {
+    let url = "http://127.0.0.1:5123/__admin_reload_battleconf";
+    match reqwest_client_post(url, b"").await {
+        Ok(status) => status == 200 || status == 202,
+        Err(_) => false,
+    }
+}
+
+// ============================================================================
 // POST /admin/reload
 // ============================================================================
 
@@ -1007,6 +1143,228 @@ async fn reqwest_client_post(url: &str, body: &[u8]) -> Result<u16, String> {
         .and_then(|s| s.parse().ok())
         .unwrap_or(0);
     Ok(code)
+}
+
+// ============================================================================
+// GAME LOGS INSPECTOR (ADMIN-5a) — DUPE- & CHEAT-RADAR
+// ============================================================================
+
+/// Pro-Tabelle: Sortier- und Filter-Spalten (aus 02_logs.sql Schema).
+struct GameLogTableInfo {
+    order_col: &'static str,
+    char_id_col: Option<&'static str>,
+    nameid_col: Option<&'static str>,
+}
+
+const GAMELOGS_TABLE_INFO: &[(&str, GameLogTableInfo)] = &[
+    (
+        "picklog",
+        GameLogTableInfo {
+            order_col: "id",
+            char_id_col: Some("char_id"),
+            nameid_col: Some("nameid"),
+        },
+    ),
+    (
+        "zenylog",
+        GameLogTableInfo {
+            order_col: "id",
+            char_id_col: Some("char_id"),
+            nameid_col: None,
+        },
+    ),
+    (
+        "loginlog",
+        GameLogTableInfo {
+            order_col: "time",
+            char_id_col: None,
+            nameid_col: None,
+        },
+    ),
+    (
+        "atcommandlog",
+        GameLogTableInfo {
+            order_col: "atcommand_id",
+            char_id_col: Some("char_id"),
+            nameid_col: None,
+        },
+    ),
+    (
+        "mvplog",
+        GameLogTableInfo {
+            order_col: "mvp_id",
+            char_id_col: Some("kill_char_id"),
+            nameid_col: None,
+        },
+    ),
+];
+
+/// Query-Parameter fuer GET /admin/gamelogs/:table.
+#[derive(Deserialize)]
+pub struct GamelogsQuery {
+    pub char_id: Option<u32>,
+    pub nameid: Option<u32>,
+    pub limit: Option<u32>,
+}
+
+/// GET /admin/gamelogs/:table — Liefert Zeilen aus einer whitelisted Log-Tabelle.
+/// Alle Filter sind 100% parametrisiertes sqlx (kein dynamisches SQL aus User-Input).
+pub async fn admin_get_gamelogs(
+    headers: HeaderMap,
+    State(state): State<Arc<AppState>>,
+    Path(table): Path<String>,
+    Query(query): Query<GamelogsQuery>,
+) -> Result<Response, AdminResponseErr> {
+    let _account_id = require_admin(&headers, &state).await?;
+
+    let info = GAMELOGS_TABLE_INFO
+        .iter()
+        .find(|(name, _)| *name == table)
+        .ok_or_else(|| admin_error(StatusCode::BAD_REQUEST, format!("table '{table}' not allowed")))?;
+
+    // Filter-Spalten validieren: angefragt aber nicht vorhanden -> 400.
+    if query.char_id.is_some() && info.1.char_id_col.is_none() {
+        return Err(admin_error(
+            StatusCode::BAD_REQUEST,
+            format!("table '{table}' does not support char_id filter"),
+        ));
+    }
+    if query.nameid.is_some() && info.1.nameid_col.is_none() {
+        return Err(admin_error(
+            StatusCode::BAD_REQUEST,
+            format!("table '{table}' does not support nameid filter"),
+        ));
+    }
+
+    // SQL bauen: Tabellenname + Spaltennamen stammen aus der festen Konstante,
+    // niemals aus User-Input. (? IS NULL OR col = ?) erlaubt optionale Filter
+    // mit immer gleicher Bind-Anzahl (5: char_id x2, nameid x2, limit x1).
+    let char_id_cond = match info.1.char_id_col {
+        Some(col) => format!("(? IS NULL OR `{col}` = ?)"),
+        None => "(? IS NULL OR 1 = 1)".to_string(),
+    };
+    let nameid_cond = match info.1.nameid_col {
+        Some(col) => format!("(? IS NULL OR `{col}` = ?)"),
+        None => "(? IS NULL OR 1 = 1)".to_string(),
+    };
+
+    let limit = query.limit.unwrap_or(100).min(1000);
+    let sql = format!(
+        "SELECT * FROM `{table}` WHERE {char_id_cond} AND {nameid_cond} \
+         ORDER BY `{order_col}` DESC LIMIT ?",
+        order_col = info.1.order_col
+    );
+
+    // Immer exakt 5 Bindings (kein conditionales .bind() -> Typen bleiben stabil).
+    let char_id_val: Option<i64> = query.char_id.map(i64::from);
+    let nameid_val: Option<i64> = query.nameid.map(i64::from);
+
+    let rows: Vec<sqlx::mysql::MySqlRow> = sqlx::query(&sql)
+        .bind(char_id_val)
+        .bind(char_id_val)
+        .bind(nameid_val)
+        .bind(nameid_val)
+        .bind(limit)
+        .fetch_all(&state.pool.inner)
+        .await
+        .map_err(|e| {
+            error!("gamelogs query failed for {table}: {e}");
+            admin_error(StatusCode::INTERNAL_SERVER_ERROR, "database error")
+        })?;
+
+    let entries: Vec<serde_json::Value> = rows.iter().map(row_to_json).collect();
+
+    Ok(Json(json!({
+        "table": table,
+        "count": entries.len(),
+        "entries": entries
+    }))
+    .into_response())
+}
+
+/// GET /admin/economy/top-zeny — Top-10 Charaktere nach Zeny aus der `char` Tabelle.
+pub async fn admin_get_top_zeny(
+    headers: HeaderMap,
+    State(state): State<Arc<AppState>>,
+) -> Result<Response, AdminResponseErr> {
+    let _account_id = require_admin(&headers, &state).await?;
+
+    let rows: Vec<sqlx::mysql::MySqlRow> =
+        sqlx::query("SELECT `name`, `zeny` FROM `char` ORDER BY `zeny` DESC LIMIT 10")
+            .fetch_all(&state.pool.inner)
+            .await
+            .map_err(|e| {
+                error!("top-zeny query failed: {e}");
+                admin_error(StatusCode::INTERNAL_SERVER_ERROR, "database error")
+            })?;
+
+    let entries: Vec<serde_json::Value> = rows.iter().map(row_to_json).collect();
+
+    Ok(Json(json!({ "top_zeny": entries })).into_response())
+}
+
+/// Wandelt eine MySqlRow dynamisch in ein JSON-Objekt um.
+/// Da MySqlValueRef in sqlx 0.8 keine öffentlichen Typ-Zugriffe bietet,
+/// wird jede Spalte ueber eine TryGet-Fallback-Kette decodiert
+/// (String -> NaiveDateTime -> i32/u32/i64/u64/i16/u16/i8/u8 -> f64 -> bool).
+fn row_to_json(row: &sqlx::mysql::MySqlRow) -> serde_json::Value {
+    use sqlx::Row;
+    let mut map = serde_json::Map::new();
+    for (i, col) in row.columns().iter().enumerate() {
+        let name = col.name().to_string();
+        let value = cell_to_json(row, i);
+        map.insert(name, value);
+    }
+    serde_json::Value::Object(map)
+}
+
+/// Dekodiert eine einzelne Zelle durch Aufzaehlung der moeglichen MySQL-Typen.
+/// Der erste erfolgreiche Decode gewinnt.
+fn cell_to_json(row: &sqlx::mysql::MySqlRow, i: usize) -> serde_json::Value {
+    // 1. Text (VARCHAR, ENUM, CHAR, TEXT)
+    if let Ok(s) = row.try_get::<String, _>(i) {
+        return serde_json::Value::String(s);
+    }
+    // 2. Datum/Zeit (DATETIME, TIMESTAMP)
+    if let Ok(t) = row.try_get::<chrono::NaiveDateTime, _>(i) {
+        return serde_json::Value::String(t.to_string());
+    }
+    // 3. Ganze Zahlen (signed + unsigned, alle Breiten)
+    if let Ok(n) = row.try_get::<i32, _>(i) {
+        return serde_json::Value::Number(serde_json::Number::from(n));
+    }
+    if let Ok(n) = row.try_get::<u32, _>(i) {
+        return serde_json::Value::Number(serde_json::Number::from(n));
+    }
+    if let Ok(n) = row.try_get::<i64, _>(i) {
+        return serde_json::Value::Number(serde_json::Number::from(n));
+    }
+    if let Ok(n) = row.try_get::<u64, _>(i) {
+        return serde_json::Value::Number(serde_json::Number::from(n));
+    }
+    if let Ok(n) = row.try_get::<i16, _>(i) {
+        return serde_json::Value::Number(serde_json::Number::from(n));
+    }
+    if let Ok(n) = row.try_get::<u16, _>(i) {
+        return serde_json::Value::Number(serde_json::Number::from(n));
+    }
+    if let Ok(n) = row.try_get::<i8, _>(i) {
+        return serde_json::Value::Number(serde_json::Number::from(n));
+    }
+    if let Ok(n) = row.try_get::<u8, _>(i) {
+        return serde_json::Value::Number(serde_json::Number::from(n));
+    }
+    // 4. Fließkomma
+    if let Ok(n) = row.try_get::<f64, _>(i) {
+        return serde_json::Number::from_f64(n)
+            .map(serde_json::Value::Number)
+            .unwrap_or(serde_json::Value::Null);
+    }
+    // 5. Boolean
+    if let Ok(b) = row.try_get::<bool, _>(i) {
+        return serde_json::Value::Bool(b);
+    }
+    serde_json::Value::Null
 }
 
 // ============================================================================

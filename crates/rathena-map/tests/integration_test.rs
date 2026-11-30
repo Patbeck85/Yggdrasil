@@ -306,6 +306,7 @@ async fn test_map_tcp_mariadb_integration() {
         mob_ai,
         mob_db,
         battle_config: rathena_map::battle_formula::BattleConfig::default(),
+        battle_conf_rates: Arc::new(RwLock::new(rathena_common::battle_conf::BattleRates::default())),
         server_status: Arc::new(tokio::sync::RwLock::new(rathena_common::server_mode::ServerStatus {
             mode: rathena_common::server_mode::ServerMode::PreRenewal,
             active_maps: 0,

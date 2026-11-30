@@ -212,6 +212,7 @@ pub mod encoding {
     }
 }
 
+pub mod battle_conf;
 pub mod config;
 pub mod server_mode;
 

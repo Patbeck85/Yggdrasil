@@ -125,7 +125,7 @@ async fn http_request(
         body.len()
     );
     if let Some(token) = auth_token {
-        request.push_str(&format!("Authorization: Bearer {}\r\n", token));
+        request.push_str(&format!("Authorization: Bearer {token}"));
     }
     request.push_str("\r\n");
     stream.write_all(request.as_bytes()).await.expect("write request");
@@ -1223,4 +1223,116 @@ async fn admin_broadcast_send() {
     let v: Value = serde_json::from_str(&resp_body).expect("broadcast json");
     assert_eq!(v["status"], "ok", "broadcast status ok");
     assert_eq!(v["message"], "Hello from integration test", "broadcast message echoed");
+}
+
+// ============================================================================
+// ADMIN-5a: Rates — auth required
+// ============================================================================
+
+#[tokio::test]
+async fn admin_rates_requires_auth() {
+    let database_url = test_database_url();
+    let pool = PoolBuilder::new()
+        .database_url(database_url.clone())
+        .build()
+        .await
+        .expect("build pool");
+    setup_db(&pool).await;
+
+    let pool2 = PoolBuilder::new()
+        .database_url(database_url)
+        .build()
+        .await
+        .expect("build pool2");
+    setup_db(&pool2).await;
+
+    let state = build_state(pool2);
+    let addr = start_server(state).await;
+
+    // Ohne Token -> 401
+    let (status, _) = http_request(addr, "GET", "/admin/rates", Vec::new(), "application/json", None).await;
+    assert_eq!(status, 401, "GET /admin/rates without token should be 401");
+
+    let (status, _) = http_request(
+        addr,
+        "POST",
+        "/admin/rates",
+        json_body(&serde_json::json!({})),
+        "application/json",
+        None,
+    )
+    .await;
+    assert_eq!(status, 401, "POST /admin/rates without token should be 401");
+}
+
+// ============================================================================
+// ADMIN-5a: Game-Logs — auth required
+// ============================================================================
+
+#[tokio::test]
+async fn admin_gamelogs_requires_auth() {
+    let database_url = test_database_url();
+    let pool = PoolBuilder::new()
+        .database_url(database_url.clone())
+        .build()
+        .await
+        .expect("build pool");
+    setup_db(&pool).await;
+
+    let pool2 = PoolBuilder::new()
+        .database_url(database_url)
+        .build()
+        .await
+        .expect("build pool2");
+    setup_db(&pool2).await;
+
+    let state = build_state(pool2);
+    let addr = start_server(state).await;
+
+    let (status, _) = http_request(
+        addr,
+        "GET",
+        "/admin/gamelogs/picklog",
+        Vec::new(),
+        "application/json",
+        None,
+    )
+    .await;
+    assert_eq!(status, 401, "GET /admin/gamelogs/picklog without token should be 401");
+}
+
+// ============================================================================
+// ADMIN-5a: Economy Top-Zeny — auth required
+// ============================================================================
+
+#[tokio::test]
+async fn admin_top_zeny_requires_auth() {
+    let database_url = test_database_url();
+    let pool = PoolBuilder::new()
+        .database_url(database_url.clone())
+        .build()
+        .await
+        .expect("build pool");
+    setup_db(&pool).await;
+
+    let pool2 = PoolBuilder::new()
+        .database_url(database_url)
+        .build()
+        .await
+        .expect("build pool2");
+    setup_db(&pool2).await;
+
+    let state = build_state(pool2);
+    let addr = start_server(state).await;
+
+    let (status, _) = http_request(
+        addr,
+        "GET",
+        "/admin/economy/top-zeny",
+        Vec::new(),
+        "application/json",
+        None,
+    )
+    .await;
+    assert_eq!(status, 401, "GET /admin/economy/top-zeny without token should be 401");
 }

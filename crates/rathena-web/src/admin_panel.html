@@ -161,6 +161,8 @@
           <button class="tab-btn" onclick="openTab(event, 'playersTab')">🎮 Spieler & RODEX</button>
           <button class="tab-btn" onclick="openTab(event, 'broadcastTab')">📢 Broadcast</button>
           <button class="tab-btn" onclick="openTab(event, 'logsTab')">📋 Live-Log-Viewer</button>
+          <button class="tab-btn" onclick="openTab(event, 'ratesTab')">📊 Raten (EXP/Drop)</button>
+          <button class="tab-btn" onclick="openTab(event, 'gamelogsTab')">📜 Game-Logs</button>
         </div>
 
         <!-- Tab 1: Accounts & IP-Bans -->
@@ -327,6 +329,100 @@
               <div id="logContainer" style="background:#0f172a; border:1px solid #334155; border-radius:6px; padding:12px; font-family:monospace; font-size:0.8rem; color:#cbd5e1; overflow:auto; max-height:500px; white-space:pre-wrap;">Wähle ein Log und klicke "Laden".</div>
               <div id="logInfo" style="margin-top:8px; font-size:0.8rem; color:#94a3b8;"></div>
             </div>
+          </div>
+        </div>
+
+        <!-- Tab 5: Raten (EXP/Drop) -->
+        <div id="ratesTab" class="tab-content">
+          <div class="grid">
+            <div class="card" style="grid-column: span 2;">
+              <h2>📊 EXP / Drop-Raten (battle_conf.txt)</h2>
+              <div id="ratesAlert" class="alert hidden"></div>
+              <div class="form-group">
+                <label>Base EXP Rate (%)</label>
+                <input type="number" id="rateBaseExp" class="form-control" value="100" min="0" max="10000">
+              </div>
+              <div class="form-group">
+                <label>Job EXP Rate (%)</label>
+                <input type="number" id="rateJobExp" class="form-control" value="100" min="0" max="10000">
+              </div>
+              <div class="form-group">
+                <label>Item Rate: Common</label>
+                <input type="number" id="rateItemCommon" class="form-control" value="100" min="0" max="10000">
+              </div>
+              <div class="form-group">
+                <label>Item Rate: Heal</label>
+                <input type="number" id="rateItemHeal" class="form-control" value="100" min="0" max="10000">
+              </div>
+              <div class="form-group">
+                <label>Item Rate: Use</label>
+                <input type="number" id="rateItemUse" class="form-control" value="100" min="0" max="10000">
+              </div>
+              <div class="form-group">
+                <label>Item Rate: Equip</label>
+                <input type="number" id="rateItemEquip" class="form-control" value="100" min="0" max="10000">
+              </div>
+              <div class="form-group">
+                <label>Item Rate: Card</label>
+                <input type="number" id="rateItemCard" class="form-control" value="100" min="0" max="10000">
+              </div>
+              <div class="form-group">
+                <label>Item Rate: MVP</label>
+                <input type="number" id="rateItemMvp" class="form-control" value="100" min="0" max="10000">
+              </div>
+              <div class="form-group">
+                <label>Max Level</label>
+                <input type="number" id="rateMaxLv" class="form-control" value="255" min="1" max="255">
+              </div>
+              <div style="display:flex; gap:12px; margin-top:16px;">
+                <button id="btnLoadRates" class="btn btn-outline">Laden</button>
+                <button id="btnSaveRates" class="btn btn-success">Speichern (atomar + .bak)</button>
+              </div>
+              <p style="font-size:0.85rem; color:#94a3b8; margin-top:12px;">
+                Aenderungen werden atomar gespeichert (Tempfile + Rename, .bak Backup, admin_audit.log)
+                und ueber POST /__admin_reload_battleconf ohne Map-Server-Neustart aktiv.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 6: Game-Logs (Dupe- & Cheat-Radar) -->
+        <div id="gamelogsTab" class="tab-content">
+          <div class="grid">
+            <div class="card" style="grid-column: span 2;">
+              <h2>📜 Game-Logs Inspektor</h2>
+              <div id="gamelogsAlert" class="alert hidden"></div>
+              <div class="form-group" style="display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap;">
+                <select id="gamelogTable" class="form-control" style="min-width:200px;">
+                  <option value="picklog">picklog (Item-Aufnahme)</option>
+                  <option value="zenylog">zenylog (Zeny-Veränderungen)</option>
+                  <option value="loginlog">loginlog (Logins)</option>
+                  <option value="atcommandlog">atcommandlog (@-Befehle)</option>
+                  <option value="mvplog">mvplog (MVP-Kills)</option>
+                </select>
+                <input type="number" id="gamelogCharId" class="form-control" placeholder="Char-ID" style="width:140px;">
+                <input type="number" id="gamelogNameid" class="form-control" placeholder="Item/Mob-ID" style="width:140px;">
+                <input type="number" id="gamelogLimit" class="form-control" value="100" min="1" max="1000" style="width:100px;">
+                <button id="btnLoadGamelogs" class="btn btn-primary" style="padding:10px 20px;">Laden</button>
+              </div>
+              <div id="gamelogsInfo" style="font-size:0.8rem; color:#94a3b8; margin:8px 0;"></div>
+              <table id="gamelogsTable">
+                <thead><tr><th>#</th><th>Zeile (JSON)</th></tr></thead>
+                <tbody id="gamelogsBody">Waehle eine Tabelle und klicke "Laden".</tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card" style="grid-column: span 2; margin-top:24px;">
+            <h2>💰 Top-10 Zeny (Economy)</h2>
+            <div id="topZenyAlert" class="alert hidden"></div>
+            <div style="display:flex; gap:12px; align-items:flex-end;">
+              <button id="btnLoadTopZeny" class="btn btn-primary">Top-Zeny laden</button>
+            </div>
+            <div id="topZenyInfo" style="font-size:0.8rem; color:#94a3b8; margin:8px 0;"></div>
+            <table id="topZenyTable">
+              <thead><tr><th>#</th><th>Char-Name</th><th>Zeny</th></tr></thead>
+              <tbody id="topZenyBody">—</tbody>
+            </table>
           </div>
         </div>
       </div>
@@ -749,6 +845,97 @@ async function loadLog() {
 }
 
 $id('btnLoadLog').addEventListener('click', loadLog);
+
+// ========== Raten (EXP/Drop) ==========
+async function loadRates(){
+  const res = await api('/admin/rates', 'GET');
+  if (res.status === 200){
+    const r = res.json.rates || {};
+    $id('rateBaseExp').value = r.base_exp_rate ?? '';
+    $id('rateJobExp').value = r.job_exp_rate ?? '';
+    $id('rateItemCommon').value = r.item_rate_common ?? '';
+    $id('rateItemHeal').value = r.item_rate_heal ?? '';
+    $id('rateItemUse').value = r.item_rate_use ?? '';
+    $id('rateItemEquip').value = r.item_rate_equip ?? '';
+    $id('rateItemCard').value = r.item_rate_card ?? '';
+    $id('rateItemMvp').value = r.item_rate_mvp ?? '';
+    $id('rateMaxLv').value = r.max_lv ?? '';
+    showAlert('ratesAlert', 'Raten geladen.', 'success');
+  } else {
+    showAlert('ratesAlert', 'Raten nicht verfuegbar: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+async function saveRates(){
+  const body = {
+    base_exp_rate: parseInt($id('rateBaseExp').value) || undefined,
+    job_exp_rate: parseInt($id('rateJobExp').value) || undefined,
+    item_rate_common: parseInt($id('rateItemCommon').value) || undefined,
+    item_rate_heal: parseInt($id('rateItemHeal').value) || undefined,
+    item_rate_use: parseInt($id('rateItemUse').value) || undefined,
+    item_rate_equip: parseInt($id('rateItemEquip').value) || undefined,
+    item_rate_card: parseInt($id('rateItemCard').value) || undefined,
+    item_rate_mvp: parseInt($id('rateItemMvp').value) || undefined,
+    max_lv: parseInt($id('rateMaxLv').value) || undefined,
+  };
+  Object.keys(body).forEach(k => body[k] === undefined && delete body[k]);
+
+  const res = await api('/admin/rates', 'POST', body);
+  if (res.status === 200){
+    showAlert('ratesAlert', 'Raten gespeichert und Map-Server-Reload angefordert.', 'success');
+    loadRates();
+  } else {
+    showAlert('ratesAlert', 'Speichern fehlgeschlagen: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+$id('btnLoadRates').addEventListener('click', loadRates);
+$id('btnSaveRates').addEventListener('click', saveRates);
+
+// ========== Game-Logs ==========
+async function loadGameLogs(){
+  const table = $id('gamelogTable').value;
+  const charId = $id('gamelogCharId').value.trim();
+  const nameid = $id('gamelogNameid').value.trim();
+  const limit = $id('gamelogLimit').value.trim();
+
+  let url = '/admin/gamelogs/' + encodeURIComponent(table) + '?';
+  const params = [];
+  if (charId) params.push('char_id=' + encodeURIComponent(charId));
+  if (nameid) params.push('nameid=' + encodeURIComponent(nameid));
+  if (limit) params.push('limit=' + encodeURIComponent(limit));
+  url += params.join('&');
+
+  const res = await api(url, 'GET');
+  if (res.status === 200){
+    const entries = res.json.entries || [];
+    $id('gamelogsInfo').textContent = 'Tabelle: ' + res.json.table + ' — ' + entries.length + ' Zeilen';
+    $id('gamelogsBody').innerHTML = entries.map((e, idx) =>
+      '<tr><td>' + (idx + 1) + '</td><td><code>' + JSON.stringify(e).replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</code></td></tr>'
+    ).join('');
+    if (entries.length === 0){
+      $id('gamelogsBody').innerHTML = '<tr><td colspan="2" style="color:#94a3b8;">Keine Zeilen gefunden.</td></tr>';
+    }
+  } else {
+    showAlert('gamelogsAlert', 'Game-Logs nicht verfuegbar: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+async function loadTopZeny(){
+  const res = await api('/admin/economy/top-zeny', 'GET');
+  if (res.status === 200){
+    const entries = res.json.top_zeny || [];
+    $id('topZenyInfo').textContent = 'Top ' + entries.length + ' Charaktere nach Zeny';
+    $id('topZenyBody').innerHTML = entries.map((e, idx) =>
+      '<tr><td>' + (idx + 1) + '</td><td><code>' + (e.name || '').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</code></td><td>' + (e.zeny ?? '-') + '</td></tr>'
+    ).join('');
+  } else {
+    showAlert('topZenyAlert', 'Top-Zeny nicht verfuegbar: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+$id('btnLoadGamelogs').addEventListener('click', loadGameLogs);
+$id('btnLoadTopZeny').addEventListener('click', loadTopZeny);
 
 // ========== Init ==========
 if (getCookie('admin_session')){

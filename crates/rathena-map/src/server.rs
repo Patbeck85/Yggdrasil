@@ -15,6 +15,7 @@ use crate::{
 use bytes::{BufMut, BytesMut};
 use futures;
 use hmac::{Hmac, Mac};
+use rathena_common::battle_conf::BattleRates;
 use rathena_common::{server_mode::ServerStatus, CharId, EntityId, GridCoord, MapId};
 use rathena_db::{Character, CharacterRepository, MobDb, ResilientPool};
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
@@ -105,6 +106,9 @@ pub struct MapState {
     pub mob_db: Arc<MobDb>,
     /// Battle-Formel-Konfiguration (gesteuert durch Server-Modus: Pre-RE vs RE).
     pub battle_config: BattleConfig,
+    /// EXP/Drop-Raten aus conf/import/battle_conf.txt — ueber POST /__admin_reload_battleconf
+    /// ohne Neustart neu ladbar.
+    pub battle_conf_rates: Arc<RwLock<BattleRates>>,
     /// Server-Status nach dem Boot (Modus + aktive Maps/Mobs/Skills/NPCs).
     pub server_status: Arc<tokio::sync::RwLock<ServerStatus>>,
     /// Broadcast-Kanal für Admin-Nachrichten an alle verbundenen Clients (ADMIN-4).

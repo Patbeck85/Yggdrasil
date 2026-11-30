@@ -300,6 +300,9 @@ async fn combat_skill_e2e() {
         mob_ai,
         mob_db,
         battle_config: rathena_map::battle_formula::BattleConfig::default(),
+        battle_conf_rates: Arc::new(tokio::sync::RwLock::new(
+            rathena_common::battle_conf::BattleRates::default(),
+        )),
         server_status: Arc::new(tokio::sync::RwLock::new(rathena_common::server_mode::ServerStatus {
             mode: rathena_common::server_mode::ServerMode::PreRenewal,
             active_maps: 0,

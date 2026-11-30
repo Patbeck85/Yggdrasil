@@ -11,9 +11,10 @@ use tracing::{error, info};
 
 use crate::admin_handlers::{
     admin_broadcast, admin_create_account, admin_create_ipban, admin_dashboard, admin_delete_ipban, admin_get_accounts,
-    admin_get_ipbans, admin_get_logs, admin_get_maps, admin_get_mobs, admin_get_mode, admin_get_players,
-    admin_kick_player, admin_login, admin_logout, admin_maintenance, admin_reload, admin_rescue_player,
-    admin_rodex_send, admin_root, admin_save, admin_set_account_state, admin_set_mode, admin_toggle_map,
+    admin_get_gamelogs, admin_get_ipbans, admin_get_logs, admin_get_maps, admin_get_mobs, admin_get_mode,
+    admin_get_players, admin_get_rates, admin_get_top_zeny, admin_kick_player, admin_login, admin_logout,
+    admin_maintenance, admin_reload, admin_rescue_player, admin_rodex_send, admin_root, admin_save,
+    admin_set_account_state, admin_set_mode, admin_set_rates, admin_toggle_map,
 };
 use crate::server::WebError;
 
@@ -72,6 +73,12 @@ fn build_admin_router(state: Arc<crate::AppState>) -> Router {
         .route("/admin/maps/:name/toggle", post(admin_toggle_map))
         // Mobs
         .route("/admin/mobs", get(admin_get_mobs))
+        // Rates (EXP/Drop)
+        .route("/admin/rates", get(admin_get_rates).post(admin_set_rates))
+        // Game Logs Inspector (Dupe- & Cheat-Radar)
+        .route("/admin/gamelogs/:table", get(admin_get_gamelogs))
+        // Economy: Top-Zeny
+        .route("/admin/economy/top-zeny", get(admin_get_top_zeny))
         // Wartungsmodus
         .route("/admin/maintenance", post(admin_maintenance))
         // Account Manager
