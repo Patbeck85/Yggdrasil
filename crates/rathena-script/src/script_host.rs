@@ -1035,6 +1035,11 @@ pub trait ScriptHost {
         Err(ScriptHostError::NotSupported("guild_open_storage".to_string()))
     }
 
+    /// Open Kafra storage (`openstorage`).
+    fn open_storage(&mut self) -> ScriptHostResult<()> {
+        Err(ScriptHostError::NotSupported("open_storage".to_string()))
+    }
+
     /// Guild storage access log (`guildopenstorage_log`).
     fn guild_open_storage_log(&mut self) -> ScriptHostResult<i32> {
         Err(ScriptHostError::NotSupported("guild_open_storage_log".to_string()))
@@ -1701,6 +1706,9 @@ impl<T: ScriptHost + ?Sized> ScriptHost for &mut T {
     }
     fn guild_open_storage(&mut self, guild_id: i32) -> ScriptHostResult<()> {
         (**self).guild_open_storage(guild_id)
+    }
+    fn open_storage(&mut self) -> ScriptHostResult<()> {
+        (**self).open_storage()
     }
     fn guild_open_storage_log(&mut self) -> ScriptHostResult<i32> {
         (**self).guild_open_storage_log()

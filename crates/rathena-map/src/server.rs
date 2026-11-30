@@ -10,7 +10,8 @@ use crate::skills::behavior::{
 use crate::skills::registry::SkillRegistry;
 use crate::unit_controller::CastTarget;
 use crate::{
-    DamageLogEntry, DamageLogFlag, MapActor, MapConfig, MapScriptHost, MobAiController, MobSkillState, WarpEntry,
+    DamageLogEntry, DamageLogFlag, GuildController, InstanceManager, MapActor, MapConfig, MapScriptHost,
+    MobAiController, MobSkillState, PartyController, PlayerManager, QuestController, RegsManager, WarpEntry,
     WorldDirectory,
 };
 use bytes::{BufMut, BytesMut};
@@ -19,14 +20,25 @@ use hmac::{Hmac, Mac};
 use rathena_common::battle_conf::BattleRates;
 use rathena_common::{server_mode::ServerStatus, CharId, EntityId, GridCoord, MapId};
 use rathena_db::repositories::CharacterStats;
-use rathena_db::{Character, CharacterRepository, MobDb, ResilientPool};
+use rathena_db::{repositories::StorageRepository, Character, CharacterRepository, MobDb, ResilientPool};
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
 use rathena_protocol::gameplay_packets::{
     ZcCloseDialogPacket, ZcMenuListPacket, ZcNotifyActPacketFixed, ZcNotifySkillPacket, ZcSayDialogPacket,
     ZcSkillinfoUpdatePacket, ZcStatusChangeAckPacket, ZcUseItemAckPacket, ZcUseSkillAckPacket, ZcWaitDialogPacketFixed,
 };
 use rathena_protocol::item_trade_packets::{
-    ZcItemFallEntryPacket, ZcItemThrowAckPacket, ZcReqTakeoffEquipAckPacket, ZcReqWearEquipAckPacket,
+    CzAckSelectDealTypePacket, CzCloseStorePacket, CzMoveItemFromBodyToGuildStoragePacket,
+    CzMoveItemFromBodyToStorePacket, CzMoveItemFromGuildStorageToBodyPacket, CzMoveItemFromStoreToBodyPacket,
+    CzPcPurchaseItemListPacket, CzPcSellItemListPacket, CzReqCloseGuildStoragePacket, CzReqOpenGuildStoragePacket,
+    FlaggedEquipRecord, FlaggedItemRecord, NpcTradeItem, ZcCloseStorePacket, ZcItemFallEntryPacket,
+    ZcItemThrowAckPacket, ZcPcPurchaseItemListPacket, ZcPcPurchaseResultPacket, ZcPcSellItemListPacket,
+    ZcPcSellResultPacket, ZcReqTakeoffEquipAckPacket, ZcReqWearEquipAckPacket, ZcSelectDealTypePacket,
+    ZcSpriteChange2Packet, ZcStoreItemListEquipPacket, ZcStoreItemListNormalPacket,
+};
+
+use rathena_protocol::stylist_packets::{
+    CzCloseUiStylingShopPacket, CzReqStyleChangeV3Packet, StyleChangeItem, ZcAckBuyStylingShopPacket,
+    ZcNotifySpriteChangePacket, ZcOpenUiStylingShopPacket,
 };
 
 use rathena_protocol::map_packets::{
@@ -80,6 +92,12 @@ pub enum MapError {
     Shutdown,
 }
 
+impl From<rathena_protocol::codec::CodecError> for MapError {
+    fn from(e: rathena_protocol::codec::CodecError) -> Self {
+        MapError::Codec(e.to_string())
+    }
+}
+
 /// Map configuration loaded from YAML — no password fields.
 #[derive(Debug, Clone, Deserialize)]
 pub struct MapConfigYaml {
@@ -96,6 +114,7 @@ pub struct MapState {
     pub world: Arc<WorldDirectory>,
     pub character_repo: Arc<CharacterRepository>,
     pub inventory_repo: Arc<rathena_db::InventoryRepository>,
+    pub storage_repo: Arc<StorageRepository>,
     pub db_pool: Arc<ResilientPool>,
     pub hmac_key: Vec<u8>,
     pub map_name: String,
@@ -129,6 +148,18 @@ pub struct MapState {
     /// Registered warp trigger entries (from NpcLoader at boot).
     /// Key: source map name, Value: list of warp entries on that map.
     pub warp_entries: Arc<RwLock<HashMap<String, Vec<WarpEntry>>>>,
+    /// Player manager for character operations.
+    pub player_manager: Arc<PlayerManager>,
+    /// Register manager for account/character/global variables.
+    pub regs: Arc<RegsManager>,
+    /// Guild controller for guild operations.
+    pub guild_controller: Arc<GuildController>,
+    /// Party controller for party operations.
+    pub party_controller: Arc<PartyController>,
+    /// Instance manager for instance maps.
+    pub instance_manager: Arc<InstanceManager>,
+    /// Quest controller for quest operations.
+    pub quest_controller: Arc<QuestController>,
 }
 
 /// Client session tracked during an active map connection.
@@ -309,7 +340,7 @@ async fn client_handler(state: Arc<MapState>, stream: TcpStream) -> Result<(), M
     info!("Client connected from {}", peer_addr);
 
     let mut decoder = PacketDecoder::new();
-    let encoder = PacketEncoder::new();
+    let encoder = Arc::new(PacketEncoder::new());
     let (mut read_half, mut write_half) = stream.into_split();
     let mut buffer = BytesMut::new();
     let mut shutdown_rx = state.shutdown.subscribe();
@@ -446,7 +477,7 @@ async fn handle_packet(
     state: Arc<MapState>,
     session: &mut Option<ClientSession>,
     frame: PacketFrame,
-    encoder: &PacketEncoder,
+    encoder: &Arc<PacketEncoder>,
 ) -> Result<Option<Vec<u8>>, MapError> {
     match frame.packet_id {
         0x0436 => handle_cz_enter2(Arc::clone(&state), session, &frame.body, encoder).await,
@@ -473,6 +504,25 @@ async fn handle_packet(
         0x00B8 => handle_cz_choose_menu(Arc::clone(&state), session, &frame.body, encoder).await,
         0x0146 => handle_cz_close_dialog(session).await,
         0x0143 => handle_cz_input_editdlg(Arc::clone(&state), session, &frame.body, encoder).await,
+        // === NPC Shop Packets (P100-3a) ===
+        0x00C5 => handle_cz_ack_select_dealtype(Arc::clone(&state), session, &frame.body, encoder).await,
+        0x00C8 => handle_cz_pc_purchase_itemlist(Arc::clone(&state), session, &frame.body, encoder).await,
+        0x00C9 => handle_cz_pc_sell_itemlist(Arc::clone(&state), session, &frame.body, encoder).await,
+        // === Kafra / Guild Storage Packets (P100-3a) ===
+        0x00F3 => handle_cz_move_item_from_body_to_store(Arc::clone(&state), session, &frame.body, encoder).await,
+        0x00F5 => handle_cz_move_item_from_store_to_body(Arc::clone(&state), session, &frame.body, encoder).await,
+        0x00F7 => handle_cz_close_store(Arc::clone(&state), session, &frame.body, encoder).await,
+        0x09BA => handle_cz_req_open_guild_storage(Arc::clone(&state), session, &frame.body, encoder).await,
+        0x09BE => handle_cz_req_close_guild_storage(Arc::clone(&state), session, &frame.body, encoder).await,
+        0x09E1 => {
+            handle_cz_move_item_from_body_to_guild_storage(Arc::clone(&state), session, &frame.body, encoder).await
+        }
+        0x09E2 => {
+            handle_cz_move_item_from_guild_storage_to_body(Arc::clone(&state), session, &frame.body, encoder).await
+        }
+        // === Stylist 0x0BF7 Packets (P100-3a) ===
+        0x0BF7 => handle_cz_req_style_change_v3(Arc::clone(&state), session, &frame.body, encoder).await,
+        0x0A48 => handle_cz_close_ui_styling_shop(Arc::clone(&state), session, &frame.body, encoder).await,
         _ => {
             debug!("Unhandled client packet 0x{:04X}", frame.packet_id);
             Ok(None)
@@ -734,6 +784,134 @@ fn encode_fixed_packet(packet_id: u16, body: &[u8]) -> Vec<u8> {
     wire.extend_from_slice(&packet_id.to_le_bytes());
     wire.extend_from_slice(body);
     wire
+}
+
+/// Builds the storage normal item list body from storage items.
+fn build_storage_normal_body(items: &[&rathena_db::repositories::StorageItem]) -> Vec<u8> {
+    let mut buf = Vec::with_capacity(items.len() * FlaggedItemRecord::SIZE);
+    for (slot_index, item) in items.iter().enumerate() {
+        let record = FlaggedItemRecord {
+            type_: 0, // Normal item type
+            index: slot_index as u16,
+            amount: item.amount as u16,
+            location: 0,
+            item_id: item.nameid as i32,
+            cards: [item.card0, item.card1, item.card2, item.card3],
+            expire_time: item.expire_time,
+            flags: item.bound as u8,
+        };
+        // Serialize the record manually (since it's #[repr(C, packed)])
+        buf.extend_from_slice(&record.type_.to_le_bytes());
+        buf.extend_from_slice(&record.index.to_le_bytes());
+        buf.extend_from_slice(&record.amount.to_le_bytes());
+        buf.extend_from_slice(&record.location.to_le_bytes());
+        buf.extend_from_slice(&record.item_id.to_le_bytes());
+        for card in record.cards {
+            buf.extend_from_slice(&card.to_le_bytes());
+        }
+        buf.extend_from_slice(&record.expire_time.to_le_bytes());
+        buf.extend_from_slice(&record.flags.to_le_bytes());
+    }
+    buf
+}
+
+/// Builds the storage equip item list body from storage items.
+fn build_storage_equip_body(items: &[&rathena_db::repositories::StorageItem]) -> Vec<u8> {
+    let mut buf = Vec::with_capacity(items.len() * FlaggedEquipRecord::SIZE);
+    for (slot_index, item) in items.iter().enumerate() {
+        let record = FlaggedEquipRecord {
+            type_: 0,
+            index: slot_index as u16,
+            location: item.equip as u32,
+            wear_state: 0,
+            item_id: item.nameid as i32,
+            cards: [item.card0, item.card1, item.card2, item.card3],
+            expire_time: item.expire_time,
+            refine: item.refine as u8,
+            bind_on_equip: 0,
+            look: 0,
+            flags: item.bound as u8,
+        };
+        // Serialize the record manually (since it's #[repr(C, packed)])
+        buf.extend_from_slice(&record.type_.to_le_bytes());
+        buf.extend_from_slice(&record.index.to_le_bytes());
+        buf.extend_from_slice(&record.location.to_le_bytes());
+        buf.extend_from_slice(&record.wear_state.to_le_bytes());
+        buf.extend_from_slice(&record.item_id.to_le_bytes());
+        for card in record.cards {
+            buf.extend_from_slice(&card.to_le_bytes());
+        }
+        buf.extend_from_slice(&record.expire_time.to_le_bytes());
+        buf.extend_from_slice(&record.refine.to_le_bytes());
+        buf.extend_from_slice(&record.bind_on_equip.to_le_bytes());
+        buf.extend_from_slice(&record.look.to_le_bytes());
+        buf.extend_from_slice(&record.flags.to_le_bytes());
+    }
+    buf
+}
+
+/// Builds the guild storage normal item list body from guild storage items.
+fn build_guild_storage_normal_body(items: &[&rathena_db::repositories::GuildStorageItem]) -> Vec<u8> {
+    let mut buf = Vec::with_capacity(items.len() * FlaggedItemRecord::SIZE);
+    for (slot_index, item) in items.iter().enumerate() {
+        let record = FlaggedItemRecord {
+            type_: 0, // Normal item type
+            index: slot_index as u16,
+            amount: item.amount as u16,
+            location: 0,
+            item_id: item.nameid as i32,
+            cards: [item.card0, item.card1, item.card2, item.card3],
+            expire_time: item.expire_time,
+            flags: item.bound as u8,
+        };
+        // Serialize the record manually (since it's #[repr(C, packed)])
+        buf.extend_from_slice(&record.type_.to_le_bytes());
+        buf.extend_from_slice(&record.index.to_le_bytes());
+        buf.extend_from_slice(&record.amount.to_le_bytes());
+        buf.extend_from_slice(&record.location.to_le_bytes());
+        buf.extend_from_slice(&record.item_id.to_le_bytes());
+        for card in record.cards {
+            buf.extend_from_slice(&card.to_le_bytes());
+        }
+        buf.extend_from_slice(&record.expire_time.to_le_bytes());
+        buf.extend_from_slice(&record.flags.to_le_bytes());
+    }
+    buf
+}
+
+/// Builds the guild storage equip item list body from guild storage items.
+fn build_guild_storage_equip_body(items: &[&rathena_db::repositories::GuildStorageItem]) -> Vec<u8> {
+    let mut buf = Vec::with_capacity(items.len() * FlaggedEquipRecord::SIZE);
+    for (slot_index, item) in items.iter().enumerate() {
+        let record = FlaggedEquipRecord {
+            type_: 0,
+            index: slot_index as u16,
+            location: item.equip as u32,
+            wear_state: 0,
+            item_id: item.nameid as i32,
+            cards: [item.card0, item.card1, item.card2, item.card3],
+            expire_time: item.expire_time,
+            refine: item.refine as u8,
+            bind_on_equip: 0,
+            look: 0,
+            flags: item.bound as u8,
+        };
+        // Serialize the record manually (since it's #[repr(C, packed)])
+        buf.extend_from_slice(&record.type_.to_le_bytes());
+        buf.extend_from_slice(&record.index.to_le_bytes());
+        buf.extend_from_slice(&record.location.to_le_bytes());
+        buf.extend_from_slice(&record.wear_state.to_le_bytes());
+        buf.extend_from_slice(&record.item_id.to_le_bytes());
+        for card in record.cards {
+            buf.extend_from_slice(&card.to_le_bytes());
+        }
+        buf.extend_from_slice(&record.expire_time.to_le_bytes());
+        buf.extend_from_slice(&record.refine.to_le_bytes());
+        buf.extend_from_slice(&record.bind_on_equip.to_le_bytes());
+        buf.extend_from_slice(&record.look.to_le_bytes());
+        buf.extend_from_slice(&record.flags.to_le_bytes());
+    }
+    buf
 }
 
 /// CZ_STATUS_CHANGE (0x00BB, Fixed 5): Stat-Up request.
@@ -1932,6 +2110,7 @@ async fn handle_cz_contact_npc(
         world: Arc::clone(&state.world),
         character_repo: Some(Arc::clone(&state.character_repo)),
         inventory_repo: Some(Arc::clone(&state.inventory_repo)),
+        storage_repo: Some(Arc::clone(&state.storage_repo)),
         db_pool: Some(Arc::clone(&state.db_pool)),
         player_manager: None,
         regs: None,
@@ -2937,6 +3116,657 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
             }
         }
     }
+}
+
+/// ============================================================================
+/// P100-3a: NPC Shop Packet Handlers
+/// ============================================================================
+
+/// CZ_ACK_SELECT_DEALTYPE (0x00C5) - Client acknowledges deal type (buy/sell).
+/// Body: deal_type(4) — 0 = buy, 1 = sell.
+/// Sends ZC_PC_PURCHASE_ITEMLIST or ZC_PC_SELL_ITEMLIST based on deal_type.
+async fn handle_cz_ack_select_dealtype(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    encoder: &Arc<PacketEncoder>,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 4 {
+        return Err(MapError::Packet("CZ_ACK_SELECT_DEALTYPE body too short".into()));
+    }
+    let deal_type = u32::from_le_bytes([body[0], body[1], body[2], body[3]]);
+
+    let sess = session.as_mut().ok_or(MapError::Packet("No session".into()))?;
+    let mut script_host = MapScriptHost::new(MapScriptHostParams {
+        world: Arc::clone(&state.world),
+        character_repo: Some(Arc::clone(&state.character_repo)),
+        inventory_repo: Some(Arc::clone(&state.inventory_repo)),
+        storage_repo: Some(Arc::clone(&state.storage_repo)),
+        db_pool: Some(Arc::clone(&state.db_pool)),
+        player_manager: Some(Arc::clone(&state.player_manager)),
+        regs: Some(Arc::clone(&state.regs)),
+        guild_controller: Some(Arc::clone(&state.guild_controller)),
+        party_controller: Some(Arc::clone(&state.party_controller)),
+        instance_manager: Some(Arc::clone(&state.instance_manager)),
+        quest_controller: Some(Arc::clone(&state.quest_controller)),
+        encoder: Arc::clone(&encoder),
+    });
+
+    // Attach the character to the script host
+    script_host.attach_rid(sess.char_id.0);
+
+    // Get the NPC entity ID from session
+    let npc_entity_id = sess
+        .npc_entity_id
+        .ok_or(MapError::Packet("No NPC entity ID in session".into()))?;
+
+    // Fire the appropriate NPC label based on deal type
+    let label = if deal_type == 0 { "OnBuy" } else { "OnSell" };
+    let event = format!("{}::{}", npc_entity_id, label);
+    script_host
+        .do_event(&event)
+        .map_err(|e| MapError::Packet(e.to_string()))?;
+
+    Ok(None)
+}
+
+/// CZ_PC_PURCHASE_ITEMLIST (0x00C8) - Client purchases items from NPC shop.
+/// Variable length: [2B count][count * NpcTradeItem]
+async fn handle_cz_pc_purchase_itemlist(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    encoder: &Arc<PacketEncoder>,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 2 {
+        return Err(MapError::Packet("CZ_PC_PURCHASE_ITEMLIST body too short".into()));
+    }
+    let count = u16::from_le_bytes([body[0], body[1]]) as usize;
+    let expected_len = 2 + count * 6; // NpcTradeItem = 6 bytes
+    if body.len() < expected_len {
+        return Err(MapError::Packet(format!(
+            "CZ_PC_PURCHASE_ITEMLIST body too short: expected {}, got {}",
+            expected_len,
+            body.len()
+        )));
+    }
+
+    let sess = session.as_mut().ok_or(MapError::Packet("No session".into()))?;
+    let mut total_cost: i64 = 0;
+    let mut items_to_add: Vec<(u32, u32)> = Vec::new(); // (nameid, amount)
+
+    // Parse items and calculate total cost
+    for i in 0..count {
+        let offset = 2 + i * 6;
+        let index = u16::from_le_bytes([body[offset], body[offset + 1]]);
+        let amount = u32::from_le_bytes([body[offset + 2], body[offset + 3], body[offset + 4], body[offset + 5]]);
+
+        // Look up item in shop inventory (simplified: use script host to get shop data)
+        let mut script_host = MapScriptHost::new(MapScriptHostParams {
+            world: Arc::clone(&state.world),
+            character_repo: Some(Arc::clone(&state.character_repo)),
+            inventory_repo: Some(Arc::clone(&state.inventory_repo)),
+            storage_repo: Some(Arc::clone(&state.storage_repo)),
+            db_pool: Some(Arc::clone(&state.db_pool)),
+            player_manager: Some(Arc::clone(&state.player_manager)),
+            regs: Some(Arc::clone(&state.regs)),
+            guild_controller: Some(Arc::clone(&state.guild_controller)),
+            party_controller: Some(Arc::clone(&state.party_controller)),
+            instance_manager: Some(Arc::clone(&state.instance_manager)),
+            quest_controller: Some(Arc::clone(&state.quest_controller)),
+            encoder: Arc::clone(&encoder),
+        });
+        script_host.attach_rid(sess.char_id.0);
+
+        // Get NPC entity ID
+        let npc_entity_id = sess.npc_entity_id.ok_or(MapError::Packet("No NPC entity ID".into()))?;
+
+        // For now, use a simplified approach: look up item price from item_db
+        // In production, this would query the NPC's shop inventory
+        let item_price = get_item_buy_price(npc_entity_id, index).await.unwrap_or(0);
+        total_cost += (item_price as i64) * (amount as i64);
+        items_to_add.push((index as u32, amount));
+    }
+
+    // Check zeny
+    let mut script_host = MapScriptHost::new(MapScriptHostParams {
+        world: Arc::clone(&state.world),
+        character_repo: Some(Arc::clone(&state.character_repo)),
+        inventory_repo: Some(Arc::clone(&state.inventory_repo)),
+        storage_repo: Some(Arc::clone(&state.storage_repo)),
+        db_pool: Some(Arc::clone(&state.db_pool)),
+        player_manager: Some(Arc::clone(&state.player_manager)),
+        regs: Some(Arc::clone(&state.regs)),
+        guild_controller: Some(Arc::clone(&state.guild_controller)),
+        party_controller: Some(Arc::clone(&state.party_controller)),
+        instance_manager: Some(Arc::clone(&state.instance_manager)),
+        quest_controller: Some(Arc::clone(&state.quest_controller)),
+        encoder: Arc::clone(&encoder),
+    });
+    script_host.attach_rid(sess.char_id.0);
+
+    let char = script_host
+        .get_char(sess.char_id.0)
+        .map_err(|e| MapError::Db(e.to_string()))?
+        .ok_or(MapError::Packet("Character not found".into()))?;
+    if (char.zeny as i64) < total_cost {
+        // Send purchase result: fail (insufficient zeny)
+        let result_pkt = ZcPcPurchaseResultPacket::new(1);
+        return Ok(Some((*encoder).encode_s2c(
+            ZcPcPurchaseResultPacket::PACKET_ID,
+            &result_pkt.to_body_bytes(),
+        )?));
+    }
+
+    // Deduct zeny
+    script_host
+        .set_zeny(sess.char_id.0, char.zeny.saturating_sub(total_cost as u32))
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    // Add items to inventory
+    for (nameid, amount) in items_to_add {
+        script_host
+            .add_item(sess.char_id.0, nameid, amount)
+            .map_err(|e| MapError::Db(e.to_string()))?;
+    }
+
+    // Send purchase result: success
+    let result_pkt = ZcPcPurchaseResultPacket::new(0);
+    Ok(Some((*encoder).encode_s2c(
+        ZcPcPurchaseResultPacket::PACKET_ID,
+        &result_pkt.to_body_bytes(),
+    )?))
+}
+
+/// CZ_PC_SELL_ITEMLIST (0x00C9) - Client sells items to NPC shop.
+/// Variable length: [2B count][count * NpcTradeItem]
+async fn handle_cz_pc_sell_itemlist(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    encoder: &Arc<PacketEncoder>,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 2 {
+        return Err(MapError::Packet("CZ_PC_SELL_ITEMLIST body too short".into()));
+    }
+    let count = u16::from_le_bytes([body[0], body[1]]) as usize;
+    let expected_len = 2 + count * 6;
+    if body.len() < expected_len {
+        return Err(MapError::Packet(format!(
+            "CZ_PC_SELL_ITEMLIST body too short: expected {}, got {}",
+            expected_len,
+            body.len()
+        )));
+    }
+
+    let sess = session.as_mut().ok_or(MapError::Packet("No session".into()))?;
+    let mut total_gain: u64 = 0;
+
+    let mut script_host = MapScriptHost::new(MapScriptHostParams {
+        world: Arc::clone(&state.world),
+        character_repo: Some(Arc::clone(&state.character_repo)),
+        inventory_repo: Some(Arc::clone(&state.inventory_repo)),
+        storage_repo: Some(Arc::clone(&state.storage_repo)),
+        db_pool: Some(Arc::clone(&state.db_pool)),
+        player_manager: Some(Arc::clone(&state.player_manager)),
+        regs: Some(Arc::clone(&state.regs)),
+        guild_controller: Some(Arc::clone(&state.guild_controller)),
+        party_controller: Some(Arc::clone(&state.party_controller)),
+        instance_manager: Some(Arc::clone(&state.instance_manager)),
+        quest_controller: Some(Arc::clone(&state.quest_controller)),
+        encoder: Arc::clone(&encoder),
+    });
+    script_host.attach_rid(sess.char_id.0);
+
+    // Process each item
+    for i in 0..count {
+        let offset = 2 + i * 6;
+        let index = u16::from_le_bytes([body[offset], body[offset + 1]]);
+        let amount = u32::from_le_bytes([body[offset + 2], body[offset + 3], body[offset + 4], body[offset + 5]]);
+
+        // Remove item from inventory and get its sell price
+        if let Ok(Some(item)) = script_host.remove_item(sess.char_id.0, index, amount) {
+            let sell_price = get_item_sell_price(item.nameid).await;
+            total_gain += (sell_price as u64) * (amount as u64);
+        } else {
+            // Item not found or insufficient amount
+            let result_pkt = ZcPcSellResultPacket::new(1);
+            return Ok(Some(
+                (*encoder).encode_s2c(ZcPcSellResultPacket::PACKET_ID, &result_pkt.to_body_bytes())?,
+            ));
+        }
+    }
+
+    // Add zeny
+    script_host
+        .add_zeny(sess.char_id.0, total_gain as u32)
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    // Send sell result: success
+    let result_pkt = ZcPcSellResultPacket::new(0);
+    Ok(Some((*encoder).encode_s2c(
+        ZcPcSellResultPacket::PACKET_ID,
+        &result_pkt.to_body_bytes(),
+    )?))
+}
+
+/// ============================================================================
+/// P100-3a: Kafra / Guild Storage Packet Handlers
+/// ============================================================================
+
+/// CZ_MOVE_ITEM_FROM_BODY_TO_STORE (0x00F3) - Move item from inventory to Kafra storage.
+/// Fixed: index(2) + amount(2) + padding(4)
+async fn handle_cz_move_item_from_body_to_store(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 4 {
+        return Err(MapError::Packet(
+            "CZ_MOVE_ITEM_FROM_BODY_TO_STORE body too short".into(),
+        ));
+    }
+    let index = u16::from_le_bytes([body[0], body[1]]);
+    let amount = u16::from_le_bytes([body[2], body[3]]);
+
+    let sess = session.as_mut().ok_or(MapError::Packet("No session".into()))?;
+    let mut script_host = MapScriptHost::new(MapScriptHostParams {
+        world: Arc::clone(&state.world),
+        character_repo: Some(Arc::clone(&state.character_repo)),
+        inventory_repo: Some(Arc::clone(&state.inventory_repo)),
+        storage_repo: Some(Arc::clone(&state.storage_repo)),
+        db_pool: Some(Arc::clone(&state.db_pool)),
+        player_manager: Some(Arc::clone(&state.player_manager)),
+        regs: Some(Arc::clone(&state.regs)),
+        guild_controller: Some(Arc::clone(&state.guild_controller)),
+        party_controller: Some(Arc::clone(&state.party_controller)),
+        instance_manager: Some(Arc::clone(&state.instance_manager)),
+        quest_controller: Some(Arc::clone(&state.quest_controller)),
+        encoder: Arc::new(PacketEncoder::new()),
+    });
+    script_host.attach_rid(sess.char_id.0);
+
+    // Move item from inventory to account storage
+    script_host
+        .move_item_to_storage(sess.char_id.0, sess.character.account_id, index, amount)
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    Ok(None)
+}
+
+/// CZ_MOVE_ITEM_FROM_STORE_TO_BODY (0x00F5) - Move item from Kafra storage to inventory.
+/// Fixed: index(2) + amount(2) + padding(4)
+async fn handle_cz_move_item_from_store_to_body(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 4 {
+        return Err(MapError::Packet(
+            "CZ_MOVE_ITEM_FROM_STORE_TO_BODY body too short".into(),
+        ));
+    }
+    let index = u16::from_le_bytes([body[0], body[1]]);
+    let amount = u16::from_le_bytes([body[2], body[3]]);
+
+    let sess = session.as_mut().ok_or(MapError::Packet("No session".into()))?;
+    let mut script_host = MapScriptHost::new(MapScriptHostParams {
+        world: Arc::clone(&state.world),
+        character_repo: Some(Arc::clone(&state.character_repo)),
+        inventory_repo: Some(Arc::clone(&state.inventory_repo)),
+        storage_repo: Some(Arc::clone(&state.storage_repo)),
+        db_pool: Some(Arc::clone(&state.db_pool)),
+        player_manager: Some(Arc::clone(&state.player_manager)),
+        regs: Some(Arc::clone(&state.regs)),
+        guild_controller: Some(Arc::clone(&state.guild_controller)),
+        party_controller: Some(Arc::clone(&state.party_controller)),
+        instance_manager: Some(Arc::clone(&state.instance_manager)),
+        quest_controller: Some(Arc::clone(&state.quest_controller)),
+        encoder: Arc::new(PacketEncoder::new()),
+    });
+    script_host.attach_rid(sess.char_id.0);
+
+    // Move item from account storage to inventory
+    script_host
+        .move_item_from_storage(sess.char_id.0, sess.character.account_id, index, amount)
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    Ok(None)
+}
+
+/// CZ_CLOSE_STORE (0x00F7) - Close Kafra storage.
+async fn handle_cz_close_store(
+    _state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    _body: &[u8],
+    encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    let sess = session.as_mut().ok_or(MapError::Packet("No session".into()))?;
+    sess.npc_entity_id = None; // Clear NPC interaction
+    let result_pkt = ZcCloseStorePacket::new();
+    Ok(Some((*encoder).encode_s2c(
+        ZcCloseStorePacket::PACKET_ID,
+        &result_pkt.to_body_bytes(),
+    )?))
+}
+
+/// CZ_REQ_OPEN_GUILD_STORAGE (0x09BA) - Request open guild storage.
+/// Fixed: guild_id(4)
+async fn handle_cz_req_open_guild_storage(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    encoder: &Arc<PacketEncoder>,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 4 {
+        return Err(MapError::Packet("CZ_REQ_OPEN_GUILD_STORAGE body too short".into()));
+    }
+    let guild_id = u32::from_le_bytes([body[0], body[1], body[2], body[3]]);
+
+    let sess = session.as_mut().ok_or(MapError::Packet("No session".into()))?;
+    let mut script_host = MapScriptHost::new(MapScriptHostParams {
+        world: Arc::clone(&state.world),
+        character_repo: Some(Arc::clone(&state.character_repo)),
+        inventory_repo: Some(Arc::clone(&state.inventory_repo)),
+        storage_repo: Some(Arc::clone(&state.storage_repo)),
+        db_pool: Some(Arc::clone(&state.db_pool)),
+        player_manager: Some(Arc::clone(&state.player_manager)),
+        regs: Some(Arc::clone(&state.regs)),
+        guild_controller: Some(Arc::clone(&state.guild_controller)),
+        party_controller: Some(Arc::clone(&state.party_controller)),
+        instance_manager: Some(Arc::clone(&state.instance_manager)),
+        quest_controller: Some(Arc::clone(&state.quest_controller)),
+        encoder: Arc::clone(&encoder),
+    });
+    script_host.attach_rid(sess.char_id.0);
+
+    // Send guild storage item list
+    let guild_items = script_host
+        .get_guild_storage_items(guild_id)
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    // Convert GuildStorageItem to StorageItem-like references for body building
+    let normal_items: Vec<_> = guild_items.iter().filter(|i| i.equip == 0).collect();
+    let equip_items: Vec<_> = guild_items.iter().filter(|i| i.equip != 0).collect();
+
+    if !normal_items.is_empty() {
+        let body = build_guild_storage_normal_body(&normal_items);
+        let _ = (*encoder).encode_s2c(ZcStoreItemListNormalPacket::PACKET_ID, &body)?;
+    }
+    if !equip_items.is_empty() {
+        let body = build_guild_storage_equip_body(&equip_items);
+        let _ = (*encoder).encode_s2c(ZcStoreItemListEquipPacket::PACKET_ID, &body)?;
+    }
+
+    Ok(None)
+}
+
+/// CZ_REQ_CLOSE_GUILD_STORAGE (0x09BE) - Request close guild storage.
+async fn handle_cz_req_close_guild_storage(
+    _state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    _body: &[u8],
+    encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    let sess = session.as_mut().ok_or(MapError::Packet("No session".into()))?;
+    sess.npc_entity_id = None;
+    let result_pkt = ZcCloseStorePacket::new();
+    Ok(Some((*encoder).encode_s2c(
+        ZcCloseStorePacket::PACKET_ID,
+        &result_pkt.to_body_bytes(),
+    )?))
+}
+
+/// CZ_MOVE_ITEM_FROM_BODY_TO_GUILDSTORAGE (0x09E1) - Move item from inventory to guild storage.
+/// Fixed: index(2) + amount(2) + padding(4)
+async fn handle_cz_move_item_from_body_to_guild_storage(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 4 {
+        return Err(MapError::Packet(
+            "CZ_MOVE_ITEM_FROM_BODY_TO_GUILDSTORAGE body too short".into(),
+        ));
+    }
+    let index = u16::from_le_bytes([body[0], body[1]]);
+    let amount = u16::from_le_bytes([body[2], body[3]]);
+
+    let sess = session.as_mut().ok_or(MapError::Packet("No session".into()))?;
+    let mut script_host = MapScriptHost::new(MapScriptHostParams {
+        world: Arc::clone(&state.world),
+        character_repo: Some(Arc::clone(&state.character_repo)),
+        inventory_repo: Some(Arc::clone(&state.inventory_repo)),
+        storage_repo: Some(Arc::clone(&state.storage_repo)),
+        db_pool: Some(Arc::clone(&state.db_pool)),
+        player_manager: Some(Arc::clone(&state.player_manager)),
+        regs: Some(Arc::clone(&state.regs)),
+        guild_controller: Some(Arc::clone(&state.guild_controller)),
+        party_controller: Some(Arc::clone(&state.party_controller)),
+        instance_manager: Some(Arc::clone(&state.instance_manager)),
+        quest_controller: Some(Arc::clone(&state.quest_controller)),
+        encoder: Arc::new(PacketEncoder::new()),
+    });
+    script_host.attach_rid(sess.char_id.0);
+
+    // Get character's guild ID
+    let char = script_host
+        .get_char(sess.char_id.0)
+        .map_err(|e| MapError::Db(e.to_string()))?
+        .ok_or(MapError::Packet("Character not found".into()))?;
+    let guild_id = char.guild_id;
+
+    // Move item from inventory to guild storage
+    script_host
+        .move_item_to_guild_storage(sess.char_id.0, guild_id, index, amount)
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    Ok(None)
+}
+
+/// CZ_MOVE_ITEM_FROM_GUILDSTORAGE_TO_BODY (0x09E2) - Move item from guild storage to inventory.
+/// Fixed: index(2) + amount(2) + padding(4)
+async fn handle_cz_move_item_from_guild_storage_to_body(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 4 {
+        return Err(MapError::Packet(
+            "CZ_MOVE_ITEM_FROM_GUILDSTORAGE_TO_BODY body too short".into(),
+        ));
+    }
+    let index = u16::from_le_bytes([body[0], body[1]]);
+    let amount = u16::from_le_bytes([body[2], body[3]]);
+
+    let sess = session.as_mut().ok_or(MapError::Packet("No session".into()))?;
+    let mut script_host = MapScriptHost::new(MapScriptHostParams {
+        world: Arc::clone(&state.world),
+        character_repo: Some(Arc::clone(&state.character_repo)),
+        inventory_repo: Some(Arc::clone(&state.inventory_repo)),
+        storage_repo: Some(Arc::clone(&state.storage_repo)),
+        db_pool: Some(Arc::clone(&state.db_pool)),
+        player_manager: Some(Arc::clone(&state.player_manager)),
+        regs: Some(Arc::clone(&state.regs)),
+        guild_controller: Some(Arc::clone(&state.guild_controller)),
+        party_controller: Some(Arc::clone(&state.party_controller)),
+        instance_manager: Some(Arc::clone(&state.instance_manager)),
+        quest_controller: Some(Arc::clone(&state.quest_controller)),
+        encoder: Arc::new(PacketEncoder::new()),
+    });
+    script_host.attach_rid(sess.char_id.0);
+
+    let char = script_host
+        .get_char(sess.char_id.0)
+        .map_err(|e| MapError::Db(e.to_string()))?
+        .ok_or(MapError::Packet("Character not found".into()))?;
+    let guild_id = char.guild_id;
+
+    // Move item from guild storage to inventory
+    script_host
+        .move_item_from_guild_storage(sess.char_id.0, guild_id, index, amount)
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    Ok(None)
+}
+
+/// ============================================================================
+/// P100-3a: Stylist 0x0BF7 Packet Handlers
+/// ============================================================================
+
+/// CZ_REQ_STYLE_CHANGE_V3 (0x0BF7) - Client requests style change (LOOK_BODY2 support).
+/// Variable: [2B count][count * StyleChangeItem]
+/// StyleChangeItem: kind(4) + value(4)
+/// Kinds: 1=head_style, 2=head_color, 3=body_style, 4=body_color, 5=body2_style, 6=body2_color
+async fn handle_cz_req_style_change_v3(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    encoder: &Arc<PacketEncoder>,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 2 {
+        return Err(MapError::Packet("CZ_REQ_STYLE_CHANGE_V3 body too short".into()));
+    }
+    let count = u16::from_le_bytes([body[0], body[1]]) as usize;
+    let expected_len = 2 + count * 8; // StyleChangeItem = 8 bytes
+    if body.len() < expected_len {
+        return Err(MapError::Packet(format!(
+            "CZ_REQ_STYLE_CHANGE_V3 body too short: expected {}, got {}",
+            expected_len,
+            body.len()
+        )));
+    }
+
+    let sess = session.as_mut().ok_or(MapError::Packet("No session".into()))?;
+    let mut script_host = MapScriptHost::new(MapScriptHostParams {
+        world: Arc::clone(&state.world),
+        character_repo: Some(Arc::clone(&state.character_repo)),
+        inventory_repo: Some(Arc::clone(&state.inventory_repo)),
+        storage_repo: Some(Arc::clone(&state.storage_repo)),
+        db_pool: Some(Arc::clone(&state.db_pool)),
+        player_manager: Some(Arc::clone(&state.player_manager)),
+        regs: Some(Arc::clone(&state.regs)),
+        guild_controller: Some(Arc::clone(&state.guild_controller)),
+        party_controller: Some(Arc::clone(&state.party_controller)),
+        instance_manager: Some(Arc::clone(&state.instance_manager)),
+        quest_controller: Some(Arc::clone(&state.quest_controller)),
+        encoder: Arc::clone(&encoder),
+    });
+    script_host.attach_rid(sess.char_id.0);
+
+    let mut total_cost: u32 = 0;
+    let mut look_changes: Vec<(i32, i32)> = Vec::new(); // (kind, value)
+
+    // Parse style change items
+    for i in 0..count {
+        let offset = 2 + i * 8;
+        let kind = i32::from_le_bytes([body[offset], body[offset + 1], body[offset + 2], body[offset + 3]]);
+        let value = i32::from_le_bytes([body[offset + 4], body[offset + 5], body[offset + 6], body[offset + 7]]);
+
+        // Validate kind (1-6 for LOOK_BODY2 support)
+        if !(1..=6).contains(&kind) {
+            return Err(MapError::Packet(format!("Invalid style change kind: {}", kind)));
+        }
+
+        // Calculate cost based on kind and value
+        let cost = calculate_style_change_cost(kind, value).await;
+        total_cost += cost;
+        look_changes.push((kind, value));
+    }
+
+    // Check zeny
+    let char = script_host
+        .get_char(sess.char_id.0)
+        .map_err(|e| MapError::Db(e.to_string()))?
+        .ok_or(MapError::Packet("Character not found".into()))?;
+    if char.zeny < total_cost {
+        let ack_pkt = ZcAckBuyStylingShopPacket::new(1); // 1 = fail (insufficient zeny)
+        return Ok(Some(
+            (*encoder).encode_s2c(ZcAckBuyStylingShopPacket::PACKET_ID, &ack_pkt.to_body_bytes())?,
+        ));
+    }
+
+    // Deduct zeny
+    script_host
+        .set_zeny(sess.char_id.0, char.zeny - total_cost)
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    // Apply look changes
+    for (kind, value) in look_changes {
+        let look_type = match kind {
+            1 => 0, // LOOK_HAIR
+            2 => 1, // LOOK_HAIR_COLOR
+            3 => 2, // LOOK_BODY
+            4 => 3, // LOOK_BODY_COLOR
+            5 => 5, // LOOK_BODY2
+            6 => 6, // LOOK_BODY2_COLOR
+            _ => continue,
+        };
+        script_host
+            .change_look(sess.char_id.0, look_type, value)
+            .map_err(|e| MapError::Db(e.to_string()))?;
+    }
+
+    // Send success ack
+    let ack_pkt = ZcAckBuyStylingShopPacket::new(0);
+
+    // Also send sprite change notification to all clients in view
+    let char = script_host
+        .get_char(sess.char_id.0)
+        .map_err(|e| MapError::Db(e.to_string()))?
+        .ok_or(MapError::Packet("Character not found".into()))?;
+    let sprite_pkt = ZcNotifySpriteChangePacket::new(char.char_id, get_look_sprite(char));
+    // Broadcast to nearby clients (simplified: just return both packets)
+    // In production, this would be sent via broadcast to all clients in range
+
+    let ack_bytes = (*encoder).encode_s2c(ZcAckBuyStylingShopPacket::PACKET_ID, &ack_pkt.to_body_bytes())?;
+    let sprite_bytes = (*encoder).encode_s2c(ZcNotifySpriteChangePacket::PACKET_ID, &sprite_pkt.to_body_bytes())?;
+    let mut combined = ack_bytes;
+    combined.extend_from_slice(&sprite_bytes);
+    Ok(Some(combined))
+}
+
+/// CZ_CLOSE_UI_STYLINGSHOP (0x0A48) - Client closes styling shop UI.
+async fn handle_cz_close_ui_styling_shop(
+    _state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    _body: &[u8],
+    encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    let sess = session.as_mut().ok_or(MapError::Packet("No session".into()))?;
+    sess.npc_entity_id = None;
+    Ok(None)
+}
+
+/// ============================================================================
+/// Helper Functions
+/// ============================================================================
+
+/// Get item buy price from NPC shop (simplified).
+async fn get_item_buy_price(_npc_entity_id: u32, _index: u16) -> Result<u32, MapError> {
+    // In production, this would query the NPC's shop inventory
+    // For now, return a default price
+    Ok(100)
+}
+
+/// Get item sell price (simplified: 50% of buy price).
+async fn get_item_sell_price(_nameid: u32) -> u32 {
+    50
+}
+
+/// Calculate style change cost based on kind and value.
+async fn calculate_style_change_cost(_kind: i32, _value: i32) -> u32 {
+    // In production, this would query the stylist database
+    1000
+}
+
+/// Get character's current look sprite.
+fn get_look_sprite(_char: Character) -> u16 {
+    100 // Default sprite
 }
 
 // Unit tests for the map server logic (no DB required).

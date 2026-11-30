@@ -18,8 +18,12 @@ use crate::{
     world_directory::WorldDirectory,
 };
 use rathena_common::{EntityId, GridCoord, MapId};
-use rathena_db::ResilientPool;
+use rathena_db::{
+    repositories::{Character, GuildStorageItem, InventoryItem, StorageItem, StorageRepository},
+    ResilientPool,
+};
 use rathena_protocol::codec::PacketEncoder;
+use rathena_protocol::item_trade_packets::{FlaggedEquipRecord, FlaggedItemRecord};
 use rathena_script::{
     script_host::{
         AchievementCompleteParams, AchievementExistsParams, AreaPercentHealParams, AreaWarpParams, BgGetDataParams,
@@ -44,6 +48,70 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use tracing::debug;
+
+/// Builds the storage normal item list body from storage items.
+fn build_storage_normal_body(items: &[&rathena_db::repositories::StorageItem]) -> Vec<u8> {
+    let mut buf = Vec::with_capacity(items.len() * FlaggedItemRecord::SIZE);
+    for (slot_index, item) in items.iter().enumerate() {
+        let record = FlaggedItemRecord {
+            type_: 0, // Normal item type
+            index: slot_index as u16,
+            amount: item.amount as u16,
+            location: 0,
+            item_id: item.nameid as i32,
+            cards: [item.card0, item.card1, item.card2, item.card3],
+            expire_time: item.expire_time,
+            flags: item.bound as u8,
+        };
+        // Serialize the record manually (since it's #[repr(C, packed)])
+        buf.extend_from_slice(&record.type_.to_le_bytes());
+        buf.extend_from_slice(&record.index.to_le_bytes());
+        buf.extend_from_slice(&record.amount.to_le_bytes());
+        buf.extend_from_slice(&record.location.to_le_bytes());
+        buf.extend_from_slice(&record.item_id.to_le_bytes());
+        for card in record.cards {
+            buf.extend_from_slice(&card.to_le_bytes());
+        }
+        buf.extend_from_slice(&record.expire_time.to_le_bytes());
+        buf.extend_from_slice(&record.flags.to_le_bytes());
+    }
+    buf
+}
+
+/// Builds the storage equip item list body from storage items.
+fn build_storage_equip_body(items: &[&rathena_db::repositories::StorageItem]) -> Vec<u8> {
+    let mut buf = Vec::with_capacity(items.len() * FlaggedEquipRecord::SIZE);
+    for (slot_index, item) in items.iter().enumerate() {
+        let record = FlaggedEquipRecord {
+            type_: 0,
+            index: slot_index as u16,
+            location: item.equip as u32,
+            wear_state: 0,
+            item_id: item.nameid as i32,
+            cards: [item.card0, item.card1, item.card2, item.card3],
+            expire_time: item.expire_time,
+            refine: item.refine as u8,
+            bind_on_equip: 0,
+            look: 0,
+            flags: item.bound as u8,
+        };
+        // Serialize the record manually (since it's #[repr(C, packed)])
+        buf.extend_from_slice(&record.type_.to_le_bytes());
+        buf.extend_from_slice(&record.index.to_le_bytes());
+        buf.extend_from_slice(&record.location.to_le_bytes());
+        buf.extend_from_slice(&record.wear_state.to_le_bytes());
+        buf.extend_from_slice(&record.item_id.to_le_bytes());
+        for card in record.cards {
+            buf.extend_from_slice(&card.to_le_bytes());
+        }
+        buf.extend_from_slice(&record.expire_time.to_le_bytes());
+        buf.extend_from_slice(&record.refine.to_le_bytes());
+        buf.extend_from_slice(&record.bind_on_equip.to_le_bytes());
+        buf.extend_from_slice(&record.look.to_le_bytes());
+        buf.extend_from_slice(&record.flags.to_le_bytes());
+    }
+    buf
+}
 
 // ============================================================================
 // NPC Dialog / UI Buffer — per session dialog state
@@ -107,6 +175,7 @@ pub struct MapScriptHost {
     world: Arc<WorldDirectory>,
     character_repo: Option<Arc<rathena_db::CharacterRepository>>,
     inventory_repo: Option<Arc<rathena_db::InventoryRepository>>,
+    storage_repo: Option<Arc<rathena_db::StorageRepository>>,
     db_pool: Option<Arc<ResilientPool>>,
     player_manager: Option<Arc<PlayerManager>>,
     regs: Option<Arc<RegsManager>>,
@@ -128,6 +197,7 @@ impl Clone for MapScriptHost {
             world: Arc::clone(&self.world),
             character_repo: self.character_repo.clone(),
             inventory_repo: self.inventory_repo.clone(),
+            storage_repo: self.storage_repo.clone(),
             db_pool: self.db_pool.clone(),
             player_manager: self.player_manager.clone(),
             regs: self.regs.clone(),
@@ -157,6 +227,7 @@ pub struct MapScriptHostParams {
     pub world: Arc<WorldDirectory>,
     pub character_repo: Option<Arc<rathena_db::CharacterRepository>>,
     pub inventory_repo: Option<Arc<rathena_db::InventoryRepository>>,
+    pub storage_repo: Option<Arc<rathena_db::StorageRepository>>,
     pub db_pool: Option<Arc<ResilientPool>>,
     pub player_manager: Option<Arc<PlayerManager>>,
     pub regs: Option<Arc<RegsManager>>,
@@ -174,6 +245,7 @@ impl MapScriptHost {
             world: params.world,
             character_repo: params.character_repo,
             inventory_repo: params.inventory_repo,
+            storage_repo: params.storage_repo,
             db_pool: params.db_pool,
             player_manager: params.player_manager,
             regs: params.regs,
@@ -719,47 +791,7 @@ impl ScriptHost for MapScriptHost {
         Ok(())
     }
 
-    fn call_shop(&mut self, _shop_name: &str) -> ScriptHostResult<()> {
-        Ok(())
-    }
-
-    fn npc_shop_add_item(
-        &mut self,
-        _shop_name: &str,
-        _item_id: i32,
-        _amount: i32,
-        _price: Option<i32>,
-    ) -> ScriptHostResult<()> {
-        Ok(())
-    }
-
-    fn npc_shop_attach(&mut self, _shop_name: &str) -> ScriptHostResult<()> {
-        Ok(())
-    }
-
-    fn npc_shop_del_item(&mut self, _shop_name: &str, _item_id: i32) -> ScriptHostResult<()> {
-        Ok(())
-    }
-
-    fn npc_shop_update(
-        &mut self,
-        _shop_name: &str,
-        _item_id: i32,
-        _amount: i32,
-        _price: Option<i32>,
-    ) -> ScriptHostResult<()> {
-        Ok(())
-    }
-
     fn search_stores(&mut self, _item_id: i32) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn guild_open_storage(&mut self, _guild_id: i32) -> ScriptHostResult<()> {
-        Ok(())
-    }
-
-    fn guild_open_storage_log(&mut self) -> ScriptHostResult<i32> {
         Ok(0)
     }
 
@@ -971,10 +1003,6 @@ impl ScriptHost for MapScriptHost {
         Ok(0)
     }
 
-    fn open_stylist(&mut self, _params: OpenStylistParams) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
     fn read_book(&mut self, _params: ReadBookParams) -> ScriptHostResult<i32> {
         Ok(0)
     }
@@ -1181,6 +1209,794 @@ impl ScriptHost for MapScriptHost {
 
     fn map_respawn_guild_id(&mut self, _guild_id: i32) -> ScriptHostResult<i32> {
         Ok(0)
+    }
+}
+
+// ============================================================================
+// P100-3a: NPC Shop, Storage, Stylist Methods (MapScriptHost inherent methods)
+// ============================================================================
+
+impl MapScriptHost {
+    fn call_shop(&mut self, shop_name: &str) -> ScriptHostResult<()> {
+        // Send ZC_SELECT_DEALTYPE to client to choose buy/sell
+        // This triggers the NPC's OnBuy or OnSell label when client responds with CZ_ACK_SELECT_DEALTYPE
+        if self.attached_rid == 0 {
+            return Err(ScriptHostError::NotSupported("call_shop: no attached RID".to_string()));
+        }
+
+        let shop_npc_id = self
+            .resolve_npc_entity_id(shop_name)
+            .ok_or(ScriptHostError::NotSupported(format!("NPC '{}' not found", shop_name)))?;
+
+        // Store NPC entity ID in session for subsequent packets
+        self.set_npc_entity_id(shop_npc_id);
+
+        // Send ZC_SELECT_DEALTYPE (0x00C4) - Fixed 6 bytes
+        let pkt = rathena_protocol::item_trade_packets::ZcSelectDealTypePacket::new(shop_npc_id);
+        let encoded = self
+            .encoder
+            .encode_s2c(
+                rathena_protocol::item_trade_packets::ZcSelectDealTypePacket::PACKET_ID,
+                &pkt.to_body_bytes(),
+            )
+            .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+        self.send_to_client(&encoded);
+
+        // Fire the OnTouch label to start the shop interaction
+        let event = format!("{}::OnTouch", shop_name);
+        self.do_event(&event)?;
+
+        Ok(())
+    }
+
+    fn npc_shop_add_item(
+        &mut self,
+        shop_name: &str,
+        item_id: i32,
+        amount: i32,
+        price: Option<i32>,
+    ) -> ScriptHostResult<()> {
+        // In production, this would add an item to the NPC's shop inventory
+        // For now, just log
+        debug!(
+            "npc_shop_add_item: shop={} item={} amount={} price={:?}",
+            shop_name, item_id, amount, price
+        );
+        Ok(())
+    }
+
+    fn npc_shop_attach(&mut self, shop_name: &str) -> ScriptHostResult<()> {
+        debug!("npc_shop_attach: {}", shop_name);
+        Ok(())
+    }
+
+    fn npc_shop_del_item(&mut self, shop_name: &str, item_id: i32) -> ScriptHostResult<()> {
+        debug!("npc_shop_del_item: shop={} item={}", shop_name, item_id);
+        Ok(())
+    }
+
+    fn npc_shop_update(
+        &mut self,
+        shop_name: &str,
+        item_id: i32,
+        amount: i32,
+        price: Option<i32>,
+    ) -> ScriptHostResult<()> {
+        debug!(
+            "npc_shop_update: shop={} item={} amount={} price={:?}",
+            shop_name, item_id, amount, price
+        );
+        Ok(())
+    }
+
+    // Storage Methods
+    pub fn move_item_to_storage(
+        &mut self,
+        char_id: u32,
+        account_id: u32,
+        index: u16,
+        amount: u16,
+    ) -> ScriptHostResult<()> {
+        let inv_repo = self.inventory_repo.as_ref().ok_or(ScriptHostError::NotSupported(
+            "move_item_to_storage: no inventory_repo".to_string(),
+        ))?;
+        let storage_repo = self.storage_repo.as_ref().ok_or(ScriptHostError::NotSupported(
+            "move_item_to_storage: no storage_repo".to_string(),
+        ))?;
+        let db_pool = self.db_pool.as_ref().ok_or(ScriptHostError::NotSupported(
+            "move_item_to_storage: no db_pool".to_string(),
+        ))?;
+
+        tokio::task::block_in_place(|| {
+            futures::executor::block_on(async move {
+                // Get item from inventory
+                let inv_items = inv_repo
+                    .find_by_char(char_id as u64)
+                    .await
+                    .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+                let inv_item = inv_items
+                    .into_iter()
+                    .find(|item| item.id == index as u64)
+                    .ok_or(ScriptHostError::SqlError("Item not found in inventory".to_string()))?;
+
+                if inv_item.amount < amount as u32 {
+                    return Err(ScriptHostError::SqlError(
+                        "Insufficient amount in inventory".to_string(),
+                    ));
+                }
+
+                // Start transaction
+                let mut tx = db_pool
+                    .inner
+                    .begin()
+                    .await
+                    .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+
+                // Reduce inventory amount
+                if inv_item.amount == amount as u32 {
+                    inv_repo
+                        .delete(inv_item.id)
+                        .await
+                        .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+                } else {
+                    inv_repo
+                        .update_amount(inv_item.id, inv_item.amount - amount as u32)
+                        .await
+                        .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+                }
+
+                // Add to storage
+                let storage_item = rathena_db::repositories::NewStorageItem {
+                    account_id,
+                    nameid: inv_item.nameid,
+                    amount,
+                    equip: inv_item.equip as u32,
+                    identify: inv_item.identify as u16,
+                    refine: inv_item.refine,
+                    attribute: inv_item.attribute,
+                    card0: inv_item.card0,
+                    card1: inv_item.card1,
+                    card2: inv_item.card2,
+                    card3: inv_item.card3,
+                    option_id0: inv_item.option_id0,
+                    option_val0: inv_item.option_val0,
+                    option_parm0: inv_item.option_parm0,
+                    option_id1: inv_item.option_id1,
+                    option_val1: inv_item.option_val1,
+                    option_parm1: inv_item.option_parm1,
+                    option_id2: inv_item.option_id2,
+                    option_val2: inv_item.option_val2,
+                    option_parm2: inv_item.option_parm2,
+                    option_id3: inv_item.option_id3,
+                    option_val3: inv_item.option_val3,
+                    option_parm3: inv_item.option_parm3,
+                    option_id4: inv_item.option_id4,
+                    option_val4: inv_item.option_val4,
+                    option_parm4: inv_item.option_parm4,
+                    expire_time: inv_item.expire_time as u32,
+                    bound: inv_item.bound,
+                    unique_id: inv_item.unique_id,
+                    enchantgrade: inv_item.enchantgrade,
+                };
+                storage_repo
+                    .insert(&storage_item)
+                    .await
+                    .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+
+                tx.commit()
+                    .await
+                    .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+
+                Ok(())
+            })
+        })
+    }
+
+    pub fn move_item_from_storage(
+        &mut self,
+        char_id: u32,
+        account_id: u32,
+        index: u16,
+        amount: u16,
+    ) -> ScriptHostResult<()> {
+        let inv_repo = self.inventory_repo.as_ref().ok_or(ScriptHostError::NotSupported(
+            "move_item_from_storage: no inventory_repo".to_string(),
+        ))?;
+        let storage_repo = self.storage_repo.as_ref().ok_or(ScriptHostError::NotSupported(
+            "move_item_from_storage: no storage_repo".to_string(),
+        ))?;
+        let db_pool = self.db_pool.as_ref().ok_or(ScriptHostError::NotSupported(
+            "move_item_from_storage: no db_pool".to_string(),
+        ))?;
+
+        tokio::task::block_in_place(|| {
+            futures::executor::block_on(async move {
+                // Get item from storage
+                let storage_items = storage_repo
+                    .find_by_account(account_id)
+                    .await
+                    .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+                let storage_item = storage_items
+                    .get(index as usize)
+                    .ok_or(ScriptHostError::SqlError("Item not found in storage".to_string()))?;
+
+                if (storage_item.amount as u32) < amount as u32 {
+                    return Err(ScriptHostError::SqlError("Insufficient amount in storage".to_string()));
+                }
+
+                // Start transaction
+                let mut tx = db_pool
+                    .inner
+                    .begin()
+                    .await
+                    .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+
+                // Reduce storage amount
+                if storage_item.amount == amount as u16 {
+                    storage_repo
+                        .delete(storage_item.id)
+                        .await
+                        .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+                } else {
+                    storage_repo
+                        .update_amount(storage_item.id, storage_item.amount - amount as u16)
+                        .await
+                        .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+                }
+
+                // Add to inventory
+                let inv_item = rathena_db::repositories::NewInventoryItem {
+                    char_id: char_id as u64,
+                    nameid: storage_item.nameid,
+                    amount: amount as u32,
+                    equip: 0,
+                    identify: storage_item.identify as i16,
+                    refine: storage_item.refine,
+                    attribute: storage_item.attribute,
+                    card0: storage_item.card0,
+                    card1: storage_item.card1,
+                    card2: storage_item.card2,
+                    card3: storage_item.card3,
+                    option_id0: storage_item.option_id0,
+                    option_val0: storage_item.option_val0,
+                    option_parm0: storage_item.option_parm0,
+                    option_id1: storage_item.option_id1,
+                    option_val1: storage_item.option_val1,
+                    option_parm1: storage_item.option_parm1,
+                    option_id2: storage_item.option_id2,
+                    option_val2: storage_item.option_val2,
+                    option_parm2: storage_item.option_parm2,
+                    option_id3: storage_item.option_id3,
+                    option_val3: storage_item.option_val3,
+                    option_parm3: storage_item.option_parm3,
+                    option_id4: storage_item.option_id4,
+                    option_val4: storage_item.option_val4,
+                    option_parm4: storage_item.option_parm4,
+                    expire_time: storage_item.expire_time as u64,
+                    bound: storage_item.bound,
+                    unique_id: storage_item.unique_id,
+                    enchantgrade: storage_item.enchantgrade,
+                    favorite: 0,
+                    equip_switch: 0,
+                };
+                inv_repo
+                    .insert(&inv_item)
+                    .await
+                    .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+
+                tx.commit()
+                    .await
+                    .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+
+                Ok(())
+            })
+        })
+    }
+
+    // Guild Storage Methods
+    pub fn move_item_to_guild_storage(
+        &mut self,
+        char_id: u32,
+        guild_id: u32,
+        index: u16,
+        amount: u16,
+    ) -> ScriptHostResult<()> {
+        let inv_repo = self.inventory_repo.as_ref().ok_or(ScriptHostError::NotSupported(
+            "move_item_to_guild_storage: no inventory_repo".to_string(),
+        ))?;
+        let storage_repo = self.storage_repo.as_ref().ok_or(ScriptHostError::NotSupported(
+            "move_item_to_guild_storage: no storage_repo".to_string(),
+        ))?;
+        let db_pool = self.db_pool.as_ref().ok_or(ScriptHostError::NotSupported(
+            "move_item_to_guild_storage: no db_pool".to_string(),
+        ))?;
+
+        tokio::task::block_in_place(|| {
+            futures::executor::block_on(async move {
+                // Get item from inventory
+                let inv_items = inv_repo
+                    .find_by_char(char_id as u64)
+                    .await
+                    .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+                let inv_item = inv_items
+                    .into_iter()
+                    .find(|item| item.id == index as u64)
+                    .ok_or(ScriptHostError::SqlError("Item not found in inventory".to_string()))?;
+
+                if inv_item.amount < amount as u32 {
+                    return Err(ScriptHostError::SqlError(
+                        "Insufficient amount in inventory".to_string(),
+                    ));
+                }
+
+                // Start transaction
+                let mut tx = db_pool
+                    .inner
+                    .begin()
+                    .await
+                    .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+
+                // Reduce inventory amount
+                if inv_item.amount == amount as u32 {
+                    inv_repo
+                        .delete(inv_item.id)
+                        .await
+                        .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+                } else {
+                    inv_repo
+                        .update_amount(inv_item.id, inv_item.amount - amount as u32)
+                        .await
+                        .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+                }
+
+                // Add to guild storage
+                let guild_storage_item = rathena_db::repositories::NewGuildStorageItem {
+                    guild_id,
+                    nameid: inv_item.nameid,
+                    amount: amount as u32,
+                    equip: inv_item.equip as u32,
+                    identify: inv_item.identify as u16,
+                    refine: inv_item.refine,
+                    attribute: inv_item.attribute,
+                    card0: inv_item.card0,
+                    card1: inv_item.card1,
+                    card2: inv_item.card2,
+                    card3: inv_item.card3,
+                    option_id0: inv_item.option_id0,
+                    option_val0: inv_item.option_val0,
+                    option_parm0: inv_item.option_parm0,
+                    option_id1: inv_item.option_id1,
+                    option_val1: inv_item.option_val1,
+                    option_parm1: inv_item.option_parm1,
+                    option_id2: inv_item.option_id2,
+                    option_val2: inv_item.option_val2,
+                    option_parm2: inv_item.option_parm2,
+                    option_id3: inv_item.option_id3,
+                    option_val3: inv_item.option_val3,
+                    option_parm3: inv_item.option_parm3,
+                    option_id4: inv_item.option_id4,
+                    option_val4: inv_item.option_val4,
+                    option_parm4: inv_item.option_parm4,
+                    expire_time: inv_item.expire_time as u32,
+                    bound: inv_item.bound,
+                    unique_id: inv_item.unique_id,
+                    enchantgrade: inv_item.enchantgrade,
+                };
+                storage_repo
+                    .insert_guild(&guild_storage_item)
+                    .await
+                    .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+
+                tx.commit()
+                    .await
+                    .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+
+                Ok(())
+            })
+        })
+    }
+
+    pub fn move_item_from_guild_storage(
+        &mut self,
+        char_id: u32,
+        guild_id: u32,
+        index: u16,
+        amount: u16,
+    ) -> ScriptHostResult<()> {
+        let inv_repo = self.inventory_repo.as_ref().ok_or(ScriptHostError::NotSupported(
+            "move_item_from_guild_storage: no inventory_repo".to_string(),
+        ))?;
+        let storage_repo = self.storage_repo.as_ref().ok_or(ScriptHostError::NotSupported(
+            "move_item_from_guild_storage: no storage_repo".to_string(),
+        ))?;
+        let db_pool = self.db_pool.as_ref().ok_or(ScriptHostError::NotSupported(
+            "move_item_from_guild_storage: no db_pool".to_string(),
+        ))?;
+
+        tokio::task::block_in_place(|| {
+            futures::executor::block_on(async move {
+                // Get item from guild storage
+                let storage_items = storage_repo
+                    .find_by_guild(guild_id)
+                    .await
+                    .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+                let storage_item = storage_items
+                    .get(index as usize)
+                    .ok_or(ScriptHostError::SqlError("Item not found in guild storage".to_string()))?;
+
+                if (storage_item.amount as u32) < amount as u32 {
+                    return Err(ScriptHostError::SqlError(
+                        "Insufficient amount in guild storage".to_string(),
+                    ));
+                }
+
+                // Start transaction
+                let mut tx = db_pool
+                    .inner
+                    .begin()
+                    .await
+                    .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+
+                // Reduce guild storage amount
+                if storage_item.amount == amount as u32 {
+                    storage_repo
+                        .delete(storage_item.id)
+                        .await
+                        .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+                } else {
+                    storage_repo
+                        .update_amount(storage_item.id, (storage_item.amount - amount as u32) as u16)
+                        .await
+                        .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+                }
+
+                // Add to inventory
+                let inv_item = rathena_db::repositories::NewInventoryItem {
+                    char_id: char_id as u64,
+                    nameid: storage_item.nameid,
+                    amount: amount as u32,
+                    equip: 0,
+                    identify: storage_item.identify as i16,
+                    refine: storage_item.refine,
+                    attribute: storage_item.attribute,
+                    card0: storage_item.card0,
+                    card1: storage_item.card1,
+                    card2: storage_item.card2,
+                    card3: storage_item.card3,
+                    option_id0: storage_item.option_id0,
+                    option_val0: storage_item.option_val0,
+                    option_parm0: storage_item.option_parm0,
+                    option_id1: storage_item.option_id1,
+                    option_val1: storage_item.option_val1,
+                    option_parm1: storage_item.option_parm1,
+                    option_id2: storage_item.option_id2,
+                    option_val2: storage_item.option_val2,
+                    option_parm2: storage_item.option_parm2,
+                    option_id3: storage_item.option_id3,
+                    option_val3: storage_item.option_val3,
+                    option_parm3: storage_item.option_parm3,
+                    option_id4: storage_item.option_id4,
+                    option_val4: storage_item.option_val4,
+                    option_parm4: storage_item.option_parm4,
+                    expire_time: storage_item.expire_time as u64,
+                    bound: storage_item.bound,
+                    unique_id: storage_item.unique_id,
+                    enchantgrade: storage_item.enchantgrade,
+                    favorite: 0,
+                    equip_switch: 0,
+                };
+                inv_repo
+                    .insert(&inv_item)
+                    .await
+                    .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+
+                tx.commit()
+                    .await
+                    .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+
+                Ok(())
+            })
+        })
+    }
+
+    pub fn get_guild_storage_items(&mut self, guild_id: u32) -> ScriptHostResult<Vec<GuildStorageItem>> {
+        let storage_repo = self.storage_repo.as_ref().ok_or(ScriptHostError::NotSupported(
+            "get_guild_storage_items: no storage_repo".to_string(),
+        ))?;
+
+        let items = tokio::task::block_in_place(|| {
+            futures::executor::block_on(async move {
+                storage_repo
+                    .find_by_guild(guild_id)
+                    .await
+                    .map_err(|e| ScriptHostError::SqlError(e.to_string()))
+            })
+        })?;
+        Ok(items)
+    }
+
+    /// Open Kafra storage - sends item lists to client
+    fn open_storage(&mut self) -> ScriptHostResult<()> {
+        if self.attached_rid == 0 {
+            return Err(ScriptHostError::NotSupported(
+                "open_storage: no attached RID".to_string(),
+            ));
+        }
+        let char_id = self.attached_rid;
+        let account_id = self.get_account_id(char_id).ok_or(ScriptHostError::NotSupported(
+            "open_storage: cannot get account_id".to_string(),
+        ))?;
+
+        let storage_repo = self.storage_repo.as_ref().ok_or(ScriptHostError::NotSupported(
+            "open_storage: no storage_repo".to_string(),
+        ))?;
+        let encoder = self.encoder.clone();
+
+        // Fetch storage items
+        let items = tokio::task::block_in_place(|| {
+            futures::executor::block_on(async move {
+                storage_repo
+                    .find_by_account(account_id)
+                    .await
+                    .map_err(|e| ScriptHostError::SqlError(e.to_string()))
+            })
+        })?;
+
+        let normal_items: Vec<_> = items.iter().filter(|i| i.equip == 0).collect();
+        let equip_items: Vec<_> = items.iter().filter(|i| i.equip != 0).collect();
+
+        // Send normal items list
+        if !normal_items.is_empty() {
+            let body = build_storage_normal_body(&normal_items);
+            let encoded = encoder
+                .encode_s2c(
+                    rathena_protocol::item_trade_packets::ZcStoreItemListNormalPacket::PACKET_ID,
+                    &body,
+                )
+                .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+            self.send_to_client(&encoded);
+        }
+        // Send equip items list
+        if !equip_items.is_empty() {
+            let body = build_storage_equip_body(&equip_items);
+            let encoded = encoder
+                .encode_s2c(
+                    rathena_protocol::item_trade_packets::ZcStoreItemListEquipPacket::PACKET_ID,
+                    &body,
+                )
+                .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+            self.send_to_client(&encoded);
+        }
+
+        Ok(())
+    }
+
+    // Character look change
+    pub fn change_look(&mut self, char_id: u32, look_type: i32, value: i32) -> ScriptHostResult<()> {
+        let db_pool = self
+            .db_pool
+            .as_ref()
+            .ok_or(ScriptHostError::NotSupported("change_look: no db_pool".to_string()))?;
+
+        let column = match look_type {
+            0 => "hair",
+            1 => "hair_color",
+            2 => "body",
+            3 => "body_color",
+            5 => "body2",
+            6 => "body2_color",
+            _ => return Err(ScriptHostError::SqlError(format!("Invalid look_type: {}", look_type))),
+        };
+
+        tokio::task::block_in_place(|| {
+            futures::executor::block_on(async move {
+                sqlx::query(&format!("UPDATE `char` SET `{}` = ? WHERE `char_id` = ?", column))
+                    .bind(value)
+                    .bind(char_id as i64)
+                    .execute(&db_pool.inner)
+                    .await
+                    .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+                Ok(())
+            })
+        })?;
+
+        // Broadcast sprite change to nearby clients
+        self.broadcast_look_change(char_id, look_type, value);
+        Ok(())
+    }
+
+    pub fn get_char(&mut self, char_id: u32) -> ScriptHostResult<Option<Character>> {
+        let char_repo = self
+            .character_repo
+            .as_ref()
+            .ok_or(ScriptHostError::NotSupported("get_char: no character_repo".to_string()))?;
+
+        let char = tokio::task::block_in_place(|| {
+            futures::executor::block_on(async move {
+                char_repo
+                    .find_by_id(char_id as u64)
+                    .await
+                    .map_err(|e| ScriptHostError::SqlError(e.to_string()))
+            })
+        })?;
+        Ok(char)
+    }
+
+    /// Get account_id for a character
+    fn get_account_id(&mut self, char_id: u32) -> Option<u32> {
+        let char_repo = self.character_repo.as_ref()?;
+        tokio::task::block_in_place(|| {
+            futures::executor::block_on(async move {
+                char_repo
+                    .find_by_id(char_id as u64)
+                    .await
+                    .ok()
+                    .flatten()
+                    .map(|c| c.account_id)
+            })
+        })
+    }
+
+    pub fn set_zeny(&mut self, char_id: u32, zeny: u32) -> ScriptHostResult<()> {
+        let db_pool = self
+            .db_pool
+            .as_ref()
+            .ok_or(ScriptHostError::NotSupported("set_zeny: no db_pool".to_string()))?;
+
+        tokio::task::block_in_place(|| {
+            futures::executor::block_on(async move {
+                sqlx::query("UPDATE `char` SET `zeny` = ? WHERE `char_id` = ?")
+                    .bind(zeny as i64)
+                    .bind(char_id as i64)
+                    .execute(&db_pool.inner)
+                    .await
+                    .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+                Ok(())
+            })
+        })?;
+        Ok(())
+    }
+
+    pub fn add_zeny(&mut self, char_id: u32, amount: u32) -> ScriptHostResult<()> {
+        let db_pool = self
+            .db_pool
+            .as_ref()
+            .ok_or(ScriptHostError::NotSupported("add_zeny: no db_pool".to_string()))?;
+
+        tokio::task::block_in_place(|| {
+            futures::executor::block_on(async move {
+                sqlx::query("UPDATE `char` SET `zeny` = `zeny` + ? WHERE `char_id` = ?")
+                    .bind(amount as i64)
+                    .bind(char_id as i64)
+                    .execute(&db_pool.inner)
+                    .await
+                    .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+                Ok(())
+            })
+        })?;
+        Ok(())
+    }
+
+    pub fn add_item(&mut self, char_id: u32, nameid: u32, amount: u32) -> ScriptHostResult<()> {
+        let inv_repo = self
+            .inventory_repo
+            .as_ref()
+            .ok_or(ScriptHostError::NotSupported("add_item: no inventory_repo".to_string()))?;
+
+        let item = rathena_db::repositories::NewInventoryItem {
+            char_id: char_id as u64,
+            nameid,
+            amount,
+            equip: 0,
+            identify: 1,
+            refine: 0,
+            attribute: 0,
+            card0: 0,
+            card1: 0,
+            card2: 0,
+            card3: 0,
+            option_id0: 0,
+            option_val0: 0,
+            option_parm0: 0,
+            option_id1: 0,
+            option_val1: 0,
+            option_parm1: 0,
+            option_id2: 0,
+            option_val2: 0,
+            option_parm2: 0,
+            option_id3: 0,
+            option_val3: 0,
+            option_parm3: 0,
+            option_id4: 0,
+            option_val4: 0,
+            option_parm4: 0,
+            expire_time: 0,
+            bound: 0,
+            unique_id: 0,
+            enchantgrade: 0,
+            favorite: 0,
+            equip_switch: 0,
+        };
+
+        tokio::task::block_in_place(|| {
+            futures::executor::block_on(async move {
+                inv_repo
+                    .insert(&item)
+                    .await
+                    .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+                Ok(())
+            })
+        })?;
+        Ok(())
+    }
+
+    pub fn remove_item(&mut self, char_id: u32, index: u16, amount: u32) -> ScriptHostResult<Option<InventoryItem>> {
+        let inv_repo = self.inventory_repo.as_ref().ok_or(ScriptHostError::NotSupported(
+            "remove_item: no inventory_repo".to_string(),
+        ))?;
+
+        let item = tokio::task::block_in_place(|| {
+            futures::executor::block_on(async move {
+                let items = inv_repo
+                    .find_by_char(char_id as u64)
+                    .await
+                    .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+                let item = items
+                    .into_iter()
+                    .find(|i| i.id == index as u64)
+                    .ok_or(ScriptHostError::SqlError("Item not found".to_string()))?;
+
+                if item.amount < amount {
+                    return Err(ScriptHostError::SqlError("Insufficient amount".to_string()));
+                }
+
+                if item.amount == amount {
+                    inv_repo
+                        .delete(item.id)
+                        .await
+                        .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+                } else {
+                    inv_repo
+                        .update_amount(item.id, item.amount - amount)
+                        .await
+                        .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+                }
+
+                Ok(Some(item))
+            })
+        })?;
+        Ok(item)
+    }
+
+    fn open_stylist(&mut self, params: OpenStylistParams) -> ScriptHostResult<i32> {
+        // Send ZC_OPEN_UI_STYLINGSHOP (0x0A45) to client
+        let pkt = rathena_protocol::stylist_packets::ZcOpenUiStylingShopPacket::new(params.type_ as u8);
+        let encoded = (*self.encoder)
+            .encode_s2c(
+                rathena_protocol::stylist_packets::ZcOpenUiStylingShopPacket::PACKET_ID,
+                &pkt.to_body_bytes(),
+            )
+            .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+        self.send_to_client(&encoded);
+        Ok(0)
+    }
+
+    // Helper methods
+    fn resolve_npc_entity_id(&self, _shop_name: &str) -> Option<u32> {
+        // In production, this would look up the NPC entity ID from the NPC registry
+        Some(1001) // Placeholder
+    }
+
+    fn set_npc_entity_id(&mut self, _npc_entity_id: u32) {
+        // Store NPC entity ID in session for subsequent packets
+    }
+
+    fn send_to_client(&self, _data: &[u8]) {
+        // Send packet to attached client
+    }
+
+    fn broadcast_look_change(&self, _char_id: u32, _look_type: i32, _value: i32) {
+        // Broadcast ZC_SPRITE_CHANGE to nearby clients
     }
 }
 

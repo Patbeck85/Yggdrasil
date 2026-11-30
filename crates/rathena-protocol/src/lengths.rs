@@ -185,7 +185,7 @@ impl C2SPacketLengthRegistry {
             },
             PacketLengthEntry {
                 packet_id: 0x00C5,
-                kind: PacketLengthKind::Fixed(7),
+                kind: PacketLengthKind::Fixed(6),
                 recorded: true,
             },
             PacketLengthEntry {
@@ -2381,6 +2381,16 @@ impl C2SPacketLengthRegistry {
             PacketLengthEntry {
                 packet_id: 0x0A46,
                 kind: PacketLengthKind::Fixed(14),
+                recorded: true,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0A45,
+                kind: PacketLengthKind::Fixed(4),
+                recorded: true,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0A47,
+                kind: PacketLengthKind::Fixed(4),
                 recorded: true,
             },
             PacketLengthEntry {

@@ -14,7 +14,7 @@ pub use self::regs::{
 };
 pub use self::rodex::{Mail, MailRepository, NewMail, NewMailAttachment};
 pub use self::sc_data::{NewStatusChange, ScDataRepository, StatusChange};
-pub use self::storage::{NewGuildStorageItem, NewStorageItem, StorageItem, StorageRepository};
+pub use self::storage::{GuildStorageItem, NewGuildStorageItem, NewStorageItem, StorageItem, StorageRepository};
 pub use self::web::{CharConfig, GuildEmblem, MerchantConfig, UserConfig, WebRepository};
 
 mod account;

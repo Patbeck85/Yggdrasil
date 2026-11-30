@@ -1696,7 +1696,11 @@ fn cmd_isbegin_quest(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
     Ok(Value::Int(0))
 }
 
-fn cmd_openstorage(_vm: &mut Vm, _args: Vec<Value>) -> Result<Value, VmError> {
+fn cmd_openstorage(vm: &mut Vm, _args: Vec<Value>) -> Result<Value, VmError> {
+    if let Some(host) = vm.script_host_mut() {
+        host.open_storage()
+            .map_err(|e| VmError::ScriptHostError(e.to_string()))?;
+    }
     Ok(Value::Int(1))
 }
 

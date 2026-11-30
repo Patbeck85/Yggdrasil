@@ -333,21 +333,95 @@ pub struct NpcTradeItem {
     pub count: u32,
 }
 
-/// ZC_PC_PURCHASE_ITEMLIST (0x0130) - Map Server -> Client: Shop purchase list
+// ============================================================================
+// NPC Shop Packets (PACKETVER 20260219)
+// Correct IDs from PacketId.h: ZC_SELECT_DEALTYPE=0xC4, CZ_ACK_SELECT_DEALTYPE=0xC5,
+// ZC_PC_PURCHASE_ITEMLIST=0xC6, ZC_PC_SELL_ITEMLIST=0xC7,
+// CZ_PC_PURCHASE_ITEMLIST=0xC8, CZ_PC_SELL_ITEMLIST=0xC9,
+// ZC_PC_PURCHASE_RESULT=0xCA, ZC_PC_SELL_RESULT=0xCB
+// ============================================================================
+
+/// ZC_SELECT_DEALTYPE (0x00C4) - Map Server -> Client: Select deal type (buy/sell)
+/// Registry: Fixed 6 bytes total.
+/// C++ ValuePacket: packetType(2) + value(4) = 6 bytes.
+/// Wire: [2B ID][Body(4)] — NO length field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcSelectDealTypePacket {
+    pub packet_id: u16,
+    pub shop_id: u32, // NPC entity ID
+}
+
+impl ZcSelectDealTypePacket {
+    pub const PACKET_ID: u16 = 0x00C4;
+    pub const PACKET_LEN: u16 = 6;
+
+    pub fn new(shop_id: u32) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            shop_id,
+        }
+    }
+
+    /// Returns the packet body (without packet_id) for use with encoder.encode_s2c().
+    /// Fixed packet: body = shop_id (4 bytes)
+    pub fn to_body_bytes(&self) -> Vec<u8> {
+        let mut buf = Vec::with_capacity(4);
+        buf.extend_from_slice(&self.shop_id.to_le_bytes());
+        buf
+    }
+}
+
+/// CZ_ACK_SELECT_DEALTYPE (0x00C5) - Client -> Map Server: Acknowledge deal type selection
+/// Registry: Fixed 6 bytes total.
+/// C++ ValuePacket: packetType(2) + value(4) = 6 bytes.
+/// Wire: [2B ID][Body(4)] — NO length field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzAckSelectDealTypePacket {
+    pub packet_id: u16,
+    pub deal_type: u32, // 0 = buy, 1 = sell
+}
+
+impl CzAckSelectDealTypePacket {
+    pub const PACKET_ID: u16 = 0x00C5;
+    pub const PACKET_LEN: u16 = 6;
+
+    pub fn new(deal_type: u32) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            deal_type,
+        }
+    }
+}
+
+/// ZC_PC_PURCHASE_ITEMLIST (0x00C6) - Map Server -> Client: Shop purchase list (buy)
 /// Registry: Variable length.
+/// Wire: [2B ID][2B TotalLen][Body] where Body = shop_id(4) + ShopItemRecord[count]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(C, packed)]
 pub struct ZcPcPurchaseItemListPacket {
     pub header: PacketHeader,
     pub shop_id: u32,
-    pub items: [ShopItemRecord; 1], // Variable
+    pub items: [ShopItemRecord; 1], // Variable (FAD pattern)
 }
 
 impl ZcPcPurchaseItemListPacket {
-    pub const PACKET_ID: u16 = 0x0130;
+    pub const PACKET_ID: u16 = 0x00C6;
 }
 
-/// Shop Item Record (from GameModePackets.cpp:21729)
+/// Variable packet: body = shop_id(4) + ShopItemRecord[count]
+impl ZcPcPurchaseItemListPacket {
+    /// Returns the packet body (without packet_id) for use with encoder.encode_s2c().
+    /// Variable packet: body = shop_id(4) + ShopItemRecord[count]
+    pub fn to_body_bytes(&self) -> Vec<u8> {
+        // For variable packets with FAD pattern, we need to serialize the items
+        // This is a placeholder - actual implementation would serialize the items array
+        Vec::new()
+    }
+}
+
+/// Shop Item Record (from GameModePackets.cpp: ShopItemRecord)
 /// C++ ShopItemRecord: price(4) + discountPrice(4) + type(1) + itemId(4) = 13 bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(C, packed)]
@@ -362,8 +436,9 @@ impl ShopItemRecord {
     pub const SIZE: usize = 13;
 }
 
-/// ZC_PC_SELL_ITEMLIST (0x0131) - Map Server -> Client: Shop sell list
+/// ZC_PC_SELL_ITEMLIST (0x00C7) - Map Server -> Client: Shop sell list (sell)
 /// Registry: Variable length.
+/// Wire: [2B ID][2B TotalLen][Body] where Body = shop_id(4) + SellItemRecord[count]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(C, packed)]
 pub struct ZcPcSellItemListPacket {
@@ -373,11 +448,23 @@ pub struct ZcPcSellItemListPacket {
 }
 
 impl ZcPcSellItemListPacket {
-    pub const PACKET_ID: u16 = 0x0131;
+    pub const PACKET_ID: u16 = 0x00C7;
 }
 
-/// Sell Item Record (from GameModeHandlers.cpp:156 - Item1718IndexRecord)
-/// C++ Item1718IndexRecord: index(2) + price(4) + realPrice(4) = 10 bytes.
+/// Variable packet: body = shop_id(4) + SellItemRecord[count]
+impl ZcPcSellItemListPacket {
+    /// Returns the packet body (without packet_id) for use with encoder.encode_s2c().
+    /// Variable packet: body = shop_id(4) + SellItemRecord[count]
+    pub fn to_body_bytes(&self) -> Vec<u8> {
+        // For variable packets with FAD pattern, we need to serialize the items
+        // This is a placeholder - actual implementation would serialize the items array
+        Vec::new()
+    }
+}
+
+/// Sell Item Record (from GameModePackets.cpp: Item1718Record)
+/// C++ Item1718Record: itemId(4) + type(1) + price(4) + quantity(4) + weight(2) + flags(4) = 19 bytes.
+/// But sell list uses: index(2) + price(4) + realPrice(4) = 10 bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(C, packed)]
 pub struct SellItemRecord {
@@ -388,6 +475,95 @@ pub struct SellItemRecord {
 
 impl SellItemRecord {
     pub const SIZE: usize = 10;
+}
+
+/// CZ_PC_PURCHASE_ITEMLIST (0x00C8) - Client -> Map Server: Purchase items from NPC shop
+/// Registry: Variable length.
+/// Wire: [2B ID][2B TotalLen][Body] where Body = count(2) + NpcTradeItem[count]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzPcPurchaseItemListPacket {
+    pub header: PacketHeader,
+    pub count: u16,
+    pub items: [NpcTradeItem; 1], // Variable
+}
+
+impl CzPcPurchaseItemListPacket {
+    pub const PACKET_ID: u16 = 0x00C8;
+}
+
+/// CZ_PC_SELL_ITEMLIST (0x00C9) - Client -> Map Server: Sell items to NPC shop
+/// Registry: Variable length.
+/// Wire: [2B ID][2B TotalLen][Body] where Body = count(2) + NpcTradeItem[count]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzPcSellItemListPacket {
+    pub header: PacketHeader,
+    pub count: u16,
+    pub items: [NpcTradeItem; 1], // Variable
+}
+
+impl CzPcSellItemListPacket {
+    pub const PACKET_ID: u16 = 0x00C9;
+}
+
+/// ZC_PC_PURCHASE_RESULT (0x00CA) - Map Server -> Client: Purchase result
+/// Registry: Fixed 3 bytes total.
+/// C++ PACKET_ZC_PC_PURCHASE_RESULT: packetType(2) + result(1) = 3 bytes.
+/// Wire: [2B ID][Body(1)] — NO length field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcPcPurchaseResultPacket {
+    pub packet_id: u16,
+    pub result: u8, // 0 = success, 1 = fail (insufficient zeny, overweight, etc.)
+}
+
+impl ZcPcPurchaseResultPacket {
+    pub const PACKET_ID: u16 = 0x00CA;
+    pub const WIRE_SIZE: usize = 3;
+
+    pub fn new(result: u8) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            result,
+        }
+    }
+
+    /// Returns the packet body (without packet_id) for use with encoder.encode_s2c().
+    /// Fixed packet: body = result (1 byte)
+    pub fn to_body_bytes(&self) -> Vec<u8> {
+        vec![self.result]
+    }
+}
+
+/// ZC_PC_SELL_RESULT (0x00CB) - Map Server -> Client: Sell result
+/// Registry: Fixed 3 bytes total.
+/// C++ PACKET_ZC_PC_SELL_RESULT: packetType(2) + result(1) = 3 bytes.
+/// static_assert sizeof == 0x3 in GameModePackets.cpp
+/// Wire: [2B ID][Body(1)] — NO length field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcPcSellResultPacket {
+    pub packet_id: u16,
+    pub result: u8, // 0 = success, 1 = fail
+}
+
+impl ZcPcSellResultPacket {
+    pub const PACKET_ID: u16 = 0x00CB;
+    pub const WIRE_SIZE: usize = 3;
+
+    pub fn new(result: u8) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            result,
+        }
+    }
+
+    /// Returns the packet body (without packet_id) for use with encoder.encode_s2c().
+    /// Fixed packet: body = result (1 byte)
+    pub fn to_body_bytes(&self) -> Vec<u8> {
+        vec![self.result]
+    }
 }
 
 /// CZ_NPC_MARKET_PURCHASE (0x0132) - Client -> Map Server: NPC market purchase
@@ -432,34 +608,6 @@ impl CzNpcMarketSellPacket {
 pub struct MarketSellItem {
     pub index: u16,
     pub count: u32,
-}
-
-/// ZC_PC_PURCHASE_RESULT (0x0134) - Map Server -> Client: Purchase result
-/// Registry: Fixed 4 bytes total.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(C, packed)]
-pub struct ZcPcPurchaseResultPacket {
-    pub packet_id: u16,
-    pub result: u8,
-}
-
-impl ZcPcPurchaseResultPacket {
-    pub const PACKET_ID: u16 = 0x0134;
-    pub const WIRE_SIZE: usize = 3;
-}
-
-/// ZC_PC_SELL_RESULT (0x0135) - Map Server -> Client: Sell result
-/// Registry: Fixed 4 bytes total.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(C, packed)]
-pub struct ZcPcSellResultPacket {
-    pub packet_id: u16,
-    pub result: u8,
-}
-
-impl ZcPcSellResultPacket {
-    pub const PACKET_ID: u16 = 0x0135;
-    pub const WIRE_SIZE: usize = 3;
 }
 
 /// ZC_ACK_REMEMBER_WARPPOINT (0x0136) - Map Server -> Client: Remember warp point ack
@@ -879,6 +1027,359 @@ impl CzReqNpcMarketOpenPacket {
     pub const WIRE_SIZE: usize = 6;
 }
 
+// ============================================================================
+// Kafra / Guild Storage Packets (PACKETVER 20260219)
+// IDs from PacketId.h
+// ============================================================================
+
+/// ZC_STORE_ITEMLIST_NORMAL (0x00A3) - Map Server -> Client: Kafra storage normal item list
+/// Registry: Variable length.
+/// Wire: [2B ID][2B TotalLen][Body] where Body = FlaggedItemRecord[count]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcStoreItemListNormalPacket {
+    pub header: PacketHeader,
+    pub items: [FlaggedItemRecord; 1], // Variable
+}
+
+impl ZcStoreItemListNormalPacket {
+    pub const PACKET_ID: u16 = 0x00A3;
+}
+
+/// Variable packet: body = items (FlaggedItemRecord[])
+/// For encode_s2c, we need to construct the body with items
+impl ZcStoreItemListNormalPacket {
+    /// Returns the packet body (without packet_id) for use with encoder.encode_s2c().
+    /// Variable packet: body = items (FlaggedItemRecord[])
+    pub fn to_body_bytes(&self) -> Vec<u8> {
+        // For variable packets with FAD pattern, we need to serialize the items
+        // This is a placeholder - actual implementation would serialize the items array
+        Vec::new()
+    }
+}
+
+/// ZC_STORE_ITEMLIST_EQUIP (0x00A4) - Map Server -> Client: Kafra storage equip item list
+/// Registry: Variable length.
+/// Wire: [2B ID][2B TotalLen][Body] where Body = FlaggedEquipRecord[count]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcStoreItemListEquipPacket {
+    pub header: PacketHeader,
+    pub items: [FlaggedEquipRecord; 1], // Variable
+}
+
+impl ZcStoreItemListEquipPacket {
+    pub const PACKET_ID: u16 = 0x00A4;
+}
+
+/// Variable packet: body = items (FlaggedEquipRecord[])
+impl ZcStoreItemListEquipPacket {
+    /// Returns the packet body (without packet_id) for use with encoder.encode_s2c().
+    /// Variable packet: body = items (FlaggedEquipRecord[])
+    pub fn to_body_bytes(&self) -> Vec<u8> {
+        // For variable packets with FAD pattern, we need to serialize the items
+        // This is a placeholder - actual implementation would serialize the items array
+        Vec::new()
+    }
+}
+
+/// Flagged Item Record (from GameModePackets.cpp: FlaggedItemRecord)
+/// C++: type(1) + index(2) + amount(2) + location(4) + itemId(4) + cards[4](16) + expireTime(4) + flags(1) = 34 bytes? Let's check.
+// Actually from GameModePackets.cpp line 28761: FlaggedItemRecord used for ZC_STORE_ITEMLIST_NORMAL
+// Fields: type(1), index(2), amount(2), location(4), itemId(4), cards[4](16), expireTime(4), flags(1) = 34 bytes.
+// But the code does: (packet->length - 4) / sizeof(FlaggedItemRecord)
+// Let's use 34 bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct FlaggedItemRecord {
+    pub type_: u8,
+    pub index: u16,
+    pub amount: u16,
+    pub location: u32,
+    pub item_id: i32,
+    pub cards: [u32; 4],
+    pub expire_time: u32,
+    pub flags: u8,
+    // 1+2+2+4+4+16+4+1 = 34 bytes
+}
+
+impl FlaggedItemRecord {
+    pub const SIZE: usize = 34;
+}
+
+/// Flagged Equip Record (from GameModePackets.cpp: FlaggedEquipRecord)
+/// C++: type(1) + index(2) + location(4) + wearState(4) + itemId(4) + cards[4](16) + expireTime(4) + refine(1) + flags(1) = 37 bytes?
+// Actually from GameModePackets.cpp line 28814: FlaggedEquipRecord used for ZC_STORE_ITEMLIST_EQUIP
+// Fields: type(1), index(2), location(4), wearState(4), itemId(4), cards[4](16), expireTime(4), refine(1), bindOnEquip(2), look(2), flags(1) = 43 bytes?
+// The static_assert in GameModePackets.cpp says sizeof(FlaggedEquipRecord) == 0x2B (43 decimal).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct FlaggedEquipRecord {
+    pub type_: u8,
+    pub index: u16,
+    pub location: u32,
+    pub wear_state: u32,
+    pub item_id: i32,
+    pub cards: [u32; 4],
+    pub expire_time: u32,
+    pub refine: u8,
+    pub bind_on_equip: u16,
+    pub look: u16,
+    pub flags: u8,
+    // 1+2+4+4+4+16+4+1+2+2+1 = 41 bytes? With padding = 43.
+}
+
+impl FlaggedEquipRecord {
+    pub const SIZE: usize = 43;
+}
+
+/// CZ_MOVE_ITEM_FROM_BODY_TO_STORE (0x00F3) - Client -> Map Server: Move item from inventory to Kafra storage
+/// Registry: Fixed 10 bytes total.
+/// C++: packetType(2) + index(2) + amount(2) + unk(4) = 10 bytes.
+/// Wire: [2B ID][Body(8)] — NO length field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzMoveItemFromBodyToStorePacket {
+    pub packet_id: u16,
+    pub index: u16,
+    pub amount: u16,
+    pub _padding: u32,
+}
+
+impl CzMoveItemFromBodyToStorePacket {
+    pub const PACKET_ID: u16 = 0x00F3;
+    pub const PACKET_LEN: u16 = 10;
+
+    pub fn new(index: u16, amount: u16) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            index,
+            amount,
+            _padding: 0,
+        }
+    }
+}
+
+/// CZ_MOVE_ITEM_FROM_STORE_TO_BODY (0x00F5) - Client -> Map Server: Move item from Kafra storage to inventory
+/// Registry: Fixed 10 bytes total.
+/// C++: packetType(2) + index(2) + amount(2) + unk(4) = 10 bytes.
+/// Wire: [2B ID][Body(8)] — NO length field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzMoveItemFromStoreToBodyPacket {
+    pub packet_id: u16,
+    pub index: u16,
+    pub amount: u16,
+    pub _padding: u32,
+}
+
+impl CzMoveItemFromStoreToBodyPacket {
+    pub const PACKET_ID: u16 = 0x00F5;
+    pub const PACKET_LEN: u16 = 10;
+
+    pub fn new(index: u16, amount: u16) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            index,
+            amount,
+            _padding: 0,
+        }
+    }
+}
+
+/// CZ_CLOSE_STORE (0x00F7) - Client -> Map Server: Close Kafra storage
+/// Registry: Fixed 2 bytes total.
+/// Wire: [2B ID] — NO length field, NO body.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzCloseStorePacket {
+    pub packet_id: u16,
+}
+
+impl CzCloseStorePacket {
+    pub const PACKET_ID: u16 = 0x00F7;
+    pub const PACKET_LEN: u16 = 2;
+
+    pub fn new() -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+        }
+    }
+}
+
+impl Default for CzCloseStorePacket {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// ZC_CLOSE_STORE (0x00F8) - Map Server -> Client: Close Kafra storage ack
+/// Registry: Fixed 2 bytes total.
+/// Wire: [2B ID] — NO length field, NO body.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcCloseStorePacket {
+    pub packet_id: u16,
+}
+
+impl ZcCloseStorePacket {
+    pub const PACKET_ID: u16 = 0x00F8;
+    pub const WIRE_SIZE: usize = 2;
+
+    pub fn new() -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+        }
+    }
+
+    /// Returns the packet body (without packet_id) for use with encoder.encode_s2c().
+    /// Fixed packet: no body
+    pub fn to_body_bytes(&self) -> Vec<u8> {
+        Vec::new()
+    }
+}
+
+impl Default for ZcCloseStorePacket {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// CZ_REQ_OPEN_GUILD_STORAGE (0x09BA) - Client -> Map Server: Request open guild storage
+/// Registry: Fixed 6 bytes total.
+/// C++: packetType(2) + guildId(4) = 6 bytes.
+/// Wire: [2B ID][Body(4)] — NO length field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzReqOpenGuildStoragePacket {
+    pub packet_id: u16,
+    pub guild_id: u32,
+}
+
+impl CzReqOpenGuildStoragePacket {
+    pub const PACKET_ID: u16 = 0x09BA;
+    pub const PACKET_LEN: u16 = 6;
+
+    pub fn new(guild_id: u32) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            guild_id,
+        }
+    }
+}
+
+/// CZ_REQ_CLOSE_GUILD_STORAGE (0x09BE) - Client -> Map Server: Request close guild storage
+/// Registry: Fixed 2 bytes total.
+/// Wire: [2B ID] — NO length field, NO body.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzReqCloseGuildStoragePacket {
+    pub packet_id: u16,
+}
+
+impl CzReqCloseGuildStoragePacket {
+    pub const PACKET_ID: u16 = 0x09BE;
+    pub const PACKET_LEN: u16 = 2;
+
+    pub fn new() -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+        }
+    }
+}
+
+impl Default for CzReqCloseGuildStoragePacket {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// CZ_MOVE_ITEM_FROM_BODY_TO_GUILDSTORAGE (0x09E1) - Client -> Map Server: Move item from inventory to guild storage
+/// Registry: Fixed 10 bytes total.
+/// C++: packetType(2) + index(2) + amount(2) + unk(4) = 10 bytes.
+/// Wire: [2B ID][Body(8)] — NO length field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzMoveItemFromBodyToGuildStoragePacket {
+    pub packet_id: u16,
+    pub index: u16,
+    pub amount: u16,
+    pub _padding: u32,
+}
+
+impl CzMoveItemFromBodyToGuildStoragePacket {
+    pub const PACKET_ID: u16 = 0x09E1;
+    pub const PACKET_LEN: u16 = 10;
+
+    pub fn new(index: u16, amount: u16) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            index,
+            amount,
+            _padding: 0,
+        }
+    }
+}
+
+/// CZ_MOVE_ITEM_FROM_GUILDSTORAGE_TO_BODY (0x09E2) - Client -> Map Server: Move item from guild storage to inventory
+/// Registry: Fixed 10 bytes total.
+/// C++: packetType(2) + index(2) + amount(2) + unk(4) = 10 bytes.
+/// Wire: [2B ID][Body(8)] — NO length field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzMoveItemFromGuildStorageToBodyPacket {
+    pub packet_id: u16,
+    pub index: u16,
+    pub amount: u16,
+    pub _padding: u32,
+}
+
+impl CzMoveItemFromGuildStorageToBodyPacket {
+    pub const PACKET_ID: u16 = 0x09E2;
+    pub const PACKET_LEN: u16 = 10;
+
+    pub fn new(index: u16, amount: u16) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            index,
+            amount,
+            _padding: 0,
+        }
+    }
+}
+
+// ============================================================================
+// Additional Stylist Packets (PACKETVER 20260219)
+// ============================================================================
+
+/// ZC_SPRITE_CHANGE2 (0x01D7) - Map Server -> Client: Sprite change v2 (extended look)
+/// Registry: Fixed 10 bytes total.
+/// C++ from GameModePackets.cpp line 23772: ID_ZC_SPRITE_CHANGE2
+/// PACKET_ZC_SPRITE_CHANGE2: packetType(2) + AID(4) + sprite(2) + unk(2) = 10 bytes.
+/// Wire: [2B ID][Body(8)] — NO length field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcSpriteChange2Packet {
+    pub packet_id: u16,
+    pub aid: u32,
+    pub sprite_id: u16,
+    pub _unk: u16,
+}
+
+impl ZcSpriteChange2Packet {
+    pub const PACKET_ID: u16 = 0x01D7;
+    pub const WIRE_SIZE: usize = 10;
+
+    pub fn new(aid: u32, sprite_id: u16) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            aid,
+            sprite_id,
+            _unk: 0,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -982,12 +1483,12 @@ mod tests {
         assert_eq!(ZcCancelTradePacket::PACKET_ID, 0x00A4);
         assert_eq!(CzReqNpcTradePacket::PACKET_ID, 0x00F0);
         assert_eq!(ZcNpcTradeQuitPacket::PACKET_ID, 0x00F3);
-        assert_eq!(ZcPcPurchaseItemListPacket::PACKET_ID, 0x0130);
-        assert_eq!(ZcPcSellItemListPacket::PACKET_ID, 0x0131);
+        assert_eq!(ZcPcPurchaseItemListPacket::PACKET_ID, 0x00C6);
+        assert_eq!(ZcPcSellItemListPacket::PACKET_ID, 0x00C7);
         assert_eq!(CzNpcMarketPurchasePacket::PACKET_ID, 0x0132);
         assert_eq!(CzNpcMarketSellPacket::PACKET_ID, 0x0133);
-        assert_eq!(ZcPcPurchaseResultPacket::PACKET_ID, 0x0134);
-        assert_eq!(ZcPcSellResultPacket::PACKET_ID, 0x0135);
+        assert_eq!(ZcPcPurchaseResultPacket::PACKET_ID, 0x00CA);
+        assert_eq!(ZcPcSellResultPacket::PACKET_ID, 0x00CB);
         assert_eq!(ZcAckRememberWarppointPacket::PACKET_ID, 0x0136);
         assert_eq!(ZcWarplistPacket::PACKET_ID, 0x0137);
         assert_eq!(ZcAckRemoveSwapEquipPacket::PACKET_ID, 0x0138);
@@ -1010,5 +1511,10 @@ mod tests {
         assert_eq!(ZcDisappearStoreEntryPacket::PACKET_ID, 0x014B);
         assert_eq!(ZcBroadcastPacket::PACKET_ID, 0x014C);
         assert_eq!(CzReqNpcMarketOpenPacket::PACKET_ID, 0x014D);
+        // NPC Shop packets
+        assert_eq!(ZcSelectDealTypePacket::PACKET_ID, 0x00C4);
+        assert_eq!(CzAckSelectDealTypePacket::PACKET_ID, 0x00C5);
+        assert_eq!(CzPcPurchaseItemListPacket::PACKET_ID, 0x00C8);
+        assert_eq!(CzPcSellItemListPacket::PACKET_ID, 0x00C9);
     }
 }

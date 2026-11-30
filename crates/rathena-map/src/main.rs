@@ -7,14 +7,17 @@ use rathena_common::observability::{init_tracing, TracingConfig};
 use rathena_common::server_mode::{ServerConfig, ServerStatus};
 use rathena_db::yaml_loader::YamlDbConfig;
 use rathena_db::{
-    repositories::{CharacterRepository, InventoryRepository},
+    repositories::{CharacterRepository, InventoryRepository, StorageRepository},
     MobDb, PoolBuilder,
 };
 use rathena_map::battle_formula::BattleConfig;
 use rathena_map::npc_loader::NpcLoaderParams;
 use rathena_map::script_host_impl::MapScriptHostParams;
 use rathena_map::server::{start_map_server, MapConfigYaml, MapError, MapState, ShutdownCoordinator};
-use rathena_map::{MapConfig, MapScriptHost, MobAiController, NpcLoader, WarpEntry, WorldDirectory};
+use rathena_map::{
+    GuildController, InstanceManager, MapConfig, MapScriptHost, MobAiController, NpcLoader, PartyController,
+    PlayerManager, QuestController, RegsManager, WarpEntry, WorldDirectory,
+};
 use rathena_protocol::codec::PacketEncoder;
 use rathena_protocol::rate_limit::RateLimiter;
 use serde::{Deserialize, Serialize};
@@ -112,6 +115,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .and_then(|k| hex::decode(&k).ok())
         .unwrap_or_else(|| rand::random::<[u8; 32]>().to_vec());
 
+    // Create managers for MapState
+    let player_manager = Arc::new(PlayerManager::default());
+    let regs = Arc::new(RegsManager::default());
+    let guild_controller = Arc::new(GuildController::default());
+    let party_controller = Arc::new(PartyController::default());
+    let instance_manager = Arc::new(InstanceManager::default());
+    let quest_controller = Arc::new(QuestController::default());
+
     let map_id = rathena_common::MapId(yaml_config.map_id.unwrap_or(1));
     let map_name = yaml_config.map_name.unwrap_or_else(|| "prontera.gat".to_string());
     let char_inter_port = yaml_config.bind_port.unwrap_or(5121) + 1001; // 6122 for 5121 map port
@@ -120,6 +131,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         world: Arc::new(WorldDirectory::new()),
         character_repo,
         inventory_repo: Arc::new(InventoryRepository::new((*pool).clone())),
+        storage_repo: Arc::new(StorageRepository::new((*pool).clone())),
         db_pool: pool,
         hmac_key,
         map_name: map_name.clone(),
@@ -145,6 +157,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         kick_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
         rate_limiter: Arc::new(RateLimiter::default()),
         warp_entries: Arc::new(RwLock::new(HashMap::new())),
+        player_manager,
+        regs,
+        guild_controller,
+        party_controller,
+        instance_manager,
+        quest_controller,
     });
 
     // --- NPC Loader: lädt NPC-Scripts beim Boot und registriert sie im MapState ---
@@ -152,6 +170,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         world: Arc::clone(&state.world),
         character_repo: Some(Arc::clone(&state.character_repo)),
         inventory_repo: Some(Arc::clone(&state.inventory_repo)),
+        storage_repo: Some(Arc::clone(&state.storage_repo)),
         db_pool: Some(Arc::clone(&state.db_pool)),
         player_manager: None,
         regs: None,

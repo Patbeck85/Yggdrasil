@@ -74,9 +74,58 @@ impl ZcAckBuyStylingShopPacket {
             _padding: 0,
         }
     }
+
+    /// Returns the packet body (without packet_id) for use with encoder.encode_s2c().
+    pub fn to_body_bytes(&self) -> Vec<u8> {
+        let mut buf = Vec::with_capacity(2);
+        buf.extend_from_slice(&self.result.to_le_bytes());
+        buf.extend_from_slice(&self._padding.to_le_bytes());
+        buf
+    }
 }
 
 impl Default for ZcAckBuyStylingShopPacket {
+    fn default() -> Self {
+        Self::new(0)
+    }
+}
+
+/// ZC_OPEN_UI_STYLINGSHOP (0x0A45) - Map Server -> Client: Open Styling Shop UI
+/// Registry: Fixed 4 bytes total.
+/// Wire: [2B ID][2B TotalLen][Body] where Body = tab(1) + padding(1) = 2 bytes?
+/// Actually for Fixed packets: wire = [2B ID][Body]. Registry says Fixed 4 = 2 ID + 2 body.
+/// Body: tab(1) + padding(1) = 2 bytes. Total wire = 4 bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcOpenUiStylingShopPacket {
+    pub packet_id: u16,
+    pub tab: u8,
+    pub _padding: u8,
+}
+
+impl ZcOpenUiStylingShopPacket {
+    pub const PACKET_ID: u16 = 0x0A45;
+    pub const WIRE_SIZE: usize = 4; // 2 + 1 + 1 = 4
+
+    pub fn new(tab: u8) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            tab,
+            _padding: 0,
+        }
+    }
+
+    /// Returns the packet body (without packet_id) for use with encoder.encode_s2c().
+    /// For Fixed packets, body = all fields except packet_id.
+    pub fn to_body_bytes(&self) -> Vec<u8> {
+        let mut buf = Vec::with_capacity(2);
+        buf.extend_from_slice(&self.tab.to_le_bytes());
+        buf.extend_from_slice(&self._padding.to_le_bytes());
+        buf
+    }
+}
+
+impl Default for ZcOpenUiStylingShopPacket {
     fn default() -> Self {
         Self::new(0)
     }
@@ -294,6 +343,22 @@ pub struct ZcNotifySpriteChangePacket {
 impl ZcNotifySpriteChangePacket {
     pub const PACKET_ID: u16 = 0x013E; // Need to verify from PacketId.h
     pub const WIRE_SIZE: usize = 8; // 2 + 4 + 2 = 8
+
+    pub fn new(aid: u32, sprite_id: u16) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            aid,
+            sprite_id,
+        }
+    }
+
+    /// Returns the packet body (without packet_id) for use with encoder.encode_s2c().
+    pub fn to_body_bytes(&self) -> Vec<u8> {
+        let mut buf = Vec::with_capacity(6);
+        buf.extend_from_slice(&self.aid.to_le_bytes());
+        buf.extend_from_slice(&self.sprite_id.to_le_bytes());
+        buf
+    }
 }
 
 #[cfg(test)]

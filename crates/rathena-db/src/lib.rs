@@ -39,8 +39,8 @@ pub use pool::{PoolBuilder, PoolConfig, PoolStats, ResilientPool, RetryConfig};
 pub use repositories::{
     AccRegNum, AccRegStr, Account, AccountRepository, CharConfig, CharRegNum, CharRegStr, Character,
     CharacterRepository, GlobalAccRegNum, GlobalAccRegStr, Guild, GuildEmblem, GuildMember, GuildRepository,
-    GuildSkill, Hotkey, HotkeyRepository, InventoryItem, InventoryRepository, Mail, MailRepository, MapReg,
-    MerchantConfig, NewAccRegNum, NewAccRegStr, NewAccount, NewCharRegNum, NewCharRegStr, NewCharacter,
+    GuildSkill, GuildStorageItem, Hotkey, HotkeyRepository, InventoryItem, InventoryRepository, Mail, MailRepository,
+    MapReg, MerchantConfig, NewAccRegNum, NewAccRegStr, NewAccount, NewCharRegNum, NewCharRegStr, NewCharacter,
     NewGlobalAccRegNum, NewGlobalAccRegStr, NewGuild, NewGuildStorageItem, NewHotkey, NewInventoryItem, NewMail,
     NewMailAttachment, NewMapReg, NewParty, NewStatusChange, NewStorageItem, Party, PartyRepository, RegsRepository,
     ScDataRepository, StatusChange, StorageItem, StorageRepository, UserConfig, WebRepository,
