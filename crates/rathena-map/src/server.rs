@@ -27,6 +27,7 @@ use rathena_protocol::item_trade_packets::ZcItemFallEntryPacket;
 use rathena_protocol::map_packets::{
     ZcAcceptEnterPacket, ZcAidPacket, ZcNotifyMovePacket, ZcNotifyVanishPacket, ZcNpcAckMapMovePacket,
 };
+use rathena_protocol::rate_limit::RateLimiter;
 use rathena_script::{
     script_coroutine::{CoroutineState, ScriptCoroutine},
     script_host::ScriptHost,
@@ -115,6 +116,8 @@ pub struct MapState {
     pub broadcast_tx: Arc<tokio::sync::broadcast::Sender<String>>,
     /// Kick-Kanal für Admin-Charakter-Kicks (ADMIN-4).
     pub kick_tx: Arc<tokio::sync::broadcast::Sender<u32>>,
+    /// Per-IP Rate Limiter (Token-Bucket) fuer Accept- und Packet-Loop.
+    pub rate_limiter: Arc<RateLimiter>,
 }
 
 /// Client session tracked during an active map connection.
@@ -124,6 +127,8 @@ pub struct ClientSession {
     pub char_id: CharId,
     pub account_id: u32,
     pub map_id: MapId,
+    /// Aktueller Charakter-Snapshot (Vollsave bei Logout / Auto-Save).
+    pub character: Character,
     /// Active NPC dialog coroutine (if the player is in an NPC conversation).
     pub script_coroutine: Option<ScriptCoroutine<MapScriptHost>>,
     /// NPC entity ID the player is currently talking to.
@@ -231,6 +236,26 @@ pub async fn start_map_server(
         map_actor_tick_loop(state_tick, shutdown_tick).await;
     });
 
+    // Auto-Save Loop: alle 60s vollstaendigen Charakter-Save aller aktiven Sessions.
+    let state_save = Arc::clone(&state);
+    let shutdown_save = shutdown.clone();
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(60));
+        loop {
+            tokio::select! {
+                _ = interval.tick() => {
+                    if let Err(e) = auto_save_all(state_save.clone()).await {
+                        error!("Auto-Save Fehler: {}", e);
+                    }
+                }
+                _ = shutdown_save.cancelled() => {
+                    info!("Auto-Save Loop shutting down");
+                    break;
+                }
+            }
+        }
+    });
+
     Ok(local_addr)
 }
 
@@ -240,7 +265,13 @@ async fn accept_loop(listener: TcpListener, state: Arc<MapState>, shutdown: Canc
         tokio::select! {
             result = listener.accept() => {
                 match result {
-                    Ok((stream, addr)) => {
+                    Ok((mut stream, addr)) => {
+                        let ip = addr.ip();
+                        if !state.rate_limiter.connect(ip) {
+                            warn!("Map-Verbindungslimit ueberschritten fuer {ip}, Verbindung abgelehnt");
+                            let _ = stream.shutdown().await;
+                            continue;
+                        }
                         let s = Arc::clone(&state);
                         tokio::spawn(async move {
                             if let Err(e) = client_handler(s, stream).await {
@@ -294,6 +325,10 @@ async fn client_handler(state: Arc<MapState>, stream: TcpStream) -> Result<(), M
                             loop {
                                 match decoder.decode_next_c2s() {
                                     Ok(Some(frame)) => {
+                                        if !state.rate_limiter.check_packet(peer_addr.ip()) {
+                                            warn!("Map Rate-Limit ueberschritten fuer {peer_addr}, Verbindung wird geschlossen");
+                                            break;
+                                        }
                                         let response = handle_packet(
                                             Arc::clone(&state),
                                             &mut session,
@@ -361,11 +396,19 @@ async fn client_handler(state: Arc<MapState>, stream: TcpStream) -> Result<(), M
         }
     }
 
-    // On disconnect: save position + remove actor from slotmap/world.
+    // On disconnect: Vollsave aller geaenderten Charakterdaten + Actor aus Slotmap/World entfernen.
+    // Sessions-Lock nur zum Kopieren halten und vor dem DB-await droppen.
     if let Some(s) = session {
-        let _ = save_char_position(Arc::clone(&state), s.char_id, s.map_id).await;
-        let _ = remove_actor(Arc::clone(&state), s.entity_id, s.map_id).await;
-        state.sessions.write().await.remove(&s.entity_id);
+        let ClientSession {
+            char_id,
+            entity_id,
+            map_id,
+            character,
+            ..
+        } = s;
+        let _ = save_character_full(Arc::clone(&state), char_id, &character).await;
+        let _ = remove_actor(Arc::clone(&state), entity_id, map_id).await;
+        state.sessions.write().await.remove(&entity_id);
     }
 
     Ok(())
@@ -510,6 +553,7 @@ async fn handle_cz_enter2(
         char_id,
         account_id,
         map_id,
+        character: character.clone(),
         script_coroutine: None,
         npc_entity_id: None,
     };
@@ -565,7 +609,7 @@ async fn handle_cz_request_move(
     }
 
     let sess = session
-        .as_ref()
+        .as_mut()
         .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
 
     // CZ_REQUEST_MOVE destination encoding: dest_x (2B LE), dest_y (2B LE) in first 4 bytes.
@@ -600,6 +644,11 @@ async fn handle_cz_request_move(
         actor.set_position(new_pos);
         map.add_actor(actor).await;
     }
+
+    // Charakter-Snapshot fuer Vollsave mit aktueller Position halten
+    sess.character.last_map = state.map_name.clone();
+    sess.character.last_x = dest_x;
+    sess.character.last_y = dest_y;
 
     // Build ZC_NOTIFY_MOVE (0x0086, Fixed 16): body = aid(4) + move_start_time(4) + move_data(6) = 14 bytes.
     let mut move_body = BytesMut::new();
@@ -1599,17 +1648,37 @@ fn do_warp_player(
     Ok((target_map_id, packet))
 }
 
-/// Persists character position to MariaDB on disconnect.
-async fn save_char_position(state: Arc<MapState>, char_id: CharId, _map_id: MapId) -> Result<(), MapError> {
+/// Vollsave des Charakters (alle geaenderten Daten) bei Logout / Auto-Save echt in MariaDB `char`.
+/// Der Caller uebergibt den bereits kopierten Charakter; der Sessions-Lock wird nicht ueber den .await gehalten.
+pub async fn save_character_full(state: Arc<MapState>, char_id: CharId, character: &Character) -> Result<(), MapError> {
     state
         .character_repo
-        .update_position(char_id.0 as u64, &state.map_name, 0, 0, 0)
+        .update_full(char_id.0 as u64, character)
         .await
         .map_err(|e| MapError::Db(e.to_string()))?;
     Ok(())
 }
 
-/// Removes an actor from slotmap/world on disconnect.
+/// Speichert alle aktiven Charakter-Sessions vollstaendig in MariaDB (periodischer Auto-Save alle 60s).
+/// Sessions-Lock nur zum Kopieren der Session-Daten halten, dann droppen, bevor auf den DB-await gewartet wird.
+pub async fn auto_save_all(state: Arc<MapState>) -> Result<(), MapError> {
+    let session_ids: Vec<EntityId> = {
+        let sessions = state.sessions.read().await;
+        sessions.keys().copied().collect()
+    };
+    for entity_id in session_ids {
+        let session = {
+            let sessions = state.sessions.read().await;
+            sessions.get(&entity_id).cloned()
+        }; // Lock wird hier verworfen, bevor auf .await wird
+        if let Some(s) = session {
+            let _ = save_character_full(Arc::clone(&state), s.char_id, &s.character).await;
+        }
+    }
+    Ok(())
+}
+
+/// Entfernt einen Actor aus Slotmap/World (ohne DB-Save).
 async fn remove_actor(state: Arc<MapState>, entity_id: EntityId, map_id: MapId) -> Result<(), MapError> {
     let map = state
         .world

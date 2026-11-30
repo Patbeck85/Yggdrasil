@@ -11,6 +11,7 @@ use rathena_db::PoolBuilder;
 use rathena_map::server::{start_map_server, MapState, ShutdownCoordinator};
 use rathena_map::{MapConfig, WorldDirectory};
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
+use rathena_protocol::rate_limit::RateLimiter;
 use sha2::Sha256;
 use sqlx::Row;
 use std::collections::HashMap;
@@ -316,6 +317,7 @@ async fn test_map_tcp_mariadb_integration() {
         })),
         broadcast_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
         kick_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
+        rate_limiter: Arc::new(RateLimiter::default()),
     });
 
     // Register map.

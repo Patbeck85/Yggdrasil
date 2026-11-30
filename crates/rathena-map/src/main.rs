@@ -16,6 +16,7 @@ use rathena_map::script_host_impl::MapScriptHostParams;
 use rathena_map::server::{start_map_server, MapConfigYaml, MapError, MapState, ShutdownCoordinator};
 use rathena_map::{MapConfig, MapScriptHost, MobAiController, NpcLoader, WorldDirectory};
 use rathena_protocol::codec::PacketEncoder;
+use rathena_protocol::rate_limit::RateLimiter;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
@@ -142,6 +143,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         })),
         broadcast_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
         kick_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
+        rate_limiter: Arc::new(RateLimiter::default()),
     });
 
     // --- NPC Loader: lädt NPC-Scripts beim Boot und registriert sie im MapState ---

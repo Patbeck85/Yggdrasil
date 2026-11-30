@@ -11,6 +11,7 @@ use rathena_login::server::{build_login_state, start_login_listeners, LoginConfi
 use rathena_map::server::{start_map_server, MapState, ShutdownCoordinator};
 use rathena_map::{MapConfig, WorldDirectory};
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
+use rathena_protocol::rate_limit::RateLimiter;
 use rathena_web::{start_web_server, CancellationToken, WebServerConfig, WebState};
 use sha2::Sha256;
 use sqlx::Row;
@@ -416,6 +417,7 @@ async fn test_full_stack_login_char_map_web_e2e() {
         sessions: Arc::new(RwLock::new(HashMap::new())),
         character_cache: Arc::new(RwLock::new(HashMap::new())),
         npc_scripts: Arc::new(RwLock::new(HashMap::new())),
+        rate_limiter: Arc::new(RateLimiter::default()),
         skill_registry,
         mob_ai,
         mob_db,

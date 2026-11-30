@@ -3,8 +3,7 @@ vendor/
 
 # Build-Artifacts
 target/
-*.lock
-Cargo.lock
+# Cargo.lock wird versionssicher mitverfolgt (reproduzierbare Builds)
 
 # IDE
 .vscode/
@@ -22,3 +21,6 @@ Thumbs.db
 logs/
 .workspace_temp/
 backups/
+
+# Release-Assembly (nicht commiten)
+dist/

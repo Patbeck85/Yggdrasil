@@ -19,6 +19,7 @@ use rathena_common::server_mode::MaintenanceConfig;
 use rathena_db::{PoolConfig, ResilientPool};
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder};
 use rathena_protocol::login_char_packets::{AcAcceptLoginPacket, AcRefuseLoginPacket, CaLoginPacket};
+use rathena_protocol::rate_limit::RateLimiter;
 use serde::Deserialize;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
@@ -160,6 +161,8 @@ pub struct LoginState {
     pub hmac_key: Vec<u8>,
     pub hmac_required: bool,
     pub maintenance: Arc<std::sync::RwLock<MaintenanceConfig>>,
+    /// Per-IP Rate Limiter (Token-Bucket) für Accept- und Packet-Loops.
+    pub rate_limiter: Arc<RateLimiter>,
 }
 
 /// Baut den LoginState aus einer YAML-Konfiguration (Pool, Repos, Handler, HMAC-Key).
@@ -231,6 +234,7 @@ pub async fn build_login_state(
         MaintenanceConfig::default()
     });
     let maintenance = Arc::new(std::sync::RwLock::new(maintenance_config));
+    let rate_limiter = Arc::new(RateLimiter::default());
 
     Ok(Arc::new(LoginState {
         config: login_config,
@@ -244,6 +248,7 @@ pub async fn build_login_state(
         hmac_key,
         hmac_required,
         maintenance,
+        rate_limiter,
     }))
 }
 
@@ -294,7 +299,13 @@ async fn client_accept_loop(listener: TcpListener, state: Arc<LoginState>, shutd
         tokio::select! {
             result = listener.accept() => {
                 match result {
-                    Ok((stream, addr)) => {
+                    Ok((mut stream, addr)) => {
+                        let ip = addr.ip();
+                        if !state.rate_limiter.connect(ip) {
+                            warn!("Login-Verbindungslimit ueberschritten fuer {ip}, Verbindung abgelehnt");
+                            let _ = stream.shutdown().await;
+                            continue;
+                        }
                         let s = Arc::clone(&state);
                         tokio::spawn(async move {
                             if let Err(e) = handle_client_connection(s, stream).await {
@@ -577,6 +588,12 @@ async fn handle_client_connection(
                     loop {
                         match decoder.decode_next_c2s() {
                             Ok(Some(frame)) => {
+                                if !state.rate_limiter.check_packet(peer_addr.ip()) {
+                                    warn!(
+                                        "Login Rate-Limit ueberschritten fuer {peer_addr}, Verbindung wird geschlossen"
+                                    );
+                                    break;
+                                }
                                 let response = match frame.packet_id {
                                     CaLoginPacket::PACKET_ID => {
                                         handle_client_login(Arc::clone(&state), peer_addr, &frame.body).await

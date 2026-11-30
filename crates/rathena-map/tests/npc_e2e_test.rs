@@ -15,6 +15,7 @@ use rathena_db::{CharacterRepository, InventoryRepository, PoolBuilder, Resilien
 use rathena_map::server::{start_map_server, MapState, ShutdownCoordinator};
 use rathena_map::WorldDirectory;
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
+use rathena_protocol::rate_limit::RateLimiter;
 use rathena_script::{Lexer, Parser, Script, TopLevel};
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -74,6 +75,7 @@ async fn start_test_server(db_pool: Arc<ResilientPool>) -> (SocketAddr, Arc<MapS
         skill_registry,
         mob_ai,
         mob_db,
+        rate_limiter: Arc::new(RateLimiter::default()),
         battle_config: rathena_map::battle_formula::BattleConfig::default(),
         battle_conf_rates: Arc::new(RwLock::new(rathena_common::battle_conf::BattleRates::default())),
         server_status: Arc::new(tokio::sync::RwLock::new(rathena_common::server_mode::ServerStatus {

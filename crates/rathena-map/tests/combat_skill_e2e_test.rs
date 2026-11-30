@@ -19,6 +19,7 @@ use rathena_db::{
 use rathena_map::server::{start_map_server, MapState, ShutdownCoordinator};
 use rathena_map::{MobAiController, WorldDirectory};
 use rathena_protocol::gameplay_packets::CzUseSkillPacket;
+use rathena_protocol::rate_limit::RateLimiter;
 use sqlx::query;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -299,6 +300,7 @@ async fn combat_skill_e2e() {
         skill_registry: skill_registry.clone(),
         mob_ai,
         mob_db,
+        rate_limiter: Arc::new(RateLimiter::default()),
         battle_config: rathena_map::battle_formula::BattleConfig::default(),
         battle_conf_rates: Arc::new(tokio::sync::RwLock::new(
             rathena_common::battle_conf::BattleRates::default(),

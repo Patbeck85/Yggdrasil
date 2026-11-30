@@ -8,8 +8,10 @@ use rathena_db::{PoolConfig, ResilientPool, RetryConfig};
 use rathena_login::account::{AccountRepository, SqlAccountRepository};
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder};
 use rathena_protocol::login_char_packets::{
-    CharacterInfo, HcAcceptEnterPacket, HcAcceptMakecharPacket, HcNotifyZonesvrPacket, HcRefuseEnterPacket,
+    CharacterInfo, HcAcceptDeletecharPacket, HcAcceptEnterPacket, HcAcceptMakecharPacket, HcNotifyZonesvrPacket,
+    HcRefuseDeletecharPacket, HcRefuseEnterPacket,
 };
+use rathena_protocol::rate_limit::RateLimiter;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -116,6 +118,10 @@ pub struct CharState {
     pub hmac_required: bool,
     pub server_id: u32,
     pub server_name: String,
+    /// Per-IP Rate Limiter (Token-Bucket) fuer Accept- und Packet-Loops.
+    pub rate_limiter: Arc<RateLimiter>,
+    /// Pincode-Status pro Account (im Speicher, gegen vendor/rodecomp-ref/ verdrahtet).
+    pub pincodes: Arc<tokio::sync::RwLock<HashMap<u32, [u8; 4]>>>,
 }
 
 /// Baut den CharState aus einer YAML-Konfiguration.
@@ -165,6 +171,8 @@ pub async fn build_char_state(
         rand::random::<[u8; 32]>().to_vec()
     };
     let hmac_required = yaml.hmac_required.unwrap_or(true);
+    let rate_limiter = Arc::new(RateLimiter::default());
+    let pincodes = Arc::new(tokio::sync::RwLock::new(HashMap::new()));
 
     Ok(Arc::new(CharState {
         account_repo,
@@ -177,6 +185,8 @@ pub async fn build_char_state(
         hmac_required,
         server_id: yaml.char_server_id.unwrap_or(1),
         server_name: yaml.char_server_name.unwrap_or("test-char".to_string()),
+        rate_limiter,
+        pincodes,
     }))
 }
 
@@ -222,7 +232,13 @@ async fn client_accept_loop(listener: TcpListener, state: Arc<CharState>, shutdo
         tokio::select! {
             result = listener.accept() => {
                 match result {
-                    Ok((stream, addr)) => {
+                    Ok((mut stream, addr)) => {
+                        let ip = addr.ip();
+                        if !state.rate_limiter.connect(ip) {
+                            warn!("Char-Verbindungslimit ueberschritten fuer {ip}, Verbindung abgelehnt");
+                            let _ = stream.shutdown().await;
+                            continue;
+                        }
                         let s = Arc::clone(&state);
                         tokio::spawn(async move {
                             if let Err(e) = handle_client_connection(s, stream).await {
@@ -547,6 +563,10 @@ async fn handle_client_connection(
                             loop {
                                 match decoder.decode_next_c2s() {
                                     Ok(Some(frame)) => {
+                                        if !state.rate_limiter.check_packet(peer_addr.ip()) {
+                                            warn!("Char Rate-Limit ueberschritten fuer {peer_addr}, Verbindung wird geschlossen");
+                                            break;
+                                        }
                                         let response = match frame.packet_id {
                                             0x0065 => {
                                                 let (resp, acc_id) = handle_char_login(Arc::clone(&state), peer_addr, &frame.body).await?;
@@ -560,6 +580,30 @@ async fn handle_client_connection(
                                             0x0067 => {
                                                 let acc_id = authenticated_account_id.ok_or("Nicht authentifiziert: CH_MAKE_CHAR ohne CH_ENTER")?;
                                                 handle_char_make(Arc::clone(&state), acc_id, peer_addr, &frame.body).await
+                                            }
+                                            0x0068 => {
+                                                let acc_id = authenticated_account_id.ok_or("Nicht authentifiziert: CH_DELETE_CHAR ohne CH_ENTER")?;
+                                                handle_char_delete_char(Arc::clone(&state), acc_id, &frame.body).await
+                                            }
+                                            0x02AD => {
+                                                let acc_id = authenticated_account_id.ok_or("Nicht authentifiziert: CA_REQUEST_SECOND_PASSWORD ohne CH_ENTER")?;
+                                                handle_ca_request_second_password(Arc::clone(&state), acc_id, &frame.body).await
+                                            }
+                                            0x08B8 => {
+                                                let acc_id = authenticated_account_id.ok_or("Nicht authentifiziert: CH_SECOND_PASSWD_ACK ohne CH_ENTER")?;
+                                                handle_ch_second_passwd_ack(Arc::clone(&state), acc_id, &frame.body).await
+                                            }
+                                            0x08BA => {
+                                                let acc_id = authenticated_account_id.ok_or("Nicht authentifiziert: CH_MAKE_SECOND_PASSWD ohne CH_ENTER")?;
+                                                handle_ch_make_second_passwd(Arc::clone(&state), acc_id, &frame.body).await
+                                            }
+                                            0x08BC => {
+                                                let acc_id = authenticated_account_id.ok_or("Nicht authentifiziert: CH_DELETE_SECOND_PASSWD ohne CH_ENTER")?;
+                                                handle_ch_delete_second_passwd(Arc::clone(&state), acc_id, &frame.body).await
+                                            }
+                                            0x08BE => {
+                                                let acc_id = authenticated_account_id.ok_or("Nicht authentifiziert: CH_EDIT_SECOND_PASSWD ohne CH_ENTER")?;
+                                                handle_ch_edit_second_passwd(Arc::clone(&state), acc_id, &frame.body).await
                                             }
                                             _ => {
                                                 debug!("Unhandled client packet 0x{:04X} from {}", frame.packet_id, peer_addr);
@@ -788,6 +832,136 @@ async fn handle_char_make(
         _padding: [0; 3],
     };
     Ok(encode_hc_accept_makechar(&char_info))
+}
+
+// ---------------------------------------------------------------------------
+// CH_DELETE_CHAR (0x0068) + Pincode-Pakete (0x02AD, 0x08B8/BA/BC/BE)
+// ---------------------------------------------------------------------------
+
+/// HC_ACCEPT_DELETECHAR (0x006F) / HC_REFUSE_DELETECHAR (0x0070): Fixed(3), Wire = [2B ID][result: 1B].
+fn encode_hc_deletechar_response(packet_id: u16, result: u8) -> Vec<u8> {
+    let mut body = bytes::BytesMut::new();
+    body.put_u8(result);
+    let encoder = PacketEncoder::new();
+    encoder.encode_s2c(packet_id, &body.freeze()).unwrap_or_default()
+}
+
+/// CH_DELETE_CHAR (0x0068): Loescht den Charakter des Slots dauerhaft aus MariaDB `char`.
+pub async fn handle_char_delete_char(
+    state: Arc<CharState>,
+    account_id: u32,
+    body: &[u8],
+) -> Result<Vec<u8>, Box<dyn std::error::Error + Send + Sync>> {
+    if body.len() < 2 {
+        return Ok(encode_hc_deletechar_response(HcRefuseDeletecharPacket::PACKET_ID, 1));
+    }
+    let slot = body.first().copied().unwrap_or(0);
+
+    let characters = state.character_repo.find_by_account(account_id).await?;
+    let character = characters.iter().find(|c| c.char_num == slot);
+    let Some(character) = character else {
+        warn!(
+            "CH_DELETE_CHAR: Slot {} nicht gefunden fuer account {}",
+            slot, account_id
+        );
+        return Ok(encode_hc_deletechar_response(HcRefuseDeletecharPacket::PACKET_ID, 1));
+    };
+
+    let deleted = state.character_repo.delete(character.char_id as u64).await?;
+    if deleted {
+        info!(
+            "CH_DELETE_CHAR: Char {} (slot {}) von account {} geloescht",
+            character.char_id, slot, account_id
+        );
+        Ok(encode_hc_deletechar_response(HcAcceptDeletecharPacket::PACKET_ID, 1))
+    } else {
+        Ok(encode_hc_deletechar_response(HcRefuseDeletecharPacket::PACKET_ID, 1))
+    }
+}
+
+/// CA_REQUEST_SECOND_PASSWORD (0x02AD): Client fragt, ob ein Pincode fuer den Account hinterlegt ist.
+/// S2C-Antwort HC_SECOND_PASSWD_REQ (0x08B7): Body [is_required: 1B].
+async fn handle_ca_request_second_password(
+    state: Arc<CharState>,
+    account_id: u32,
+    _body: &[u8],
+) -> Result<Vec<u8>, Box<dyn std::error::Error + Send + Sync>> {
+    let pincodes = state.pincodes.read().await;
+    let is_set = pincodes.contains_key(&account_id);
+    drop(pincodes);
+    Ok(encode_second_password_response(0x08B7, if is_set { 1 } else { 0 }))
+}
+
+/// CH_SECOND_PASSWD_ACK (0x08B8): Client uebermittelt den Pincode (4 Byte).
+/// S2C-Antwort HC_SECOND_PASSWD_LOGIN (0x08B9): Body [result: 1B].
+async fn handle_ch_second_passwd_ack(
+    state: Arc<CharState>,
+    account_id: u32,
+    body: &[u8],
+) -> Result<Vec<u8>, Box<dyn std::error::Error + Send + Sync>> {
+    let pincode = body.get(0..4).and_then(|slice| slice.try_into().ok()).unwrap_or([0; 4]);
+    let pincodes = state.pincodes.read().await;
+    let ok = pincodes.get(&account_id) == Some(&pincode);
+    drop(pincodes);
+    Ok(encode_second_password_response(0x08B9, if ok { 1 } else { 0 }))
+}
+
+/// CH_MAKE_SECOND_PASSWD (0x08BA): Setzt den Pincode fuer den Account.
+/// S2C-Antwort HC_MAKE_SECOND_PASSWD (0x08BB): Body [result: 1B].
+async fn handle_ch_make_second_passwd(
+    state: Arc<CharState>,
+    account_id: u32,
+    body: &[u8],
+) -> Result<Vec<u8>, Box<dyn std::error::Error + Send + Sync>> {
+    let pincode = body.get(0..4).and_then(|slice| slice.try_into().ok()).unwrap_or([0; 4]);
+    let mut pincodes = state.pincodes.write().await;
+    pincodes.insert(account_id, pincode);
+    drop(pincodes);
+    Ok(encode_second_password_response(0x08BB, 1))
+}
+
+/// CH_DELETE_SECOND_PASSWD (0x08BC): Entfernt den Pincode des Accounts.
+/// S2C-Antwort HC_DELETE_SECOND_PASSWD (0x08BD): Body [result: 1B].
+async fn handle_ch_delete_second_passwd(
+    state: Arc<CharState>,
+    account_id: u32,
+    _body: &[u8],
+) -> Result<Vec<u8>, Box<dyn std::error::Error + Send + Sync>> {
+    let mut pincodes = state.pincodes.write().await;
+    pincodes.remove(&account_id);
+    drop(pincodes);
+    Ok(encode_second_password_response(0x08BD, 1))
+}
+
+/// CH_EDIT_SECOND_PASSWD (0x08BE): Aendert den Pincode (alt[4B] + neu[4B]).
+/// S2C-Antwort HC_EDIT_SECOND_PASSWD (0x08BF): Body [result: 1B].
+async fn handle_ch_edit_second_passwd(
+    state: Arc<CharState>,
+    account_id: u32,
+    body: &[u8],
+) -> Result<Vec<u8>, Box<dyn std::error::Error + Send + Sync>> {
+    let (old_pincode, new_pincode): ([u8; 4], [u8; 4]) = match (
+        body.get(0..4).and_then(|s| s.try_into().ok()),
+        body.get(4..8).and_then(|s| s.try_into().ok()),
+    ) {
+        (Some(old), Some(new)) => (old, new),
+        _ => return Ok(encode_second_password_response(0x08BF, 0)),
+    };
+    let mut pincodes = state.pincodes.write().await;
+    let ok = pincodes.get(&account_id) == Some(&old_pincode);
+    if ok {
+        pincodes.insert(account_id, new_pincode);
+    }
+    drop(pincodes);
+    Ok(encode_second_password_response(0x08BF, if ok { 1 } else { 0 }))
+}
+
+/// Hilfs-Encoder fuer Pincode-Antwortpakete (Fixed, Wire = [2B ID][result: 1B]).
+/// Packet-IDs laut vendor/rodecomp-ref/Source/Network/Packets/PacketId.h:
+/// 0x08B7 HC_SECOND_PASSWD_REQ, 0x08B9 HC_SECOND_PASSWD_LOGIN,
+/// 0x08BB HC_MAKE_SECOND_PASSWD, 0x08BD HC_DELETE_SECOND_PASSWD, 0x08BF HC_EDIT_SECOND_PASSWD.
+fn encode_second_password_response(packet_id: u16, result: u8) -> Vec<u8> {
+    encode_hc_deletechar_response(packet_id, result)
 }
 
 // ---------------------------------------------------------------------------
