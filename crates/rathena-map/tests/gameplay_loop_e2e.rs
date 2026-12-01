@@ -213,6 +213,10 @@ async fn build_map_state(pool: Arc<ResilientPool>) -> Arc<MapState> {
         party_controller: Arc::new(PartyController::default()),
         instance_manager: Arc::new(InstanceManager::default()),
         quest_controller: Arc::new(QuestController::default()),
+        marketplace_controller: Arc::new(tokio::sync::Mutex::new(
+            rathena_map::marketplace::MarketplaceController::new(),
+        )),
+        mail_repo: Arc::new(rathena_db::repositories::MailRepository::new((*pool).clone())),
     });
 
     // Register warp trigger: prontera (156,191) -> payon (100,100)

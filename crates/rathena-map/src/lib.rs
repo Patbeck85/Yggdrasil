@@ -128,3 +128,13 @@ pub use spatial_grid::{SpatialGrid, DEFAULT_CELL_SIZE};
 pub use status_change_engine::{BonusEffect, ScCategory, StatusChangeEngine};
 pub use world_directory::{MapConfig, WorldDirectory, WorldMap};
 pub use zones::{Zone, ZoneManager, ZoneType};
+
+// Re-export packet handlers for E2E tests
+pub use server::{
+    handle_cz_ack_exchange_item, handle_cz_add_exchange_item, handle_cz_cancel_exchange_item,
+    handle_cz_conclude_exchange_item, handle_cz_exec_exchange_item, handle_cz_open_all_rodex,
+    handle_cz_pc_purchase_itemlist_frommc, handle_cz_req_delete_rodex, handle_cz_req_exchange_item,
+    handle_cz_req_item_from_rodex, handle_cz_req_open_buying_store, handle_cz_req_open_store2,
+    handle_cz_req_read_rodex, handle_cz_req_send_rodex2, handle_cz_req_trade_buying_store,
+    handle_cz_req_zeny_from_rodex,
+};

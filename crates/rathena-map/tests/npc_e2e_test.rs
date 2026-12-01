@@ -100,6 +100,10 @@ async fn start_test_server(db_pool: Arc<ResilientPool>) -> (SocketAddr, Arc<MapS
         party_controller: Arc::new(PartyController::default()),
         instance_manager: Arc::new(InstanceManager::default()),
         quest_controller: Arc::new(QuestController::default()),
+        marketplace_controller: Arc::new(tokio::sync::Mutex::new(
+            rathena_map::marketplace::MarketplaceController::new(),
+        )),
+        mail_repo: Arc::new(rathena_db::repositories::MailRepository::new((*db_pool).clone())),
     });
 
     // NPC-Script direkt im State registrieren (Dialog-Lookup über entity_id).

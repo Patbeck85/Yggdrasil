@@ -235,6 +235,10 @@ async fn start_test_server(pool: Arc<ResilientPool>) -> (SocketAddr, Arc<MapStat
         character_repo,
         inventory_repo,
         storage_repo,
+        mail_repo: Arc::new(rathena_db::repositories::MailRepository::new((*pool).clone())),
+        marketplace_controller: Arc::new(tokio::sync::Mutex::new(
+            rathena_map::marketplace::MarketplaceController::new(),
+        )),
         db_pool: pool,
         hmac_key: [0u8; 32].to_vec(),
         map_name: "prontera".to_string(),

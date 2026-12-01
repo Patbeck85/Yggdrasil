@@ -7,7 +7,7 @@ use rathena_common::observability::{init_tracing, TracingConfig};
 use rathena_common::server_mode::{ServerConfig, ServerStatus};
 use rathena_db::yaml_loader::YamlDbConfig;
 use rathena_db::{
-    repositories::{CharacterRepository, InventoryRepository, StorageRepository},
+    repositories::{CharacterRepository, InventoryRepository, MailRepository, StorageRepository},
     MobDb, PoolBuilder,
 };
 use rathena_map::battle_formula::BattleConfig;
@@ -15,8 +15,8 @@ use rathena_map::npc_loader::NpcLoaderParams;
 use rathena_map::script_host_impl::MapScriptHostParams;
 use rathena_map::server::{start_map_server, MapConfigYaml, MapError, MapState, ShutdownCoordinator};
 use rathena_map::{
-    GuildController, InstanceManager, MapConfig, MapScriptHost, MobAiController, NpcLoader, PartyController,
-    PlayerManager, QuestController, RegsManager, WarpEntry, WorldDirectory,
+    GuildController, InstanceManager, MapConfig, MapScriptHost, MarketplaceController, MobAiController, NpcLoader,
+    PartyController, PlayerManager, QuestController, RegsManager, WarpEntry, WorldDirectory,
 };
 use rathena_protocol::codec::PacketEncoder;
 use rathena_protocol::rate_limit::RateLimiter;
@@ -122,6 +122,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let party_controller = Arc::new(PartyController::default());
     let instance_manager = Arc::new(InstanceManager::default());
     let quest_controller = Arc::new(QuestController::default());
+    let marketplace_controller = Arc::new(tokio::sync::Mutex::new(MarketplaceController::default()));
+    let mail_repo = Arc::new(MailRepository::new((*pool).clone()));
 
     let map_id = rathena_common::MapId(yaml_config.map_id.unwrap_or(1));
     let map_name = yaml_config.map_name.unwrap_or_else(|| "prontera.gat".to_string());
@@ -163,6 +165,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         party_controller,
         instance_manager,
         quest_controller,
+        marketplace_controller,
+        mail_repo,
     });
 
     // --- NPC Loader: lädt NPC-Scripts beim Boot und registriert sie im MapState ---

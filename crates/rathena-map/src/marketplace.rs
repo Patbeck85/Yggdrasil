@@ -308,6 +308,17 @@ impl VendingController {
         self.shops.get(&char_id)
     }
 
+    /// Find any open vending shop (excluding the given character).
+    /// Returns (vendor_char_id, shop_title) if found.
+    pub fn find_open_shop(&self, exclude_char_id: u32) -> Option<(u32, String)> {
+        for (cid, shop) in &self.shops {
+            if *cid != exclude_char_id && shop.open {
+                return Some((*cid, shop.title.clone()));
+            }
+        }
+        None
+    }
+
     /// Purchase an item from a vending shop.
     pub fn purchase(&self, vendor_char_id: u32, item_index: usize, amount: u16, buyer_zeny: u32) -> VendingResult {
         let shop = match self.shops.get(&vendor_char_id) {
@@ -518,6 +529,22 @@ impl BuyingStoreController {
     /// Get a buying store by character ID.
     pub fn get_store(&self, char_id: u32) -> Option<&BuyingStore> {
         self.stores.get(&char_id)
+    }
+
+    /// Get a mutable buying store by character ID.
+    pub fn get_store_mut(&mut self, char_id: u32) -> Option<&mut BuyingStore> {
+        self.stores.get_mut(&char_id)
+    }
+
+    /// Find a buying store that has a specific wanted item index.
+    /// Returns (buyer_char_id, price_per_item) if found.
+    pub fn find_store_with_wanted(&self, wanted_index: usize) -> Option<(u32, i32)> {
+        for (cid, store) in &self.stores {
+            if let Some(wanted) = store.items.get(wanted_index) {
+                return Some((*cid, wanted.price));
+            }
+        }
+        None
     }
 
     /// Add a wanted item to a buying store.
@@ -1084,6 +1111,17 @@ impl MarketplaceController {
         self.vending.get_shop(char_id)
     }
 
+    /// Get a mutable vending shop.
+    pub fn get_vending_shop_mut(&mut self, char_id: u32) -> Option<&mut VendingShop> {
+        self.vending.get_shop_mut(char_id)
+    }
+
+    /// Find any open vending shop (excluding the given character).
+    /// Returns (vendor_char_id, shop_title) if found.
+    pub fn find_open_vending_shop(&self, exclude_char_id: u32) -> Option<(u32, String)> {
+        self.vending.find_open_shop(exclude_char_id)
+    }
+
     /// Purchase from a vending shop.
     pub fn purchase_from_vending(
         &self,
@@ -1115,6 +1153,17 @@ impl MarketplaceController {
     /// Get a buying store.
     pub fn get_buying_store(&self, char_id: u32) -> Option<&BuyingStore> {
         self.buying_store.get_store(char_id)
+    }
+
+    /// Get a mutable buying store.
+    pub fn get_buying_store_mut(&mut self, char_id: u32) -> Option<&mut BuyingStore> {
+        self.buying_store.get_store_mut(char_id)
+    }
+
+    /// Find a buying store that has a specific wanted item index.
+    /// Returns (buyer_char_id, price_per_item) if found.
+    pub fn find_buying_store_with_wanted(&self, wanted_index: usize) -> Option<(u32, i32)> {
+        self.buying_store.find_store_with_wanted(wanted_index)
     }
 
     /// Add a wanted item to a buying store.

@@ -445,6 +445,10 @@ async fn test_full_stack_login_char_map_web_e2e() {
         party_controller: Arc::new(PartyController::default()),
         instance_manager: Arc::new(InstanceManager::default()),
         quest_controller: Arc::new(QuestController::default()),
+        marketplace_controller: Arc::new(tokio::sync::Mutex::new(
+            rathena_map::marketplace::MarketplaceController::new(),
+        )),
+        mail_repo: Arc::new(rathena_db::repositories::MailRepository::new(pool2.clone())),
     });
 
     let map_config = MapConfig {
