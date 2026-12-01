@@ -8,7 +8,12 @@ use hmac::{Hmac, Mac};
 use rathena_char::server::{build_char_state, register_with_login, start_char_listeners, CharConfigYaml};
 use rathena_db::PoolBuilder;
 use rathena_login::server::{build_login_state, start_login_listeners, LoginConfigYaml};
+use rathena_map::instances::InstanceManager;
+use rathena_map::player_manager::PlayerManager;
+use rathena_map::quest_system::QuestController;
+use rathena_map::regs::RegsManager;
 use rathena_map::server::{start_map_server, MapState, ShutdownCoordinator};
+use rathena_map::social_systems::{GuildController, PartyController};
 use rathena_map::{MapConfig, WorldDirectory};
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
 use rathena_protocol::rate_limit::RateLimiter;
@@ -433,6 +438,13 @@ async fn test_full_stack_login_char_map_web_e2e() {
         })),
         broadcast_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
         kick_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
+        storage_repo: Arc::new(rathena_db::repositories::StorageRepository::new(pool2.clone())),
+        player_manager: Arc::new(PlayerManager::default()),
+        regs: Arc::new(RegsManager::default()),
+        guild_controller: Arc::new(GuildController::default()),
+        party_controller: Arc::new(PartyController::default()),
+        instance_manager: Arc::new(InstanceManager::default()),
+        quest_controller: Arc::new(QuestController::default()),
     });
 
     let map_config = MapConfig {

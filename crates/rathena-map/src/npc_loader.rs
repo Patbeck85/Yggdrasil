@@ -619,6 +619,7 @@ mod tests {
             world: Arc::clone(&world),
             character_repo: None,
             inventory_repo: None,
+            storage_repo: None,
             db_pool: None,
             player_manager: None,
             regs: None,

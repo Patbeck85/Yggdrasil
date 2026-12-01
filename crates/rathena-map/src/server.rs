@@ -27,19 +27,12 @@ use rathena_protocol::gameplay_packets::{
     ZcSkillinfoUpdatePacket, ZcStatusChangeAckPacket, ZcUseItemAckPacket, ZcUseSkillAckPacket, ZcWaitDialogPacketFixed,
 };
 use rathena_protocol::item_trade_packets::{
-    CzAckSelectDealTypePacket, CzCloseStorePacket, CzMoveItemFromBodyToGuildStoragePacket,
-    CzMoveItemFromBodyToStorePacket, CzMoveItemFromGuildStorageToBodyPacket, CzMoveItemFromStoreToBodyPacket,
-    CzPcPurchaseItemListPacket, CzPcSellItemListPacket, CzReqCloseGuildStoragePacket, CzReqOpenGuildStoragePacket,
-    FlaggedEquipRecord, FlaggedItemRecord, NpcTradeItem, ZcCloseStorePacket, ZcItemFallEntryPacket,
-    ZcItemThrowAckPacket, ZcPcPurchaseItemListPacket, ZcPcPurchaseResultPacket, ZcPcSellItemListPacket,
-    ZcPcSellResultPacket, ZcReqTakeoffEquipAckPacket, ZcReqWearEquipAckPacket, ZcSelectDealTypePacket,
-    ZcSpriteChange2Packet, ZcStoreItemListEquipPacket, ZcStoreItemListNormalPacket,
+    FlaggedEquipRecord, FlaggedItemRecord, ZcCloseStorePacket, ZcItemFallEntryPacket, ZcItemThrowAckPacket,
+    ZcPcPurchaseResultPacket, ZcPcSellResultPacket, ZcReqTakeoffEquipAckPacket, ZcReqWearEquipAckPacket,
+    ZcStoreItemListEquipPacket, ZcStoreItemListNormalPacket,
 };
 
-use rathena_protocol::stylist_packets::{
-    CzCloseUiStylingShopPacket, CzReqStyleChangeV3Packet, StyleChangeItem, ZcAckBuyStylingShopPacket,
-    ZcNotifySpriteChangePacket, ZcOpenUiStylingShopPacket,
-};
+use rathena_protocol::stylist_packets::{ZcAckBuyStylingShopPacket, ZcNotifySpriteChangePacket};
 
 use rathena_protocol::map_packets::{
     ZcAcceptEnterPacket, ZcAidPacket, ZcNotifyMovePacket, ZcNotifyVanishPacket, ZcNpcAckMapMovePacket,
@@ -786,83 +779,21 @@ fn encode_fixed_packet(packet_id: u16, body: &[u8]) -> Vec<u8> {
     wire
 }
 
-/// Builds the storage normal item list body from storage items.
-fn build_storage_normal_body(items: &[&rathena_db::repositories::StorageItem]) -> Vec<u8> {
-    let mut buf = Vec::with_capacity(items.len() * FlaggedItemRecord::SIZE);
-    for (slot_index, item) in items.iter().enumerate() {
-        let record = FlaggedItemRecord {
-            type_: 0, // Normal item type
-            index: slot_index as u16,
-            amount: item.amount as u16,
-            location: 0,
-            item_id: item.nameid as i32,
-            cards: [item.card0, item.card1, item.card2, item.card3],
-            expire_time: item.expire_time,
-            flags: item.bound as u8,
-        };
-        // Serialize the record manually (since it's #[repr(C, packed)])
-        buf.extend_from_slice(&record.type_.to_le_bytes());
-        buf.extend_from_slice(&record.index.to_le_bytes());
-        buf.extend_from_slice(&record.amount.to_le_bytes());
-        buf.extend_from_slice(&record.location.to_le_bytes());
-        buf.extend_from_slice(&record.item_id.to_le_bytes());
-        for card in record.cards {
-            buf.extend_from_slice(&card.to_le_bytes());
-        }
-        buf.extend_from_slice(&record.expire_time.to_le_bytes());
-        buf.extend_from_slice(&record.flags.to_le_bytes());
-    }
-    buf
-}
-
-/// Builds the storage equip item list body from storage items.
-fn build_storage_equip_body(items: &[&rathena_db::repositories::StorageItem]) -> Vec<u8> {
-    let mut buf = Vec::with_capacity(items.len() * FlaggedEquipRecord::SIZE);
-    for (slot_index, item) in items.iter().enumerate() {
-        let record = FlaggedEquipRecord {
-            type_: 0,
-            index: slot_index as u16,
-            location: item.equip as u32,
-            wear_state: 0,
-            item_id: item.nameid as i32,
-            cards: [item.card0, item.card1, item.card2, item.card3],
-            expire_time: item.expire_time,
-            refine: item.refine as u8,
-            bind_on_equip: 0,
-            look: 0,
-            flags: item.bound as u8,
-        };
-        // Serialize the record manually (since it's #[repr(C, packed)])
-        buf.extend_from_slice(&record.type_.to_le_bytes());
-        buf.extend_from_slice(&record.index.to_le_bytes());
-        buf.extend_from_slice(&record.location.to_le_bytes());
-        buf.extend_from_slice(&record.wear_state.to_le_bytes());
-        buf.extend_from_slice(&record.item_id.to_le_bytes());
-        for card in record.cards {
-            buf.extend_from_slice(&card.to_le_bytes());
-        }
-        buf.extend_from_slice(&record.expire_time.to_le_bytes());
-        buf.extend_from_slice(&record.refine.to_le_bytes());
-        buf.extend_from_slice(&record.bind_on_equip.to_le_bytes());
-        buf.extend_from_slice(&record.look.to_le_bytes());
-        buf.extend_from_slice(&record.flags.to_le_bytes());
-    }
-    buf
-}
-
 /// Builds the guild storage normal item list body from guild storage items.
 fn build_guild_storage_normal_body(items: &[&rathena_db::repositories::GuildStorageItem]) -> Vec<u8> {
-    let mut buf = Vec::with_capacity(items.len() * FlaggedItemRecord::SIZE);
-    for (slot_index, item) in items.iter().enumerate() {
+    let capacity = items.len().saturating_mul(FlaggedItemRecord::SIZE);
+    let mut buf = Vec::with_capacity(capacity);
+    let mut slot_index: u16 = 0;
+    for item in items.iter() {
         let record = FlaggedItemRecord {
             type_: 0, // Normal item type
-            index: slot_index as u16,
-            amount: item.amount as u16,
+            index: slot_index,
+            amount: u16::try_from(item.amount).unwrap_or(u16::MAX),
             location: 0,
-            item_id: item.nameid as i32,
+            item_id: i32::try_from(item.nameid).unwrap_or(i32::MAX),
             cards: [item.card0, item.card1, item.card2, item.card3],
             expire_time: item.expire_time,
-            flags: item.bound as u8,
+            flags: item.bound,
         };
         // Serialize the record manually (since it's #[repr(C, packed)])
         buf.extend_from_slice(&record.type_.to_le_bytes());
@@ -875,26 +806,29 @@ fn build_guild_storage_normal_body(items: &[&rathena_db::repositories::GuildStor
         }
         buf.extend_from_slice(&record.expire_time.to_le_bytes());
         buf.extend_from_slice(&record.flags.to_le_bytes());
+        slot_index = slot_index.saturating_add(1);
     }
     buf
 }
 
 /// Builds the guild storage equip item list body from guild storage items.
 fn build_guild_storage_equip_body(items: &[&rathena_db::repositories::GuildStorageItem]) -> Vec<u8> {
-    let mut buf = Vec::with_capacity(items.len() * FlaggedEquipRecord::SIZE);
-    for (slot_index, item) in items.iter().enumerate() {
+    let capacity = items.len().saturating_mul(FlaggedEquipRecord::SIZE);
+    let mut buf = Vec::with_capacity(capacity);
+    let mut slot_index: u16 = 0;
+    for item in items.iter() {
         let record = FlaggedEquipRecord {
             type_: 0,
-            index: slot_index as u16,
-            location: item.equip as u32,
+            index: slot_index,
+            location: item.equip,
             wear_state: 0,
-            item_id: item.nameid as i32,
+            item_id: i32::try_from(item.nameid).unwrap_or(i32::MAX),
             cards: [item.card0, item.card1, item.card2, item.card3],
             expire_time: item.expire_time,
-            refine: item.refine as u8,
+            refine: item.refine,
             bind_on_equip: 0,
             look: 0,
-            flags: item.bound as u8,
+            flags: item.bound,
         };
         // Serialize the record manually (since it's #[repr(C, packed)])
         buf.extend_from_slice(&record.type_.to_le_bytes());
@@ -910,6 +844,7 @@ fn build_guild_storage_equip_body(items: &[&rathena_db::repositories::GuildStora
         buf.extend_from_slice(&record.bind_on_equip.to_le_bytes());
         buf.extend_from_slice(&record.look.to_le_bytes());
         buf.extend_from_slice(&record.flags.to_le_bytes());
+        slot_index = slot_index.saturating_add(1);
     }
     buf
 }
@@ -3121,7 +3056,6 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
 /// ============================================================================
 /// P100-3a: NPC Shop Packet Handlers
 /// ============================================================================
-
 /// CZ_ACK_SELECT_DEALTYPE (0x00C5) - Client acknowledges deal type (buy/sell).
 /// Body: deal_type(4) — 0 = buy, 1 = sell.
 /// Sends ZC_PC_PURCHASE_ITEMLIST or ZC_PC_SELL_ITEMLIST based on deal_type.
@@ -3134,7 +3068,20 @@ async fn handle_cz_ack_select_dealtype(
     if body.len() < 4 {
         return Err(MapError::Packet("CZ_ACK_SELECT_DEALTYPE body too short".into()));
     }
-    let deal_type = u32::from_le_bytes([body[0], body[1], body[2], body[3]]);
+    let deal_type = u32::from_le_bytes([
+        *body
+            .first()
+            .ok_or(MapError::Packet("CZ_ACK_SELECT_DEALTYPE deal_type byte 0".into()))?,
+        body.get(1)
+            .copied()
+            .ok_or(MapError::Packet("CZ_ACK_SELECT_DEALTYPE deal_type byte 1".into()))?,
+        body.get(2)
+            .copied()
+            .ok_or(MapError::Packet("CZ_ACK_SELECT_DEALTYPE deal_type byte 2".into()))?,
+        body.get(3)
+            .copied()
+            .ok_or(MapError::Packet("CZ_ACK_SELECT_DEALTYPE deal_type byte 3".into()))?,
+    ]);
 
     let sess = session.as_mut().ok_or(MapError::Packet("No session".into()))?;
     let mut script_host = MapScriptHost::new(MapScriptHostParams {
@@ -3149,7 +3096,7 @@ async fn handle_cz_ack_select_dealtype(
         party_controller: Some(Arc::clone(&state.party_controller)),
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
-        encoder: Arc::clone(&encoder),
+        encoder: Arc::clone(encoder),
     });
 
     // Attach the character to the script host
@@ -3181,8 +3128,15 @@ async fn handle_cz_pc_purchase_itemlist(
     if body.len() < 2 {
         return Err(MapError::Packet("CZ_PC_PURCHASE_ITEMLIST body too short".into()));
     }
-    let count = u16::from_le_bytes([body[0], body[1]]) as usize;
-    let expected_len = 2 + count * 6; // NpcTradeItem = 6 bytes
+    let count = u16::from_le_bytes([
+        *body
+            .first()
+            .ok_or(MapError::Packet("CZ_PC_PURCHASE_ITEMLIST count byte 0".into()))?,
+        body.get(1)
+            .copied()
+            .ok_or(MapError::Packet("CZ_PC_PURCHASE_ITEMLIST count byte 1".into()))?,
+    ]) as usize;
+    let expected_len = 2_usize.saturating_add(count.saturating_mul(6)); // NpcTradeItem = 6 bytes
     if body.len() < expected_len {
         return Err(MapError::Packet(format!(
             "CZ_PC_PURCHASE_ITEMLIST body too short: expected {}, got {}",
@@ -3197,9 +3151,29 @@ async fn handle_cz_pc_purchase_itemlist(
 
     // Parse items and calculate total cost
     for i in 0..count {
-        let offset = 2 + i * 6;
-        let index = u16::from_le_bytes([body[offset], body[offset + 1]]);
-        let amount = u32::from_le_bytes([body[offset + 2], body[offset + 3], body[offset + 4], body[offset + 5]]);
+        let offset = 2_usize.saturating_add(i.saturating_mul(6));
+        let index = u16::from_le_bytes([
+            body.get(offset)
+                .copied()
+                .ok_or(MapError::Packet("CZ_PC_PURCHASE_ITEMLIST index byte 0".into()))?,
+            body.get(offset.saturating_add(1))
+                .copied()
+                .ok_or(MapError::Packet("CZ_PC_PURCHASE_ITEMLIST index byte 1".into()))?,
+        ]);
+        let amount = u32::from_le_bytes([
+            body.get(offset.saturating_add(2))
+                .copied()
+                .ok_or(MapError::Packet("CZ_PC_PURCHASE_ITEMLIST amount byte 0".into()))?,
+            body.get(offset.saturating_add(3))
+                .copied()
+                .ok_or(MapError::Packet("CZ_PC_PURCHASE_ITEMLIST amount byte 1".into()))?,
+            body.get(offset.saturating_add(4))
+                .copied()
+                .ok_or(MapError::Packet("CZ_PC_PURCHASE_ITEMLIST amount byte 2".into()))?,
+            body.get(offset.saturating_add(5))
+                .copied()
+                .ok_or(MapError::Packet("CZ_PC_PURCHASE_ITEMLIST amount byte 3".into()))?,
+        ]);
 
         // Look up item in shop inventory (simplified: use script host to get shop data)
         let mut script_host = MapScriptHost::new(MapScriptHostParams {
@@ -3214,7 +3188,7 @@ async fn handle_cz_pc_purchase_itemlist(
             party_controller: Some(Arc::clone(&state.party_controller)),
             instance_manager: Some(Arc::clone(&state.instance_manager)),
             quest_controller: Some(Arc::clone(&state.quest_controller)),
-            encoder: Arc::clone(&encoder),
+            encoder: Arc::clone(encoder),
         });
         script_host.attach_rid(sess.char_id.0);
 
@@ -3224,7 +3198,7 @@ async fn handle_cz_pc_purchase_itemlist(
         // For now, use a simplified approach: look up item price from item_db
         // In production, this would query the NPC's shop inventory
         let item_price = get_item_buy_price(npc_entity_id, index).await.unwrap_or(0);
-        total_cost += (item_price as i64) * (amount as i64);
+        total_cost = total_cost.saturating_add((item_price as i64).saturating_mul(amount as i64));
         items_to_add.push((index as u32, amount));
     }
 
@@ -3241,7 +3215,7 @@ async fn handle_cz_pc_purchase_itemlist(
         party_controller: Some(Arc::clone(&state.party_controller)),
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
-        encoder: Arc::clone(&encoder),
+        encoder: Arc::clone(encoder),
     });
     script_host.attach_rid(sess.char_id.0);
 
@@ -3259,8 +3233,10 @@ async fn handle_cz_pc_purchase_itemlist(
     }
 
     // Deduct zeny
+    let total_cost_u32 = u32::try_from(total_cost)
+        .map_err(|e| MapError::Db(format!("CZ_PC_PURCHASE_ITEMLIST total_cost does not fit u32: {e}")))?;
     script_host
-        .set_zeny(sess.char_id.0, char.zeny.saturating_sub(total_cost as u32))
+        .set_zeny(sess.char_id.0, char.zeny.saturating_sub(total_cost_u32))
         .map_err(|e| MapError::Db(e.to_string()))?;
 
     // Add items to inventory
@@ -3289,8 +3265,15 @@ async fn handle_cz_pc_sell_itemlist(
     if body.len() < 2 {
         return Err(MapError::Packet("CZ_PC_SELL_ITEMLIST body too short".into()));
     }
-    let count = u16::from_le_bytes([body[0], body[1]]) as usize;
-    let expected_len = 2 + count * 6;
+    let count = u16::from_le_bytes([
+        *body
+            .first()
+            .ok_or(MapError::Packet("CZ_PC_SELL_ITEMLIST count byte 0".into()))?,
+        body.get(1)
+            .copied()
+            .ok_or(MapError::Packet("CZ_PC_SELL_ITEMLIST count byte 1".into()))?,
+    ]) as usize;
+    let expected_len = 2_usize.saturating_add(count.saturating_mul(6));
     if body.len() < expected_len {
         return Err(MapError::Packet(format!(
             "CZ_PC_SELL_ITEMLIST body too short: expected {}, got {}",
@@ -3314,20 +3297,40 @@ async fn handle_cz_pc_sell_itemlist(
         party_controller: Some(Arc::clone(&state.party_controller)),
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
-        encoder: Arc::clone(&encoder),
+        encoder: Arc::clone(encoder),
     });
     script_host.attach_rid(sess.char_id.0);
 
     // Process each item
     for i in 0..count {
-        let offset = 2 + i * 6;
-        let index = u16::from_le_bytes([body[offset], body[offset + 1]]);
-        let amount = u32::from_le_bytes([body[offset + 2], body[offset + 3], body[offset + 4], body[offset + 5]]);
+        let offset = 2_usize.saturating_add(i.saturating_mul(6));
+        let index = u16::from_le_bytes([
+            body.get(offset)
+                .copied()
+                .ok_or(MapError::Packet("CZ_PC_SELL_ITEMLIST index byte 0".into()))?,
+            body.get(offset.saturating_add(1))
+                .copied()
+                .ok_or(MapError::Packet("CZ_PC_SELL_ITEMLIST index byte 1".into()))?,
+        ]);
+        let amount = u32::from_le_bytes([
+            body.get(offset.saturating_add(2))
+                .copied()
+                .ok_or(MapError::Packet("CZ_PC_SELL_ITEMLIST amount byte 0".into()))?,
+            body.get(offset.saturating_add(3))
+                .copied()
+                .ok_or(MapError::Packet("CZ_PC_SELL_ITEMLIST amount byte 1".into()))?,
+            body.get(offset.saturating_add(4))
+                .copied()
+                .ok_or(MapError::Packet("CZ_PC_SELL_ITEMLIST amount byte 2".into()))?,
+            body.get(offset.saturating_add(5))
+                .copied()
+                .ok_or(MapError::Packet("CZ_PC_SELL_ITEMLIST amount byte 3".into()))?,
+        ]);
 
         // Remove item from inventory and get its sell price
         if let Ok(Some(item)) = script_host.remove_item(sess.char_id.0, index, amount) {
             let sell_price = get_item_sell_price(item.nameid).await;
-            total_gain += (sell_price as u64) * (amount as u64);
+            total_gain = total_gain.saturating_add((sell_price as u64).saturating_mul(amount as u64));
         } else {
             // Item not found or insufficient amount
             let result_pkt = ZcPcSellResultPacket::new(1);
@@ -3338,8 +3341,10 @@ async fn handle_cz_pc_sell_itemlist(
     }
 
     // Add zeny
+    let total_gain_u32 = u32::try_from(total_gain)
+        .map_err(|e| MapError::Db(format!("CZ_PC_SELL_ITEMLIST total_gain does not fit u32: {e}")))?;
     script_host
-        .add_zeny(sess.char_id.0, total_gain as u32)
+        .add_zeny(sess.char_id.0, total_gain_u32)
         .map_err(|e| MapError::Db(e.to_string()))?;
 
     // Send sell result: success
@@ -3353,7 +3358,6 @@ async fn handle_cz_pc_sell_itemlist(
 /// ============================================================================
 /// P100-3a: Kafra / Guild Storage Packet Handlers
 /// ============================================================================
-
 /// CZ_MOVE_ITEM_FROM_BODY_TO_STORE (0x00F3) - Move item from inventory to Kafra storage.
 /// Fixed: index(2) + amount(2) + padding(4)
 async fn handle_cz_move_item_from_body_to_store(
@@ -3367,8 +3371,22 @@ async fn handle_cz_move_item_from_body_to_store(
             "CZ_MOVE_ITEM_FROM_BODY_TO_STORE body too short".into(),
         ));
     }
-    let index = u16::from_le_bytes([body[0], body[1]]);
-    let amount = u16::from_le_bytes([body[2], body[3]]);
+    let index = u16::from_le_bytes([
+        *body
+            .first()
+            .ok_or(MapError::Packet("CZ_MOVE_ITEM_FROM_BODY_TO_STORE index byte 0".into()))?,
+        body.get(1)
+            .copied()
+            .ok_or(MapError::Packet("CZ_MOVE_ITEM_FROM_BODY_TO_STORE index byte 1".into()))?,
+    ]);
+    let amount = u16::from_le_bytes([
+        body.get(2)
+            .copied()
+            .ok_or(MapError::Packet("CZ_MOVE_ITEM_FROM_BODY_TO_STORE amount byte 0".into()))?,
+        body.get(3)
+            .copied()
+            .ok_or(MapError::Packet("CZ_MOVE_ITEM_FROM_BODY_TO_STORE amount byte 1".into()))?,
+    ]);
 
     let sess = session.as_mut().ok_or(MapError::Packet("No session".into()))?;
     let mut script_host = MapScriptHost::new(MapScriptHostParams {
@@ -3408,8 +3426,22 @@ async fn handle_cz_move_item_from_store_to_body(
             "CZ_MOVE_ITEM_FROM_STORE_TO_BODY body too short".into(),
         ));
     }
-    let index = u16::from_le_bytes([body[0], body[1]]);
-    let amount = u16::from_le_bytes([body[2], body[3]]);
+    let index = u16::from_le_bytes([
+        *body
+            .first()
+            .ok_or(MapError::Packet("CZ_MOVE_ITEM_FROM_STORE_TO_BODY index byte 0".into()))?,
+        body.get(1)
+            .copied()
+            .ok_or(MapError::Packet("CZ_MOVE_ITEM_FROM_STORE_TO_BODY index byte 1".into()))?,
+    ]);
+    let amount = u16::from_le_bytes([
+        body.get(2)
+            .copied()
+            .ok_or(MapError::Packet("CZ_MOVE_ITEM_FROM_STORE_TO_BODY amount byte 0".into()))?,
+        body.get(3)
+            .copied()
+            .ok_or(MapError::Packet("CZ_MOVE_ITEM_FROM_STORE_TO_BODY amount byte 1".into()))?,
+    ]);
 
     let sess = session.as_mut().ok_or(MapError::Packet("No session".into()))?;
     let mut script_host = MapScriptHost::new(MapScriptHostParams {
@@ -3463,7 +3495,20 @@ async fn handle_cz_req_open_guild_storage(
     if body.len() < 4 {
         return Err(MapError::Packet("CZ_REQ_OPEN_GUILD_STORAGE body too short".into()));
     }
-    let guild_id = u32::from_le_bytes([body[0], body[1], body[2], body[3]]);
+    let guild_id = u32::from_le_bytes([
+        *body
+            .first()
+            .ok_or(MapError::Packet("CZ_REQ_OPEN_GUILD_STORAGE guild_id byte 0".into()))?,
+        body.get(1)
+            .copied()
+            .ok_or(MapError::Packet("CZ_REQ_OPEN_GUILD_STORAGE guild_id byte 1".into()))?,
+        body.get(2)
+            .copied()
+            .ok_or(MapError::Packet("CZ_REQ_OPEN_GUILD_STORAGE guild_id byte 2".into()))?,
+        body.get(3)
+            .copied()
+            .ok_or(MapError::Packet("CZ_REQ_OPEN_GUILD_STORAGE guild_id byte 3".into()))?,
+    ]);
 
     let sess = session.as_mut().ok_or(MapError::Packet("No session".into()))?;
     let mut script_host = MapScriptHost::new(MapScriptHostParams {
@@ -3478,7 +3523,7 @@ async fn handle_cz_req_open_guild_storage(
         party_controller: Some(Arc::clone(&state.party_controller)),
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
-        encoder: Arc::clone(&encoder),
+        encoder: Arc::clone(encoder),
     });
     script_host.attach_rid(sess.char_id.0);
 
@@ -3532,8 +3577,22 @@ async fn handle_cz_move_item_from_body_to_guild_storage(
             "CZ_MOVE_ITEM_FROM_BODY_TO_GUILDSTORAGE body too short".into(),
         ));
     }
-    let index = u16::from_le_bytes([body[0], body[1]]);
-    let amount = u16::from_le_bytes([body[2], body[3]]);
+    let index = u16::from_le_bytes([
+        *body.first().ok_or(MapError::Packet(
+            "CZ_MOVE_ITEM_FROM_BODY_TO_GUILDSTORAGE index byte 0".into(),
+        ))?,
+        body.get(1).copied().ok_or(MapError::Packet(
+            "CZ_MOVE_ITEM_FROM_BODY_TO_GUILDSTORAGE index byte 1".into(),
+        ))?,
+    ]);
+    let amount = u16::from_le_bytes([
+        body.get(2).copied().ok_or(MapError::Packet(
+            "CZ_MOVE_ITEM_FROM_BODY_TO_GUILDSTORAGE amount byte 0".into(),
+        ))?,
+        body.get(3).copied().ok_or(MapError::Packet(
+            "CZ_MOVE_ITEM_FROM_BODY_TO_GUILDSTORAGE amount byte 1".into(),
+        ))?,
+    ]);
 
     let sess = session.as_mut().ok_or(MapError::Packet("No session".into()))?;
     let mut script_host = MapScriptHost::new(MapScriptHostParams {
@@ -3580,8 +3639,22 @@ async fn handle_cz_move_item_from_guild_storage_to_body(
             "CZ_MOVE_ITEM_FROM_GUILDSTORAGE_TO_BODY body too short".into(),
         ));
     }
-    let index = u16::from_le_bytes([body[0], body[1]]);
-    let amount = u16::from_le_bytes([body[2], body[3]]);
+    let index = u16::from_le_bytes([
+        *body.first().ok_or(MapError::Packet(
+            "CZ_MOVE_ITEM_FROM_GUILDSTORAGE_TO_BODY index byte 0".into(),
+        ))?,
+        body.get(1).copied().ok_or(MapError::Packet(
+            "CZ_MOVE_ITEM_FROM_GUILDSTORAGE_TO_BODY index byte 1".into(),
+        ))?,
+    ]);
+    let amount = u16::from_le_bytes([
+        body.get(2).copied().ok_or(MapError::Packet(
+            "CZ_MOVE_ITEM_FROM_GUILDSTORAGE_TO_BODY amount byte 0".into(),
+        ))?,
+        body.get(3).copied().ok_or(MapError::Packet(
+            "CZ_MOVE_ITEM_FROM_GUILDSTORAGE_TO_BODY amount byte 1".into(),
+        ))?,
+    ]);
 
     let sess = session.as_mut().ok_or(MapError::Packet("No session".into()))?;
     let mut script_host = MapScriptHost::new(MapScriptHostParams {
@@ -3617,7 +3690,6 @@ async fn handle_cz_move_item_from_guild_storage_to_body(
 /// ============================================================================
 /// P100-3a: Stylist 0x0BF7 Packet Handlers
 /// ============================================================================
-
 /// CZ_REQ_STYLE_CHANGE_V3 (0x0BF7) - Client requests style change (LOOK_BODY2 support).
 /// Variable: [2B count][count * StyleChangeItem]
 /// StyleChangeItem: kind(4) + value(4)
@@ -3631,8 +3703,15 @@ async fn handle_cz_req_style_change_v3(
     if body.len() < 2 {
         return Err(MapError::Packet("CZ_REQ_STYLE_CHANGE_V3 body too short".into()));
     }
-    let count = u16::from_le_bytes([body[0], body[1]]) as usize;
-    let expected_len = 2 + count * 8; // StyleChangeItem = 8 bytes
+    let count = u16::from_le_bytes([
+        *body
+            .first()
+            .ok_or(MapError::Packet("CZ_REQ_STYLE_CHANGE_V3 count byte 0".into()))?,
+        body.get(1)
+            .copied()
+            .ok_or(MapError::Packet("CZ_REQ_STYLE_CHANGE_V3 count byte 1".into()))?,
+    ]) as usize;
+    let expected_len = 2_usize.saturating_add(count.saturating_mul(8)); // StyleChangeItem = 8 bytes
     if body.len() < expected_len {
         return Err(MapError::Packet(format!(
             "CZ_REQ_STYLE_CHANGE_V3 body too short: expected {}, got {}",
@@ -3654,7 +3733,7 @@ async fn handle_cz_req_style_change_v3(
         party_controller: Some(Arc::clone(&state.party_controller)),
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
-        encoder: Arc::clone(&encoder),
+        encoder: Arc::clone(encoder),
     });
     script_host.attach_rid(sess.char_id.0);
 
@@ -3663,9 +3742,35 @@ async fn handle_cz_req_style_change_v3(
 
     // Parse style change items
     for i in 0..count {
-        let offset = 2 + i * 8;
-        let kind = i32::from_le_bytes([body[offset], body[offset + 1], body[offset + 2], body[offset + 3]]);
-        let value = i32::from_le_bytes([body[offset + 4], body[offset + 5], body[offset + 6], body[offset + 7]]);
+        let offset = 2_usize.saturating_add(i.saturating_mul(8));
+        let kind = i32::from_le_bytes([
+            body.get(offset)
+                .copied()
+                .ok_or(MapError::Packet("CZ_REQ_STYLE_CHANGE_V3 kind byte 0".into()))?,
+            body.get(offset.saturating_add(1))
+                .copied()
+                .ok_or(MapError::Packet("CZ_REQ_STYLE_CHANGE_V3 kind byte 1".into()))?,
+            body.get(offset.saturating_add(2))
+                .copied()
+                .ok_or(MapError::Packet("CZ_REQ_STYLE_CHANGE_V3 kind byte 2".into()))?,
+            body.get(offset.saturating_add(3))
+                .copied()
+                .ok_or(MapError::Packet("CZ_REQ_STYLE_CHANGE_V3 kind byte 3".into()))?,
+        ]);
+        let value = i32::from_le_bytes([
+            body.get(offset.saturating_add(4))
+                .copied()
+                .ok_or(MapError::Packet("CZ_REQ_STYLE_CHANGE_V3 value byte 0".into()))?,
+            body.get(offset.saturating_add(5))
+                .copied()
+                .ok_or(MapError::Packet("CZ_REQ_STYLE_CHANGE_V3 value byte 1".into()))?,
+            body.get(offset.saturating_add(6))
+                .copied()
+                .ok_or(MapError::Packet("CZ_REQ_STYLE_CHANGE_V3 value byte 2".into()))?,
+            body.get(offset.saturating_add(7))
+                .copied()
+                .ok_or(MapError::Packet("CZ_REQ_STYLE_CHANGE_V3 value byte 3".into()))?,
+        ]);
 
         // Validate kind (1-6 for LOOK_BODY2 support)
         if !(1..=6).contains(&kind) {
@@ -3674,7 +3779,7 @@ async fn handle_cz_req_style_change_v3(
 
         // Calculate cost based on kind and value
         let cost = calculate_style_change_cost(kind, value).await;
-        total_cost += cost;
+        total_cost = total_cost.saturating_add(cost);
         look_changes.push((kind, value));
     }
 
@@ -3692,7 +3797,7 @@ async fn handle_cz_req_style_change_v3(
 
     // Deduct zeny
     script_host
-        .set_zeny(sess.char_id.0, char.zeny - total_cost)
+        .set_zeny(sess.char_id.0, char.zeny.saturating_sub(total_cost))
         .map_err(|e| MapError::Db(e.to_string()))?;
 
     // Apply look changes
@@ -3735,7 +3840,7 @@ async fn handle_cz_close_ui_styling_shop(
     _state: Arc<MapState>,
     session: &mut Option<ClientSession>,
     _body: &[u8],
-    encoder: &PacketEncoder,
+    _encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
     let sess = session.as_mut().ok_or(MapError::Packet("No session".into()))?;
     sess.npc_entity_id = None;
@@ -3745,7 +3850,6 @@ async fn handle_cz_close_ui_styling_shop(
 /// ============================================================================
 /// Helper Functions
 /// ============================================================================
-
 /// Get item buy price from NPC shop (simplified).
 async fn get_item_buy_price(_npc_entity_id: u32, _index: u16) -> Result<u32, MapError> {
     // In production, this would query the NPC's shop inventory

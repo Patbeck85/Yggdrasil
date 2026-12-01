@@ -11,11 +11,16 @@ use rathena_db::{
     repositories::{CharacterRepository, InventoryRepository},
     Character, ResilientPool,
 };
+use rathena_map::instances::InstanceManager;
+use rathena_map::player_manager::PlayerManager;
+use rathena_map::quest_system::QuestController;
+use rathena_map::regs::RegsManager;
 use rathena_map::server::{
     handle_cz_item_throw, handle_cz_req_takeoff_equip, handle_cz_req_wear_equip, handle_cz_restart,
     handle_cz_status_change, handle_cz_upgrade_skilllevel, handle_cz_use_item, handle_cz_whisper, MapState,
     ShutdownCoordinator,
 };
+use rathena_map::social_systems::{GuildController, PartyController};
 use rathena_map::{MapConfig, WorldDirectory};
 use rathena_protocol::codec::PacketEncoder;
 use rathena_protocol::rate_limit::RateLimiter;
@@ -172,7 +177,7 @@ async fn build_map_state(pool: Arc<ResilientPool>) -> Arc<MapState> {
         world,
         character_repo,
         inventory_repo,
-        db_pool: pool,
+        db_pool: Arc::clone(&pool),
         hmac_key: vec![0u8; 32],
         map_name: "prontera".to_string(),
         map_id: MapId(1),
@@ -201,6 +206,13 @@ async fn build_map_state(pool: Arc<ResilientPool>) -> Arc<MapState> {
         kick_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
         rate_limiter: Arc::new(RateLimiter::default()),
         warp_entries: Arc::new(RwLock::new(HashMap::new())),
+        storage_repo: Arc::new(rathena_db::repositories::StorageRepository::new((*pool).clone())),
+        player_manager: Arc::new(PlayerManager::default()),
+        regs: Arc::new(RegsManager::default()),
+        guild_controller: Arc::new(GuildController::default()),
+        party_controller: Arc::new(PartyController::default()),
+        instance_manager: Arc::new(InstanceManager::default()),
+        quest_controller: Arc::new(QuestController::default()),
     });
 
     // Register warp trigger: prontera (156,191) -> payon (100,100)

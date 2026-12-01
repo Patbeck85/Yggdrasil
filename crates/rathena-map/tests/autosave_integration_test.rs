@@ -10,7 +10,12 @@ use hmac::{Hmac, Mac};
 use rathena_char::server::{build_char_state, start_char_listeners, CharConfigYaml};
 use rathena_common::{CharId, EntityId, MapId};
 use rathena_db::{repositories::CharacterRepository, PoolBuilder, SchemaManager};
+use rathena_map::instances::InstanceManager;
+use rathena_map::player_manager::PlayerManager;
+use rathena_map::quest_system::QuestController;
+use rathena_map::regs::RegsManager;
 use rathena_map::server::{auto_save_all, save_character_full, start_map_server, MapState, ShutdownCoordinator};
+use rathena_map::social_systems::{GuildController, PartyController};
 use rathena_map::{MapConfig, WorldDirectory};
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
 use rathena_protocol::rate_limit::RateLimiter;
@@ -234,6 +239,13 @@ async fn test_full_save_persists_exp_hp_zeny() {
         })),
         broadcast_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
         kick_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
+        storage_repo: Arc::new(rathena_db::repositories::StorageRepository::new(pool2.clone())),
+        player_manager: Arc::new(PlayerManager::default()),
+        regs: Arc::new(RegsManager::default()),
+        guild_controller: Arc::new(GuildController::default()),
+        party_controller: Arc::new(PartyController::default()),
+        instance_manager: Arc::new(InstanceManager::default()),
+        quest_controller: Arc::new(QuestController::default()),
         rate_limiter: Arc::new(RateLimiter::default()),
         warp_entries: Arc::new(RwLock::new(HashMap::new())),
     });

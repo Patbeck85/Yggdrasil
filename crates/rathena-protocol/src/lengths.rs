@@ -2379,13 +2379,13 @@ impl C2SPacketLengthRegistry {
                 recorded: true,
             },
             PacketLengthEntry {
-                packet_id: 0x0A46,
-                kind: PacketLengthKind::Fixed(14),
+                packet_id: 0x0A45,
+                kind: PacketLengthKind::Fixed(4),
                 recorded: true,
             },
             PacketLengthEntry {
-                packet_id: 0x0A45,
-                kind: PacketLengthKind::Fixed(4),
+                packet_id: 0x0A46,
+                kind: PacketLengthKind::Fixed(14),
                 recorded: true,
             },
             PacketLengthEntry {
@@ -7585,11 +7585,6 @@ impl S2CPacketLengthRegistry {
                 recorded: true,
             },
             PacketLengthEntry {
-                packet_id: 0x0A47,
-                kind: PacketLengthKind::Fixed(3),
-                recorded: true,
-            },
-            PacketLengthEntry {
                 packet_id: 0x0A4A,
                 kind: PacketLengthKind::Fixed(6),
                 recorded: true,
@@ -8957,7 +8952,7 @@ mod tests {
     #[test]
     fn c2s_registry_creation() {
         let reg = C2SPacketLengthRegistry::new();
-        assert_eq!(reg.entries.len(), 695);
+        assert_eq!(reg.entries.len(), 697);
         // Test a few known C2S packets - values from PacketRegistrations.inc
         assert_eq!(reg.fixed_length(0x0064), Some(55)); // CA_LOGIN: {0, 55, 55, 100}
         assert_eq!(reg.fixed_length(0x0085), Some(10)); // CZ_REQUEST_MOVE: {0, 10, 10, 133}
@@ -8968,7 +8963,7 @@ mod tests {
     #[test]
     fn s2c_registry_creation() {
         let reg = S2CPacketLengthRegistry::new();
-        assert_eq!(reg.entries.len(), 1052);
+        assert_eq!(reg.entries.len(), 1051);
         // Test a few known S2C packets - values from PacketRegistrations.inc
         assert!(reg.is_variable(0x0069)); // AC_ACCEPT_LOGIN: {0, 47, -1, 105} -> variable length
         assert_eq!(reg.fixed_length(0x0086), Some(16)); // ZC_NOTIFY_MOVE: {1, 16, 16, 134}
@@ -9037,8 +9032,8 @@ mod tests {
         let c2s = C2SPacketLengthRegistry::new();
         let s2c = S2CPacketLengthRegistry::new();
         // Total from PacketRegistrations.inc: 1744 entries + 4 SRPacketR2 = 1748
-        // But actual unique entries: C2S=695, S2C=1052, Total=1747
-        assert_eq!(c2s.entries.len() + s2c.entries.len(), 1747);
+        // Actual unique entries: C2S=697, S2C=1051, Total=1748
+        assert_eq!(c2s.entries.len() + s2c.entries.len(), 1748);
     }
 
     #[test]
