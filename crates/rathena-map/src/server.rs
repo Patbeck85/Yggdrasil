@@ -1863,20 +1863,18 @@ fn encode_say_dialog(encoder: &PacketEncoder, npc_id: i32, text: &str) -> Result
         .map_err(|e| MapError::Codec(e.to_string()))
 }
 
-/// Encodes ZC_WAIT_DIALOG (0x00B5, Variable per PacketRegistrations.inc): wire = [2B ID][2B TotalLen=8][4B value].
+/// Encodes ZC_WAIT_DIALOG (0x00B5, Fixed(6) per PacketRegistrations.inc): wire = [2B ID][4B value].
 fn encode_wait_dialog(value: i32) -> Vec<u8> {
-    let mut wire = Vec::with_capacity(8);
+    let mut wire = Vec::with_capacity(6);
     wire.extend_from_slice(&ZcWaitDialogPacketFixed::PACKET_ID.to_le_bytes());
-    wire.extend_from_slice(&8u16.to_le_bytes()); // TotalLen = 2(ID) + 2(Len) + 4(body)
     wire.extend_from_slice(&value.to_le_bytes());
     wire
 }
 
-/// Encodes ZC_CLOSE_DIALOG (0x00B6, Variable per PacketRegistrations.inc): wire = [2B ID][2B TotalLen=8][4B npc_id].
+/// Encodes ZC_CLOSE_DIALOG (0x00B6, Fixed(6) per PacketRegistrations.inc): wire = [2B ID][4B npc_id].
 fn encode_close_dialog(npc_id: i32) -> Vec<u8> {
-    let mut wire = Vec::with_capacity(8);
+    let mut wire = Vec::with_capacity(6);
     wire.extend_from_slice(&ZcCloseDialogPacket::PACKET_ID.to_le_bytes());
-    wire.extend_from_slice(&8u16.to_le_bytes()); // TotalLen = 2(ID) + 2(Len) + 4(body)
     wire.extend_from_slice(&(npc_id.cast_unsigned()).to_le_bytes());
     wire
 }
