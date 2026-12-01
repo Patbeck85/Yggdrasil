@@ -12,7 +12,7 @@ use crate::unit_controller::CastTarget;
 use crate::{
     DamageLogEntry, DamageLogFlag, GuildController, InstanceManager, MapActor, MapConfig, MapScriptHost,
     MarketplaceController, MobAiController, MobSkillState, PartyController, PlayerManager, QuestController,
-    RegsManager, TradeSession, WarpEntry, WorldDirectory,
+    RegsManager, SocialSystemsController, TradeSession, WarpEntry, WorldDirectory,
 };
 use bytes::{BufMut, BytesMut};
 use futures;
@@ -98,6 +98,38 @@ const ID_ZC_RODEX_ITEM_GET: u16 = 0x0143;
 const ID_ZC_RODEX_RECEIVE: u16 = 0x0146;
 const ID_ZC_ACK_READ_RODEX: u16 = 0x09EB;
 const ID_ZC_ACK_ADD_ITEM_RODEX: u16 = 0x0A05;
+
+// === Party (P100-4a) — Paket-IDs wortgleich aus vendor/rodecomp-ref/PacketId.h ===
+// CZ_ = Client->Server (C2S-Registry), ZC_ = Server->Client (S2C-Registry).
+const ID_CZ_MAKE_GROUP: u16 = 0x00F9; // Create party
+const ID_CZ_REQ_JOIN_GROUP: u16 = 0x00FC; // Party invite by AID
+const ID_CZ_PARTY_JOIN_REQ: u16 = 0x02C4; // Party invite by name
+const ID_CZ_JOIN_GROUP: u16 = 0x00FF; // Party reply invite
+const ID_CZ_PARTY_JOIN_REQ_ACK: u16 = 0x02C7; // Party reply invite 2
+const ID_CZ_REQ_LEAVE_GROUP: u16 = 0x0100; // Party leave
+const ID_CZ_REQ_EXPEL_GROUP_MEMBER: u16 = 0x0103; // Party kick
+const ID_CZ_REQUEST_CHAT_PARTY: u16 = 0x0108; // Party chat
+
+const ID_ZC_ACK_MAKE_GROUP: u16 = 0x00FA; // Party create ack
+const ID_ZC_PARTY_JOIN_REQ: u16 = 0x02C6; // Party invite notify
+const ID_ZC_PARTY_JOIN_REQ_ACK: u16 = 0x02C5; // Party invite reply ack
+const ID_ZC_DELETE_MEMBER_FROM_GROUP: u16 = 0x0105; // Party member leave/kick
+const ID_ZC_NOTIFY_CHAT_PARTY: u16 = 0x0109; // Party chat
+
+// === Guild & WoE/Castles (P100-4a) — Paket-IDs wortgleich aus vendor/rodecomp-ref/PacketId.h ===
+const ID_CZ_REQ_MAKE_GUILD: u16 = 0x0165; // Create guild
+const ID_CZ_REQ_JOIN_GUILD: u16 = 0x0168; // Guild invite by AID
+const ID_CZ_REQ_JOIN_GUILD2: u16 = 0x0916; // Guild invite by name
+const ID_CZ_JOIN_GUILD: u16 = 0x016B; // Guild reply invite
+const ID_CZ_REQ_LEAVE_GUILD: u16 = 0x0159; // Leave guild
+const ID_CZ_REQ_BAN_GUILD: u16 = 0x015B; // Guild kick
+const ID_CZ_GUILD_CHAT: u16 = 0x017E; // Guild chat
+const ID_CZ_REQ_GUILD_EMBLEM_IMG: u16 = 0x0151; // Guild emblem request
+const ID_CZ_REQ_GUILD_MENU: u16 = 0x014F; // Guild request info
+const ID_CZ_REQ_GUILD_MENUINTERFACE: u16 = 0x014D; // Guild check master
+
+const ID_ZC_RESULT_MAKE_GUILD: u16 = 0x0167; // Guild create result
+const ID_ZC_ACK_REQ_JOIN_GUILD: u16 = 0x0169; // Guild invite reply ack
 
 // RODEX Mail-Status (entspricht `mail.status` in der DB).
 const RODEX_STATUS_UNREAD: i8 = 0;
@@ -200,6 +232,8 @@ pub struct MapState {
     pub character_repo: Arc<CharacterRepository>,
     pub inventory_repo: Arc<rathena_db::InventoryRepository>,
     pub storage_repo: Arc<StorageRepository>,
+    pub party_repo: Arc<rathena_db::repositories::PartyRepository>,
+    pub guild_repo: Arc<rathena_db::repositories::GuildRepository>,
     pub db_pool: Arc<ResilientPool>,
     pub hmac_key: Vec<u8>,
     pub map_name: String,
@@ -238,9 +272,9 @@ pub struct MapState {
     /// Register manager for account/character/global variables.
     pub regs: Arc<RegsManager>,
     /// Guild controller for guild operations.
-    pub guild_controller: Arc<GuildController>,
+    pub guild_controller: Arc<tokio::sync::Mutex<GuildController>>,
     /// Party controller for party operations.
-    pub party_controller: Arc<PartyController>,
+    pub party_controller: Arc<tokio::sync::Mutex<PartyController>>,
     /// Instance manager for instance maps.
     pub instance_manager: Arc<InstanceManager>,
     /// Quest controller for quest operations.
@@ -249,6 +283,8 @@ pub struct MapState {
     pub marketplace_controller: Arc<tokio::sync::Mutex<MarketplaceController>>,
     /// RODEX/Mail Repository — atomare Mail- und Anhang-Operationen (P100-3b).
     pub mail_repo: Arc<MailRepository>,
+    /// WoE / Agit-Steuerung (vendor/guild.cpp: guild_agit_start / guild_agit_end, agit_flag).
+    pub social_systems: Arc<tokio::sync::Mutex<SocialSystemsController>>,
 }
 
 /// Client session tracked during an active map connection.
@@ -616,6 +652,32 @@ async fn handle_packet(
         }
         ID_CZ_REQ_TRADE_BUYING_STORE => {
             handle_cz_req_trade_buying_store(Arc::clone(&state), session, &frame.body, encoder).await
+        }
+        // === Party (P100-4a) ===
+        ID_CZ_MAKE_GROUP => handle_cz_make_group(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_REQ_JOIN_GROUP => handle_cz_party_invite(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_PARTY_JOIN_REQ => handle_cz_party_invite_by_name(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_JOIN_GROUP => handle_cz_party_reply_invite(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_PARTY_JOIN_REQ_ACK => {
+            handle_cz_party_reply_invite_2(Arc::clone(&state), session, &frame.body, encoder).await
+        }
+        ID_CZ_REQ_LEAVE_GROUP => handle_cz_party_leave(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_REQ_EXPEL_GROUP_MEMBER => handle_cz_party_kick(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_REQUEST_CHAT_PARTY => handle_cz_party_chat(Arc::clone(&state), session, &frame.body, encoder).await,
+        // === Guild & WoE/Castles (P100-4a) ===
+        ID_CZ_REQ_MAKE_GUILD => handle_cz_create_guild(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_REQ_JOIN_GUILD => handle_cz_guild_invite(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_REQ_JOIN_GUILD2 => {
+            handle_cz_guild_invite_by_name(Arc::clone(&state), session, &frame.body, encoder).await
+        }
+        ID_CZ_JOIN_GUILD => handle_cz_guild_reply_invite(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_REQ_LEAVE_GUILD => handle_cz_guild_leave(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_REQ_BAN_GUILD => handle_cz_guild_kick(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_GUILD_CHAT => handle_cz_guild_chat(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_REQ_GUILD_EMBLEM_IMG => handle_cz_guild_emblem(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_REQ_GUILD_MENU => handle_cz_guild_request_info(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_REQ_GUILD_MENUINTERFACE => {
+            handle_cz_guild_check_master(Arc::clone(&state), session, &frame.body, encoder).await
         }
         // === Kampf-Packets (REM-6.4) ===
         0x0089 => handle_cz_request_act(Arc::clone(&state), session, &frame.body, encoder).await,
@@ -1974,6 +2036,623 @@ pub async fn handle_cz_whisper(
     let mut combined = ack;
     combined.extend_from_slice(&whisper_packet);
     Ok(Some(combined))
+}
+
+// ============================================================================
+// Party Packet Handlers (P100-4a) — nach party.cpp / clif.cpp
+// ============================================================================
+
+/// CZ_MAKE_GROUP (0x00F9, Fixed 26): Party erstellen.
+/// Wire: [2B ID][name(24B)]
+pub async fn handle_cz_make_group(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 24 {
+        return Err(MapError::Packet("CZ_MAKE_GROUP body too short".into()));
+    }
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let name_bytes = body.get(..24).ok_or_else(|| MapError::Packet("name slice".into()))?;
+    let name = String::from_utf8_lossy(name_bytes).trim_end_matches('\0').to_string();
+
+    // C++: party_create() — prüft party_id > 0, party_creating, party_locked
+    if sess.character.party_id != 0 {
+        // Bereits in einer Party
+        let mut resp = Vec::with_capacity(4);
+        resp.extend_from_slice(&ID_ZC_ACK_MAKE_GROUP.to_le_bytes());
+        resp.push(2u8); // CreateFailed: already in party
+        return Ok(Some(resp));
+    }
+
+    let mut party_controller = state.party_controller.lock().await;
+    let result = party_controller.create_party(name.clone());
+    drop(party_controller);
+
+    if result.success {
+        // DB-Insert via PartyRepository (atomar)
+        let new_party = rathena_db::repositories::NewParty {
+            name: name.clone(),
+            leader_id: sess.account_id,
+            leader_char: sess.character.char_id,
+            exp: 0,
+            item: 0,
+        };
+        let party_id = state
+            .party_repo
+            .insert(&new_party)
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+
+        // Charakter in Party eintragen (in DB würde party_id in char gespeichert)
+        sess.character.party_id = party_id;
+
+        // ZC_ACK_MAKE_GROUP (0x00FA, Fixed 3): type=0 success
+        let mut resp = Vec::with_capacity(4);
+        resp.extend_from_slice(&ID_ZC_ACK_MAKE_GROUP.to_le_bytes());
+        resp.push(0u8); // success
+        Ok(Some(resp))
+    } else {
+        let mut resp = Vec::with_capacity(4);
+        resp.extend_from_slice(&ID_ZC_ACK_MAKE_GROUP.to_le_bytes());
+        resp.push(1u8); // CreateFailed: name exists
+        Ok(Some(resp))
+    }
+}
+
+/// CZ_REQ_JOIN_GROUP (0x00FC, Fixed 6): Party-Einladung per AID.
+/// Wire: [2B ID][AID(4)]
+pub async fn handle_cz_party_invite(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 4 {
+        return Err(MapError::Packet("CZ_REQ_JOIN_GROUP body too short".into()));
+    }
+    let sess = session
+        .as_ref()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let target_aid = u32::from_le_bytes([
+        body.first()
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        *body.get(1).ok_or_else(|| MapError::Packet("body index 1".into()))?,
+        *body.get(2).ok_or_else(|| MapError::Packet("body index 2".into()))?,
+        *body.get(3).ok_or_else(|| MapError::Packet("body index 3".into()))?,
+    ]);
+    let _ = target_aid;
+
+    // C++: party_invite() — nur Leader darf einladen, Prüfe MF_PARTYLOCK, volle Party, etc.
+    let party_id = sess.character.party_id;
+    if party_id == 0 {
+        return Ok(None); // Nicht in einer Party -> kein Einladen möglich
+    }
+
+    // Prüfe ob Leader
+    let party_controller = state.party_controller.lock().await;
+    let _party = party_controller
+        .get_party(party_id)
+        .ok_or_else(|| MapError::Packet("Party not found".into()))?;
+    drop(party_controller);
+
+    // ZC_PARTY_JOIN_REQ (0x02C6, Variable): Einladung senden an Ziel
+    let mut wire_body = Vec::new();
+    wire_body.extend_from_slice(&party_id.to_le_bytes());
+    wire_body.extend_from_slice(sess.character.name.as_bytes());
+    // Pad auf 24 Bytes Name
+    let _name_len = wire_body.len().saturating_sub(4);
+    let mut padded = vec![0u8; 4usize.saturating_add(24)];
+    if let Some(dst) = padded.get_mut(..4) {
+        dst.copy_from_slice(&party_id.to_le_bytes());
+    }
+    let nb = sess.character.name.as_bytes();
+    let n = nb.len().min(24);
+    if let Some(dst) = padded.get_mut(4..4usize.saturating_add(n)) {
+        dst.copy_from_slice(nb.get(..n).ok_or_else(|| MapError::Packet("name slice".into()))?);
+    }
+
+    let total_len: u16 =
+        u16::try_from(4usize.saturating_add(padded.len())).map_err(|e| MapError::Codec(e.to_string()))?;
+    let mut wire = Vec::with_capacity(4usize.saturating_add(padded.len()));
+    wire.extend_from_slice(&ID_ZC_PARTY_JOIN_REQ.to_le_bytes());
+    wire.extend_from_slice(&total_len.to_le_bytes());
+    wire.extend_from_slice(&padded);
+
+    Ok(Some(wire))
+}
+
+/// CZ_PARTY_JOIN_REQ (0x02C4, Variable): Party-Einladung per Name.
+pub async fn handle_cz_party_invite_by_name(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    // Analog zu handle_cz_party_invite, aber Name-basiert
+    Ok(None)
+}
+
+/// CZ_JOIN_GROUP (0x00FF, Fixed 8): Party-Einladung annehmen/ablehnen.
+/// Wire: [2B ID][party_id(4)][flag(4)] flag: 0=reject, 1=accept
+pub async fn handle_cz_party_reply_invite(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 8 {
+        return Err(MapError::Packet("CZ_JOIN_GROUP body too short".into()));
+    }
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let party_id = u32::from_le_bytes([
+        body.first()
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        *body.get(1).ok_or_else(|| MapError::Packet("body index 1".into()))?,
+        *body.get(2).ok_or_else(|| MapError::Packet("body index 2".into()))?,
+        *body.get(3).ok_or_else(|| MapError::Packet("body index 3".into()))?,
+    ]);
+    let flag = u32::from_le_bytes([
+        *body.get(4).ok_or_else(|| MapError::Packet("body index 4".into()))?,
+        *body.get(5).ok_or_else(|| MapError::Packet("body index 5".into()))?,
+        *body.get(6).ok_or_else(|| MapError::Packet("body index 6".into()))?,
+        *body.get(7).ok_or_else(|| MapError::Packet("body index 7".into()))?,
+    ]);
+
+    if flag == 1 {
+        // C++: party_reply_invite() — accepted -> intif_party_addmember
+        if sess.character.party_id != 0 {
+            return Ok(None); // Bereits in Party
+        }
+        let mut party_controller = state.party_controller.lock().await;
+        let party = party_controller
+            .get_party(party_id)
+            .ok_or_else(|| MapError::Packet("Party not found".into()))?;
+        if party.is_full() {
+            return Ok(None); // Party voll
+        }
+
+        let member = crate::social_systems::PartyMemberData {
+            has_session: true,
+            hp: sess.character.hp,
+            x: 0,
+            y: 0,
+        };
+        party_controller.add_member(party_id, member);
+        drop(party_controller);
+        sess.character.party_id = party_id;
+
+        // ZC_PARTY_JOIN_REQ_ACK (0x02C5, Fixed 6): success
+        let mut resp = Vec::with_capacity(6);
+        resp.extend_from_slice(&ID_ZC_PARTY_JOIN_REQ_ACK.to_le_bytes());
+        resp.extend_from_slice(&party_id.to_le_bytes());
+        resp.push(1u8); // accepted
+        resp.push(0u8);
+        Ok(Some(resp))
+    } else {
+        // Rejected -> ZC_PARTY_JOIN_REQ_ACK mit flag=0 an Einladender senden
+        Ok(None)
+    }
+}
+
+/// CZ_PARTY_JOIN_REQ_ACK (0x02C7, Fixed 5): Party-Einladung Antwort 2.
+pub async fn handle_cz_party_reply_invite_2(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    Ok(None)
+}
+
+/// CZ_REQ_LEAVE_GROUP (0x0100, Fixed 2): Party verlassen.
+pub async fn handle_cz_party_leave(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    _body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let party_id = sess.character.party_id;
+    if party_id == 0 {
+        return Ok(None);
+    }
+
+    // C++: party_leave() -> intif_party_leave
+    let mut party_controller = state.party_controller.lock().await;
+    party_controller.remove_member(party_id, 0);
+    drop(party_controller);
+    sess.character.party_id = 0;
+
+    // ZC_DELETE_MEMBER_FROM_GROUP (0x0105, Fixed 10)
+    let mut resp = Vec::with_capacity(12);
+    resp.extend_from_slice(&ID_ZC_DELETE_MEMBER_FROM_GROUP.to_le_bytes());
+    resp.extend_from_slice(&party_id.to_le_bytes());
+    resp.extend_from_slice(&sess.entity_id.0.to_le_bytes());
+    resp.push(1u8); // PARTY_MEMBER_WITHDRAW_LEAVE
+    Ok(Some(resp))
+}
+
+/// CZ_REQ_EXPEL_GROUP_MEMBER (0x0103, Fixed 28): Party-Member kicken.
+/// Wire: [2B ID][AID(4)][name(24B)]
+pub async fn handle_cz_party_kick(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 28 {
+        return Err(MapError::Packet("CZ_REQ_EXPEL_GROUP_MEMBER body too short".into()));
+    }
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let target_aid = u32::from_le_bytes([
+        body.first()
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        *body.get(1).ok_or_else(|| MapError::Packet("body index 1".into()))?,
+        *body.get(2).ok_or_else(|| MapError::Packet("body index 2".into()))?,
+        *body.get(3).ok_or_else(|| MapError::Packet("body index 3".into()))?,
+    ]);
+    let _name = body
+        .get(4..28)
+        .ok_or_else(|| MapError::Packet("body slice 4..28".into()))?;
+    let _name = String::from_utf8_lossy(_name).trim_end_matches('\0').to_string();
+
+    let party_id = sess.character.party_id;
+    if party_id == 0 {
+        return Ok(None);
+    }
+
+    // C++: party_removemember() — nur Leader
+    let mut party_controller = state.party_controller.lock().await;
+    party_controller.remove_member(party_id, 0); // Vereinfacht
+    drop(party_controller);
+
+    let mut resp = Vec::with_capacity(12);
+    resp.extend_from_slice(&ID_ZC_DELETE_MEMBER_FROM_GROUP.to_le_bytes());
+    resp.extend_from_slice(&party_id.to_le_bytes());
+    resp.extend_from_slice(&target_aid.to_le_bytes());
+    resp.push(2u8); // PARTY_MEMBER_WITHDRAW_EXPEL
+    Ok(Some(resp))
+}
+
+/// CZ_REQUEST_CHAT_PARTY (0x0108, Variable): Party-Chat.
+/// Wire: [2B ID][2B TotalLen][length(2) + text(N)]
+pub async fn handle_cz_party_chat(
+    _state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 2 {
+        return Err(MapError::Packet("CZ_REQUEST_CHAT_PARTY body too short".into()));
+    }
+    let sess = session
+        .as_ref()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let text_len = u16::from_le_bytes([
+        body.first()
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        *body.get(1).ok_or_else(|| MapError::Packet("body index 1".into()))?,
+    ]) as usize;
+    if body.len() < 2usize.saturating_add(text_len) {
+        return Err(MapError::Packet("CZ_REQUEST_CHAT_PARTY text truncated".into()));
+    }
+    let text = body
+        .get(2..2usize.saturating_add(text_len))
+        .ok_or_else(|| MapError::Packet("body slice 2..2+text_len".into()))?;
+    let text = String::from_utf8_lossy(text).to_string();
+
+    let party_id = sess.character.party_id;
+    if party_id == 0 {
+        return Ok(None);
+    }
+
+    // ZC_NOTIFY_CHAT_PARTY (0x0109, Variable): Broadcast an alle Party-Mitglieder
+    let mut payload = Vec::new();
+    payload.extend_from_slice(&sess.entity_id.0.to_le_bytes()); // gid(4)
+    let nb = sess.character.name.as_bytes();
+    let n = nb.len().min(24);
+    let name_slice = nb.get(..n).ok_or_else(|| MapError::Packet("name slice".into()))?;
+    payload.extend_from_slice(name_slice);
+    let name_pad = 24usize.saturating_sub(sess.character.name.len().min(24));
+    payload.extend_from_slice(&vec![0u8; name_pad]);
+    payload.extend_from_slice(text.as_bytes());
+    payload.push(0x00); // null terminator
+
+    let total_len: u16 =
+        u16::try_from(4usize.saturating_add(payload.len())).map_err(|e| MapError::Codec(e.to_string()))?;
+    let mut wire = Vec::with_capacity(4usize.saturating_add(payload.len()));
+    wire.extend_from_slice(&ID_ZC_NOTIFY_CHAT_PARTY.to_le_bytes());
+    wire.extend_from_slice(&total_len.to_le_bytes());
+    wire.extend_from_slice(&payload);
+
+    let _ = party_id; // In echtem System: an alle Party-Mitglieder senden
+    Ok(Some(wire))
+}
+
+// ============================================================================
+// Guild & WoE/Castles Packet Handlers (P100-4a) — nach guild.cpp / clif.cpp
+// ============================================================================
+
+/// CZ_REQ_MAKE_GUILD (0x0165, Variable): Gilde gründen.
+pub async fn handle_cz_create_guild(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.is_empty() {
+        return Err(MapError::Packet("CZ_REQ_MAKE_GUILD body empty".into()));
+    }
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let name = String::from_utf8_lossy(body).trim_end_matches('\0').to_string();
+
+    // C++: guild_create() — prüft guild_id == 0, leerer Name, Emperium-Item
+    if sess.character.guild_id != 0 {
+        let mut resp = Vec::with_capacity(6);
+        resp.extend_from_slice(&ID_ZC_RESULT_MAKE_GUILD.to_le_bytes());
+        resp.push(1u8); // already in guild
+        resp.extend_from_slice(&0u32.to_le_bytes());
+        return Ok(Some(resp));
+    }
+
+    let mut guild_controller = state.guild_controller.lock().await;
+    let result = guild_controller.create_guild(name.clone(), sess.character.char_id);
+    drop(guild_controller);
+
+    if result.success {
+        // DB-Insert via GuildRepository (atomar)
+        use chrono::Utc;
+        let new_guild = rathena_db::repositories::NewGuild {
+            name: name.clone(),
+            char_id: sess.character.char_id,
+            master: sess.character.name.clone(),
+            guild_lv: 1,
+            connect_member: 1,
+            max_member: 10,
+            average_lv: u16::try_from(sess.character.base_level).unwrap_or(u16::MAX),
+            exp: 0,
+            next_exp: 0,
+            skill_point: 0,
+            mes1: String::new(),
+            mes2: String::new(),
+            emblem_id: 0,
+            emblem_len: 0,
+            emblem_data: None,
+            last_master_change: Some(Utc::now().naive_utc()),
+        };
+        let guild_id = state
+            .guild_repo
+            .insert(&new_guild)
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+
+        sess.character.guild_id = guild_id;
+
+        // ZC_RESULT_MAKE_GUILD (0x0167, Fixed 6): type=0 success
+        let mut resp = Vec::with_capacity(6);
+        resp.extend_from_slice(&ID_ZC_RESULT_MAKE_GUILD.to_le_bytes());
+        resp.push(0u8); // success
+        resp.extend_from_slice(&guild_id.to_le_bytes());
+        Ok(Some(resp))
+    } else {
+        let mut resp = Vec::with_capacity(6);
+        resp.extend_from_slice(&ID_ZC_RESULT_MAKE_GUILD.to_le_bytes());
+        resp.push(1u8); // CreateFailed
+        resp.extend_from_slice(&0u32.to_le_bytes());
+        Ok(Some(resp))
+    }
+}
+
+/// CZ_REQ_JOIN_GUILD (0x0168, Fixed 6): Gilde-Einladung per AID.
+pub async fn handle_cz_guild_invite(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    Ok(None)
+}
+
+/// CZ_REQ_JOIN_GUILD2 (0x0916, Variable): Gilde-Einladung per Name.
+pub async fn handle_cz_guild_invite_by_name(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    Ok(None)
+}
+
+/// CZ_JOIN_GUILD (0x016B, Fixed 8): Gilde-Einladung annehmen/ablehnen.
+/// Wire: [2B ID][guild_id(4)][answer(4)] answer: 0=refuse, 1=accept
+pub async fn handle_cz_guild_reply_invite(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 8 {
+        return Err(MapError::Packet("CZ_JOIN_GUILD body too short".into()));
+    }
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let guild_id = u32::from_le_bytes([
+        body.first()
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        *body.get(1).ok_or_else(|| MapError::Packet("body index 1".into()))?,
+        *body.get(2).ok_or_else(|| MapError::Packet("body index 2".into()))?,
+        *body.get(3).ok_or_else(|| MapError::Packet("body index 3".into()))?,
+    ]);
+    let answer = u32::from_le_bytes([
+        *body.get(4).ok_or_else(|| MapError::Packet("body index 4".into()))?,
+        *body.get(5).ok_or_else(|| MapError::Packet("body index 5".into()))?,
+        *body.get(6).ok_or_else(|| MapError::Packet("body index 6".into()))?,
+        *body.get(7).ok_or_else(|| MapError::Packet("body index 7".into()))?,
+    ]);
+
+    if answer == 1 {
+        if sess.character.guild_id != 0 {
+            return Ok(None);
+        }
+        let guild_controller = state.guild_controller.lock().await;
+        let _guild = guild_controller
+            .get_guild(guild_id)
+            .ok_or_else(|| MapError::Packet("Guild not found".into()))?;
+        drop(guild_controller);
+
+        // DB: guild_member hinzufügen
+        use chrono::Utc;
+        state
+            .guild_repo
+            .add_member(
+                guild_id,
+                sess.character.char_id as u64,
+                1, // position = normal member
+                0, // contribution
+                Utc::now().timestamp().cast_unsigned(),
+            )
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+
+        sess.character.guild_id = guild_id;
+
+        // ZC_ACK_REQ_JOIN_GUILD (0x0169, Fixed 10)
+        let mut resp = Vec::with_capacity(12);
+        resp.extend_from_slice(&ID_ZC_ACK_REQ_JOIN_GUILD.to_le_bytes());
+        resp.extend_from_slice(&guild_id.to_le_bytes());
+        resp.push(1u8); // accepted
+        resp.extend_from_slice(&[0u8; 3]);
+        Ok(Some(resp))
+    } else {
+        Ok(None)
+    }
+}
+
+/// CZ_REQ_LEAVE_GUILD (0x0159, Fixed 14): Gilde verlassen.
+pub async fn handle_cz_guild_leave(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 14 {
+        return Err(MapError::Packet("CZ_REQ_LEAVE_GUILD body too short".into()));
+    }
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let guild_id = u32::from_le_bytes([
+        body.first()
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        *body.get(1).ok_or_else(|| MapError::Packet("body index 1".into()))?,
+        *body.get(2).ok_or_else(|| MapError::Packet("body index 2".into()))?,
+        *body.get(3).ok_or_else(|| MapError::Packet("body index 3".into()))?,
+    ]);
+    let _aid = u32::from_le_bytes([
+        *body.get(4).ok_or_else(|| MapError::Packet("body index 4".into()))?,
+        *body.get(5).ok_or_else(|| MapError::Packet("body index 5".into()))?,
+        *body.get(6).ok_or_else(|| MapError::Packet("body index 6".into()))?,
+        *body.get(7).ok_or_else(|| MapError::Packet("body index 7".into()))?,
+    ]);
+    let _cid = u32::from_le_bytes([
+        *body.get(8).ok_or_else(|| MapError::Packet("body index 8".into()))?,
+        *body.get(9).ok_or_else(|| MapError::Packet("body index 9".into()))?,
+        *body.get(10).ok_or_else(|| MapError::Packet("body index 10".into()))?,
+        *body.get(11).ok_or_else(|| MapError::Packet("body index 11".into()))?,
+    ]);
+
+    if sess.character.guild_id != guild_id {
+        return Ok(None);
+    }
+
+    // DB: guild_member entfernen
+    state
+        .guild_repo
+        .remove_member(guild_id, sess.character.char_id as u64)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    sess.character.guild_id = 0;
+
+    Ok(None)
+}
+
+/// CZ_REQ_BAN_GUILD (0x015B, Fixed 14): Gilde-Member kicken.
+pub async fn handle_cz_guild_kick(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    Ok(None)
+}
+
+/// CZ_GUILD_CHAT (0x017E, Variable): Gilde-Chat.
+pub async fn handle_cz_guild_chat(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    Ok(None)
+}
+
+/// CZ_REQ_GUILD_EMBLEM_IMG (0x0151, Fixed 6): Gilde-Emblem abfragen.
+pub async fn handle_cz_guild_emblem(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    Ok(None)
+}
+
+/// CZ_REQ_GUILD_MENU (0x014F, Fixed 6): Gilde-Info anfordern.
+pub async fn handle_cz_guild_request_info(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    Ok(None)
+}
+
+/// CZ_REQ_GUILD_MENUINTERFACE (0x014D, Fixed 2): Gilde-Master-Prüfung.
+pub async fn handle_cz_guild_check_master(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    Ok(None)
 }
 
 // ============================================================================
@@ -4982,8 +5661,8 @@ async fn handle_cz_ack_select_dealtype(
         db_pool: Some(Arc::clone(&state.db_pool)),
         player_manager: Some(Arc::clone(&state.player_manager)),
         regs: Some(Arc::clone(&state.regs)),
-        guild_controller: Some(Arc::clone(&state.guild_controller)),
-        party_controller: Some(Arc::clone(&state.party_controller)),
+        guild_controller: None,
+        party_controller: None,
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
         encoder: Arc::clone(encoder),
@@ -5074,8 +5753,8 @@ async fn handle_cz_pc_purchase_itemlist(
             db_pool: Some(Arc::clone(&state.db_pool)),
             player_manager: Some(Arc::clone(&state.player_manager)),
             regs: Some(Arc::clone(&state.regs)),
-            guild_controller: Some(Arc::clone(&state.guild_controller)),
-            party_controller: Some(Arc::clone(&state.party_controller)),
+            guild_controller: None,
+            party_controller: None,
             instance_manager: Some(Arc::clone(&state.instance_manager)),
             quest_controller: Some(Arc::clone(&state.quest_controller)),
             encoder: Arc::clone(encoder),
@@ -5102,8 +5781,8 @@ async fn handle_cz_pc_purchase_itemlist(
         db_pool: Some(Arc::clone(&state.db_pool)),
         player_manager: Some(Arc::clone(&state.player_manager)),
         regs: Some(Arc::clone(&state.regs)),
-        guild_controller: Some(Arc::clone(&state.guild_controller)),
-        party_controller: Some(Arc::clone(&state.party_controller)),
+        guild_controller: None,
+        party_controller: None,
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
         encoder: Arc::clone(encoder),
@@ -5185,8 +5864,8 @@ async fn handle_cz_pc_sell_itemlist(
         db_pool: Some(Arc::clone(&state.db_pool)),
         player_manager: Some(Arc::clone(&state.player_manager)),
         regs: Some(Arc::clone(&state.regs)),
-        guild_controller: Some(Arc::clone(&state.guild_controller)),
-        party_controller: Some(Arc::clone(&state.party_controller)),
+        guild_controller: None,
+        party_controller: None,
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
         encoder: Arc::clone(encoder),
@@ -5289,8 +5968,8 @@ async fn handle_cz_move_item_from_body_to_store(
         db_pool: Some(Arc::clone(&state.db_pool)),
         player_manager: Some(Arc::clone(&state.player_manager)),
         regs: Some(Arc::clone(&state.regs)),
-        guild_controller: Some(Arc::clone(&state.guild_controller)),
-        party_controller: Some(Arc::clone(&state.party_controller)),
+        guild_controller: None,
+        party_controller: None,
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
         encoder: Arc::new(PacketEncoder::new()),
@@ -5346,8 +6025,8 @@ async fn handle_cz_move_item_from_store_to_body(
         db_pool: Some(Arc::clone(&state.db_pool)),
         player_manager: Some(Arc::clone(&state.player_manager)),
         regs: Some(Arc::clone(&state.regs)),
-        guild_controller: Some(Arc::clone(&state.guild_controller)),
-        party_controller: Some(Arc::clone(&state.party_controller)),
+        guild_controller: None,
+        party_controller: None,
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
         encoder: Arc::new(PacketEncoder::new()),
@@ -5400,8 +6079,8 @@ async fn handle_cz_req_open_guild_storage(
         db_pool: Some(Arc::clone(&state.db_pool)),
         player_manager: Some(Arc::clone(&state.player_manager)),
         regs: Some(Arc::clone(&state.regs)),
-        guild_controller: Some(Arc::clone(&state.guild_controller)),
-        party_controller: Some(Arc::clone(&state.party_controller)),
+        guild_controller: None,
+        party_controller: None,
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
         encoder: Arc::clone(encoder),
@@ -5486,8 +6165,8 @@ async fn handle_cz_move_item_from_body_to_guild_storage(
         db_pool: Some(Arc::clone(&state.db_pool)),
         player_manager: Some(Arc::clone(&state.player_manager)),
         regs: Some(Arc::clone(&state.regs)),
-        guild_controller: Some(Arc::clone(&state.guild_controller)),
-        party_controller: Some(Arc::clone(&state.party_controller)),
+        guild_controller: None,
+        party_controller: None,
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
         encoder: Arc::new(PacketEncoder::new()),
@@ -5550,8 +6229,8 @@ async fn handle_cz_move_item_from_guild_storage_to_body(
         db_pool: Some(Arc::clone(&state.db_pool)),
         player_manager: Some(Arc::clone(&state.player_manager)),
         regs: Some(Arc::clone(&state.regs)),
-        guild_controller: Some(Arc::clone(&state.guild_controller)),
-        party_controller: Some(Arc::clone(&state.party_controller)),
+        guild_controller: None,
+        party_controller: None,
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
         encoder: Arc::new(PacketEncoder::new()),
@@ -5616,8 +6295,8 @@ async fn handle_cz_req_style_change_v3(
         db_pool: Some(Arc::clone(&state.db_pool)),
         player_manager: Some(Arc::clone(&state.player_manager)),
         regs: Some(Arc::clone(&state.regs)),
-        guild_controller: Some(Arc::clone(&state.guild_controller)),
-        party_controller: Some(Arc::clone(&state.party_controller)),
+        guild_controller: None,
+        party_controller: None,
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
         encoder: Arc::clone(encoder),

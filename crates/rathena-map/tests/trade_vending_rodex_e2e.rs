@@ -6,32 +6,22 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use rathena_common::{EntityId, MapId};
-use rathena_db::{
-    repositories::{CharacterRepository, InventoryRepository, MailRepository},
-    Character, ResilientPool,
-};
-use rathena_map::instances::InstanceManager;
-use rathena_map::player_manager::PlayerManager;
-use rathena_map::quest_system::QuestController;
-use rathena_map::regs::RegsManager;
+use rathena_db::{Character, ResilientPool};
 use rathena_map::server::{
     handle_cz_add_exchange_item, handle_cz_conclude_exchange_item, handle_cz_exec_exchange_item,
     handle_cz_open_all_rodex, handle_cz_pc_purchase_itemlist_frommc, handle_cz_req_exchange_item,
     handle_cz_req_open_buying_store, handle_cz_req_open_store2, handle_cz_req_send_rodex2,
-    handle_cz_req_trade_buying_store, handle_cz_req_zeny_from_rodex, MapState, ShutdownCoordinator,
+    handle_cz_req_trade_buying_store, handle_cz_req_zeny_from_rodex, MapState,
 };
-use rathena_map::social_systems::{GuildController, PartyController};
-use rathena_map::{MapConfig, WorldDirectory};
+use rathena_map::test_helpers::for_test;
+use rathena_map::MapConfig;
 use rathena_protocol::codec::PacketEncoder;
-use rathena_protocol::rate_limit::RateLimiter;
 use sqlx::{query, Row};
-use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::RwLock;
 use tokio_util::sync::CancellationToken;
 
 // ---------------------------------------------------------------------------
@@ -202,11 +192,10 @@ fn test_character_b() -> Character {
 }
 
 async fn build_map_state(pool: Arc<ResilientPool>) -> Arc<MapState> {
-    let character_repo = Arc::new(CharacterRepository::new((*pool).clone()));
-    let inventory_repo = Arc::new(InventoryRepository::new((*pool).clone()));
-    let mail_repo = Arc::new(MailRepository::new((*pool).clone()));
-    let world = Arc::new(WorldDirectory::new());
-    world
+    let state = for_test(Arc::clone(&pool));
+
+    state
+        .world
         .register_map(MapConfig {
             map_id: MapId(1),
             name: "prontera".to_string(),
@@ -217,7 +206,8 @@ async fn build_map_state(pool: Arc<ResilientPool>) -> Arc<MapState> {
             save_point: false,
         })
         .await;
-    world
+    state
+        .world
         .register_map(MapConfig {
             map_id: MapId(2),
             name: "payon".to_string(),
@@ -228,55 +218,7 @@ async fn build_map_state(pool: Arc<ResilientPool>) -> Arc<MapState> {
             save_point: false,
         })
         .await;
-
-    Arc::new(MapState {
-        world,
-        character_repo,
-        inventory_repo,
-        mail_repo,
-        db_pool: Arc::clone(&pool),
-        hmac_key: vec![0u8; 32],
-        map_name: "prontera".to_string(),
-        map_id: MapId(1),
-        char_inter_port: 6122,
-        shutdown: Arc::new(ShutdownCoordinator::new()),
-        sessions: Arc::new(RwLock::new(HashMap::new())),
-        character_cache: Arc::new(RwLock::new(HashMap::from([
-            (1001u32, test_character_a()),
-            (1002u32, test_character_b()),
-        ]))),
-        npc_scripts: Arc::new(RwLock::new(HashMap::new())),
-        skill_registry: Arc::new(rathena_map::skills::registry::SkillRegistry::from_skill_db(
-            &rathena_db::static_db::skill_db::SkillDb::empty(),
-        )),
-        mob_ai: Arc::new(tokio::sync::Mutex::new(rathena_map::mob_ai::MobAiController::new())),
-        mob_db: Arc::new(rathena_db::static_db::mob_db::MobDb::empty()),
-        battle_config: Default::default(),
-        battle_conf_rates: Arc::new(RwLock::new(rathena_common::battle_conf::BattleRates::load(
-            "conf/import/battle_conf.txt",
-        ))),
-        server_status: Arc::new(tokio::sync::RwLock::new(rathena_common::server_mode::ServerStatus {
-            mode: rathena_common::server_mode::ServerMode::default(),
-            active_maps: 2,
-            active_mobs: 0,
-            active_skills: 0,
-            active_npcs: 0,
-        })),
-        broadcast_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
-        kick_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
-        rate_limiter: Arc::new(RateLimiter::default()),
-        warp_entries: Arc::new(RwLock::new(HashMap::new())),
-        storage_repo: Arc::new(rathena_db::repositories::StorageRepository::new((*pool).clone())),
-        player_manager: Arc::new(PlayerManager::default()),
-        regs: Arc::new(RegsManager::default()),
-        guild_controller: Arc::new(GuildController::default()),
-        party_controller: Arc::new(PartyController::default()),
-        instance_manager: Arc::new(InstanceManager::default()),
-        quest_controller: Arc::new(QuestController::default()),
-        marketplace_controller: Arc::new(tokio::sync::Mutex::new(
-            rathena_map::marketplace::MarketplaceController::new(),
-        )),
-    })
+    state
 }
 
 // ---------------------------------------------------------------------------

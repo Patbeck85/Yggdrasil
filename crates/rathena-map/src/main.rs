@@ -16,7 +16,7 @@ use rathena_map::script_host_impl::MapScriptHostParams;
 use rathena_map::server::{start_map_server, MapConfigYaml, MapError, MapState, ShutdownCoordinator};
 use rathena_map::{
     GuildController, InstanceManager, MapConfig, MapScriptHost, MarketplaceController, MobAiController, NpcLoader,
-    PartyController, PlayerManager, QuestController, RegsManager, WarpEntry, WorldDirectory,
+    PartyController, PlayerManager, QuestController, RegsManager, SocialSystemsController, WarpEntry, WorldDirectory,
 };
 use rathena_protocol::codec::PacketEncoder;
 use rathena_protocol::rate_limit::RateLimiter;
@@ -118,12 +118,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     // Create managers for MapState
     let player_manager = Arc::new(PlayerManager::default());
     let regs = Arc::new(RegsManager::default());
-    let guild_controller = Arc::new(GuildController::default());
-    let party_controller = Arc::new(PartyController::default());
+    let guild_controller = Arc::new(tokio::sync::Mutex::new(GuildController::default()));
+    let party_controller = Arc::new(tokio::sync::Mutex::new(PartyController::default()));
     let instance_manager = Arc::new(InstanceManager::default());
     let quest_controller = Arc::new(QuestController::default());
     let marketplace_controller = Arc::new(tokio::sync::Mutex::new(MarketplaceController::default()));
     let mail_repo = Arc::new(MailRepository::new((*pool).clone()));
+    let party_repo = Arc::new(rathena_db::repositories::PartyRepository::new((*pool).clone()));
+    let guild_repo = Arc::new(rathena_db::repositories::GuildRepository::new((*pool).clone()));
 
     let map_id = rathena_common::MapId(yaml_config.map_id.unwrap_or(1));
     let map_name = yaml_config.map_name.unwrap_or_else(|| "prontera.gat".to_string());
@@ -167,6 +169,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         quest_controller,
         marketplace_controller,
         mail_repo,
+        party_repo,
+        guild_repo,
+        social_systems: Arc::new(tokio::sync::Mutex::new(SocialSystemsController::default())),
     });
 
     // --- NPC Loader: lädt NPC-Scripts beim Boot und registriert sie im MapState ---
@@ -298,6 +303,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .route("/__admin_reload_battleconf", post(admin_reload_battleconf_handler))
         .route("/__admin_broadcast", post(admin_broadcast_handler))
         .route("/__admin_kick", post(admin_kick_handler))
+        .route("/__admin_woe", post(admin_woe_handler))
         .with_state(Arc::clone(&state));
 
     let http_listener = TcpListener::bind(http_addr).await?;
@@ -473,4 +479,28 @@ async fn admin_kick_handler(State(state): State<Arc<MapState>>, Json(payload): J
     let _ = state.kick_tx.send(payload.char_id);
     info!("Map-server kick queued: char_id={}", payload.char_id);
     (StatusCode::OK, "kick queued".to_string()).into_response()
+}
+
+// ============================================================================
+// ADMIN-4: WoE / Agit Hook (vendor/guild.cpp: guild_agit_start / guild_agit_end)
+// ============================================================================
+
+/// POST /__admin_woe — WoE starten/stoppen. Body: JSON `{ "action": "start" | "stop" }`.
+/// Spiegelt `guild_agit_start()` / `guild_agit_end()` inkl. agit_flag-Status wider.
+#[derive(Deserialize)]
+struct WoeAction {
+    action: String,
+}
+
+async fn admin_woe_handler(State(state): State<Arc<MapState>>, Json(payload): Json<WoeAction>) -> impl IntoResponse {
+    let agitated = match payload.action.as_str() {
+        "start" => state.social_systems.lock().await.agit_start(),
+        "stop" => state.social_systems.lock().await.agit_end(),
+        other => {
+            warn!("Unbekannte WoE-Action: {other:?}");
+            return (StatusCode::BAD_REQUEST, format!("unbekannte Action: {other}")).into_response();
+        }
+    };
+    info!("WoE agit {}", if agitated { "gestartet" } else { "gestoppt" });
+    (StatusCode::OK, format!("woe {}: agitated={}", payload.action, agitated)).into_response()
 }

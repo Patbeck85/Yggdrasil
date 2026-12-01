@@ -1,0 +1,92 @@
+//! Test-Helfer fuer rathena-map Integrationstests.
+//! Zentrale Konstruktion von `MapState` fuer alle Tests unter
+//! `crates/rathena-map/tests/`. Neue `MapState`-Felder (z. B. P100-4b) werden
+//! hier einmal gepflegt, anstatt in jeder Testdatei einzeln zu patchen.
+//!
+//! Alle Konstruktoren sind infallibel (kein `unwrap`/`expect`/`panic` im
+//! Hilfscode), sodass der Helper auch gates-konform im Produktions-Build bleibt.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use crate::battle_formula::BattleConfig;
+use crate::instances::InstanceManager;
+use crate::marketplace::MarketplaceController;
+use crate::mob_ai::MobAiController;
+use crate::player_manager::PlayerManager;
+use crate::quest_system::QuestController;
+use crate::regs::RegsManager;
+use crate::server::{MapState, ShutdownCoordinator};
+use crate::skills::registry::SkillRegistry;
+use crate::social_systems::{GuildController, PartyController, SocialSystemsController};
+use crate::world_directory::WorldDirectory;
+use rathena_common::server_mode::ServerMode;
+use rathena_common::{battle_conf::BattleRates, server_mode::ServerStatus, MapId};
+use rathena_db::{
+    repositories::{
+        CharacterRepository, GuildRepository, InventoryRepository, MailRepository, PartyRepository, StorageRepository,
+    },
+    MobDb, ResilientPool,
+};
+use rathena_protocol::rate_limit::RateLimiter;
+use tokio::sync::{broadcast, Mutex, RwLock};
+
+/// Baut einen `MapState` fuer Integrationstests aus einem bestehenden Pool.
+/// Alle Felder werden mit leeren Standardwerten initialisiert; der Caller
+/// besitzt den Pool und kann ihn nach dem Bau weiterhin fuer direkte
+/// SQL-Assertions verwenden.
+pub fn for_test(pool: Arc<ResilientPool>) -> Arc<MapState> {
+    let character_repo = Arc::new(CharacterRepository::new((*pool).clone()));
+    let inventory_repo = Arc::new(InventoryRepository::new((*pool).clone()));
+    let storage_repo = Arc::new(StorageRepository::new((*pool).clone()));
+    let party_repo = Arc::new(PartyRepository::new((*pool).clone()));
+    let guild_repo = Arc::new(GuildRepository::new((*pool).clone()));
+    let mail_repo = Arc::new(MailRepository::new((*pool).clone()));
+
+    let skill_registry = Arc::new(SkillRegistry::new());
+    let mob_ai = Arc::new(Mutex::new(MobAiController::new()));
+    let social_systems = Arc::new(Mutex::new(SocialSystemsController::default()));
+
+    Arc::new(MapState {
+        world: Arc::new(WorldDirectory::new()),
+        character_repo,
+        inventory_repo,
+        storage_repo,
+        party_repo,
+        guild_repo,
+        db_pool: pool,
+        hmac_key: vec![0u8; 32],
+        map_name: "prontera".to_string(),
+        map_id: MapId(1),
+        char_inter_port: 6122,
+        shutdown: Arc::new(ShutdownCoordinator::new()),
+        sessions: Arc::new(RwLock::new(HashMap::new())),
+        character_cache: Arc::new(RwLock::new(HashMap::new())),
+        npc_scripts: Arc::new(RwLock::new(HashMap::new())),
+        skill_registry,
+        mob_ai,
+        mob_db: Arc::new(MobDb::empty()),
+        battle_config: BattleConfig::default(),
+        battle_conf_rates: Arc::new(RwLock::new(BattleRates::default())),
+        server_status: Arc::new(tokio::sync::RwLock::new(ServerStatus {
+            mode: ServerMode::PreRenewal,
+            active_maps: 0,
+            active_mobs: 0,
+            active_skills: 0,
+            active_npcs: 0,
+        })),
+        broadcast_tx: Arc::new(broadcast::channel(64).0),
+        kick_tx: Arc::new(broadcast::channel(64).0),
+        rate_limiter: Arc::new(RateLimiter::default()),
+        warp_entries: Arc::new(RwLock::new(HashMap::new())),
+        player_manager: Arc::new(PlayerManager::default()),
+        regs: Arc::new(RegsManager::default()),
+        guild_controller: Arc::new(Mutex::new(GuildController::default())),
+        party_controller: Arc::new(Mutex::new(PartyController::default())),
+        instance_manager: Arc::new(InstanceManager::default()),
+        quest_controller: Arc::new(QuestController::default()),
+        marketplace_controller: Arc::new(Mutex::new(MarketplaceController::new())),
+        mail_repo,
+        social_systems,
+    })
+}

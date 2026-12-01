@@ -10,25 +10,16 @@
 //!
 //! Hinweis: Dieser Test benötigt eine laufende MariaDB (DATABASE_URL).
 
-use rathena_common::MapId;
-use rathena_db::{CharacterRepository, InventoryRepository, PoolBuilder, ResilientPool};
-use rathena_map::instances::InstanceManager;
-use rathena_map::player_manager::PlayerManager;
-use rathena_map::quest_system::QuestController;
-use rathena_map::regs::RegsManager;
-use rathena_map::server::{start_map_server, MapState, ShutdownCoordinator};
-use rathena_map::social_systems::{GuildController, PartyController};
-use rathena_map::WorldDirectory;
+use rathena_db::{PoolBuilder, ResilientPool};
+use rathena_map::server::{start_map_server, MapState};
+use rathena_map::test_helpers::for_test;
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
-use rathena_protocol::rate_limit::RateLimiter;
 use rathena_script::{Lexer, Parser, Script, TopLevel};
-use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
-use tokio::sync::RwLock;
 use tokio_util::sync::CancellationToken;
 
 const NPC_ENTITY_ID: u32 = 10_000;
@@ -54,57 +45,7 @@ fn load_test_script() -> Script {
 
 /// Startet einen echten Map-Server auf einem zufälligen lokalen Port.
 async fn start_test_server(db_pool: Arc<ResilientPool>) -> (SocketAddr, Arc<MapState>) {
-    let world = Arc::new(WorldDirectory::new());
-    let character_repo = Arc::new(CharacterRepository::new((*db_pool).clone()));
-    let inventory_repo = Arc::new(InventoryRepository::new((*db_pool).clone()));
-
-    // Skill-Registry und Mob-DB für MapState (leere Fallbacks, da NPC-Test keine Skills/Mobs braucht)
-    let skill_db = rathena_db::static_db::skill_db::SkillDb::empty();
-    let skill_registry = Arc::new(rathena_map::skills::registry::SkillRegistry::from_skill_db(&skill_db));
-    let mob_ai = Arc::new(tokio::sync::Mutex::new(rathena_map::mob_ai::MobAiController::new()));
-    let mob_db = Arc::new(rathena_db::MobDb::empty());
-
-    let state = Arc::new(MapState {
-        world: Arc::clone(&world),
-        character_repo,
-        inventory_repo,
-        db_pool: Arc::clone(&db_pool),
-        hmac_key: [0u8; 32].to_vec(),
-        map_name: "prontera".to_string(),
-        map_id: MapId(1),
-        char_inter_port: 6122,
-        shutdown: Arc::new(ShutdownCoordinator::new()),
-        sessions: Arc::new(RwLock::new(HashMap::new())),
-        character_cache: Arc::new(RwLock::new(HashMap::new())),
-        npc_scripts: Arc::new(RwLock::new(HashMap::new())),
-        skill_registry,
-        mob_ai,
-        mob_db,
-        rate_limiter: Arc::new(RateLimiter::default()),
-        warp_entries: Arc::new(RwLock::new(HashMap::new())),
-        battle_config: rathena_map::battle_formula::BattleConfig::default(),
-        battle_conf_rates: Arc::new(RwLock::new(rathena_common::battle_conf::BattleRates::default())),
-        server_status: Arc::new(tokio::sync::RwLock::new(rathena_common::server_mode::ServerStatus {
-            mode: rathena_common::server_mode::ServerMode::PreRenewal,
-            active_maps: 0,
-            active_mobs: 0,
-            active_skills: 0,
-            active_npcs: 0,
-        })),
-        broadcast_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
-        kick_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
-        storage_repo: Arc::new(rathena_db::repositories::StorageRepository::new((*db_pool).clone())),
-        player_manager: Arc::new(PlayerManager::default()),
-        regs: Arc::new(RegsManager::default()),
-        guild_controller: Arc::new(GuildController::default()),
-        party_controller: Arc::new(PartyController::default()),
-        instance_manager: Arc::new(InstanceManager::default()),
-        quest_controller: Arc::new(QuestController::default()),
-        marketplace_controller: Arc::new(tokio::sync::Mutex::new(
-            rathena_map::marketplace::MarketplaceController::new(),
-        )),
-        mail_repo: Arc::new(rathena_db::repositories::MailRepository::new((*db_pool).clone())),
-    });
+    let state = for_test(Arc::clone(&db_pool));
 
     // NPC-Script direkt im State registrieren (Dialog-Lookup über entity_id).
     let script = load_test_script();

@@ -8,12 +8,10 @@
 
 #![allow(clippy::expect_fun_call)]
 
-use rathena_common::MapId;
 use rathena_db::{PoolBuilder, ResilientPool};
-use rathena_map::server::{start_map_server, MapState, ShutdownCoordinator};
-use rathena_map::WorldDirectory;
+use rathena_map::server::{start_map_server, MapState};
+use rathena_map::test_helpers::for_test;
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
-use rathena_protocol::rate_limit::RateLimiter;
 use rathena_script::ast::{Script, SourcePos, Span, Stmt};
 use sqlx::mysql::MySqlPool;
 use sqlx::Row;
@@ -23,7 +21,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
-use tokio::sync::RwLock;
 use tokio_util::sync::CancellationToken;
 
 /// Baut ein Paket-Body aus little-endian Integer-Werten.
@@ -218,59 +215,7 @@ async fn cleanup_test_data(pool: &MySqlPool) {
 
 /// Startet einen echten Map-Server auf einem zufälligen lokalen Port.
 async fn start_test_server(pool: Arc<ResilientPool>) -> (SocketAddr, Arc<MapState>) {
-    let world = Arc::new(WorldDirectory::new());
-    let character_repo = Arc::new(rathena_db::CharacterRepository::new((*pool).clone()));
-    let inventory_repo = Arc::new(rathena_db::InventoryRepository::new((*pool).clone()));
-    let storage_repo = Arc::new(rathena_db::repositories::StorageRepository::new((*pool).clone()));
-
-    // Manager für MapState (leere Fallbacks, da E2E-Test keine komplexen NPCs braucht)
-    let skill_db = rathena_db::static_db::skill_db::SkillDb::empty();
-    let skill_registry = Arc::new(rathena_map::skills::registry::SkillRegistry::from_skill_db(&skill_db));
-    let mob_ai = Arc::new(tokio::sync::Mutex::new(rathena_map::mob_ai::MobAiController::new()));
-    let mob_db = Arc::new(rathena_db::MobDb::empty());
-    let rate_limiter = Arc::new(RateLimiter::default());
-
-    let state = Arc::new(MapState {
-        world: Arc::clone(&world),
-        character_repo,
-        inventory_repo,
-        storage_repo,
-        mail_repo: Arc::new(rathena_db::repositories::MailRepository::new((*pool).clone())),
-        marketplace_controller: Arc::new(tokio::sync::Mutex::new(
-            rathena_map::marketplace::MarketplaceController::new(),
-        )),
-        db_pool: pool,
-        hmac_key: [0u8; 32].to_vec(),
-        map_name: "prontera".to_string(),
-        map_id: MapId(1),
-        char_inter_port: 6122,
-        shutdown: Arc::new(ShutdownCoordinator::new()),
-        sessions: Arc::new(RwLock::new(HashMap::new())),
-        character_cache: Arc::new(RwLock::new(HashMap::new())),
-        npc_scripts: Arc::new(RwLock::new(HashMap::new())),
-        skill_registry,
-        mob_ai,
-        mob_db,
-        rate_limiter: rate_limiter.clone(),
-        warp_entries: Arc::new(RwLock::new(HashMap::new())),
-        battle_config: rathena_map::battle_formula::BattleConfig::default(),
-        battle_conf_rates: Arc::new(RwLock::new(rathena_common::battle_conf::BattleRates::default())),
-        server_status: Arc::new(tokio::sync::RwLock::new(rathena_common::server_mode::ServerStatus {
-            mode: rathena_common::server_mode::ServerMode::PreRenewal,
-            active_maps: 0,
-            active_mobs: 0,
-            active_skills: 0,
-            active_npcs: 0,
-        })),
-        broadcast_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
-        kick_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
-        player_manager: Arc::new(rathena_map::player_manager::PlayerManager::default()),
-        regs: Arc::new(rathena_map::regs::RegsManager::default()),
-        guild_controller: Arc::new(rathena_map::social_systems::GuildController::default()),
-        party_controller: Arc::new(rathena_map::social_systems::PartyController::default()),
-        instance_manager: Arc::new(rathena_map::instances::InstanceManager::default()),
-        quest_controller: Arc::new(rathena_map::quest_system::QuestController::default()),
-    });
+    let state = for_test(Arc::clone(&pool));
 
     // Dummy-NPC (id 9001): liefert ein `Next`-Yield, damit die Session eine
     // npc_entity_id erhält, ohne den Dialog sofort zu schließen

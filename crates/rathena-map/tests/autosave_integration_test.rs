@@ -9,25 +9,18 @@ use bytes::{BufMut, BytesMut};
 use hmac::{Hmac, Mac};
 use rathena_char::server::{build_char_state, start_char_listeners, CharConfigYaml};
 use rathena_common::{CharId, EntityId, MapId};
-use rathena_db::{repositories::CharacterRepository, PoolBuilder, SchemaManager};
-use rathena_map::instances::InstanceManager;
-use rathena_map::player_manager::PlayerManager;
-use rathena_map::quest_system::QuestController;
-use rathena_map::regs::RegsManager;
-use rathena_map::server::{auto_save_all, save_character_full, start_map_server, MapState, ShutdownCoordinator};
-use rathena_map::social_systems::{GuildController, PartyController};
-use rathena_map::{MapConfig, WorldDirectory};
+use rathena_db::{PoolBuilder, SchemaManager};
+use rathena_map::server::{auto_save_all, save_character_full, start_map_server};
+use rathena_map::test_helpers::for_test;
+use rathena_map::MapConfig;
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
-use rathena_protocol::rate_limit::RateLimiter;
 use sha2::Sha256;
 use sqlx::Row;
-use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream as TokioTcpStream;
-use tokio::sync::RwLock;
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 use tracing::info;
@@ -201,58 +194,7 @@ async fn test_full_save_persists_exp_hp_zeny() {
         .await
         .expect("Failed to create map test pool");
 
-    let character_repo = Arc::new(CharacterRepository::new(pool2.clone()));
-    let hmac_key = std::env::var("HMAC_KEY")
-        .ok()
-        .and_then(|k| hex::decode(&k).ok())
-        .unwrap_or_else(|| [0u8; 32].to_vec());
-
-    let skill_db = rathena_db::static_db::skill_db::SkillDb::empty();
-    let skill_registry = Arc::new(rathena_map::skills::registry::SkillRegistry::from_skill_db(&skill_db));
-    let mob_ai = Arc::new(tokio::sync::Mutex::new(rathena_map::mob_ai::MobAiController::new()));
-    let mob_db = Arc::new(rathena_db::MobDb::empty());
-
-    let map_state = Arc::new(MapState {
-        world: Arc::new(WorldDirectory::new()),
-        character_repo,
-        inventory_repo: Arc::new(rathena_db::repositories::InventoryRepository::new(pool2.clone())),
-        db_pool: Arc::new(pool2.clone()),
-        hmac_key,
-        map_name: "prontera.gat".to_string(),
-        map_id: MapId(1),
-        char_inter_port: 6122,
-        shutdown: Arc::new(ShutdownCoordinator::new()),
-        sessions: Arc::new(RwLock::new(HashMap::new())),
-        character_cache: Arc::new(RwLock::new(HashMap::new())),
-        npc_scripts: Arc::new(RwLock::new(HashMap::new())),
-        skill_registry,
-        mob_ai,
-        mob_db,
-        battle_config: rathena_map::battle_formula::BattleConfig::default(),
-        battle_conf_rates: Arc::new(RwLock::new(rathena_common::battle_conf::BattleRates::default())),
-        server_status: Arc::new(tokio::sync::RwLock::new(rathena_common::server_mode::ServerStatus {
-            mode: rathena_common::server_mode::ServerMode::PreRenewal,
-            active_maps: 0,
-            active_mobs: 0,
-            active_skills: 0,
-            active_npcs: 0,
-        })),
-        broadcast_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
-        kick_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
-        storage_repo: Arc::new(rathena_db::repositories::StorageRepository::new(pool2.clone())),
-        player_manager: Arc::new(PlayerManager::default()),
-        regs: Arc::new(RegsManager::default()),
-        guild_controller: Arc::new(GuildController::default()),
-        party_controller: Arc::new(PartyController::default()),
-        instance_manager: Arc::new(InstanceManager::default()),
-        quest_controller: Arc::new(QuestController::default()),
-        marketplace_controller: Arc::new(tokio::sync::Mutex::new(
-            rathena_map::marketplace::MarketplaceController::new(),
-        )),
-        mail_repo: Arc::new(rathena_db::repositories::MailRepository::new(pool2.clone())),
-        rate_limiter: Arc::new(RateLimiter::default()),
-        warp_entries: Arc::new(RwLock::new(HashMap::new())),
-    });
+    let map_state = for_test(Arc::new(pool2.clone()));
 
     let map_config = MapConfig {
         map_id: MapId(1),

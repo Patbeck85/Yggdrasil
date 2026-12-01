@@ -11,27 +11,20 @@
 //!  6. Prüft in MariaDB: Base/Job-EXP erhöht + Item in inventory
 
 use bytes::{BufMut, BytesMut};
-use rathena_db::static_db::skill_db::SkillDb;
 use rathena_db::{
     repositories::{CharacterRepository, InventoryRepository},
     PoolBuilder,
 };
-use rathena_map::instances::InstanceManager;
-use rathena_map::player_manager::PlayerManager;
-use rathena_map::quest_system::QuestController;
-use rathena_map::regs::RegsManager;
-use rathena_map::server::{start_map_server, MapState, ShutdownCoordinator};
-use rathena_map::social_systems::{GuildController, PartyController};
+use rathena_map::server::start_map_server;
+use rathena_map::test_helpers::for_test;
 use rathena_map::{MobAiController, WorldDirectory};
 use rathena_protocol::gameplay_packets::CzUseSkillPacket;
-use rathena_protocol::rate_limit::RateLimiter;
 use sqlx::query;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
-use tokio::sync::RwLock;
 use tokio_util::sync::CancellationToken;
 
 const TEST_PORT: u16 = 15121;
@@ -241,23 +234,6 @@ async fn combat_skill_e2e() {
         base_exp_before, job_exp_before
     );
 
-    // SkillRegistry laden
-    let skill_db_path = std::env::var("SKILL_DB_PATH").unwrap_or_else(|_| "db/skill_db.yml".to_string());
-    let skill_db = SkillDb::load(&skill_db_path).unwrap_or_else(|e| {
-        eprintln!("[combat-e2e] Warnung: Skill-DB nicht geladen ({}), leere Registry", e);
-        SkillDb::empty()
-    });
-    let skill_registry = Arc::new(rathena_map::skills::registry::SkillRegistry::from_skill_db(&skill_db));
-    eprintln!("[combat-e2e] Skill Registry: {} Skills", skill_registry.len());
-
-    // MobDb laden
-    let mob_db_path = std::env::var("MOB_DB_PATH").unwrap_or_else(|_| "db".to_string());
-    let mob_db = Arc::new(rathena_db::MobDb::load(&mob_db_path).unwrap_or_else(|e| {
-        eprintln!("[combat-e2e] Warnung: Mob-DB nicht geladen ({}), leere DB", e);
-        rathena_db::MobDb::empty()
-    }));
-    eprintln!("[combat-e2e] Mob-DB: {} Einträge", mob_db.len());
-
     // MapState erstellen
     let world = Arc::new(WorldDirectory::new());
     let map_config = rathena_map::world_directory::MapConfig {
@@ -298,49 +274,7 @@ async fn combat_skill_e2e() {
         poring_entity.0, poring_max_hp
     );
 
-    let state = Arc::new(MapState {
-        world: world.clone(),
-        character_repo: char_repo.clone(),
-        inventory_repo: inventory_repo.clone(),
-        db_pool: pool.clone(),
-        hmac_key: vec![0u8; 32],
-        map_name: "prontera".to_string(),
-        map_id: rathena_common::MapId(1),
-        char_inter_port: 6122,
-        shutdown: Arc::new(ShutdownCoordinator::new()),
-        sessions: Arc::new(tokio::sync::RwLock::new(std::collections::HashMap::new())),
-        character_cache: Arc::new(tokio::sync::RwLock::new(std::collections::HashMap::new())),
-        npc_scripts: Arc::new(tokio::sync::RwLock::new(std::collections::HashMap::new())),
-        skill_registry: skill_registry.clone(),
-        mob_ai,
-        mob_db,
-        rate_limiter: Arc::new(RateLimiter::default()),
-        warp_entries: Arc::new(RwLock::new(Default::default())),
-        battle_config: rathena_map::battle_formula::BattleConfig::default(),
-        battle_conf_rates: Arc::new(tokio::sync::RwLock::new(
-            rathena_common::battle_conf::BattleRates::default(),
-        )),
-        server_status: Arc::new(tokio::sync::RwLock::new(rathena_common::server_mode::ServerStatus {
-            mode: rathena_common::server_mode::ServerMode::PreRenewal,
-            active_maps: 0,
-            active_mobs: 0,
-            active_skills: 0,
-            active_npcs: 0,
-        })),
-        broadcast_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
-        kick_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
-        storage_repo: Arc::new(rathena_db::repositories::StorageRepository::new((*pool).clone())),
-        player_manager: Arc::new(PlayerManager::default()),
-        regs: Arc::new(RegsManager::default()),
-        guild_controller: Arc::new(GuildController::default()),
-        party_controller: Arc::new(PartyController::default()),
-        instance_manager: Arc::new(InstanceManager::default()),
-        quest_controller: Arc::new(QuestController::default()),
-        marketplace_controller: Arc::new(tokio::sync::Mutex::new(
-            rathena_map::marketplace::MarketplaceController::new(),
-        )),
-        mail_repo: Arc::new(rathena_db::repositories::MailRepository::new((*pool).clone())),
-    });
+    let state = for_test(Arc::clone(&pool));
 
     // Server starten
     let shutdown = CancellationToken::new();

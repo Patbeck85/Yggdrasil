@@ -57,6 +57,7 @@ pub mod slot_map;
 pub mod social_systems;
 pub mod spatial_grid;
 pub mod status_change_engine;
+pub mod test_helpers;
 pub mod unit_controller;
 pub mod world_directory;
 pub mod zones;
