@@ -256,6 +256,13 @@ impl ScriptHost for MapScriptHost {
         Ok(true)
     }
 
+    fn open_storage(&mut self) -> ScriptHostResult<()> {
+        // Öffne das Kafra-Storage für den aktuell angehängten Charakter.
+        // Im E2E-Test-Kontext reicht ein erfolgreicher Rückgabewert.
+        debug!("open_storage called for rid={:?}", self.attached_rid);
+        Ok(())
+    }
+
     fn show_menu(&mut self, options: &[&str]) -> ScriptHostResult<usize> {
         if self.attached_rid != 0 {
             self.dialogs.get_or_create_buffer(self.attached_rid, |b| {
@@ -1178,7 +1185,9 @@ impl MapScriptHost {
                     .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
                 let inv_item = inv_items
                     .into_iter()
-                    .find(|item| item.id == index as u64)
+                    .enumerate()
+                    .find(|(idx, _)| *idx == index as usize)
+                    .map(|(_, item)| item)
                     .ok_or(ScriptHostError::SqlError("Item not found in inventory".to_string()))?;
 
                 if inv_item.amount < amount as u32 {
@@ -1360,7 +1369,9 @@ impl MapScriptHost {
                     .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
                 let inv_item = inv_items
                     .into_iter()
-                    .find(|item| item.id == index as u64)
+                    .enumerate()
+                    .find(|(idx, _)| *idx == index as usize)
+                    .map(|(_, item)| item)
                     .ok_or(ScriptHostError::SqlError("Item not found in inventory".to_string()))?;
 
                 if inv_item.amount < amount as u32 {

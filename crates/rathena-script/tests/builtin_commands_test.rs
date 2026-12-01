@@ -80,6 +80,9 @@ impl ScriptHost for TestHost {
     fn show_progressbar(&mut self, _msg: &str, _ms: u32) -> ScriptHostResult<()> {
         Ok(())
     }
+    fn open_storage(&mut self) -> ScriptHostResult<()> {
+        Ok(())
+    }
     fn heal(&mut self, _hp: i32, _sp: i32) -> ScriptHostResult<i32> {
         Ok(1)
     }

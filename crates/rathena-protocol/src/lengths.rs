@@ -290,7 +290,7 @@ impl C2SPacketLengthRegistry {
             },
             PacketLengthEntry {
                 packet_id: 0x00F5,
-                kind: PacketLengthKind::Fixed(11),
+                kind: PacketLengthKind::Fixed(10),
                 recorded: true,
             },
             PacketLengthEntry {
@@ -2160,7 +2160,7 @@ impl C2SPacketLengthRegistry {
             },
             PacketLengthEntry {
                 packet_id: 0x09BA,
-                kind: PacketLengthKind::Fixed(2),
+                kind: PacketLengthKind::Fixed(6),
                 recorded: true,
             },
             PacketLengthEntry {
@@ -2215,12 +2215,12 @@ impl C2SPacketLengthRegistry {
             },
             PacketLengthEntry {
                 packet_id: 0x09E1,
-                kind: PacketLengthKind::Fixed(8),
+                kind: PacketLengthKind::Fixed(10),
                 recorded: true,
             },
             PacketLengthEntry {
                 packet_id: 0x09E2,
-                kind: PacketLengthKind::Fixed(8),
+                kind: PacketLengthKind::Fixed(10),
                 recorded: true,
             },
             PacketLengthEntry {
@@ -4311,7 +4311,7 @@ impl S2CPacketLengthRegistry {
             },
             PacketLengthEntry {
                 packet_id: 0x013E,
-                kind: PacketLengthKind::Fixed(24),
+                kind: PacketLengthKind::Fixed(8),
                 recorded: true,
             },
             PacketLengthEntry {
