@@ -71,7 +71,7 @@ async fn read_s2c_packet(stream: &mut TcpStream) -> Option<(u16, Vec<u8>)> {
 
     // Registry-Lookup für Gesamtlänge
     let total_len = match packet_id {
-        ZC_AID => 20,
+        ZC_AID => 6,
         ZC_ACCEPT_ENTER => 11,
         ZC_USESKILL_ACK => 24,
         ZC_NOTIFY_SKILL => 31,
@@ -79,7 +79,7 @@ async fn read_s2c_packet(stream: &mut TcpStream) -> Option<(u16, Vec<u8>)> {
         ZC_ITEM_PICKUP_ACK => 6,
         ZC_ITEM_FALL_ENTRY => 36,
         _ => {
-            // Unbekannt: versuchen Variable (4-Byte-Header)
+            // Unbekannt oder Variable (z.B. ZC_AID per PacketRegistrations.inc): 4-Byte-Header lesen
             let mut len_buf = [0u8; 2];
             tokio::time::timeout(Duration::from_secs(10), stream.read_exact(&mut len_buf))
                 .await

@@ -77,10 +77,7 @@ impl ZcAckBuyStylingShopPacket {
 
     /// Returns the packet body (without packet_id) for use with encoder.encode_s2c().
     pub fn to_body_bytes(&self) -> Vec<u8> {
-        let mut buf = Vec::with_capacity(2);
-        buf.extend_from_slice(&self.result.to_le_bytes());
-        buf.extend_from_slice(&self._padding.to_le_bytes());
-        buf
+        vec![self.result]
     }
 }
 
@@ -341,7 +338,7 @@ pub struct ZcNotifySpriteChangePacket {
 }
 
 impl ZcNotifySpriteChangePacket {
-    pub const PACKET_ID: u16 = 0x013E; // Need to verify from PacketId.h
+    pub const PACKET_ID: u16 = 0x00C3; // ID_ZC_SPRITE_CHANGE per PacketId.h
     pub const WIRE_SIZE: usize = 8; // 2 + 4 + 2 = 8
 
     pub fn new(aid: u32, sprite_id: u16) -> Self {

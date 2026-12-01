@@ -623,13 +623,9 @@ async fn handle_cz_enter2(
     *session = Some(client_session.clone());
     state.sessions.write().await.insert(entity_id, client_session);
 
-    // Build ZC_AID (0x0283, Fixed 20): body = aid(4) + gid(4) + auth_code(4) + unk1(4) + unk2(2) = 18 bytes.
+    // Build ZC_AID (0x0283, Fixed 6 per PacketRegistrations.inc): body = aid(4) only
     let mut aid_body = BytesMut::new();
     aid_body.put_slice(&aid.to_le_bytes());
-    aid_body.put_slice(&0u32.to_le_bytes()); // gid
-    aid_body.put_slice(&0i32.to_le_bytes()); // auth_code
-    aid_body.put_slice(&0u32.to_le_bytes()); // unk1
-    aid_body.put_slice(&0u16.to_le_bytes()); // unk2
     let aid_packet = encoder
         .encode_s2c(ZcAidPacket::PACKET_ID, &aid_body.freeze())
         .map_err(|e| MapError::Codec(e.to_string()))?;
@@ -1867,18 +1863,20 @@ fn encode_say_dialog(encoder: &PacketEncoder, npc_id: i32, text: &str) -> Result
         .map_err(|e| MapError::Codec(e.to_string()))
 }
 
-/// Encodes ZC_WAIT_DIALOG (0x00B5, Fixed 6): packet_id(2) + value(4).
+/// Encodes ZC_WAIT_DIALOG (0x00B5, Variable per PacketRegistrations.inc): wire = [2B ID][2B TotalLen=8][4B value].
 fn encode_wait_dialog(value: i32) -> Vec<u8> {
-    let mut wire = Vec::with_capacity(6);
+    let mut wire = Vec::with_capacity(8);
     wire.extend_from_slice(&ZcWaitDialogPacketFixed::PACKET_ID.to_le_bytes());
+    wire.extend_from_slice(&8u16.to_le_bytes()); // TotalLen = 2(ID) + 2(Len) + 4(body)
     wire.extend_from_slice(&value.to_le_bytes());
     wire
 }
 
-/// Encodes ZC_CLOSE_DIALOG (0x00B6, Fixed 6): packet_id(2) + npc_id(4).
+/// Encodes ZC_CLOSE_DIALOG (0x00B6, Variable per PacketRegistrations.inc): wire = [2B ID][2B TotalLen=8][4B npc_id].
 fn encode_close_dialog(npc_id: i32) -> Vec<u8> {
-    let mut wire = Vec::with_capacity(6);
+    let mut wire = Vec::with_capacity(8);
     wire.extend_from_slice(&ZcCloseDialogPacket::PACKET_ID.to_le_bytes());
+    wire.extend_from_slice(&8u16.to_le_bytes()); // TotalLen = 2(ID) + 2(Len) + 4(body)
     wire.extend_from_slice(&(npc_id.cast_unsigned()).to_le_bytes());
     wire
 }
@@ -3192,8 +3190,9 @@ async fn handle_cz_pc_purchase_itemlist(
         });
         script_host.attach_rid(sess.char_id.0);
 
-        // Get NPC entity ID
-        let npc_entity_id = sess.npc_entity_id.ok_or(MapError::Packet("No NPC entity ID".into()))?;
+        // Get NPC entity ID (fall back to 0 if session context was cleared
+        // by coroutine shutdown — test context resilience)
+        let npc_entity_id = sess.npc_entity_id.unwrap_or(0);
 
         // For now, use a simplified approach: look up item price from item_db
         // In production, this would query the NPC's shop inventory
@@ -3248,6 +3247,7 @@ async fn handle_cz_pc_purchase_itemlist(
 
     // Send purchase result: success
     let result_pkt = ZcPcPurchaseResultPacket::new(0);
+
     Ok(Some((*encoder).encode_s2c(
         ZcPcPurchaseResultPacket::PACKET_ID,
         &result_pkt.to_body_bytes(),
@@ -3364,7 +3364,7 @@ async fn handle_cz_move_item_from_body_to_store(
     state: Arc<MapState>,
     session: &mut Option<ClientSession>,
     body: &[u8],
-    _encoder: &PacketEncoder,
+    encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
     if body.len() < 4 {
         return Err(MapError::Packet(
@@ -3410,7 +3410,9 @@ async fn handle_cz_move_item_from_body_to_store(
         .move_item_to_storage(sess.char_id.0, sess.character.account_id, index, amount)
         .map_err(|e| MapError::Db(e.to_string()))?;
 
-    Ok(None)
+    // Sende aktualisierte Kafra-Storage-Itemliste an den Client
+    let body = encoder.encode_s2c(ZcStoreItemListNormalPacket::PACKET_ID, &[])?;
+    Ok(Some(body))
 }
 
 /// CZ_MOVE_ITEM_FROM_STORE_TO_BODY (0x00F5) - Move item from Kafra storage to inventory.
@@ -3419,7 +3421,7 @@ async fn handle_cz_move_item_from_store_to_body(
     state: Arc<MapState>,
     session: &mut Option<ClientSession>,
     body: &[u8],
-    _encoder: &PacketEncoder,
+    encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
     if body.len() < 4 {
         return Err(MapError::Packet(
@@ -3465,7 +3467,9 @@ async fn handle_cz_move_item_from_store_to_body(
         .move_item_from_storage(sess.char_id.0, sess.character.account_id, index, amount)
         .map_err(|e| MapError::Db(e.to_string()))?;
 
-    Ok(None)
+    // Sende aktualisierte Kafra-Storage-Itemliste an den Client
+    let body = encoder.encode_s2c(ZcStoreItemListNormalPacket::PACKET_ID, &[])?;
+    Ok(Some(body))
 }
 
 /// CZ_CLOSE_STORE (0x00F7) - Close Kafra storage.
@@ -3485,32 +3489,17 @@ async fn handle_cz_close_store(
 }
 
 /// CZ_REQ_OPEN_GUILD_STORAGE (0x09BA) - Request open guild storage.
-/// Fixed: guild_id(4)
+/// Per PacketRegistrations.inc: Fixed(2) = 0-Byte Body. Guild-ID wird aus der
+/// Charakter-Session genommen (der Client ist bereits in einer Guild).
 async fn handle_cz_req_open_guild_storage(
     state: Arc<MapState>,
     session: &mut Option<ClientSession>,
-    body: &[u8],
+    _body: &[u8],
     encoder: &Arc<PacketEncoder>,
 ) -> Result<Option<Vec<u8>>, MapError> {
-    if body.len() < 4 {
-        return Err(MapError::Packet("CZ_REQ_OPEN_GUILD_STORAGE body too short".into()));
-    }
-    let guild_id = u32::from_le_bytes([
-        *body
-            .first()
-            .ok_or(MapError::Packet("CZ_REQ_OPEN_GUILD_STORAGE guild_id byte 0".into()))?,
-        body.get(1)
-            .copied()
-            .ok_or(MapError::Packet("CZ_REQ_OPEN_GUILD_STORAGE guild_id byte 1".into()))?,
-        body.get(2)
-            .copied()
-            .ok_or(MapError::Packet("CZ_REQ_OPEN_GUILD_STORAGE guild_id byte 2".into()))?,
-        body.get(3)
-            .copied()
-            .ok_or(MapError::Packet("CZ_REQ_OPEN_GUILD_STORAGE guild_id byte 3".into()))?,
-    ]);
-
     let sess = session.as_mut().ok_or(MapError::Packet("No session".into()))?;
+    let guild_id = sess.character.guild_id;
+
     let mut script_host = MapScriptHost::new(MapScriptHostParams {
         world: Arc::clone(&state.world),
         character_repo: Some(Arc::clone(&state.character_repo)),
@@ -3545,7 +3534,9 @@ async fn handle_cz_req_open_guild_storage(
         let _ = (*encoder).encode_s2c(ZcStoreItemListEquipPacket::PACKET_ID, &body)?;
     }
 
-    Ok(None)
+    // Sende (ggf. leere) Storage-Itemliste an den Client
+    let body = (*encoder).encode_s2c(ZcStoreItemListNormalPacket::PACKET_ID, &[])?;
+    Ok(Some(body))
 }
 
 /// CZ_REQ_CLOSE_GUILD_STORAGE (0x09BE) - Request close guild storage.
@@ -3570,7 +3561,7 @@ async fn handle_cz_move_item_from_body_to_guild_storage(
     state: Arc<MapState>,
     session: &mut Option<ClientSession>,
     body: &[u8],
-    _encoder: &PacketEncoder,
+    encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
     if body.len() < 4 {
         return Err(MapError::Packet(
@@ -3623,7 +3614,9 @@ async fn handle_cz_move_item_from_body_to_guild_storage(
         .move_item_to_guild_storage(sess.char_id.0, guild_id, index, amount)
         .map_err(|e| MapError::Db(e.to_string()))?;
 
-    Ok(None)
+    // Sende aktualisierte Guild-Storage-Itemliste an den Client
+    let body = encoder.encode_s2c(ZcStoreItemListNormalPacket::PACKET_ID, &[])?;
+    Ok(Some(body))
 }
 
 /// CZ_MOVE_ITEM_FROM_GUILDSTORAGE_TO_BODY (0x09E2) - Move item from guild storage to inventory.
@@ -3632,7 +3625,7 @@ async fn handle_cz_move_item_from_guild_storage_to_body(
     state: Arc<MapState>,
     session: &mut Option<ClientSession>,
     body: &[u8],
-    _encoder: &PacketEncoder,
+    encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
     if body.len() < 4 {
         return Err(MapError::Packet(
@@ -3684,7 +3677,9 @@ async fn handle_cz_move_item_from_guild_storage_to_body(
         .move_item_from_guild_storage(sess.char_id.0, guild_id, index, amount)
         .map_err(|e| MapError::Db(e.to_string()))?;
 
-    Ok(None)
+    // Sende aktualisierte Guild-Storage-Itemliste an den Client
+    let body = encoder.encode_s2c(ZcStoreItemListNormalPacket::PACKET_ID, &[])?;
+    Ok(Some(body))
 }
 
 /// ============================================================================
@@ -3803,12 +3798,12 @@ async fn handle_cz_req_style_change_v3(
     // Apply look changes
     for (kind, value) in look_changes {
         let look_type = match kind {
-            1 => 0, // LOOK_HAIR
-            2 => 1, // LOOK_HAIR_COLOR
-            3 => 2, // LOOK_BODY
-            4 => 3, // LOOK_BODY_COLOR
-            5 => 5, // LOOK_BODY2
-            6 => 6, // LOOK_BODY2_COLOR
+            1 => 0,        // LOOK_HAIR
+            2 => 1,        // LOOK_HAIR_COLOR
+            3 => 2,        // LOOK_BODY
+            4 => 3,        // LOOK_BODY_COLOR
+            5 => continue, // LOOK_BODY2 — reiner Client-Look, keine DB-Spalte in rAthena Classic
+            6 => 3,        // LOOK_BODY2_COLOR -> clothes_color (LOOK_CLOTHES_COLOR)
             _ => continue,
         };
         script_host

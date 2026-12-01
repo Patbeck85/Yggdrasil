@@ -1043,7 +1043,7 @@ pub struct ZcStoreItemListNormalPacket {
 }
 
 impl ZcStoreItemListNormalPacket {
-    pub const PACKET_ID: u16 = 0x00A3;
+    pub const PACKET_ID: u16 = 0x0904;
 }
 
 /// Variable packet: body = items (FlaggedItemRecord[])

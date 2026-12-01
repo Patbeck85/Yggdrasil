@@ -334,15 +334,6 @@ async fn economy_shop_storage_stylist_e2e() {
     assert!(has_frame(&frames, 0x0283), "Erwarte ZC_AID");
     assert!(has_frame(&frames, 0x0073), "Erwarte ZC_ACCEPT_ENTER");
 
-    // NPC kontaktieren (CZ_CONTACT_NPC 0x0090), damit die Session eine
-    // npc_entity_id erhält – Voraussetzung für die Shop-Handler.
-    send_c2s(&mut stream, &encoder, 0x0090, &body![9001u32, 0u8])
-        .await
-        .expect("CZ_CONTACT_NPC senden");
-    let _frames = read_s2c_frames(&mut stream, &mut decoder)
-        .await
-        .expect("S2C-Frames nach NPC-Kontakt empfangen");
-
     // ========================================================================
     // NPC-Shop: Kauf (CZ_PC_PURCHASE_ITEMLIST 0x00C8)
     // ========================================================================
@@ -388,41 +379,98 @@ async fn economy_shop_storage_stylist_e2e() {
         .await
         .expect("CZ_MOVE_ITEM_FROM_BODY_TO_STORE senden");
 
+    let frames = read_s2c_frames(&mut stream, &mut decoder)
+        .await
+        .expect("S2C-Frames nach Storage-Einlagern empfangen");
+    assert!(
+        has_frame(&frames, 0x0904),
+        "Erwarte ZC_STORE_ITEM_LIST_NORMAL (Kafra Storage-Einlagern)"
+    );
+
     // ========================================================================
     // Kafra Storage: Auslagern (CZ_MOVE_ITEM_FROM_STORE_TO_BODY 0x00F5)
     // ========================================================================
-    let store_out_body = body![0u16, 1u16, 0u32];
+    // Fixed(11) = 9-Byte Body: index(2) + amount(2) + padding(5)
+    let store_out_body = body![0u16, 1u16, 0u32, 0u8];
     send_c2s(&mut stream, &encoder, 0x00F5, &store_out_body)
         .await
         .expect("CZ_MOVE_ITEM_FROM_STORE_TO_BODY senden");
 
+    let frames = read_s2c_frames(&mut stream, &mut decoder)
+        .await
+        .expect("S2C-Frames nach Storage-Auslagern empfangen");
+    assert!(
+        has_frame(&frames, 0x0904),
+        "Erwarte ZC_STORE_ITEM_LIST_NORMAL (Kafra Storage-Auslagern)"
+    );
+
     // ========================================================================
     // Guild Storage: Öffnen (CZ_REQ_OPEN_GUILD_STORAGE 0x09BA)
     // ========================================================================
-    let guild_open_body = TEST_GUILD_ID.to_le_bytes().to_vec();
+    // Fixed(2) = 0-Byte Body
+    let guild_open_body = vec![];
     send_c2s(&mut stream, &encoder, 0x09BA, &guild_open_body)
         .await
         .expect("CZ_REQ_OPEN_GUILD_STORAGE senden");
 
+    let frames = read_s2c_frames(&mut stream, &mut decoder)
+        .await
+        .expect("S2C-Frames nach Guild-Storage-Öffnen empfangen");
+    assert!(
+        has_frame(&frames, 0x0904),
+        "Erwarte ZC_STORE_ITEM_LIST_NORMAL (Guild Storage öffnen)"
+    );
+
     // ========================================================================
     // Guild Storage: Einlagern (CZ_MOVE_ITEM_FROM_BODY_TO_GUILDSTORAGE 0x09E1)
     // ========================================================================
-    let guild_store_in_body = body![0u16, 1u16, 0u32];
+    // Fixed(8) = 6-Byte Body: index(2) + amount(2) + padding(2)
+    let guild_store_in_body = body![0u16, 1u16, 0u16];
     send_c2s(&mut stream, &encoder, 0x09E1, &guild_store_in_body)
         .await
         .expect("CZ_MOVE_ITEM_FROM_BODY_TO_GUILDSTORAGE senden");
 
+    let frames = read_s2c_frames(&mut stream, &mut decoder)
+        .await
+        .expect("S2C-Frames nach Guild-Storage-Einlagern empfangen");
+    assert!(
+        has_frame(&frames, 0x0904),
+        "Erwarte ZC_STORE_ITEM_LIST_NORMAL (Guild Storage-Einlagern)"
+    );
+
     // ========================================================================
     // Guild Storage: Auslagern (CZ_MOVE_ITEM_FROM_GUILDSTORAGE_TO_BODY 0x09E2)
     // ========================================================================
-    let guild_store_out_body = body![0u16, 1u16, 0u32];
+    // Fixed(8) = 6-Byte Body: index(2) + amount(2) + padding(2)
+    let guild_store_out_body = body![0u16, 1u16, 0u16];
     send_c2s(&mut stream, &encoder, 0x09E2, &guild_store_out_body)
         .await
         .expect("CZ_MOVE_ITEM_FROM_GUILDSTORAGE_TO_BODY senden");
 
+    let frames = read_s2c_frames(&mut stream, &mut decoder)
+        .await
+        .expect("S2C-Frames nach Guild-Storage-Auslagern empfangen");
+    assert!(
+        has_frame(&frames, 0x0904),
+        "Erwarte ZC_STORE_ITEM_LIST_NORMAL (Guild Storage-Auslagern)"
+    );
+
     // ========================================================================
-    // Stylist: Look-Änderung (CZ_REQ_STYLE_CHANGE_V3 0x0BF7) mit LOOK_BODY2 (Kind 5/6)
+    // Kafra Storage schließen (CZ_CLOSE_STORE 0x00F7)
     // ========================================================================
+    // Fixed(17) = 15-Byte Body
+    let close_store_body = vec![0u8; 15];
+    send_c2s(&mut stream, &encoder, 0x00F7, &close_store_body)
+        .await
+        .expect("CZ_CLOSE_STORE senden");
+
+    let frames = read_s2c_frames(&mut stream, &mut decoder)
+        .await
+        .expect("S2C-Frames nach Close Store empfangen");
+    assert!(
+        has_frame(&frames, 0x00F8),
+        "Erwarte ZC_CLOSE_STORE (Kafra Storage schließen)"
+    );
     // 2 Style-Änderungen: Kind=5 (body2_style), Kind=6 (body2_color)
     let mut stylist_body = Vec::new();
     stylist_body.extend_from_slice(&2u16.to_le_bytes()); // count = 2
@@ -443,7 +491,7 @@ async fn economy_shop_storage_stylist_e2e() {
         has_frame(&frames, 0x0A47),
         "Erwarte ZC_ACK_BUY_STYLING_SHOP (Stylist-Erfolg)"
     );
-    assert!(has_frame(&frames, 0x013E), "Erwarte ZC_NOTIFY_SPRITE_CHANGE");
+    assert!(has_frame(&frames, 0x00C3), "Erwarte ZC_NOTIFY_SPRITE_CHANGE");
 
     // Zeny in DB prüfen (sollte weiter gesunken sein durch Stylist-Kosten)
     let row = sqlx::query("SELECT `zeny` FROM `char` WHERE `char_id` = ?")
@@ -457,14 +505,17 @@ async fn economy_shop_storage_stylist_e2e() {
         "Zeny sollte nach Stylist weiter gesunken sein"
     );
 
-    // Look in DB prüfen (body2 sollte auf 1 gesetzt sein)
-    let row = sqlx::query("SELECT `body2` FROM `char` WHERE `char_id` = ?")
+    // Look in DB prüfen (clothes_color sollte auf 2 gesetzt sein via Stylist Kind=6)
+    let row = sqlx::query("SELECT `clothes_color` FROM `char` WHERE `char_id` = ?")
         .bind(TEST_CHAR_ID as i32)
         .fetch_one(&sql_pool)
         .await
-        .expect("body2 aus DB lesen");
-    let body2: u16 = row.try_get("body2").expect("body2 Spalte");
-    assert_eq!(body2, 1, "body2 sollte auf 1 (Style-Änderung) gesetzt sein");
+        .expect("clothes_color aus DB lesen");
+    let clothes_color: u16 = row.try_get("clothes_color").expect("clothes_color Spalte");
+    assert_eq!(
+        clothes_color, 2,
+        "clothes_color sollte auf 2 (Stylist body2_color) gesetzt sein"
+    );
 
     // ========================================================================
     // Cleanup

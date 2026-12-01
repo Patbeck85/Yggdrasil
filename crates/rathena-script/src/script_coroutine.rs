@@ -137,6 +137,14 @@ impl<H: ScriptHost + Clone + std::fmt::Debug> ScriptCoroutine<H> {
 
     /// Run until yield, finish, or error.
     pub fn run(&mut self) -> ScriptHostResult<bool> {
+        // Ein beendetes oder geschlossenes Script darf nie wiederbelebt werden.
+        if self.state == CoroutineState::Finished || self.state == CoroutineState::Closed {
+            return Ok(false);
+        }
+        // Zustand einmalig auf Running setzen, bevor wir in die loop gehen.
+        // Dadurch wird ein alter Yielded-Status aus einem vorherigen run()-Aufruf
+        // nicht fälschlicherweise als „sofort stoppen“ interpretiert.
+        self.state = CoroutineState::Running;
         loop {
             match self.step()? {
                 true => {
@@ -197,9 +205,9 @@ impl<H: ScriptHost + Clone + std::fmt::Debug> ScriptCoroutine<H> {
             Stmt::Block { stmts, .. } => {
                 for s in stmts {
                     match self.execute_stmt(s)? {
-                        CoroutineControl::Yield | CoroutineControl::Finish | CoroutineControl::Close => {
-                            return Ok(CoroutineControl::Continue);
-                        }
+                        CoroutineControl::Yield => return Ok(CoroutineControl::Yield),
+                        CoroutineControl::Finish => return Ok(CoroutineControl::Finish),
+                        CoroutineControl::Close => return Ok(CoroutineControl::Close),
                         CoroutineControl::Continue => {}
                     }
                 }

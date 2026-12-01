@@ -1565,9 +1565,9 @@ impl MapScriptHost {
             0 => "hair",
             1 => "hair_color",
             2 => "body",
-            3 => "body_color",
-            5 => "body2",
-            6 => "body2_color",
+            3 => "clothes_color", // LOOK_BODY_COLOR / LOOK_CLOTHES_COLOR
+            5 => return Ok(()),   // LOOK_BODY2 — reiner Client-Look, keine DB-Spalte in rAthena Classic
+            6 => "clothes_color", // LOOK_BODY2_COLOR -> clothes_color
             _ => return Err(ScriptHostError::SqlError(format!("Invalid look_type: {}", look_type))),
         };
 

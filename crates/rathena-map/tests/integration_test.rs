@@ -393,8 +393,8 @@ async fn test_map_tcp_mariadb_integration() {
     );
     assert_eq!(
         aid_frame.body.len(),
-        18,
-        "ZC_AID body should be 18 bytes, was {}",
+        4,
+        "ZC_AID body should be 4 bytes (Fixed(6) total = 2 ID + 4 body), was {}",
         aid_frame.body.len()
     );
 

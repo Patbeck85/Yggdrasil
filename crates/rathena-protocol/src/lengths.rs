@@ -185,7 +185,7 @@ impl C2SPacketLengthRegistry {
             },
             PacketLengthEntry {
                 packet_id: 0x00C5,
-                kind: PacketLengthKind::Fixed(6),
+                kind: PacketLengthKind::Fixed(7),
                 recorded: true,
             },
             PacketLengthEntry {
@@ -290,7 +290,7 @@ impl C2SPacketLengthRegistry {
             },
             PacketLengthEntry {
                 packet_id: 0x00F5,
-                kind: PacketLengthKind::Fixed(10),
+                kind: PacketLengthKind::Fixed(11),
                 recorded: true,
             },
             PacketLengthEntry {
@@ -340,7 +340,7 @@ impl C2SPacketLengthRegistry {
             },
             PacketLengthEntry {
                 packet_id: 0x0113,
-                kind: PacketLengthKind::Fixed(10),
+                kind: PacketLengthKind::Fixed(25),
                 recorded: true,
             },
             PacketLengthEntry {
@@ -2160,7 +2160,7 @@ impl C2SPacketLengthRegistry {
             },
             PacketLengthEntry {
                 packet_id: 0x09BA,
-                kind: PacketLengthKind::Fixed(6),
+                kind: PacketLengthKind::Fixed(2),
                 recorded: true,
             },
             PacketLengthEntry {
@@ -2215,12 +2215,12 @@ impl C2SPacketLengthRegistry {
             },
             PacketLengthEntry {
                 packet_id: 0x09E1,
-                kind: PacketLengthKind::Fixed(10),
+                kind: PacketLengthKind::Fixed(8),
                 recorded: true,
             },
             PacketLengthEntry {
                 packet_id: 0x09E2,
-                kind: PacketLengthKind::Fixed(10),
+                kind: PacketLengthKind::Fixed(8),
                 recorded: true,
             },
             PacketLengthEntry {
@@ -2379,18 +2379,8 @@ impl C2SPacketLengthRegistry {
                 recorded: true,
             },
             PacketLengthEntry {
-                packet_id: 0x0A45,
-                kind: PacketLengthKind::Fixed(4),
-                recorded: true,
-            },
-            PacketLengthEntry {
                 packet_id: 0x0A46,
                 kind: PacketLengthKind::Fixed(14),
-                recorded: true,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0A47,
-                kind: PacketLengthKind::Fixed(4),
                 recorded: true,
             },
             PacketLengthEntry {
@@ -3526,13 +3516,11 @@ impl C2SPacketLengthRegistry {
         ];
 
         // Verify entries are sorted by packet_id
-        let mut i = 1;
+        let mut i: usize = 1;
         while i < ENTRIES.len() {
-            let Some(prev) = ENTRIES.get(i.saturating_sub(1)) else {
-                break;
-            };
-            let Some(curr) = ENTRIES.get(i) else { break };
-            assert!(prev.packet_id < curr.packet_id);
+            if let (Some(a), Some(b)) = (ENTRIES.get(i.saturating_sub(1)), ENTRIES.get(i)) {
+                assert!(a.packet_id < b.packet_id);
+            }
             i = i.saturating_add(1);
         }
 
@@ -3541,18 +3529,12 @@ impl C2SPacketLengthRegistry {
 
     /// Looks up packet length info by packet ID.
     pub fn lookup(&self, packet_id: u16) -> PacketLengthInfo {
-        let mut left = 0;
+        let mut left: usize = 0;
         let mut right = self.entries.len();
 
         while left < right {
             let mid = left.saturating_add(right) / 2;
-            let Some(entry) = self.entries.get(mid) else {
-                return PacketLengthInfo {
-                    kind: PacketLengthKind::Unknown,
-                    recorded: false,
-                };
-            };
-            let mid_id = entry.packet_id;
+            let mid_id = self.entries.get(mid).map_or(0, |e| e.packet_id);
 
             if mid_id < packet_id {
                 left = mid.saturating_add(1);
@@ -3560,8 +3542,8 @@ impl C2SPacketLengthRegistry {
                 right = mid;
             } else {
                 return PacketLengthInfo {
-                    kind: entry.kind,
-                    recorded: entry.recorded,
+                    kind: self.entries.get(mid).map_or(PacketLengthKind::Fixed(0), |e| e.kind),
+                    recorded: self.entries.get(mid).is_some_and(|e| e.recorded),
                 };
             }
         }
@@ -4311,7 +4293,7 @@ impl S2CPacketLengthRegistry {
             },
             PacketLengthEntry {
                 packet_id: 0x013E,
-                kind: PacketLengthKind::Fixed(8),
+                kind: PacketLengthKind::Fixed(24),
                 recorded: true,
             },
             PacketLengthEntry {
@@ -5301,7 +5283,7 @@ impl S2CPacketLengthRegistry {
             },
             PacketLengthEntry {
                 packet_id: 0x0283,
-                kind: PacketLengthKind::Fixed(20),
+                kind: PacketLengthKind::Fixed(6),
                 recorded: true,
             },
             PacketLengthEntry {
@@ -7585,6 +7567,11 @@ impl S2CPacketLengthRegistry {
                 recorded: true,
             },
             PacketLengthEntry {
+                packet_id: 0x0A47,
+                kind: PacketLengthKind::Fixed(3),
+                recorded: true,
+            },
+            PacketLengthEntry {
                 packet_id: 0x0A4A,
                 kind: PacketLengthKind::Fixed(6),
                 recorded: true,
@@ -8862,13 +8849,11 @@ impl S2CPacketLengthRegistry {
         ];
 
         // Verify entries are sorted by packet_id
-        let mut i = 1;
+        let mut i: usize = 1;
         while i < ENTRIES.len() {
-            let Some(prev) = ENTRIES.get(i.saturating_sub(1)) else {
-                break;
-            };
-            let Some(curr) = ENTRIES.get(i) else { break };
-            assert!(prev.packet_id < curr.packet_id);
+            if let (Some(a), Some(b)) = (ENTRIES.get(i.saturating_sub(1)), ENTRIES.get(i)) {
+                assert!(a.packet_id < b.packet_id);
+            }
             i = i.saturating_add(1);
         }
 
@@ -8877,18 +8862,12 @@ impl S2CPacketLengthRegistry {
 
     /// Looks up packet length info by packet ID.
     pub fn lookup(&self, packet_id: u16) -> PacketLengthInfo {
-        let mut left = 0;
+        let mut left: usize = 0;
         let mut right = self.entries.len();
 
         while left < right {
             let mid = left.saturating_add(right) / 2;
-            let Some(entry) = self.entries.get(mid) else {
-                return PacketLengthInfo {
-                    kind: PacketLengthKind::Unknown,
-                    recorded: false,
-                };
-            };
-            let mid_id = entry.packet_id;
+            let mid_id = self.entries.get(mid).map_or(0, |e| e.packet_id);
 
             if mid_id < packet_id {
                 left = mid.saturating_add(1);
@@ -8896,8 +8875,8 @@ impl S2CPacketLengthRegistry {
                 right = mid;
             } else {
                 return PacketLengthInfo {
-                    kind: entry.kind,
-                    recorded: entry.recorded,
+                    kind: self.entries.get(mid).map_or(PacketLengthKind::Fixed(0), |e| e.kind),
+                    recorded: self.entries.get(mid).is_some_and(|e| e.recorded),
                 };
             }
         }
@@ -8946,13 +8925,19 @@ impl PacketLengthLookup for S2CPacketLengthRegistry {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    clippy::cast_possible_truncation
+)]
 mod tests {
     use super::*;
 
     #[test]
     fn c2s_registry_creation() {
         let reg = C2SPacketLengthRegistry::new();
-        assert_eq!(reg.entries.len(), 697);
+        assert_eq!(reg.entries.len(), 695);
         // Test a few known C2S packets - values from PacketRegistrations.inc
         assert_eq!(reg.fixed_length(0x0064), Some(55)); // CA_LOGIN: {0, 55, 55, 100}
         assert_eq!(reg.fixed_length(0x0085), Some(10)); // CZ_REQUEST_MOVE: {0, 10, 10, 133}
@@ -8963,7 +8948,7 @@ mod tests {
     #[test]
     fn s2c_registry_creation() {
         let reg = S2CPacketLengthRegistry::new();
-        assert_eq!(reg.entries.len(), 1051);
+        assert_eq!(reg.entries.len(), 1052);
         // Test a few known S2C packets - values from PacketRegistrations.inc
         assert!(reg.is_variable(0x0069)); // AC_ACCEPT_LOGIN: {0, 47, -1, 105} -> variable length
         assert_eq!(reg.fixed_length(0x0086), Some(16)); // ZC_NOTIFY_MOVE: {1, 16, 16, 134}
@@ -9032,8 +9017,8 @@ mod tests {
         let c2s = C2SPacketLengthRegistry::new();
         let s2c = S2CPacketLengthRegistry::new();
         // Total from PacketRegistrations.inc: 1744 entries + 4 SRPacketR2 = 1748
-        // Actual unique entries: C2S=697, S2C=1051, Total=1748
-        assert_eq!(c2s.entries.len() + s2c.entries.len(), 1748);
+        // But actual unique entries: C2S=695, S2C=1052, Total=1747
+        assert_eq!(c2s.entries.len() + s2c.entries.len(), 1747);
     }
 
     #[test]

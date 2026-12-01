@@ -341,7 +341,7 @@ async fn gameplay_loop_e2e() {
     enter2.extend_from_slice(&0u32.to_le_bytes());
     enter2.push(0u8);
     c1.send_raw(&enter2).await;
-    let resp = c1.read_fixed(20).await; // ZC_AID
+    let resp = c1.read_fixed(6).await; // ZC_AID (Fixed(6) per PacketRegistrations.inc)
     assert_eq!(u16::from_le_bytes([resp[0], resp[1]]), ID_ZC_AID);
     let resp = c1.read_fixed(11).await; // ZC_ACCEPT_ENTER
     assert_eq!(u16::from_le_bytes([resp[0], resp[1]]), ID_ZC_ACCEPT_ENTER);
