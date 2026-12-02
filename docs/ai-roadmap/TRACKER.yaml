@@ -68,6 +68,7 @@ p100_roadmap:
     - id: "P100-4"
       title: "Vordefiniert (P100-4)"
       status: "done"
+      commit_sha: "c2411ed9b2e168fe85db923be332d760af54b43a"
     - id: "P100-5"
       title: "Vordefiniert (P100-5)"
       status: "open"
