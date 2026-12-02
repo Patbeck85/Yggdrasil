@@ -621,6 +621,7 @@ mod tests {
             inventory_repo: None,
             storage_repo: None,
             db_pool: None,
+            item_db: None,
             player_manager: None,
             regs: None,
             guild_controller: None,

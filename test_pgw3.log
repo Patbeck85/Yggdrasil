@@ -1,0 +1,25 @@
+   Compiling rathena-map v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-map)
+    Finished `test` profile [optimized + debuginfo] target(s) in 2.58s
+     Running tests\party_guild_woe_e2e.rs (target\debug\deps\party_guild_woe_e2e-5578e52a15090a7b.exe)
+
+running 4 tests
+test test_agit_start_end ... ok
+test test_party_and_guild_create ... FAILED
+test test_even_share_exp ... ok
+test test_woe_castle_ownership ... ok
+
+failures:
+
+---- test_party_and_guild_create stdout ----
+
+thread 'test_party_and_guild_create' (12916) panicked at crates\rathena-map\tests\party_guild_woe_e2e.rs:231:10:
+handler should succeed: Packet("Not logged in")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    test_party_and_guild_create
+
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p rathena-map --test party_guild_woe_e2e`

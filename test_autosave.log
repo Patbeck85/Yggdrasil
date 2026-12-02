@@ -1,0 +1,21 @@
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.50s
+     Running tests\autosave_integration_test.rs (target\debug\deps\autosave_integration_test-43658c96acb70418.exe)
+
+running 1 test
+test test_full_save_persists_exp_hp_zeny ... FAILED
+
+failures:
+
+---- test_full_save_persists_exp_hp_zeny stdout ----
+
+thread 'test_full_save_persists_exp_hp_zeny' (8920) panicked at crates\rathena-map\tests\autosave_integration_test.rs:107:10:
+Failed to create test pool: PoolCreation("Failed to create pool: error returned from database: 1045 (28000): Access denied for user 'root'@'localhost' (using password: NO)")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    test_full_save_persists_exp_hp_zeny
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p rathena-map --test autosave_integration_test`

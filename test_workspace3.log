@@ -1,0 +1,2226 @@
+   Compiling rathena-map v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-map)
+    Finished `test` profile [optimized + debuginfo] target(s) in 5.34s
+     Running unittests src\lib.rs (target\debug\deps\rathena_char-c49a5da48019f000.exe)
+
+running 49 tests
+test character::tests::test_character_repository_is_send ... ok
+test services::auction::tests::test_auction_total_price_calculation ... ok
+test services::global_vars::tests::test_global_var_default ... ok
+test services::guild::tests::test_guild_data_new ... ok
+test services::guild::tests::test_guild_get_master ... ok
+test services::guild_storage::tests::test_guild_storage_new ... ok
+test services::global_vars::tests::test_hotkey_default ... ok
+test services::global_vars::tests::test_sc_data_default ... ok
+test services::auction::tests::test_auction_item_statuses ... ok
+test handlers::tests::test_build_notify_init_char_size ... ok
+test services::guild_storage::tests::test_guild_storage_default_item ... ok
+test services::guild_storage::tests::test_guild_storage_find_empty_slot ... ok
+test services::guild::tests::test_guild_max_members ... ok
+test services::guild_storage::tests::test_guild_storage_is_slot_occupied ... ok
+test handlers::tests::test_char_result_code_values ... ok
+test services::guild_storage::tests::test_max_guild_storage_slots ... ok
+test services::mercenary_elemental::tests::test_elemental_data_fields ... ok
+test services::mercenary_elemental::tests::test_mercenary_data_fields ... ok
+test services::party::tests::test_max_party_members ... ok
+test services::party::tests::test_party_data_new ... ok
+test services::party::tests::test_party_get_leader ... ok
+test services::party::tests::test_party_is_full ... ok
+test services::party::tests::test_party_online_count ... ok
+test services::pet_homun::tests::test_homunculus_data_fields ... ok
+test services::pet_homun::tests::test_pet_data_fields ... ok
+test services::quest_achievement_clan::tests::test_achievement_entry_default ... ok
+test services::quest_achievement_clan::tests::test_clan_data_default ... ok
+test services::quest_achievement_clan::tests::test_quest_state_default ... ok
+test services::rodex::tests::test_max_rodex_messages ... ok
+test services::rodex::tests::test_rodex_message_default_fields ... ok
+test services::storage::tests::test_storage_available_slots ... ok
+test services::storage::tests::test_storage_count_items ... ok
+test services::storage::tests::test_storage_default_tabs ... ok
+test services::storage::tests::test_storage_is_slot_occupied ... ok
+test services::storage::tests::test_storage_item_default ... ok
+test services::storage::tests::test_storage_max_slots_non_vip ... ok
+test services::storage::tests::test_storage_max_slots_vip ... ok
+test slots::tests::test_available_slots ... ok
+test slots::tests::test_can_create_character ... ok
+test slots::tests::test_slot_breakdown ... ok
+test slots::tests::test_storage_slots_vip ... ok
+test slots::tests::test_total_char_slots_non_vip ... ok
+test slots::tests::test_total_char_slots_vip ... ok
+test slots::tests::test_vip_can_create_more ... ok
+test tests::character_info_default_has_valid_values ... ok
+test tests::character_info_name_truncation ... ok
+test tests::character_info_size_matches_rodecomp ... ok
+test tests::job_conversion ... ok
+test tests::sex_conversion ... ok
+
+test result: ok. 49 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src\main.rs (target\debug\deps\rathena_char-74cd51d2c9e7c1b8.exe)
+
+running 1 test
+test tests::target_packetver_is_20260219 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\integration_test.rs (target\debug\deps\integration_test-3701e71cfd55c7c2.exe)
+
+running 2 tests
+{"timestamp":"2026-12-01T21:11:51.713405Z","level":"INFO","fields":{"message":"Database pool created"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:11:51.713606Z","level":"INFO","fields":{"message":"Database pool created"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:11:51.713945Z","level":"INFO","fields":{"message":"Account repository initialized"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:11:51.713963Z","level":"INFO","fields":{"message":"Account repository initialized"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:11:51.714357Z","level":"INFO","fields":{"message":"IP ban system initialized (table: ipbanlist)"},"target":"rathena_login::ipban"}
+{"timestamp":"2026-12-01T21:11:51.714383Z","level":"INFO","fields":{"message":"IP ban service initialized"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:11:51.714394Z","level":"INFO","fields":{"message":"Login log service initialized"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:11:51.714607Z","level":"INFO","fields":{"message":"IP ban system initialized (table: ipbanlist)"},"target":"rathena_login::ipban"}
+{"timestamp":"2026-12-01T21:11:51.714648Z","level":"INFO","fields":{"message":"IP ban service initialized"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:11:51.714662Z","level":"INFO","fields":{"message":"Login log service initialized"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:11:51.714753Z","level":"INFO","fields":{"message":"AccountReg2Service initialized"},"target":"rathena_login::account_reg"}
+{"timestamp":"2026-12-01T21:11:51.714930Z","level":"INFO","fields":{"message":"AccountReg2Service initialized"},"target":"rathena_login::account_reg"}
+{"timestamp":"2026-12-01T21:11:51.715101Z","level":"INFO","fields":{"message":"IP ban cleanup executed"},"target":"rathena_login::ipban"}
+{"timestamp":"2026-12-01T21:11:51.715492Z","level":"INFO","fields":{"message":"Listening for client connections on 127.0.0.1:64035"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:11:51.715546Z","level":"INFO","fields":{"message":"Listening for client connections on 127.0.0.1:64036"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:11:51.715687Z","level":"INFO","fields":{"message":"IP ban cleanup executed"},"target":"rathena_login::ipban"}
+{"timestamp":"2026-12-01T21:11:51.716131Z","level":"INFO","fields":{"message":"Listening for inter-server connections on 127.0.0.1:64037"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:11:51.716695Z","level":"INFO","fields":{"message":"Listening for inter-server connections on 127.0.0.1:64038"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:11:51.729190Z","level":"INFO","fields":{"message":"Database pool created"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:51.729233Z","level":"INFO","fields":{"message":"Database pool created"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:51.729606Z","level":"INFO","fields":{"message":"Account repository initialized"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:51.729634Z","level":"INFO","fields":{"message":"Character repository initialized"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:51.729612Z","level":"INFO","fields":{"message":"Account repository initialized"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:51.729703Z","level":"INFO","fields":{"message":"Character repository initialized"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:51.730388Z","level":"INFO","fields":{"message":"Listening for client connections on 127.0.0.1:64043"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:51.730960Z","level":"INFO","fields":{"message":"Listening for inter-server connections on 127.0.0.1:64044"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:51.731077Z","level":"INFO","fields":{"message":"Listening for client connections on 127.0.0.1:6121"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:51.732244Z","level":"INFO","fields":{"message":"Inter-server connection from 127.0.0.1:64045"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:11:51.732453Z","level":"INFO","fields":{"message":"Inter-server authenticated: 127.0.0.1:64045"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:11:51.732481Z","level":"INFO","fields":{"message":"Listening for inter-server connections on 127.0.0.1:6122"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:51.732498Z","level":"INFO","fields":{"message":"Char-Server bei Login-Server registriert: 127.0.0.1:64037"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:51.732640Z","level":"INFO","fields":{"message":"Inter-server disconnected: 127.0.0.1:64045"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:11:51.733835Z","level":"INFO","fields":{"message":"Inter-server connection from 127.0.0.1:64046"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:11:51.733880Z","level":"INFO","fields":{"message":"Inter-server connection from 127.0.0.1:64047"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:51.733988Z","level":"INFO","fields":{"message":"Inter-server authenticated: 127.0.0.1:64046"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:11:51.734031Z","level":"INFO","fields":{"message":"Char-Server bei Login-Server registriert: 127.0.0.1:64038"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:51.734043Z","level":"INFO","fields":{"message":"Inter-server authenticated: 127.0.0.1:64047"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:51.734082Z","level":"INFO","fields":{"message":"Inter-server disconnected: 127.0.0.1:64046"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:11:51.734156Z","level":"INFO","fields":{"message":"Inter-server disconnected: 127.0.0.1:64047"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:51.735283Z","level":"INFO","fields":{"message":"Client connected from 127.0.0.1:64048"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:11:51.735794Z","level":"INFO","fields":{"message":"Client connected from 127.0.0.1:64049"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:11:51.737606Z","level":"INFO","fields":{"message":"Client disconnected: 127.0.0.1:64048"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:11:51.738378Z","level":"INFO","fields":{"message":"Client disconnected: 127.0.0.1:64049"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:11:51.739775Z","level":"INFO","fields":{"message":"Client connected from 127.0.0.1:64050"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:51.739887Z","level":"INFO","fields":{"message":"Client connected from 127.0.0.1:64051"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:51.741146Z","level":"INFO","fields":{"message":"Inter-server accept loop shutting down"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:11:51.741150Z","level":"INFO","fields":{"message":"Client accept loop shutting down"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:11:51.741199Z","level":"INFO","fields":{"message":"Client accept loop shutting down"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:51.741225Z","level":"INFO","fields":{"message":"Inter-server accept loop shutting down"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:51.741690Z","level":"INFO","fields":{"message":"CH_DELETE_CHAR: Char 150329 (slot 0) von account 2001223 geloescht"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:51.741961Z","level":"INFO","fields":{"message":"CH_DELETE_CHAR: Charakter Slot 0 von Account 2001223 erfolgreich verifiziert"},"target":"integration_test"}
+{"timestamp":"2026-12-01T21:11:51.741996Z","level":"INFO","fields":{"message":"Inter-server accept loop shutting down"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:11:51.742000Z","level":"INFO","fields":{"message":"Client accept loop shutting down"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:51.742077Z","level":"INFO","fields":{"message":"Client accept loop shutting down"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:11:51.742115Z","level":"INFO","fields":{"message":"Inter-server accept loop shutting down"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:51.742219Z","level":"INFO","fields":{"message":"Client disconnected: 127.0.0.1:64051"},"target":"rathena_char::server"}
+test test_login_char_tcp_mariadb_integration ... ok
+{"timestamp":"2026-12-01T21:11:51.743137Z","level":"ERROR","fields":{"message":"Read error from 127.0.0.1:64050: Eine vorhandene Verbindung wurde vom Remotehost geschlossen. (os error 10054)"},"target":"rathena_char::server"}
+test test_char_delete_char_and_pincode ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running unittests src\lib.rs (target\debug\deps\rathena_common-dfec60beb09426cc.exe)
+
+running 98 tests
+test battle_conf::tests::test_defaults ... ok
+test battle_conf::tests::test_parse_battle_conf ... ok
+test battle_conf::tests::test_load_uses_defaults_when_file_missing ... ok
+test config::tests::config_error_display ... ok
+test config::tests::config_value_int ... ok
+test battle_conf::tests::test_to_conf_text_roundtrip ... ok
+test config::tests::config_value_str ... ok
+test config::tests::battle_config_default_all_zero ... ok
+test crypto::tests::auth_hash_deterministic ... ok
+test crypto::tests::auth_hash_different_salt_different_hash ... ok
+test config::tests::config_value_bool ... ok
+test crypto::tests::blowfish_encrypt_decrypt_roundtrip ... ok
+test crypto::tests::blowfish_invalid_ciphertext_rejected ... ok
+test crypto::tests::blowfish_invalid_key_rejected ... ok
+test crypto::tests::crypto_config_default ... ok
+test crypto::tests::crypto_init_default ... ok
+test crypto::tests::crypto_init_once ... ok
+test crypto::tests::md5_digest_known_value ... ok
+test config::tests::missing_file_returns_error ... ok
+test crypto::tests::md5_hex_known_value ... ok
+test crypto::tests::password_empty_rejected ... ok
+test crypto::tests::verify_md5_hex_correct ... ok
+test crypto::tests::verify_md5_hex_wrong_length ... ok
+test graceful_shutdown::tests::shutdown_coordinator_clone_works ... ok
+test graceful_shutdown::tests::shutdown_coordinator_default_not_shutting_down ... ok
+test graceful_shutdown::tests::shutdown_coordinator_subscribe_receives_signal ... ok
+test config::tests::bool_as_int ... ok
+test graceful_shutdown::tests::shutdown_coordinator_trigger_sets_shutting_down ... ok
+test graceful_shutdown::tests::shutdown_coordinator_trigger_twice_returns_error ... ok
+test health::tests::composite_health_returns_degraded_if_any_degraded ... ok
+test health::tests::composite_health_returns_healthy_if_all_healthy ... ok
+test health::tests::composite_health_returns_healthy_with_no_checks ... ok
+test health::tests::composite_health_returns_unhealthy_if_any_unhealthy ... ok
+test health::tests::health_status_default_is_healthy ... ok
+test health::tests::health_status_severity_ordering ... ok
+test health::tests::health_status_worst_returns_degraded ... ok
+test health::tests::health_status_worst_returns_unhealthy ... ok
+test health::tests::static_health_checker_returns_configured_status ... ok
+test config::tests::load_single_conf_file ... ok
+test observability::tests::init_tracing_returns_ok ... ok
+test observability::tests::noop_metrics_exporter_returns_empty_string ... ok
+test observability::tests::tracing_config_default_values ... ok
+test rng::tests::production_rnd_value_in_range ... ok
+test rng::tests::production_rng_creates ... ok
+test rng::tests::rnd_chance_always_true_at_max ... ok
+test rng::tests::rnd_chance_base_constant ... ok
+test rng::tests::rnd_chance_invalid_base ... ok
+test rng::tests::rnd_chance_never_true_at_zero ... ok
+test rng::tests::rnd_chance_official_in_range ... ok
+test rng::tests::rnd_value_in_range ... ok
+test rng::tests::rnd_value_invalid_range ... ok
+test config::tests::battle_config_from_yaml ... ok
+test rng::tests::rnd_value_min_equals_max ... ok
+test rng::tests::rnd_value_negative_min ... ok
+test rng::tests::rnd_vector_order_empty ... ok
+test rng::tests::rnd_vector_order_shuffles ... ok
+test rng::tests::rng_error_display ... ok
+test rng::tests::seeded_rng_different_seeds_different_values ... ok
+test rng::tests::seeded_rng_is_deterministic ... ok
+test rng::tests::sint32_max_constant ... ok
+test server_mode::tests::resolve_active_maps_all ... ok
+test server_mode::tests::resolve_active_maps_blacklist_disabled ... ok
+test server_mode::tests::resolve_active_maps_blacklist_empty_disabled_means_all ... ok
+test server_mode::tests::resolve_active_maps_enabled_allowlist ... ok
+test server_mode::tests::resolve_active_maps_blacklist_keeps_all_other_maps ... ok
+test server_mode::tests::server_mode_default_is_prerenewal ... ok
+test server_mode::tests::server_mode_from_str ... ok
+test server_mode::tests::server_mode_from_str_values ... ok
+test server_mode::tests::validate_map_names_accepts_known_maps ... ok
+test server_mode::tests::validate_map_names_rejects_unknown_maps ... ok
+test tests::account_id_length_constant ... ok
+test tests::cp1252_roundtrip ... ok
+test tests::email_length_constant ... ok
+test tests::euckr_name_exact_limit ... ok
+test tests::euckr_name_too_long ... ok
+test tests::euckr_roundtrip ... ok
+test tests::invalid_euckr_bytes ... ok
+test tests::invalid_utf8_bytes ... ok
+test tests::message_size_constant ... ok
+test tests::name_length_constant ... ok
+test tests::shiftjis_roundtrip ... ok
+test tests::target_packetver_is_20260219 ... ok
+test tests::zeny_max_guard ... ok
+test timer::tests::add_and_get_timer ... ok
+test timer::tests::add_timer_interval ... ok
+test timer::tests::addtick_timer_updates_tick ... ok
+test timer::tests::constants ... ok
+test config::tests::import_overrides_main_config ... ok
+test timer::tests::delete_nonexistent_timer ... ok
+test timer::tests::delete_removes_slot_entry ... ok
+test timer::tests::delete_timer ... ok
+test timer::tests::do_timer_executes_due_timers ... ok
+test timer::tests::get_timer_nonexistent ... ok
+test timer::tests::interval_timer_repeats ... ok
+test timer::tests::invalid_tick_rejected ... ok
+test timer::tests::timer_flags_contains ... ok
+test timer::tests::timer_wheel_new ... ok
+test crypto::tests::password_hash_and_verify ... ok
+
+test result: ok. 98 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.32s
+
+     Running unittests src\lib.rs (target\debug\deps\rathena_db-f3e597c74184d817.exe)
+
+running 31 tests
+test mapcache::tests::gat_type_from_u8 ... ok
+test pool::tests::is_retryable_deadlock ... ok
+test pool::tests::not_retryable_shutdown ... ok
+test pool::tests::retry_config_defaults ... ok
+test mapcache::tests::mapcell_gat_type_roundtrip ... ok
+test mapcache::tests::mapcell_is_passable ... ok
+test mapcache::tests::mapgrid_get_cell_bounds ... ok
+test pool::tests::is_retryable_connection_lost ... ok
+test pool::tests::not_retryable_syntax_error ... ok
+test schema::tests::calculate_checksum_deterministic ... ok
+test pool::tests::pool_config_defaults ... ok
+test pool::tests::is_retryable_lock_wait_timeout ... ok
+test mapcache::tests::mapcell_from_gat_type ... ok
+test pool::tests::pool_builder ... ok
+test schema::tests::calculate_checksum_different ... ok
+test schema::tests::migration_files_match_version ... ok
+test tests::schema_version_matches_migrations ... ok
+test tests::target_packetver_is_20260219 ... ok
+test yaml_loader::tests::test_nonexistent_db_root ... ok
+test mapcache::tests::mapcache_load_empty ... ok
+test yaml_loader::tests::test_empty_layers ... ok
+test mapcache::tests::map_index_parsing ... ok
+test yaml_loader::tests::test_clear_removes_fields ... ok
+test mapcache::tests::mapcache_load_with_cache ... ok
+test yaml_loader::tests::test_copy_circular_detection ... ok
+test yaml_loader::tests::test_duplicate_key_last_wins ... ok
+test yaml_loader::tests::test_string_ids ... ok
+test yaml_loader::tests::test_missing_body_section ... ok
+test yaml_loader::tests::test_custom_layers ... ok
+test yaml_loader::tests::test_load_basic_layers ... ok
+test yaml_loader::tests::test_header_from_highest_precedence ... ok
+
+test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\integration_tests.rs (target\debug\deps\integration_tests-35e698d9daf523e4.exe)
+
+running 22 tests
+test db_result_type ... ok
+test error_display ... ok
+test pool_config_defaults ... ok
+test checksum_differs ... ok
+test checksum_deterministic ... ok
+test pool_builder_config ... ok
+test retry_config ... ok
+test retry_deadlock_detection ... ok
+test schema_constants ... ok
+test migration_files_exist ... ok
+test party_crud ... ok
+test guild_crud ... ok
+test web_configs_crud ... ok
+test hotkey_crud ... ok
+test storage_crud ... ok
+test guild_storage_crud ... ok
+test login_crud ... ok
+test inventory_crud ... ok
+test char_crud ... ok
+test sc_data_crud ... ok
+test regs_crud ... ok
+test mail_crud ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests\mob_db_count.rs (target\debug\deps\mob_db_count-d2e5283ef11bc0c2.exe)
+
+running 2 tests
+test mob_db_re_loads_all_active_entries ... ok
+test mob_db_merged_loads_all_active_entries ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
+
+     Running tests\skill_db_count.rs (target\debug\deps\skill_db_count-3182d3c95673af73.exe)
+
+running 3 tests
+test skill_db_prer_loads_all_active_entries ... ok
+test skill_db_re_loads_all_active_entries ... ok
+test skill_db_merged_loads_all_active_entries ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+     Running unittests src\lib.rs (target\debug\deps\rathena_login-7d49f30604a85fa6.exe)
+
+running 30 tests
+test account::tests::test_account_default ... ok
+test account::tests::test_account_is_banned ... ok
+test account::tests::test_account_is_expired ... ok
+test account::tests::test_sex_from_char ... ok
+test account::tests::test_account_new ... ok
+test account::tests::test_account_state_from_i32 ... ok
+test account::tests::test_generate_web_auth_token ... ok
+test account::tests::test_sex_to_char ... ok
+test account_reg::tests::test_account_reg2_packet_serialization ... ok
+test ipban::tests::test_ip_ban_config_default ... ok
+test ipban::tests::test_ip_ban_entry_is_active ... ok
+test loginchrif::tests::test_sex_num2str ... ok
+test ipban::tests::test_octet_patterns ... ok
+test account::tests::test_account_is_vip_active ... ok
+test loginchrif::tests::test_is_valid_email ... ok
+test ipban::tests::test_ip_ban_entry_matches_ip ... ok
+test ipban::tests::test_ip_ban_entry_new_subnet_ban ... ok
+test loginclif::tests::test_sex_conversion ... ok
+test loginlog::tests::test_escape_sql_string ... ok
+test loginlog::tests::test_login_log_config_default ... ok
+test loginlog::tests::test_login_stats_default ... ok
+test loginlog::tests::test_rcode_mapping ... ok
+test subnet::tests::test_subnet_config ... ok
+test subnet::tests::test_subnet_config_max ... ok
+test subnet::tests::test_subnet_contains ... ok
+test subnet::tests::test_subnet_entry_mismatched ... ok
+test subnet::tests::test_subnet_entry_new ... ok
+test loginclif::tests::test_format_time ... ok
+test tests::test_login_server_config_default ... ok
+test tests::test_vip_system_config_default ... ok
+
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\main.rs (target\debug\deps\rathena_login-5a7da4006ac3ce57.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\integration_test.rs (target\debug\deps\integration_test-c1d7aac11fe38458.exe)
+
+running 1 test
+test test_login_tcp_mariadb_integration ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running unittests src\lib.rs (target\debug\deps\rathena_map-6d35db1f097a20c3.exe)
+
+running 771 tests
+test battle_formula::tests::test_battle_config_default ... ok
+test battle_formula::tests::test_crit_rate_from_crt ... ok
+test battle_formula::tests::test_magical_damage_with_traits_int_scaling ... ok
+test battle_formula::tests::test_magic_resistance_from_wis ... ok
+test battle_formula::tests::test_damage_result_serialization ... ok
+test battle_formula::tests::test_physical_damage_prerenewal ... ok
+test battle_formula::tests::test_magical_damage_prerenewal ... ok
+test battle_formula::tests::test_magical_damage_renewal ... ok
+test battle_formula::tests::test_critical_hit ... ok
+test battle_formula::tests::test_min_damage ... ok
+test battle_formula::tests::test_max_damage ... ok
+test battle_formula::tests::test_miss ... ok
+test battle_formula::tests::test_miss_result ... ok
+test battle_formula::tests::test_patk_from_pow_scales_atk ... ok
+test battle_formula::tests::test_heal_result ... ok
+test battle_formula::tests::test_resistance_from_con_sta ... ok
+test battle_formula::tests::test_size_modifiers ... ok
+test battle_formula::tests::test_physical_damage_with_traits_str_scaling ... ok
+test battle_formula::tests::test_physical_damage_renewal ... ok
+test battle_formula::tests::test_smatk_from_spl_scales_matk ... ok
+test battle_formula::tests::test_traits_saturate_on_overflow ... ok
+test channels::tests::test_channel_add_remove_member ... ok
+test channels::tests::test_add_member_to_channel ... ok
+test channels::tests::test_channel_can_speak ... ok
+test channels::tests::test_channel_config_default ... ok
+test channels::tests::test_channel_count ... ok
+test channels::tests::test_channel_has_member ... ok
+test channels::tests::test_channel_is_full ... ok
+test channels::tests::test_channel_type_serialization ... ok
+test channels::tests::test_create_and_get_channel ... ok
+test channels::tests::test_destroy_channel ... ok
+test channels::tests::test_get_channels_by_type ... ok
+test channels::tests::test_get_member_channels ... ok
+test channels::tests::test_remove_member_from_all ... ok
+test channels::tests::test_remove_member_from_channel ... ok
+test channels::tests::test_set_channel_muted ... ok
+test delayed_damage_queue::tests::test_add_and_get_due_damage ... ok
+test delayed_damage_queue::tests::test_cancel_all_for_target ... ok
+test delayed_damage_queue::tests::test_cancel_damage ... ok
+test delayed_damage_queue::tests::test_clear_all ... ok
+test delayed_damage_queue::tests::test_damage_result_heap_ordering ... ok
+test delayed_damage_queue::tests::test_damage_type_serialization ... ok
+test delayed_damage_queue::tests::test_delayed_damage_creation ... ok
+test delayed_damage_queue::tests::test_delayed_damage_serialization ... ok
+test delayed_damage_queue::tests::test_mark_applied ... ok
+test delayed_damage_queue::tests::test_next_id_increments ... ok
+test delayed_damage_queue::tests::test_pending_count ... ok
+test delayed_damage_queue::tests::test_pending_count_for_target ... ok
+test elemental_ai::tests::test_can_think_interval ... ok
+test elemental_ai::tests::test_default_controller_is_empty ... ok
+test elemental_ai::tests::test_ele_new_defaults ... ok
+test elemental_ai::tests::test_elemental_id_serialization ... ok
+test elemental_ai::tests::test_mode_and_skill_mode_serialization ... ok
+test elemental_ai::tests::test_register_and_remove_elemental ... ok
+test elemental_ai::tests::test_set_and_unlock_target ... ok
+test elemental_ai::tests::test_set_dead_and_revive ... ok
+test elemental_ai::tests::test_set_master ... ok
+test elemental_ai::tests::test_set_mode_and_skill_mode ... ok
+test elemental_ai::tests::test_skill_timer ... ok
+test elemental_ai::tests::test_summon_timer ... ok
+test elemental_ai::tests::test_within_distance ... ok
+test homunculus_ai::tests::test_change_intimacy_clamps ... ok
+test homunculus_ai::tests::test_default_controller_is_empty ... ok
+test homunculus_ai::tests::test_gain_exp_and_levelup ... ok
+test homunculus_ai::tests::test_hom_grade_serialization ... ok
+test homunculus_ai::tests::test_hom_new_defaults ... ok
+test homunculus_ai::tests::test_intimacy_grade ... ok
+test homunculus_ai::tests::test_register_and_remove_homunculus ... ok
+test homunculus_ai::tests::test_set_dead_and_revive ... ok
+test homunculus_ai::tests::test_set_master ... ok
+test homunculus_ai::tests::test_set_state ... ok
+test instances::tests::test_add_and_remove_player ... ok
+test instances::tests::test_add_npc ... ok
+test instances::tests::test_create_and_get_instance ... ok
+test instances::tests::test_destroy_instance ... ok
+test instances::tests::test_get_expired_instances ... ok
+test instances::tests::test_instance_config_default ... ok
+test instances::tests::test_get_instances_by_type ... ok
+test instances::tests::test_instance_count ... ok
+test instances::tests::test_instance_is_expired ... ok
+test instances::tests::test_instance_full ... ok
+test instances::tests::test_instance_is_full ... ok
+test instances::tests::test_instance_no_expiry ... ok
+test instances::tests::test_instance_remaining_time ... ok
+test instances::tests::test_mark_cleared ... ok
+test item_ops::tests::test_controller_clear_all ... ok
+test item_ops::tests::test_controller_default_is_empty ... ok
+test item_ops::tests::test_enchant_grade_attempt_failure ... ok
+test item_ops::tests::test_enchant_grade_attempt_success ... ok
+test item_ops::tests::test_enchant_grade_group_count ... ok
+test item_ops::tests::test_enchant_grade_group_find_entry ... ok
+test item_ops::tests::test_enchant_grade_result_serialization ... ok
+test item_ops::tests::test_laphine_synthesis_attempt ... ok
+test item_ops::tests::test_laphine_synthesis_entry_count ... ok
+test item_ops::tests::test_laphine_synthesis_qualifies ... ok
+test item_ops::tests::test_laphine_synthesis_result_serialization ... ok
+test item_ops::tests::test_laphine_upgrade_attempt ... ok
+test item_ops::tests::test_laphine_upgrade_entry_count ... ok
+test item_ops::tests::test_laphine_upgrade_qualifies ... ok
+test item_ops::tests::test_refine_attempt_blacksmith_blessing_prevents_break ... ok
+test item_ops::tests::test_refine_attempt_failure_break ... ok
+test item_ops::tests::test_refine_attempt_failure_downgrade ... ok
+test item_ops::tests::test_refine_attempt_failure_no_penalty ... ok
+test item_ops::tests::test_refine_attempt_success ... ok
+test item_ops::tests::test_refine_attempt_success_with_random_bonus ... ok
+test item_ops::tests::test_refine_group_count ... ok
+test item_ops::tests::test_refine_group_find_entry ... ok
+test item_ops::tests::test_refine_group_find_entry_not_found ... ok
+test item_ops::tests::test_refine_result_serialization ... ok
+test item_ops::tests::test_reform_attempt ... ok
+test item_ops::tests::test_reform_entry_count ... ok
+test item_ops::tests::test_reform_qualifies ... ok
+test item_ops::tests::test_reform_qualifies_cards_not_allowed ... ok
+test item_ops::tests::test_reform_result_serialization ... ok
+test line_of_sight::tests::test_blocked_at_end ... ok
+test line_of_sight::tests::test_blocked_at_start ... ok
+test line_of_sight::tests::test_blocked_line ... ok
+test line_of_sight::tests::test_bresenham_shallow_line ... ok
+test line_of_sight::tests::test_bresenham_steep_line ... ok
+test line_of_sight::tests::test_can_see_blocked ... ok
+test line_of_sight::tests::test_can_see_clear ... ok
+test line_of_sight::tests::test_clear_line ... ok
+test line_of_sight::tests::test_diagonal_through_corners ... ok
+test line_of_sight::tests::test_horizontal_line ... ok
+test line_of_sight::tests::test_line_of_sight_result_blocked ... ok
+test line_of_sight::tests::test_line_of_sight_result_clear ... ok
+test line_of_sight::tests::test_same_point ... ok
+test line_of_sight::tests::test_vertical_line ... ok
+test map_actor::tests::test_default ... ok
+test map_actor::tests::test_display_name ... ok
+test map_actor::tests::test_distance_to ... ok
+test map_actor::tests::test_is_player_is_npc_is_mob ... ok
+test map_actor::tests::test_is_within_distance ... ok
+test map_actor::tests::test_map_actor_new ... ok
+test map_actor::tests::test_new_mob ... ok
+test map_actor::tests::test_new_npc ... ok
+test map_actor::tests::test_new_player ... ok
+test map_actor::tests::test_serialization ... ok
+test map_actor::tests::test_set_movement_state ... ok
+test map_actor::tests::test_set_owner ... ok
+test map_actor::tests::test_set_position ... ok
+test map_actor::tests::test_uptime_seconds ... ok
+test mapflags::tests::test_map_flags_add_remove ... ok
+test mapflags::tests::test_map_flags_all_bits ... ok
+test mapflags::tests::test_map_flags_default ... ok
+test mapflags::tests::test_map_flags_describe ... ok
+test mapflags::tests::test_map_flags_empty_describe ... ok
+test mapflags::tests::test_map_flags_has_all ... ok
+test mapflags::tests::test_map_flags_has_any ... ok
+test mapflags::tests::test_map_flags_multiple ... ok
+test mapflags::tests::test_map_flags_pvp ... ok
+test mapreg::tests::test_clear_map_vars ... ok
+test mapreg::tests::test_delete_var ... ok
+test mapreg::tests::test_get_int_default_zero ... ok
+test mapreg::tests::test_get_string_default_empty ... ok
+test mapreg::tests::test_get_vars_for_account ... ok
+test mapreg::tests::test_map_var_value_default ... ok
+test mapreg::tests::test_map_scope ... ok
+test mapreg::tests::test_get_vars_for_map ... ok
+test mapreg::tests::test_map_var_value_int ... ok
+test mapreg::tests::test_map_var_value_serialization ... ok
+test mapreg::tests::test_map_var_value_string ... ok
+test mapreg::tests::test_scope_isolation ... ok
+test mapreg::tests::test_set_and_get_int ... ok
+test mapreg::tests::test_set_and_get_string ... ok
+test mapreg::tests::test_var_count ... ok
+test mapreg::tests::test_var_scope_serialization ... ok
+test marketplace::tests::test_autotrader_register ... ok
+test marketplace::tests::test_barter_execute ... ok
+test marketplace::tests::test_buying_store_count ... ok
+test marketplace::tests::test_buying_store_create_and_add_item ... ok
+test marketplace::tests::test_buying_store_max_slots ... ok
+test marketplace::tests::test_buying_store_sell_insufficient_zenylimit ... ok
+test marketplace::tests::test_buying_store_sell_invalid_index ... ok
+test marketplace::tests::test_buying_store_sell_success ... ok
+test marketplace::tests::test_cash_shop_find_item ... ok
+test marketplace::tests::test_cash_shop_purchase_insufficient_cash ... ok
+test marketplace::tests::test_cash_shop_purchase_unknown_item ... ok
+test marketplace::tests::test_cash_shop_register_and_purchase ... ok
+test marketplace::tests::test_cash_shop_result_serialization ... ok
+test marketplace::tests::test_cash_shop_tab_count ... ok
+test marketplace::tests::test_cash_shop_tab_from_u16 ... ok
+test marketplace::tests::test_marketplace_clear_all ... ok
+test marketplace::tests::test_marketplace_default_is_empty ... ok
+test marketplace::tests::test_stylist_apply_insufficient_zeny ... ok
+test marketplace::tests::test_stylist_apply_missing_required_item ... ok
+test marketplace::tests::test_stylist_apply_unknown_option ... ok
+test marketplace::tests::test_stylist_look_count ... ok
+test marketplace::tests::test_stylist_register_and_apply ... ok
+test marketplace::tests::test_stylist_result_serialization ... ok
+test marketplace::tests::test_trade_add_offered_item ... ok
+test marketplace::tests::test_trade_busy_if_already_in_session ... ok
+test marketplace::tests::test_trade_cancel ... ok
+test marketplace::tests::test_trade_commit_requires_both_confirmed ... ok
+test marketplace::tests::test_trade_commit_success ... ok
+test marketplace::tests::test_trade_request_and_session ... ok
+test marketplace::tests::test_trade_result_serialization ... ok
+test marketplace::tests::test_trade_session_count ... ok
+test marketplace::tests::test_vending_close_and_remove ... ok
+test marketplace::tests::test_vending_open_and_purchase ... ok
+test marketplace::tests::test_vending_open_duplicate_fails ... ok
+test marketplace::tests::test_vending_purchase_insufficient_zeny ... ok
+test marketplace::tests::test_vending_purchase_invalid_index ... ok
+test marketplace::tests::test_vending_result_serialization ... ok
+test marketplace::tests::test_vending_shop_count ... ok
+test mercenary_ai::tests::test_contract_timer ... ok
+test mercenary_ai::tests::test_default_controller_is_empty ... ok
+test mercenary_ai::tests::test_guild_type_serialization ... ok
+test mercenary_ai::tests::test_max_mer_distance ... ok
+test mercenary_ai::tests::test_merc_new_defaults ... ok
+test mercenary_ai::tests::test_register_and_remove_mercenary ... ok
+test mercenary_ai::tests::test_set_dead_and_revive ... ok
+test mercenary_ai::tests::test_set_faith_and_devotion ... ok
+test mercenary_ai::tests::test_set_master ... ok
+test mob_ai::tests::test_can_think_and_set_think_time ... ok
+test mob_ai::tests::test_clear_damage_log ... ok
+test mob_ai::tests::test_compute_mvp ... ok
+test mob_ai::tests::test_damage_log_flag_serialization ... ok
+test mob_ai::tests::test_default_controller_is_empty ... ok
+test mob_ai::tests::test_log_damage_and_trim ... ok
+test mob_ai::tests::test_mob_boss_type_serialization ... ok
+test mob_ai::tests::test_mob_dead_records_mvp ... ok
+test mob_ai::tests::test_mob_is_boss ... ok
+test mob_ai::tests::test_mob_new_defaults ... ok
+test mob_ai::tests::test_mob_revive ... ok
+test mob_ai::tests::test_mob_size_enum ... ok
+test mob_ai::tests::test_register_and_remove_mob ... ok
+test mob_ai::tests::test_set_and_unlock_target ... ok
+test navigation::tests::test_dimensions ... ok
+test navigation::tests::test_get_navigating_entities ... ok
+test navigation::tests::test_is_path_clear ... ok
+test navigation::tests::test_nav_state_at_target ... ok
+test navigation::tests::test_nav_state_new ... ok
+test navigation::tests::test_nav_state_waypoints ... ok
+test navigation::tests::test_register_and_unregister ... ok
+test navigation::tests::test_set_mode ... ok
+test navigation::tests::test_set_speed ... ok
+test navigation::tests::test_set_target ... ok
+test navigation::tests::test_set_target_blocked ... ok
+test navigation::tests::test_stop ... ok
+test navigation::tests::test_update_position ... ok
+test npc_loader::tests::test_fire_npc_label_returns_ok ... ok
+test npc_loader::tests::test_load_npc_file_prontera ... ok
+test npc_loader::tests::test_register_duplicate ... ok
+test npc_loader::tests::test_register_mapflag ... ok
+test npc_loader::tests::test_register_monster ... ok
+test npc_loader::tests::test_register_warp ... ok
+test pathfinding::tests::test_blocked_goal ... ok
+test pathfinding::tests::test_blocked_path_goes_around ... ok
+test pathfinding::tests::test_edge_of_grid ... ok
+test pathfinding::tests::test_get_neighbors_corner ... ok
+test pathfinding::tests::test_heuristic_manhattan ... ok
+test pathfinding::tests::test_no_path_possible ... ok
+test pathfinding::tests::test_path_result_found ... ok
+test pathfinding::tests::test_path_result_not_found ... ok
+test pathfinding::tests::test_pathfinder_creation ... ok
+test pathfinding::tests::test_same_start_and_goal ... ok
+test pathfinding::tests::test_simple_path ... ok
+test pet_ai::tests::test_can_think_interval ... ok
+test pet_ai::tests::test_change_hunger_clamps ... ok
+test pet_ai::tests::test_change_intimacy_clamps ... ok
+test pet_ai::tests::test_default_controller_is_empty ... ok
+test pet_ai::tests::test_feed ... ok
+test pet_ai::tests::test_hunger_state ... ok
+test pet_ai::tests::test_intimacy_grade ... ok
+test pet_ai::tests::test_pet_dead_and_revive ... ok
+test pet_ai::tests::test_pet_intimacy_serialization ... ok
+test pet_ai::tests::test_pet_new_defaults ... ok
+test pet_ai::tests::test_register_and_remove_pet ... ok
+test pet_ai::tests::test_set_and_unlock_target ... ok
+test pet_ai::tests::test_set_master ... ok
+test player_entity::tests::test_is_overweight ... ok
+test player_entity::tests::test_modify_zeny ... ok
+test player_entity::tests::test_player_entity_default ... ok
+test player_entity::tests::test_player_entity_new ... ok
+test player_entity::tests::test_player_serialization ... ok
+test player_entity::tests::test_player_state_flags ... ok
+test player_entity::tests::test_player_vip_status ... ok
+test player_entity::tests::test_set_hp ... ok
+test player_entity::tests::test_trait_stats_total ... ok
+test player_manager::tests::test_get_player_by_char ... ok
+test npc_loader::tests::test_load_conf_with_comments_and_empty_lines ... ok
+test npc_loader::tests::test_load_conf_basic ... ok
+test player_manager::tests::test_get_players_on_map ... ok
+test player_manager::tests::test_is_char_logged_in ... ok
+test player_manager::tests::test_iter_players ... ok
+test player_manager::tests::test_player_count ... ok
+test player_manager::tests::test_player_session_default ... ok
+test player_manager::tests::test_register_and_get_player ... ok
+test player_manager::tests::test_remove_player ... ok
+test player_manager::tests::test_set_afk ... ok
+test player_manager::tests::test_set_player_map ... ok
+test player_manager::tests::test_update_activity ... ok
+test player_manager::tests::test_update_nonexistent_player ... ok
+test player_manager::tests::test_update_player ... ok
+test quest_system::tests::test_achievement_add ... ok
+test quest_system::tests::test_achievement_add_duplicate ... ok
+test quest_system::tests::test_achievement_add_target ... ok
+test quest_system::tests::test_achievement_complete_and_claim ... ok
+test quest_system::tests::test_achievement_count ... ok
+test quest_system::tests::test_achievement_register_level ... ok
+test quest_system::tests::test_achievement_result_serialization ... ok
+test quest_system::tests::test_atcommand_count ... ok
+test quest_system::tests::test_atcommand_register_and_execute ... ok
+test quest_system::tests::test_atcommand_register_duplicate ... ok
+test quest_system::tests::test_atcommand_result_serialization ... ok
+test quest_system::tests::test_attendance_add_and_get_reward ... ok
+test quest_system::tests::test_attendance_entry_count ... ok
+test quest_system::tests::test_attendance_result_serialization ... ok
+test quest_system::tests::test_quest_add ... ok
+test quest_system::tests::test_quest_add_objective_and_drop ... ok
+test quest_system::tests::test_quest_count ... ok
+test quest_system::tests::test_quest_delete ... ok
+test quest_system::tests::test_quest_result_serialization ... ok
+test quest_system::tests::test_quest_system_clear_all ... ok
+test quest_system::tests::test_quest_system_default_is_empty ... ok
+test quest_system::tests::test_quest_update_objective ... ok
+test quest_system::tests::test_reputation_clamp ... ok
+test quest_system::tests::test_reputation_count ... ok
+test quest_system::tests::test_reputation_register_and_add_points ... ok
+test quest_system::tests::test_reputation_register_group ... ok
+test quest_system::tests::test_reputation_result_serialization ... ok
+test quest_system::tests::test_rodex_send_read ... ok
+test regs::tests::test_reg_scope_serialization ... ok
+test regs::tests::test_reg_value_int ... ok
+test regs::tests::test_reg_value_serialization ... ok
+test regs::tests::test_reg_value_string ... ok
+test regs::tests::test_regs_clear_char_vars ... ok
+test regs::tests::test_regs_delete_var ... ok
+test regs::tests::test_regs_get_vars_for_account ... ok
+test regs::tests::test_regs_get_vars_for_char ... ok
+test regs::tests::test_regs_manager_clear_entity ... ok
+test regs::tests::test_regs_manager_delete ... ok
+test regs::tests::test_regs_manager_entity_count ... ok
+test regs::tests::test_regs_manager_set_and_get ... ok
+test regs::tests::test_regs_scope_isolation ... ok
+test regs::tests::test_regs_set_and_get_int ... ok
+test regs::tests::test_regs_set_and_get_string ... ok
+test regs::tests::test_regs_var_count ... ok
+test sc_data::tests::test_sc_data_active_scs ... ok
+test sc_data::tests::test_sc_data_add_remove ... ok
+test sc_data::tests::test_sc_data_clear_all ... ok
+test sc_data::tests::test_sc_data_serialization ... ok
+test sc_data::tests::test_sc_data_tick ... ok
+test sc_data::tests::test_sc_entry_is_expired ... ok
+test sc_data::tests::test_sc_entry_new ... ok
+test sc_data::tests::test_sc_manager_add_and_has ... ok
+test sc_data::tests::test_sc_manager_clear_entity ... ok
+test sc_data::tests::test_sc_manager_entity_count ... ok
+test sc_data::tests::test_sc_manager_remove ... ok
+test sc_data::tests::test_sc_manager_tick_all ... ok
+test sc_data::tests::test_sc_type_serialization ... ok
+test script_host_impl::tests::test_attach_and_detach_rid ... ok
+test script_host_impl::tests::test_attached_rid_none_when_detached ... ok
+test script_host_impl::tests::test_clone_returns_not_supported ... ok
+test script_host_impl::tests::test_escape_sql_doubles_quotes ... ok
+test script_host_impl::tests::test_get_guild_name_returns_empty ... ok
+test script_host_impl::tests::test_guild_has_permission_returns_false ... ok
+test script_host_impl::tests::test_host_clone_works ... ok
+test script_host_impl::tests::test_instance_create_returns_not_supported ... ok
+test script_host_impl::tests::test_instance_destroy_returns_not_supported ... ok
+test script_host_impl::tests::test_instance_enter_returns_not_supported ... ok
+test script_host_impl::tests::test_map_announce_ok ... ok
+test script_host_impl::tests::test_query_sql_without_pool_returns_not_supported ... ok
+test script_host_impl::tests::test_request_sleep2_returns_wakeup_tick ... ok
+test script_host_impl::tests::test_show_close2_marks_close2 ... ok
+test script_host_impl::tests::test_show_close_marks_closed ... ok
+test script_host_impl::tests::test_show_input_sets_awaiting_input ... ok
+test script_host_impl::tests::test_show_menu_records_options ... ok
+test script_host_impl::tests::test_show_mes_returns_none ... ok
+test script_host_impl::tests::test_spawn_monster_creates_gids ... ok
+test script_host_impl::tests::test_summon_returns_not_supported ... ok
+test server::tests::map_error_display ... ok
+test server::tests::shutdown_coordinator_default_not_shutting_down ... ok
+test server::tests::shutdown_coordinator_trigger_sets_shutting_down ... ok
+test server::tests::shutdown_coordinator_trigger_twice_returns_error ... ok
+test skill_factory::tests::test_constants ... ok
+test skill_factory::tests::test_coverage_check_all_present ... ok
+test skill_factory::tests::test_coverage_check_empty ... ok
+test skill_factory::tests::test_coverage_check_missing ... ok
+test skill_factory::tests::test_entries_iterator ... ok
+test skill_factory::tests::test_factory_new_is_empty ... ok
+test skill_factory::tests::test_get_cast_time ... ok
+test skill_factory::tests::test_get_nonexistent ... ok
+test skill_factory::tests::test_get_range ... ok
+test skill_factory::tests::test_is_attack_skill ... ok
+test skill_factory::tests::test_is_ground_skill ... ok
+test skill_factory::tests::test_is_self_skill ... ok
+test skill_factory::tests::test_missing_ids ... ok
+test skill_factory::tests::test_next_group_id ... ok
+test skill_factory::tests::test_register_and_get ... ok
+test skill_factory::tests::test_register_duplicate_rejected ... ok
+test skill_factory::tests::test_skill_cast_type_serialization ... ok
+test skill_factory::tests::test_skill_condition_default ... ok
+test skill_factory::tests::test_register_many_skills ... ok
+test skill_factory::tests::test_skill_db_entry_clone ... ok
+test skill_factory::tests::test_skill_inf2_bitflags ... ok
+test skill_factory::tests::test_skill_inf2_serialization ... ok
+test skill_factory::tests::test_skill_inf_bitflags ... ok
+test skill_factory::tests::test_skill_inf_serialization ... ok
+test skill_factory::tests::test_skill_nk_serialization ... ok
+test skill_factory::tests::test_skill_require_default ... ok
+test skill_factory::tests::test_skill_require_flag_bitflags ... ok
+test skill_factory::tests::test_skill_require_state_serialization ... ok
+test skill_factory::tests::test_skill_unit_default_fields ... ok
+test skill_factory::tests::test_skill_unit_flag_bitflags ... ok
+test skill_factory::tests::test_skill_unit_group_default_fields ... ok
+test skill_factory::tests::test_timerskill_default_fields ... ok
+test skills::acolyte::al_decagi_tests::test_decagi_ids_and_debuff ... ok
+test skills::acolyte::al_extra_tests::test_angelus_buff ... ok
+test skills::acolyte::al_extra_tests::test_pneuma_ground ... ok
+test skills::acolyte::al_extra_tests::test_ruwach_buff ... ok
+test skills::acolyte::al_extra_tests::test_teleport_ids ... ok
+test skills::acolyte::al_extra_tests::test_warp_ids ... ok
+test skills::acolyte::tests::test_blessing_buff ... ok
+test skills::acolyte::tests::test_cure_removes_status ... ok
+test skills::acolyte::tests::test_heal_ids_and_amount ... ok
+test skills::acolyte::tests::test_heal_missing_sp ... ok
+test skills::acolyte::tests::test_incagi_buff ... ok
+test skills::alchemist::alchemist_tests::test_aciddemonstration_creator ... ok
+test skills::alchemist::alchemist_tests::test_acidterror_magic ... ok
+test skills::alchemist::alchemist_tests::test_cp_armor_buff ... ok
+test skills::alchemist::alchemist_tests::test_cp_helm_buff ... ok
+test skills::alchemist::alchemist_tests::test_cp_shield_buff ... ok
+test skills::alchemist::alchemist_tests::test_cp_weapon_buff ... ok
+test skills::alchemist::alchemist_tests::test_demonstration_passive ... ok
+test skills::alchemist::alchemist_tests::test_potionpitcher_ids_and_damage ... ok
+test skills::alchemist::alchemist_tests::test_slimpitcher_ids_and_damage ... ok
+test skills::archer::tests::test_concentration_selfbuff ... ok
+test skills::archer::tests::test_double_damage ... ok
+test skills::archer::tests::test_double_ids ... ok
+test skills::archer::tests::test_shower_splash ... ok
+test skills::archetypes::tests::test_bolt_magic_skill ... ok
+test skills::archetypes::tests::test_ground_area_skill ... ok
+test skills::archetypes::tests::test_heal_recovery_skill ... ok
+test skills::archetypes::tests::test_passive_skill ... ok
+test skills::archetypes::tests::test_status_buff_skill ... ok
+test skills::archetypes::tests::test_status_debuff_skill ... ok
+test skills::archetypes::tests::test_targeted_weapon_skill ... ok
+test skills::assassin::assassin_tests::test_breaker_damage ... ok
+test skills::assassin::assassin_tests::test_cloaking_selfbuff ... ok
+test skills::assassin::assassin_tests::test_edp_selfbuff ... ok
+test skills::assassin::assassin_tests::test_grimtooth_damage ... ok
+test skills::assassin::assassin_tests::test_meteoraassault_damage ... ok
+test skills::assassin::assassin_tests::test_sonicblow_damage ... ok
+test skills::assassin::assassin_tests::test_venomdust_ground ... ok
+test skills::auto_factory::tests::test_build_behavior_bolt_magic ... ok
+test skills::auto_factory::tests::test_build_auto_entry_magic_bolt ... ok
+test skills::auto_factory::tests::test_build_behavior_passive ... ok
+test skills::auto_factory::tests::test_explicit_ids_sorted_unique ... ok
+test skills::auto_factory::tests::test_is_explicit ... ok
+test skills::auto_factory::tests::test_level_i32_array_scalar ... ok
+test skills::auto_factory::tests::test_level_i32_array_sequence ... ok
+test skills::auto_factory::tests::test_level_u32_array_mapping ... ok
+test skills::blacksmith::blacksmith_tests::test_adrenaline_selfbuff ... ok
+test skills::blacksmith::blacksmith_tests::test_cartboost_selfbuff ... ok
+test skills::blacksmith::blacksmith_tests::test_carttermination_damage ... ok
+test skills::blacksmith::blacksmith_tests::test_maximize_selfbuff ... ok
+test skills::blacksmith::blacksmith_tests::test_meltdown_damage ... ok
+test skills::blacksmith::blacksmith_tests::test_overthrust_selfbuff ... ok
+test skills::blacksmith::blacksmith_tests::test_weaponperfect_passive ... ok
+test skills::crusader::pa_sacrifice_tests::test_sacrifice_ids_and_selfbuff ... ok
+test skills::crusader::tests::test_autoguard_ids ... ok
+test skills::crusader::tests::test_devotion_buff ... ok
+test skills::crusader::tests::test_grand_cross_aoe ... ok
+test skills::crusader::tests::test_reflect_shield_selfbuff ... ok
+test skills::crusader::tests::test_shield_charge_damage ... ok
+test skills::fourth_jobs::tests::test_ag_climax_ap_cost_125 ... ok
+test skills::fourth_jobs::tests::test_ag_climax_id ... ok
+test skills::fourth_jobs::tests::test_ag_crimson_arrow_give_ap_2 ... ok
+test skills::fourth_jobs::tests::test_ag_crimson_arrow_id ... ok
+test skills::fourth_jobs::tests::test_ap_check_missing_ap ... ok
+test skills::fourth_jobs::tests::test_ap_check_missing_sp_despite_ap ... ok
+test skills::fourth_jobs::tests::test_ap_check_sufficient ... ok
+test skills::fourth_jobs::tests::test_cd_benedictum_give_ap_2 ... ok
+test skills::fourth_jobs::tests::test_cd_benedictum_id ... ok
+test skills::fourth_jobs::tests::test_cd_dilectio_heal_give_ap_1 ... ok
+test skills::fourth_jobs::tests::test_cd_dilectio_heal_heals ... ok
+test skills::fourth_jobs::tests::test_cd_dilectio_heal_id ... ok
+test skills::fourth_jobs::tests::test_dk_dragonic_aura_ap_cost_120 ... ok
+test skills::fourth_jobs::tests::test_dk_dragonic_aura_id ... ok
+test skills::fourth_jobs::tests::test_dk_dragonic_breath_damage_positive ... ok
+test skills::fourth_jobs::tests::test_dk_dragonic_breath_give_ap_2 ... ok
+test skills::fourth_jobs::tests::test_dk_dragonic_breath_id ... ok
+test skills::fourth_jobs::tests::test_dk_dragonic_pierce_give_ap_2 ... ok
+test skills::fourth_jobs::tests::test_dk_dragonic_pierce_id ... ok
+test skills::fourth_jobs::tests::test_iq_judge_ap_cost_levels ... ok
+test skills::fourth_jobs::tests::test_iq_judge_ap_require_scales ... ok
+test skills::fourth_jobs::tests::test_iq_judge_id ... ok
+test skills::fourth_jobs::tests::test_mt_axe_stomp_give_ap_3 ... ok
+test skills::fourth_jobs::tests::test_mt_axe_stomp_id ... ok
+test skills::fourth_jobs::tests::test_mt_energy_cannonade_give_ap_3 ... ok
+test skills::fourth_jobs::tests::test_mt_energy_cannonade_id ... ok
+test skills::fourth_jobs::tests::test_shc_impact_crater_give_ap_3 ... ok
+test skills::fourth_jobs::tests::test_shc_impact_crater_id ... ok
+test skills::fourth_jobs::tests::test_shc_shadow_exceed_ap_cost_levels ... ok
+test skills::fourth_jobs::tests::test_shc_shadow_exceed_id ... ok
+test skills::fourth_jobs::tests::test_wh_calamity_gale_ap_cost_120 ... ok
+test skills::fourth_jobs::tests::test_wh_calamity_gale_id ... ok
+test skills::hunter::hunter_tests::test_anklesnare_ids ... ok
+test skills::hunter::hunter_tests::test_blitzbeat_ids_and_damage ... ok
+test skills::hunter::hunter_tests::test_detecting_passive ... ok
+test skills::hunter::hunter_tests::test_falcon_assault_damage ... ok
+test skills::hunter::hunter_tests::test_flasher_debuff ... ok
+test skills::hunter::hunter_tests::test_freezing_trap_ids ... ok
+test skills::hunter::hunter_tests::test_landmine_ids_and_ground ... ok
+test skills::hunter::hunter_tests::test_sandman_ids ... ok
+test skills::hunter::hunter_tests::test_sharpshooting_buff ... ok
+test skills::hunter::hunter_tests::test_sn_sight_ids_and_buff ... ok
+test skills::hunter::hunter_tests::test_windwalk_buff ... ok
+test skills::knight::lk_berserk_tests::test_berserk_ids_and_selfbuff ... ok
+test skills::knight::tests::test_bowling_bash_ids_and_damage ... ok
+test skills::knight::tests::test_charge_atk_max_level_5 ... ok
+test skills::knight::tests::test_riding_passive ... ok
+test skills::knight::tests::test_spiral_pierce_ids_and_damage ... ok
+test skills::knight::tests::test_twohand_quicken_buff ... ok
+test skills::mage::mg_extra_tests::test_coldbolt_ids_and_damage ... ok
+test skills::mage::mg_extra_tests::test_energycoat_selfbuff ... ok
+test skills::mage::mg_extra_tests::test_frostdiver_ids ... ok
+test skills::mage::mg_extra_tests::test_lightningbolt_ids_and_damage ... ok
+test skills::mage::mg_extra_tests::test_napalmbeat_ids ... ok
+test skills::mage::mg_extra_tests::test_soulstrike_ids ... ok
+test skills::mage::mg_extra_tests::test_thunderstorm_ground ... ok
+test skills::mage::tests::test_firebolt_ids_and_magic ... ok
+test skills::mage::tests::test_firebolt_require_and_damage ... ok
+test skills::mage::tests::test_firewall_ground_unit ... ok
+test skills::mage::tests::test_firewall_on_entity_target_fails ... ok
+test skills::mage::tests::test_firewall_unit_tick_damage ... ok
+test skills::mage::tests::test_sight_buff ... ok
+test skills::mage::tests::test_stonecurse_status ... ok
+test skills::merchant::mc_extra_tests::test_cartrevolution_ids ... ok
+test skills::merchant::mc_extra_tests::test_loud_debuff ... ok
+test skills::merchant::mc_extra_tests::test_mammonite_ids_and_damage ... ok
+test skills::merchant::tests::test_discount_passive ... ok
+test skills::merchant::tests::test_identify_utility ... ok
+test skills::monk::mo_bodyrelocation_tests::test_bodyrelocation_ids_and_ground ... ok
+test skills::monk::tests::test_absorb_spirits_restore ... ok
+test skills::monk::tests::test_call_spirits_selfbuff ... ok
+test skills::monk::tests::test_combo_finish_damage ... ok
+test skills::monk::tests::test_extremity_fist_ids ... ok
+test skills::monk::tests::test_investigate_passive ... ok
+test skills::monk::tests::test_steel_body_selfbuff ... ok
+test skills::monk::tests::test_triple_attack_ids_and_damage ... ok
+test skills::novice::nv_trickdead_tests::test_trick_dead_execute_ok ... ok
+test skills::novice::nv_trickdead_tests::test_trick_dead_ids_and_require ... ok
+test skills::novice::tests::test_firstaid_cast_delay ... ok
+test skills::novice::tests::test_firstaid_check_require_dead ... ok
+test skills::novice::tests::test_firstaid_check_require_missing_sp ... ok
+test skills::novice::tests::test_firstaid_check_require_ok ... ok
+test skills::novice::tests::test_firstaid_on_execute_heal ... ok
+test skills::novice::tests::test_firstaid_skill_id_and_max_level ... ok
+test skills::performer::performer_tests::test_appleidun_buff ... ok
+test skills::performer::performer_tests::test_arrowvulcan_damage ... ok
+test skills::performer::performer_tests::test_assassincross_debuff ... ok
+test skills::performer::performer_tests::test_dc_scream_debuff ... ok
+test skills::performer::performer_tests::test_fortunekiss_buff ... ok
+test skills::performer::performer_tests::test_frostjoker_ground ... ok
+test skills::performer::performer_tests::test_marionette_ground ... ok
+test skills::performer::performer_tests::test_poembragi_buff ... ok
+test skills::performer::performer_tests::test_serviceforyou_buff ... ok
+test skills::performer::performer_tests::test_tarotcard_selfbuff ... ok
+test skills::priest::priest_extra_tests::test_lex_aeterna_ids_and_buff ... ok
+test skills::priest::priest_extra_tests::test_soulburn_ids_and_magic ... ok
+test skills::priest::priest_extra_tests::test_spiderweb_debuff ... ok
+test skills::priest::tests::test_assumptio_buff ... ok
+test skills::priest::tests::test_astersio_buff ... ok
+test skills::priest::tests::test_benedictio_buff ... ok
+test skills::priest::tests::test_magnus_damage ... ok
+test skills::priest::tests::test_resurrection_heal_and_marker ... ok
+test skills::priest::tests::test_sanctuary_ground_heal ... ok
+test skills::priest::tests::test_turn_undead_marker ... ok
+test skills::registry::tests::test_coverage_check ... ok
+test skills::registry::tests::test_inf_and_nk_are_real_bitflags ... ok
+test skills::registry::tests::test_register_and_get ... ok
+test skills::rogue::rogue_tests::test_chasewalk_selfbuff ... ok
+test skills::rogue::rogue_tests::test_fullstrip_debuff ... ok
+test skills::rogue::rogue_tests::test_intimidate_debuff ... ok
+test skills::rogue::rogue_tests::test_stealcoin_ids ... ok
+test skills::rogue::rogue_tests::test_striparmor_debuff ... ok
+test skills::rogue::rogue_tests::test_striphelm_debuff ... ok
+test skills::rogue::rogue_tests::test_stripshield_debuff ... ok
+test skills::rogue::rogue_tests::test_stripweapon_debuff ... ok
+test skills::sage::tests::test_abracadabra_marker ... ok
+test skills::sage::tests::test_death_ground_unit ... ok
+test skills::sage::tests::test_deluge_unit_tick ... ok
+test skills::sage::tests::test_dispell_removes_statuses ... ok
+test skills::sage::tests::test_land_protector_ground ... ok
+test skills::sage::tests::test_lightning_loader_buff ... ok
+test skills::sage::tests::test_magic_rod_selfbuff ... ok
+test skills::sage::tests::test_violent_gale_damage ... ok
+test skills::sage::tests::test_volcano_unit_tick ... ok
+test skills::sage::wz_tests::test_vermilion_ids_and_ground ... ok
+test skills::special_skills::tests::test_gd_battle_order_id ... ok
+test skills::special_skills::tests::test_gd_emergency_call_id ... ok
+test skills::special_skills::tests::test_gd_regeneration_id ... ok
+test skills::special_skills::tests::test_guild_skills_not_attack ... ok
+test skills::special_skills::tests::test_nj_issen_critical ... ok
+test skills::special_skills::tests::test_nj_issen_id ... ok
+test skills::special_skills::tests::test_npc_dark_breath_id ... ok
+test skills::special_skills::tests::test_npc_earthquake_ground_unit ... ok
+test skills::special_skills::tests::test_npc_earthquake_id ... ok
+test skills::special_skills::tests::test_npc_hell_judgement_applies_curse ... ok
+test skills::special_skills::tests::test_npc_hell_judgement_id ... ok
+test skills::special_skills::tests::test_npc_summonslave_id ... ok
+test skills::special_skills::tests::test_npc_wide_freeze_applies_freeze ... ok
+test skills::special_skills::tests::test_npc_wide_freeze_id ... ok
+test skills::special_skills::tests::test_rl_fire_dance_damage_positive ... ok
+test skills::special_skills::tests::test_rl_fire_dance_id ... ok
+test skills::special_skills::tests::test_su_picky_peck_id ... ok
+test skills::swordman::sm_extra_tests::test_autoberserk_ids_and_sc ... ok
+test skills::swordman::sm_extra_tests::test_endure_selfbuff ... ok
+test skills::swordman::tests::test_bash_damage ... ok
+test skills::swordman::tests::test_bash_ids ... ok
+test skills::swordman::tests::test_bash_require_missing_sp ... ok
+test skills::swordman::tests::test_bash_require_ok ... ok
+test skills::swordman::tests::test_magnum_damage ... ok
+test skills::swordman::tests::test_provoke_returns_success ... ok
+test skills::swordman::tests::test_recovery_selfbuff ... ok
+test skills::thief::tests::test_hiding_buff ... ok
+test skills::thief::tests::test_poison_status ... ok
+test skills::thief::tests::test_steal_requires_entity_target ... ok
+test skills::thief::tests::test_tf_double_damage ... ok
+test skills::thief::tf_extra_tests::test_backsliding_selfbuff ... ok
+test skills::thief::tf_extra_tests::test_throwstone_ids_and_damage ... ok
+test skills::third_jobs::tests::test_ab_adoramus_id ... ok
+test skills::third_jobs::tests::test_ab_highness_heal_id ... ok
+test skills::third_jobs::tests::test_ab_judex_id ... ok
+test skills::third_jobs::tests::test_ap_check_missing_sp ... ok
+test skills::third_jobs::tests::test_ap_check_no_cost_ok_at_zero_ap ... ok
+test skills::third_jobs::tests::test_gc_cross_impact_id ... ok
+test skills::third_jobs::tests::test_gn_cart_cannon_id ... ok
+test skills::third_jobs::tests::test_lg_banishing_point_id ... ok
+test skills::third_jobs::tests::test_lg_over_brand_id ... ok
+test skills::third_jobs::tests::test_ra_arrow_storm_id ... ok
+test skills::third_jobs::tests::test_rk_dragon_breath_id ... ok
+test skills::third_jobs::tests::test_rk_ignition_break_critical ... ok
+test skills::third_jobs::tests::test_rk_ignition_break_damage_positive ... ok
+test skills::third_jobs::tests::test_sc_manhole_id ... ok
+test skills::third_jobs::tests::test_skill_effect_damage_fields ... ok
+test skills::third_jobs::tests::test_so_psychic_wave_id ... ok
+test skills::third_jobs::tests::test_sr_gate_of_hell_id ... ok
+test skills::third_jobs::tests::test_sr_tiger_cannon_id ... ok
+test skills::third_jobs::tests::test_wl_crimson_rock_id ... ok
+test skills::third_jobs::tests::test_wl_tetra_vortex_id ... ok
+test skills::third_jobs::tests::test_wm_severe_rainstorm_id ... ok
+test skills::wizard::tests::test_frost_nova_magic_damage ... ok
+test skills::wizard::tests::test_jupitel_thunder_ids ... ok
+test skills::wizard::tests::test_meteor_damage ... ok
+test skills::wizard::tests::test_safety_wall_ids ... ok
+test skills::wizard::tests::test_storm_gust_entity_target_fails ... ok
+test skills::wizard::tests::test_storm_gust_ground ... ok
+test slot_map::tests::test_get_by_id ... ok
+test slot_map::tests::test_get_nonexistent ... ok
+test slot_map::tests::test_insert_and_get ... ok
+test slot_map::tests::test_len_and_is_empty ... ok
+test slot_map::tests::test_remove_by_id ... ok
+test slot_map::tests::test_remove_nonexistent ... ok
+test social_systems::tests::test_bg_create_queue ... ok
+test social_systems::tests::test_bg_join_queue_solo ... ok
+test social_systems::tests::test_bg_leave_queue ... ok
+test social_systems::tests::test_bg_register_type ... ok
+test social_systems::tests::test_bg_result_serialization ... ok
+test social_systems::tests::test_bg_type_count ... ok
+test social_systems::tests::test_clan_close ... ok
+test social_systems::tests::test_clan_count ... ok
+test social_systems::tests::test_clan_create ... ok
+test social_systems::tests::test_clan_member_join_leave ... ok
+test social_systems::tests::test_clan_result_serialization ... ok
+test social_systems::tests::test_duel_close ... ok
+test social_systems::tests::test_duel_count ... ok
+test social_systems::tests::test_duel_create ... ok
+test social_systems::tests::test_duel_invite_accept ... ok
+test social_systems::tests::test_duel_leave ... ok
+test social_systems::tests::test_duel_max_players ... ok
+test social_systems::tests::test_duel_reject ... ok
+test social_systems::tests::test_duel_result_serialization ... ok
+test social_systems::tests::test_guild_add_remove_member ... ok
+test social_systems::tests::test_guild_break ... ok
+test social_systems::tests::test_guild_change_emblem ... ok
+test social_systems::tests::test_guild_count ... ok
+test social_systems::tests::test_guild_create ... ok
+test social_systems::tests::test_guild_result_serialization ... ok
+test social_systems::tests::test_party_add_member ... ok
+test social_systems::tests::test_party_break ... ok
+test social_systems::tests::test_party_count ... ok
+test social_systems::tests::test_party_create ... ok
+test social_systems::tests::test_party_max_members ... ok
+test social_systems::tests::test_party_remove_member ... ok
+test social_systems::tests::test_party_result_serialization ... ok
+test social_systems::tests::test_social_systems_clear_all ... ok
+test social_systems::tests::test_social_systems_default_is_empty ... ok
+test spatial_grid::tests::test_clear ... ok
+test spatial_grid::tests::test_get_entities_in_area ... ok
+test spatial_grid::tests::test_grid_creation ... ok
+test spatial_grid::tests::test_get_entities_in_radius ... ok
+test spatial_grid::tests::test_grid_default_cell_size ... ok
+test spatial_grid::tests::test_insert_and_get_cell ... ok
+test spatial_grid::tests::test_move_entity ... ok
+test spatial_grid::tests::test_out_of_bounds ... ok
+test spatial_grid::tests::test_remove_entity ... ok
+test spatial_grid::tests::test_same_cell_move ... ok
+test status_change_engine::tests::test_apply_and_has_sc ... ok
+test status_change_engine::tests::test_apply_sc_replaces_same_type ... ok
+test status_change_engine::tests::test_apply_sc_with_value ... ok
+test status_change_engine::tests::test_bonus_effect_serialization ... ok
+test status_change_engine::tests::test_clear_entity ... ok
+test status_change_engine::tests::test_default_engine_is_empty ... ok
+test status_change_engine::tests::test_different_scs_stack ... ok
+test status_change_engine::tests::test_get_bonuses_empty_for_unknown_entity ... ok
+test status_change_engine::tests::test_recalculate_status_applies_bonuses ... ok
+test status_change_engine::tests::test_recalculate_status_clamps_hp_sp ... ok
+test status_change_engine::tests::test_recalculate_status_does_not_overflow ... ok
+test status_change_engine::tests::test_remove_sc ... ok
+test status_change_engine::tests::test_sc_category_ailment ... ok
+test status_change_engine::tests::test_sc_category_buff ... ok
+test status_change_engine::tests::test_sc_to_bonuses_ailment_no_bonus ... ok
+test status_change_engine::tests::test_sc_to_bonuses_blessing ... ok
+test status_change_engine::tests::test_sc_to_bonuses_inc_str_value ... ok
+test status_change_engine::tests::test_sc_to_bonuses_str_up ... ok
+test status_change_engine::tests::test_sc_type_serialization_roundtrip ... ok
+test status_change_engine::tests::test_tick_expires_sc ... ok
+test unit_controller::tests::test_apply_delay_attack ... ok
+test unit_controller::tests::test_apply_delay_cast_begin_blocks_move_and_act ... ok
+test unit_controller::tests::test_apply_delay_damaged ... ok
+test unit_controller::tests::test_apply_offset_no_underflow ... ok
+test unit_controller::tests::test_attack_and_stop ... ok
+test unit_controller::tests::test_can_attack ... ok
+test unit_controller::tests::test_cast_expired_idle_is_true ... ok
+test unit_controller::tests::test_clear_all ... ok
+test unit_controller::tests::test_default_controller_is_empty ... ok
+test unit_controller::tests::test_direction_offset ... ok
+test unit_controller::tests::test_move_in_direction_clamps_to_grid ... ok
+test unit_controller::tests::test_on_damaged_interrupts_cast ... ok
+test unit_controller::tests::test_remove_unit ... ok
+test unit_controller::tests::test_set_and_get_unit_data ... ok
+test unit_controller::tests::test_set_get_dir ... ok
+test unit_controller::tests::test_set_walkpath ... ok
+test unit_controller::tests::test_skill_cast_cancel ... ok
+test unit_controller::tests::test_skill_use_id_and_cast_state ... ok
+test unit_controller::tests::test_skill_use_pos ... ok
+test unit_controller::tests::test_stop_walking_delays_movement ... ok
+test unit_controller::tests::test_tick_completes_expired_cast ... ok
+test unit_controller::tests::test_unit_data_can_move_can_act ... ok
+test unit_controller::tests::test_unit_data_defaults ... ok
+test unit_controller::tests::test_unit_state_bitflags ... ok
+test unit_controller::tests::test_walk_path_new_and_len ... ok
+test unit_controller::tests::test_walk_to_bl ... ok
+test unit_controller::tests::test_walk_to_xy ... ok
+test world_directory::tests::test_add_and_get_actor ... ok
+test world_directory::tests::test_get_actors_in_radius ... ok
+test world_directory::tests::test_iter_maps ... ok
+test world_directory::tests::test_map_config_default ... ok
+test world_directory::tests::test_map_count_and_ids ... ok
+test world_directory::tests::test_remove_actor ... ok
+test world_directory::tests::test_remove_map ... ok
+test world_directory::tests::test_world_directory_register_and_get ... ok
+test world_directory::tests::test_world_map_new ... ok
+test zones::tests::test_add_and_get_zone ... ok
+test zones::tests::test_find_zones_at ... ok
+test zones::tests::test_is_damage_zone ... ok
+test zones::tests::test_get_heal_at ... ok
+test zones::tests::test_is_safe_zone ... ok
+test zones::tests::test_iter_zones ... ok
+test zones::tests::test_remove_zone ... ok
+test zones::tests::test_set_zone_active ... ok
+test zones::tests::test_zone_contains ... ok
+test zones::tests::test_zone_count ... ok
+test zones::tests::test_zone_dimensions ... ok
+test zones::tests::test_zone_serialization ... ok
+test zones::tests::test_zone_type_serialization ... ok
+test pathfinding::tests::test_large_grid ... ok
+
+test result: ok. 771 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.53s
+
+     Running unittests src\main.rs (target\debug\deps\rathena_map-f678d7e6389acf3a.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\admin1_mode.rs (target\debug\deps\admin1_mode-343af66462ccec28.exe)
+
+running 10 tests
+test battle_formula_prerenewal_vs_renewal_differ ... ok
+test resolve_active_maps_disabled_werden_nicht_gespawnt ... ok
+test resolve_active_maps_enabled_allowlist ... ok
+test resolve_active_maps_all_keeps_alle ... ok
+test server_config_defaults_to_prerenewal_when_missing ... ok
+test server_config_loads_prerenewal_from_file ... ok
+test server_config_loads_renewal_from_file ... ok
+test skilldb_renewal_loads_1600_plus ... ok
+test mobdb_prerenewal_loads_prere_mobs ... ok
+test mobdb_renewal_loads_2000_plus ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+
+     Running tests\autosave_integration_test.rs (target\debug\deps\autosave_integration_test-d86e4dfca3be3ebd.exe)
+
+running 1 test
+{"timestamp":"2026-12-01T21:11:53.708156Z","level":"INFO","fields":{"message":"Initializing database schema..."},"target":"rathena_db::schema"}
+{"timestamp":"2026-12-01T21:11:53.709084Z","level":"INFO","fields":{"message":"Current schema version: 3"},"target":"rathena_db::schema"}
+{"timestamp":"2026-12-01T21:11:53.709111Z","level":"INFO","fields":{"message":"Schema is up to date (version 3)"},"target":"rathena_db::schema"}
+{"timestamp":"2026-12-01T21:11:53.725362Z","level":"INFO","fields":{"message":"Database pool created"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:53.725707Z","level":"INFO","fields":{"message":"Account repository initialized"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:53.725734Z","level":"INFO","fields":{"message":"Character repository initialized"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:53.726305Z","level":"INFO","fields":{"message":"Listening for client connections on 127.0.0.1:6121"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:53.726839Z","level":"INFO","fields":{"message":"Listening for inter-server connections on 127.0.0.1:6122"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:53.728570Z","level":"INFO","fields":{"message":"Inter-server connection from 127.0.0.1:64090"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:53.728756Z","level":"INFO","fields":{"message":"Inter-server authenticated: 127.0.0.1:64090"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:53.728825Z","level":"INFO","fields":{"message":"Inter-server disconnected: 127.0.0.1:64090"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:53.740587Z","level":"INFO","fields":{"message":"WorldDirectory: registered map 1 (prontera.gat)"},"target":"rathena_map::world_directory"}
+{"timestamp":"2026-12-01T21:11:53.741117Z","level":"INFO","fields":{"message":"Map server listening on 127.0.0.1:64093"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:11:53.741147Z","level":"INFO","fields":{"message":"WorldDirectory: registered map 1 (prontera)"},"target":"rathena_map::world_directory"}
+{"timestamp":"2026-12-01T21:11:53.741180Z","level":"INFO","fields":{"message":"Map server listening on 127.0.0.1:64093"},"target":"autosave_integration_test"}
+{"timestamp":"2026-12-01T21:11:53.741184Z","level":"INFO","fields":{"message":"Connecting to Char inter-server at 127.0.0.1:6122"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:11:53.742402Z","level":"INFO","fields":{"message":"Client connected from 127.0.0.1:64094"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:11:53.742517Z","level":"INFO","fields":{"message":"Raw read 23 bytes: Some([36, 04, 81, 00, 00, 00, 3F, 4B, 02, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00])"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:11:53.742542Z","level":"INFO","fields":{"message":"handle_cz_enter2 called, body len: 21"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:11:53.742552Z","level":"INFO","fields":{"message":"body[0..4]: 81 00 00 00"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:11:53.742562Z","level":"INFO","fields":{"message":"CZ_ENTER2: aid=129, gid=150335"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:11:53.742570Z","level":"INFO","fields":{"message":"Looking up character by gid 150335"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:11:53.742578Z","level":"INFO","fields":{"message":"Character not in cache, querying DB..."},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:11:53.743128Z","level":"INFO","fields":{"message":"Inter-server connection from 127.0.0.1:64095"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:53.743239Z","level":"INFO","fields":{"message":"Found character: SaveHero_9cd71ab1 (id=150335)"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:11:53.743264Z","level":"INFO","fields":{"message":"Inter-server authenticated: 127.0.0.1:64095"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:53.743277Z","level":"INFO","fields":{"message":"Built ZC_AID packet, len: 6"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:11:53.743322Z","level":"INFO","fields":{"message":"Built ZC_ACCEPT_ENTER packet, len: 11"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:11:53.743324Z","level":"INFO","fields":{"message":"Map server authenticated at Char inter-server"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:11:53.743332Z","level":"INFO","fields":{"message":"Player 129 entered map 1 as entity 129"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:11:53.743395Z","level":"INFO","fields":{"message":"Map name 'prontera' registered at Char server"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:11:53.743886Z","level":"INFO","fields":{"message":"Auto-Save durchgefuehrt"},"target":"autosave_integration_test"}
+{"timestamp":"2026-12-01T21:11:53.744193Z","level":"INFO","fields":{"message":"Auto-Save: EXP/HP/Zeny/Stats in MariaDB korrekt persistiert"},"target":"autosave_integration_test"}
+{"timestamp":"2026-12-01T21:11:53.744770Z","level":"INFO","fields":{"message":"Logout-Save: hp/zeny nach Disconnect in MariaDB korrekt persistiert (Relog-sicher)"},"target":"autosave_integration_test"}
+{"timestamp":"2026-12-01T21:11:53.744803Z","level":"INFO","fields":{"message":"Auto-Save Loop shutting down"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:11:53.744810Z","level":"INFO","fields":{"message":"Client accept loop shutting down"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:53.744838Z","level":"INFO","fields":{"message":"Map accept loop shutting down"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:11:53.744868Z","level":"INFO","fields":{"message":"Inter-server accept loop shutting down"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:11:53.744877Z","level":"INFO","fields":{"message":"Map actor tick loop shutting down"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:11:53.749469Z","level":"INFO","fields":{"message":"Client disconnected: 127.0.0.1:64094"},"target":"rathena_map::server"}
+test test_full_save_persists_exp_hp_zeny ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests\combat_skill_e2e_test.rs (target\debug\deps\combat_skill_e2e_test-7185ad00fb43a7d2.exe)
+
+running 1 test
+test combat_skill_e2e has been running for over 60 seconds
+test combat_skill_e2e ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 202.53s
+
+     Running tests\economy_shop_storage_stylist_e2e.rs (target\debug\deps\economy_shop_storage_stylist_e2e-51fbc9a56cf3d675.exe)
+
+running 1 test
+{"timestamp":"2026-12-01T21:15:16.348955Z","level":"INFO","fields":{"message":"Map server listening on 127.0.0.1:64975"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:16.349009Z","level":"INFO","fields":{"message":"WorldDirectory: registered map 1 (prontera)"},"target":"rathena_map::world_directory"}
+{"timestamp":"2026-12-01T21:15:16.349057Z","level":"INFO","fields":{"message":"Connecting to Char inter-server at 127.0.0.1:6122"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:16.351045Z","level":"INFO","fields":{"message":"Client connected from 127.0.0.1:64976"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:16.375464Z","level":"INFO","fields":{"message":"Raw read 23 bytes: Some([36, 04, 91, 5F, 01, 00, 91, 5F, 01, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00])"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:16.375604Z","level":"INFO","fields":{"message":"handle_cz_enter2 called, body len: 21"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:16.375616Z","level":"INFO","fields":{"message":"body[0..4]: 91 5F 01 00"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:16.375626Z","level":"INFO","fields":{"message":"CZ_ENTER2: aid=90001, gid=90001"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:16.375635Z","level":"INFO","fields":{"message":"Looking up character by gid 90001"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:16.375647Z","level":"INFO","fields":{"message":"Character not in cache, querying DB..."},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:16.376654Z","level":"INFO","fields":{"message":"Found character: TestChar (id=90001)"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:16.376706Z","level":"INFO","fields":{"message":"Built ZC_AID packet, len: 6"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:16.376717Z","level":"INFO","fields":{"message":"Built ZC_ACCEPT_ENTER packet, len: 11"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:16.376728Z","level":"INFO","fields":{"message":"Player 90001 entered map 1 as entity 90001"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:16.549413Z","level":"INFO","fields":{"message":"Raw read 12 bytes: Some([C8, 00, 0C, 00, 01, 00, 00, 00, 01, 00, 00, 00])"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:16.725171Z","level":"INFO","fields":{"message":"Raw read 12 bytes: Some([C9, 00, 0C, 00, 01, 00, 00, 00, 01, 00, 00, 00])"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:16.882140Z","level":"INFO","fields":{"message":"Raw read 12 bytes: Some([F3, 00, 0C, 00, 00, 00, 01, 00, 00, 00, 00, 00])"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:17.056536Z","level":"INFO","fields":{"message":"Raw read 5 bytes: Some([F5, 00, 00, 00, 01])"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:17.056663Z","level":"INFO","fields":{"message":"Raw read 6 bytes: Some([00, 00, 00, 00, 00, 00])"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:17.213667Z","level":"INFO","fields":{"message":"Raw read 2 bytes: Some([BA, 09])"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:17.387914Z","level":"INFO","fields":{"message":"Raw read 8 bytes: Some([E1, 09, 00, 00, 01, 00, 00, 00])"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:17.561844Z","level":"INFO","fields":{"message":"Raw read 8 bytes: Some([E2, 09, 00, 00, 01, 00, 00, 00])"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:17.733970Z","level":"INFO","fields":{"message":"Raw read 17 bytes: Some([F7, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00])"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:17.892178Z","level":"INFO","fields":{"message":"Raw read 22 bytes: Some([F7, 0B, 16, 00, 02, 00, 05, 00, 00, 00, 01, 00, 00, 00, 06, 00, 00, 00, 02, 00, 00, 00])"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:18.056076Z","level":"INFO","fields":{"message":"Client disconnected: 127.0.0.1:64976"},"target":"rathena_map::server"}
+test economy_shop_storage_stylist_e2e ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.74s
+
+     Running tests\full_stack_e2e.rs (target\debug\deps\full_stack_e2e-5e32c251457d2441.exe)
+
+running 1 test
+{"timestamp":"2026-12-01T21:15:18.111003Z","level":"INFO","fields":{"message":"Database pool created"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:15:18.111325Z","level":"INFO","fields":{"message":"Account repository initialized"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:15:18.111716Z","level":"INFO","fields":{"message":"IP ban system initialized (table: ipbanlist)"},"target":"rathena_login::ipban"}
+{"timestamp":"2026-12-01T21:15:18.111740Z","level":"INFO","fields":{"message":"IP ban service initialized"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:15:18.111752Z","level":"INFO","fields":{"message":"Login log service initialized"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:15:18.112126Z","level":"INFO","fields":{"message":"AccountReg2Service initialized"},"target":"rathena_login::account_reg"}
+{"timestamp":"2026-12-01T21:15:18.112407Z","level":"INFO","fields":{"message":"IP ban cleanup executed"},"target":"rathena_login::ipban"}
+{"timestamp":"2026-12-01T21:15:18.112781Z","level":"INFO","fields":{"message":"Listening for client connections on 127.0.0.1:64984"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:15:18.113775Z","level":"INFO","fields":{"message":"Listening for inter-server connections on 127.0.0.1:64985"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:15:18.113815Z","level":"INFO","fields":{"message":"Login server: client=127.0.0.1:64984, inter=127.0.0.1:64985"},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.125440Z","level":"INFO","fields":{"message":"Database pool created"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:15:18.125717Z","level":"INFO","fields":{"message":"Account repository initialized"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:15:18.125741Z","level":"INFO","fields":{"message":"Character repository initialized"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:15:18.126239Z","level":"INFO","fields":{"message":"Listening for client connections on 127.0.0.1:64988"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:15:18.126752Z","level":"INFO","fields":{"message":"Listening for inter-server connections on 127.0.0.1:64989"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:15:18.126782Z","level":"INFO","fields":{"message":"Char server: client=127.0.0.1:64988, inter=127.0.0.1:64989"},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.129147Z","level":"INFO","fields":{"message":"Inter-server connection from 127.0.0.1:64990"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:15:18.129367Z","level":"INFO","fields":{"message":"Inter-server authenticated: 127.0.0.1:64990"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:15:18.129447Z","level":"INFO","fields":{"message":"Char-Server bei Login-Server registriert: 127.0.0.1:64985"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:15:18.129518Z","level":"INFO","fields":{"message":"Inter-server disconnected: 127.0.0.1:64990"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:15:18.141226Z","level":"INFO","fields":{"message":"WorldDirectory: registered map 1 (prontera.gat)"},"target":"rathena_map::world_directory"}
+{"timestamp":"2026-12-01T21:15:18.141770Z","level":"INFO","fields":{"message":"Map server listening on 127.0.0.1:5121"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:18.141798Z","level":"INFO","fields":{"message":"WorldDirectory: registered map 1 (prontera)"},"target":"rathena_map::world_directory"}
+{"timestamp":"2026-12-01T21:15:18.141834Z","level":"INFO","fields":{"message":"Map server: client=127.0.0.1:5121"},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.141851Z","level":"INFO","fields":{"message":"Connecting to Char inter-server at 127.0.0.1:6122"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:18.143050Z","level":"INFO","fields":{"message":"Inter-server connection from 127.0.0.1:64993"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:15:18.143141Z","level":"INFO","fields":{"message":"Inter-server authenticated: 127.0.0.1:64993"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:15:18.143176Z","level":"INFO","fields":{"message":"Inter-server disconnected: 127.0.0.1:64993"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:15:18.143760Z","level":"INFO","fields":{"message":"Web server listening on 127.0.0.1:64995"},"target":"rathena_web::server"}
+{"timestamp":"2026-12-01T21:15:18.143897Z","level":"INFO","fields":{"message":"Web server: 127.0.0.1:64995"},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.143909Z","level":"INFO","fields":{"message":"=== STEP 1: LOGIN ==="},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.145602Z","level":"INFO","fields":{"message":"Client connected from 127.0.0.1:64996"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:15:18.148220Z","level":"INFO","fields":{"message":"Login OK: AC_ACCEPT_LOGIN erhalten"},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.148275Z","level":"INFO","fields":{"message":"Got login_id1: 1131724877"},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.148304Z","level":"INFO","fields":{"message":"=== STEP 2: CHAR ENTER ==="},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.150267Z","level":"INFO","fields":{"message":"Client connected from 127.0.0.1:64997"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:15:18.151291Z","level":"INFO","fields":{"message":"Char Enter OK: HC_ACCEPT_ENTER erhalten (Character-Liste)"},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.151315Z","level":"INFO","fields":{"message":"=== STEP 3: CHAR MAKE ==="},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.151928Z","level":"INFO","fields":{"message":"Char Make OK: HC_ACCEPT_MAKECHAR erhalten"},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.151949Z","level":"INFO","fields":{"message":"Extrahierte char_id aus HC_ACCEPT_MAKECHAR: 1262551197"},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.152322Z","level":"INFO","fields":{"message":"DB-Check: char_id=1262551197 gefunden=false"},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.152700Z","level":"INFO","fields":{"message":"DEBUG: Alle Charaktere für account_id=2001231: [(150337, \"\")]"},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.153046Z","level":"INFO","fields":{"message":"DEBUG: Echte char_id aus DB: 150337"},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.153086Z","level":"INFO","fields":{"message":"=== STEP 4: CHAR SELECT ==="},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.153196Z","level":"INFO","fields":{"message":"Char Select OK: HC_NOTIFY_ZONESVR erhalten"},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.153218Z","level":"INFO","fields":{"message":"Map server port from HC_NOTIFY_ZONESVR: 5121"},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.153230Z","level":"INFO","fields":{"message":"=== STEP 5: MAP ENTER ==="},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.154382Z","level":"INFO","fields":{"message":"Client connected from 127.0.0.1:64998"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:18.154486Z","level":"INFO","fields":{"message":"Raw read 23 bytes: Some([36, 04, 4F, 89, 1E, 00, 41, 4B, 02, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00])"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:18.154538Z","level":"INFO","fields":{"message":"handle_cz_enter2 called, body len: 21"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:18.154561Z","level":"INFO","fields":{"message":"body[0..4]: 4F 89 1E 00"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:18.154579Z","level":"INFO","fields":{"message":"CZ_ENTER2: aid=2001231, gid=150337"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:18.154600Z","level":"INFO","fields":{"message":"Looking up character by gid 150337"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:18.154618Z","level":"INFO","fields":{"message":"Character not in cache, querying DB..."},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:18.155224Z","level":"INFO","fields":{"message":"Found character:  (id=150337)"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:18.155302Z","level":"INFO","fields":{"message":"Built ZC_AID packet, len: 6"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:18.155325Z","level":"INFO","fields":{"message":"Built ZC_ACCEPT_ENTER packet, len: 11"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:18.155344Z","level":"INFO","fields":{"message":"Player 2001231 entered map 1 as entity 2001231"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:18.155495Z","level":"INFO","fields":{"message":"Map Enter OK: ZC_AID erhalten"},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.155519Z","level":"INFO","fields":{"message":"Map Enter OK: ZC_ACCEPT_ENTER erhalten"},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.155529Z","level":"INFO","fields":{"message":"=== STEP 6: MAP ACTOR INIT ==="},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.155560Z","level":"INFO","fields":{"message":"Map Actor Init OK"},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.155570Z","level":"INFO","fields":{"message":"=== STEP 7: MAP MOVE ==="},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.155571Z","level":"INFO","fields":{"message":"Raw read 2 bytes: Some([7D, 00])"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:18.155616Z","level":"INFO","fields":{"message":"Raw read 10 bytes: Some([85, 00, 96, 00, 64, 00, 00, 00, 00, 00])"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:18.155712Z","level":"INFO","fields":{"message":"Map Move OK: ZC_NOTIFY_MOVE erhalten"},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.155724Z","level":"INFO","fields":{"message":"=== STEP 8: WEB USERCONFIG ==="},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.160105Z","level":"INFO","fields":{"message":"Web userconfig/save OK"},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.161902Z","level":"INFO","fields":{"message":"Web userconfig/load OK: Object {\"Type\": Number(1), \"setting\": Number(42), \"test_key\": String(\"e2e_value\")}"},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.161963Z","level":"INFO","fields":{"message":"=== STEP 9: WEB HEALTH ==="},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.165052Z","level":"INFO","fields":{"message":"Web healthz OK: Object {\"status\": String(\"ok\"), \"version\": String(\"0.1.0\")}"},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.165744Z","level":"INFO","fields":{"message":"Web readyz OK: Object {\"database\": String(\"ready\"), \"status\": String(\"ready\")}"},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.165796Z","level":"INFO","fields":{"message":"=== STEP 10: DB PERSISTENCE CHECK ==="},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.165849Z","level":"INFO","fields":{"message":"Auto-Save Loop shutting down"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:18.165854Z","level":"INFO","fields":{"message":"Map actor tick loop shutting down"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:18.165871Z","level":"INFO","fields":{"message":"Map accept loop shutting down"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:18.669493Z","level":"INFO","fields":{"message":"Saved position: map=prontera, x=53, y=111"},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.669611Z","level":"INFO","fields":{"message":"=== CLEANUP ==="},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:18.669661Z","level":"INFO","fields":{"message":"Inter-server accept loop shutting down"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:15:18.669691Z","level":"INFO","fields":{"message":"Received shutdown signal"},"target":"rathena_web::server"}
+{"timestamp":"2026-12-01T21:15:18.669687Z","level":"INFO","fields":{"message":"Client accept loop shutting down"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:15:18.669669Z","level":"INFO","fields":{"message":"Inter-server accept loop shutting down"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:15:18.669793Z","level":"INFO","fields":{"message":"Client accept loop shutting down"},"target":"rathena_login::server"}
+{"timestamp":"2026-12-01T21:15:18.669849Z","level":"INFO","fields":{"message":"Web server shut down gracefully"},"target":"rathena_web::server"}
+{"timestamp":"2026-12-01T21:15:19.184525Z","level":"INFO","fields":{"message":"=== FULL STACK E2E TEST PASSED ==="},"target":"full_stack_e2e"}
+{"timestamp":"2026-12-01T21:15:19.184673Z","level":"INFO","fields":{"message":"Client disconnected: 127.0.0.1:64998"},"target":"rathena_map::server"}
+test test_full_stack_login_char_map_web_e2e ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.11s
+
+     Running tests\gameplay_loop_e2e.rs (target\debug\deps\gameplay_loop_e2e-fef6deb3e38a749a.exe)
+
+running 1 test
+test gameplay_loop_e2e ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.32s
+
+     Running tests\integration_test.rs (target\debug\deps\integration_test-ea260f8c6ba09740.exe)
+
+running 1 test
+{"timestamp":"2026-12-01T21:15:19.577945Z","level":"INFO","fields":{"message":"Database pool created"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:15:19.578339Z","level":"INFO","fields":{"message":"Account repository initialized"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:15:19.578363Z","level":"INFO","fields":{"message":"Character repository initialized"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:15:19.579489Z","level":"INFO","fields":{"message":"Listening for client connections on 127.0.0.1:6121"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:15:19.580003Z","level":"INFO","fields":{"message":"Listening for inter-server connections on 127.0.0.1:6122"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:15:19.581682Z","level":"INFO","fields":{"message":"Inter-server connection from 127.0.0.1:65011"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:15:19.581948Z","level":"INFO","fields":{"message":"Inter-server authenticated: 127.0.0.1:65011"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:15:19.582046Z","level":"INFO","fields":{"message":"Inter-server disconnected: 127.0.0.1:65011"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:15:19.595741Z","level":"INFO","fields":{"message":"WorldDirectory: registered map 1 (prontera.gat)"},"target":"rathena_map::world_directory"}
+{"timestamp":"2026-12-01T21:15:19.597353Z","level":"INFO","fields":{"message":"Map server listening on 127.0.0.1:65014"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.597384Z","level":"INFO","fields":{"message":"WorldDirectory: registered map 1 (prontera)"},"target":"rathena_map::world_directory"}
+{"timestamp":"2026-12-01T21:15:19.597431Z","level":"INFO","fields":{"message":"Map server listening on 127.0.0.1:65014"},"target":"integration_test"}
+{"timestamp":"2026-12-01T21:15:19.597444Z","level":"INFO","fields":{"message":"Connecting to Char inter-server at 127.0.0.1:6122"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.599485Z","level":"INFO","fields":{"message":"Client connected from 127.0.0.1:65015"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.599650Z","level":"INFO","fields":{"message":"Raw read 23 bytes: Some([36, 04, 82, 00, 00, 00, 42, 4B, 02, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00])"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.599700Z","level":"INFO","fields":{"message":"handle_cz_enter2 called, body len: 21"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.599719Z","level":"INFO","fields":{"message":"body[0..4]: 82 00 00 00"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.599739Z","level":"INFO","fields":{"message":"CZ_ENTER2: aid=130, gid=150338"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.599756Z","level":"INFO","fields":{"message":"Looking up character by gid 150338"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.599776Z","level":"INFO","fields":{"message":"Character not in cache, querying DB..."},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.600408Z","level":"INFO","fields":{"message":"Inter-server connection from 127.0.0.1:65016"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:15:19.600475Z","level":"INFO","fields":{"message":"Inter-server authenticated: 127.0.0.1:65016"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:15:19.600500Z","level":"INFO","fields":{"message":"Map server authenticated at Char inter-server"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.600530Z","level":"INFO","fields":{"message":"Map name 'prontera' registered at Char server"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.600633Z","level":"INFO","fields":{"message":"Found character: MapHero_1653e0d3 (id=150338)"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.600715Z","level":"INFO","fields":{"message":"Built ZC_AID packet, len: 6"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.600741Z","level":"INFO","fields":{"message":"Built ZC_ACCEPT_ENTER packet, len: 11"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.600762Z","level":"INFO","fields":{"message":"Player 130 entered map 1 as entity 130"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.600863Z","level":"INFO","fields":{"message":"Raw read 2 bytes: Some([7D, 00])"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.600881Z","level":"INFO","fields":{"message":"Raw read 10 bytes: Some([85, 00, 96, 00, 64, 00, 00, 00, 00, 00])"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.600952Z","level":"INFO","fields":{"message":"Map integration test: CZ_ENTER2 -> ZC_AID + ZC_ACCEPT_ENTER -> CZ_NOTIFY_ACTORINIT -> CZ_REQUEST_MOVE -> ZC_NOTIFY_MOVE OK"},"target":"integration_test"}
+{"timestamp":"2026-12-01T21:15:19.600982Z","level":"INFO","fields":{"message":"Map actor tick loop shutting down"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.600985Z","level":"INFO","fields":{"message":"Map accept loop shutting down"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.601031Z","level":"INFO","fields":{"message":"Inter-server accept loop shutting down"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:15:19.601055Z","level":"INFO","fields":{"message":"Auto-Save Loop shutting down"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.601069Z","level":"INFO","fields":{"message":"Client accept loop shutting down"},"target":"rathena_char::server"}
+{"timestamp":"2026-12-01T21:15:19.604808Z","level":"INFO","fields":{"message":"Client disconnected: 127.0.0.1:65015"},"target":"rathena_map::server"}
+test test_map_tcp_mariadb_integration ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests\npc_e2e_test.rs (target\debug\deps\npc_e2e_test-32f45e5c6eaa6fd4.exe)
+
+running 1 test
+{"timestamp":"2026-12-01T21:15:19.645697Z","level":"INFO","fields":{"message":"Map server listening on 127.0.0.1:65019"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.645750Z","level":"INFO","fields":{"message":"WorldDirectory: registered map 1 (prontera)"},"target":"rathena_map::world_directory"}
+{"timestamp":"2026-12-01T21:15:19.645793Z","level":"INFO","fields":{"message":"Connecting to Char inter-server at 127.0.0.1:6122"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.647089Z","level":"INFO","fields":{"message":"Client connected from 127.0.0.1:65020"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.647271Z","level":"INFO","fields":{"message":"Raw read 23 bytes: Some([36, 04, 01, 00, 00, 00, 01, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00])"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.647321Z","level":"INFO","fields":{"message":"handle_cz_enter2 called, body len: 21"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.647343Z","level":"INFO","fields":{"message":"body[0..4]: 01 00 00 00"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.647361Z","level":"INFO","fields":{"message":"CZ_ENTER2: aid=1, gid=1"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.647381Z","level":"INFO","fields":{"message":"Looking up character by gid 1"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.647399Z","level":"INFO","fields":{"message":"Character not in cache, querying DB..."},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.648050Z","level":"INFO","fields":{"message":"Found character: E2E-Test (id=1)"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.648088Z","level":"INFO","fields":{"message":"Built ZC_AID packet, len: 6"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.648100Z","level":"INFO","fields":{"message":"Built ZC_ACCEPT_ENTER packet, len: 11"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.648109Z","level":"INFO","fields":{"message":"Player 1 entered map 1 as entity 1"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.827295Z","level":"INFO","fields":{"message":"Raw read 9 bytes: Some([7D, 00, 90, 00, 10, 27, 00, 00, 00])"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:19.985749Z","level":"INFO","fields":{"message":"Raw read 6 bytes: Some([B9, 00, 00, 00, 00, 00])"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:20.144628Z","level":"INFO","fields":{"message":"Raw read 7 bytes: Some([B8, 00, 10, 27, 00, 00, 00])"},"target":"rathena_map::server"}
+{"timestamp":"2026-12-01T21:15:20.320075Z","level":"INFO","fields":{"message":"Client disconnected: 127.0.0.1:65020"},"target":"rathena_map::server"}
+test npc_dialog_e2e ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.70s
+
+     Running tests\party_guild_woe_e2e.rs (target\debug\deps\party_guild_woe_e2e-5feaae6195342742.exe)
+
+running 4 tests
+test test_agit_start_end ... ok
+test test_even_share_exp ... ok
+test test_party_and_guild_create ... ok
+test test_woe_castle_ownership ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests\skill_coverage_test.rs (target\debug\deps\skill_coverage_test-c9a67c7153ec5fb9.exe)
+
+running 4 tests
+test test_skill_count_matches_1636 ... ok
+test test_skill_execution_samples ... ok
+test test_skill_db_prer_full_coverage ... ok
+test test_skill_db_re_full_coverage ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
+
+     Running tests\trade_vending_rodex_e2e.rs (target\debug\deps\trade_vending_rodex_e2e-34e2b89e3d8a0355.exe)
+
+running 1 test
+test trade_vending_buyingstore_rodex_e2e ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
+
+     Running unittests src\lib.rs (target\debug\deps\rathena_protocol-939bef16aaf8826a.exe)
+
+running 132 tests
+test codec::tests::multiple_packets_in_buffer ... ok
+test codec::tests::encode_decode_c2s_variable_packet ... ok
+test codec::tests::c2s_s2c_separate_registries ... ok
+test codec::tests::encode_decode_s2c_variable_packet ... ok
+test codec::tests::encode_decode_s2c_fixed_packet ... ok
+test codec::tests::decode_partial_packet_returns_none ... ok
+test codec::tests::encode_fixed_packet_wrong_length_fails ... ok
+test codec::tests::buffer_ceiling_enforced ... ok
+test codec::tests::handshake_packets_not_obfuscated ... ok
+test codec::tests::encode_decode_c2s_fixed_packet ... ok
+test gameplay_packets::tests::cz_choose_menu_size ... ok
+test gameplay_packets::tests::cz_contact_npc_size ... ok
+test codec::tests::buffer_shrinks_after_large_packet ... ok
+test gameplay_packets::tests::cz_request_act2_size ... ok
+test gameplay_packets::tests::cz_request_act_size ... ok
+test gameplay_packets::tests::cz_request_chat_size ... ok
+test gameplay_packets::tests::cz_use_skill2_size ... ok
+test gameplay_packets::tests::cz_use_skill_end_size ... ok
+test gameplay_packets::tests::cz_use_skill_size ... ok
+test gameplay_packets::tests::cz_use_skill_start_size ... ok
+test gameplay_packets::tests::cz_use_skill_to_ground2_size ... ok
+test gameplay_packets::tests::cz_use_skill_to_ground_size ... ok
+test gameplay_packets::tests::packet_ids_match ... ok
+test gameplay_packets::tests::zc_close_dialog_size ... ok
+test gameplay_packets::tests::zc_item_fall_entry_size ... ok
+test gameplay_packets::tests::zc_item_throw_ack_size ... ok
+test gameplay_packets::tests::zc_notify_act_fixed_size ... ok
+test gameplay_packets::tests::zc_notify_skill_size ... ok
+test gameplay_packets::tests::zc_use_skill_ack_size ... ok
+test gameplay_packets::tests::zc_use_skill_size ... ok
+test gameplay_packets::tests::zc_wait_dialog_fixed_size ... ok
+test item_trade_packets::tests::cz_cancel_trade_size ... ok
+test item_trade_packets::tests::cz_item_pickup_size ... ok
+test item_trade_packets::tests::cz_npc_market_purchase_size ... ok
+test item_trade_packets::tests::cz_req_trade_size ... ok
+test item_trade_packets::tests::cz_trade_add_item_size ... ok
+test item_trade_packets::tests::packet_ids_match ... ok
+test item_trade_packets::tests::sell_item_record_size ... ok
+test item_trade_packets::tests::shop_item_record_size ... ok
+test item_trade_packets::tests::store_item_size ... ok
+test item_trade_packets::tests::swap_equip_item_size ... ok
+test item_trade_packets::tests::zc_cancel_trade_size ... ok
+test item_trade_packets::tests::zc_item_entry_size ... ok
+test item_trade_packets::tests::zc_item_fall_entry_size ... ok
+test item_trade_packets::tests::zc_item_pickup_ack_size ... ok
+test item_trade_packets::tests::zc_item_throw_ack_size ... ok
+test item_trade_packets::tests::zc_req_trade_size ... ok
+test item_trade_packets::tests::zc_trade_add_item_size ... ok
+test item_trade_packets::tests::zc_warplist_size ... ok
+test lengths::tests::binary_search_correctness ... ok
+test lengths::tests::c2s_registry_creation ... ok
+test lengths::tests::c2s_s2c_disjoint_packet_ids ... ok
+test lengths::tests::c2s_srcryptor2_packets ... ok
+test lengths::tests::s2c_registry_creation ... ok
+test lengths::tests::c2s_unique_packet_ids ... ok
+test lengths::tests::s2c_srcryptor2_packets ... ok
+test lengths::tests::s2c_unique_packet_ids ... ok
+test lengths::tests::total_entry_count_matches_registrations ... ok
+test lengths::tests::unknown_packet_returns_unknown ... ok
+test login_char_packets::tests::ac_accept_login_compiles ... ok
+test login_char_packets::tests::ac_refuse_login_size ... ok
+test login_char_packets::tests::ca_login_packet_size ... ok
+test login_char_packets::tests::ch_delete_char_size ... ok
+test login_char_packets::tests::ch_enter_size ... ok
+test login_char_packets::tests::ch_make_char_size ... ok
+test login_char_packets::tests::ch_select_char_size ... ok
+test login_char_packets::tests::character_info_size ... ok
+test login_char_packets::tests::hc_accept_deletechar_size ... ok
+test login_char_packets::tests::hc_accept_enter_header_size ... ok
+test login_char_packets::tests::hc_accept_makechar_size ... ok
+test login_char_packets::tests::hc_refuse_deletechar_size ... ok
+test login_char_packets::tests::hc_refuse_enter_size ... ok
+test login_char_packets::tests::hc_refuse_makechar_size ... ok
+test login_char_packets::tests::packet_ids_match ... ok
+test login_char_packets::tests::pincode_packets_compile ... ok
+test login_char_packets::tests::zone_server_info_size ... ok
+test map_packets::tests::actor_move_entry_body_size ... ok
+test map_packets::tests::actor_move_entry_legacy_size ... ok
+test map_packets::tests::actor_move_entry_size ... ok
+test map_packets::tests::actor_stand_entry_old_size ... ok
+test map_packets::tests::actor_stand_entry_size ... ok
+test map_packets::tests::actor_typed_entry_size ... ok
+test map_packets::tests::cz_enter2_size ... ok
+test map_packets::tests::cz_notify_actor_init_size ... ok
+test map_packets::tests::cz_request_move2_size ... ok
+test map_packets::tests::cz_request_move_size ... ok
+test map_packets::tests::npc_stand_entry_size ... ok
+test map_packets::tests::packet_ids_match ... ok
+test map_packets::tests::zc_aid_size ... ok
+test map_packets::tests::zc_notify_move_size ... ok
+test map_packets::tests::zc_notify_vanish_size ... ok
+test map_packets::tests::zc_npc_ack_map_move_size ... ok
+test map_packets::tests::zc_stop_move_size ... ok
+test obfuscation::tests::crypt_roundtrip ... ok
+test obfuscation::tests::crypt_send_recv_independent ... ok
+test obfuscation::tests::different_seeds_produce_different_streams ... ok
+test obfuscation::tests::encrypt_decrypt_packet ... ok
+test obfuscation::tests::engine_creation ... ok
+test obfuscation::tests::init_activates_engine ... ok
+test obfuscation::tests::keystream_deterministic ... ok
+test obfuscation::tests::reset_deactivates_engine ... ok
+test rate_limit::tests::cleanup_removes_inactive ... ok
+test rate_limit::tests::connection_limit_enforced ... ok
+test rate_limit::tests::default_config ... ok
+test rate_limit::tests::ipv6_support ... ok
+test rate_limit::tests::rate_limiter_integration ... ok
+test rate_limit::tests::token_bucket_allows_burst ... ok
+test stylist_packets::tests::character_rename_result_size ... ok
+test stylist_packets::tests::cz_close_ui_styling_shop_size ... ok
+test stylist_packets::tests::cz_req_buy_styling_shop2_size ... ok
+test stylist_packets::tests::cz_req_buy_styling_shop_size ... ok
+test stylist_packets::tests::cz_req_style_change_v3_header_size ... ok
+test stylist_packets::tests::packet_ids_match ... ok
+test stylist_packets::tests::style_change_item_size ... ok
+test stylist_packets::tests::styling_shop_entry_size ... ok
+test stylist_packets::tests::zc_ack_buy_styling_shop_size ... ok
+test tests::c2s_registry_builds ... ok
+test tests::c2s_request_move_opcode ... ok
+test tests::header_roundtrip ... ok
+test tests::header_size_is_4_bytes ... ok
+test tests::no_collisions_in_c2s ... ok
+test tests::no_collisions_in_s2c ... ok
+test tests::registry_builds ... ok
+test tests::registry_lookup_known_packet ... ok
+test tests::s2c_notify_chat_opcode ... ok
+test tests::s2c_registry_builds ... ok
+test tests::srcryptor2_opcodes ... ok
+test tests::target_packetver_is_20260219 ... ok
+test codec::tests::fuzz_decode_next_s2c_panic_free_10000_streams ... ok
+test codec::tests::fuzz_decode_next_c2s_panic_free_10000_streams ... ok
+test rate_limit::tests::ban_after_violations ... ok
+test rate_limit::tests::token_bucket_refills_over_time ... ok
+
+test result: ok. 132 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.11s
+
+     Running tests\rate_limit_blockade_test.rs (target\debug\deps\rate_limit_blockade_test-45d964b3cf1a73b4.exe)
+
+running 3 tests
+test rate_limiter_connection_limit_enforced ... ok
+test rate_limiter_different_ips_independent ... ok
+test rate_limiter_blocks_packets_over_burst_and_bans ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\rathena_script-661ac8430eb8c966.exe)
+
+running 52 tests
+test lexer::tests::test_lexer_comments ... ok
+test lexer::tests::test_lexer_variables ... ok
+test lexer::tests::test_lexer_npc_like ... ok
+test lexer::tests::test_lexer_symbols ... ok
+test lexer::tests::test_lexer_number_and_string ... ok
+test parser::tests::test_parse_end_and_close ... ok
+test script_coroutine::tests::test_coroutine_menu_yield ... ok
+test parser::tests::test_parse_goto ... ok
+test parser::tests::test_parse_return ... ok
+test parser::tests::test_parse_set ... ok
+test parser::tests::test_parse_labels ... ok
+test lexer::tests::test_lexer_keywords ... ok
+test script_coroutine::tests::test_coroutine_mes_next_close ... ok
+test parser::tests::test_parse_expression ... ok
+test parser::tests::test_parse_while ... ok
+test parser::tests::test_parse_switch_with_fallthrough ... ok
+test tests::script_vm_new ... ok
+test tests::target_packetver_is_20260219 ... ok
+test vm::tests::test_vm_add ... ok
+test vm::tests::test_vm_and ... ok
+test vm::tests::test_vm_close2_continues_server_side ... ok
+test vm::tests::test_vm_close2_ends_script ... ok
+test vm::tests::test_vm_div ... ok
+test vm::tests::test_vm_div_by_zero ... ok
+test vm::tests::test_vm_eol_clears_stack ... ok
+test vm::tests::test_vm_eq ... ok
+test vm::tests::test_vm_gas_exhausted ... ok
+test vm::tests::test_vm_int_push ... ok
+test vm::tests::test_vm_invalid_opcode ... ok
+test vm::tests::test_vm_lnot ... ok
+test vm::tests::test_vm_lnot_nonzero ... ok
+test vm::tests::test_vm_lshift ... ok
+test vm::tests::test_vm_lt ... ok
+test vm::tests::test_vm_mod ... ok
+test vm::tests::test_vm_mod_by_zero ... ok
+test vm::tests::test_vm_mul ... ok
+test vm::tests::test_vm_neg ... ok
+test vm::tests::test_vm_neq ... ok
+test vm::tests::test_vm_new ... ok
+test vm::tests::test_vm_not ... ok
+test vm::tests::test_vm_or ... ok
+test vm::tests::test_vm_reset ... ok
+test vm::tests::test_vm_rshift ... ok
+test vm::tests::test_vm_set_and_get_var ... ok
+test vm::tests::test_vm_sleep2_rider_disconnected_after_wakeup ... ok
+test vm::tests::test_vm_sleep2_rider_still_alive ... ok
+test vm::tests::test_vm_sleep2_sets_stop_state ... ok
+test vm::tests::test_vm_sleep_and_resume ... ok
+test vm::tests::test_vm_stack_underflow ... ok
+test vm::tests::test_vm_sub ... ok
+test vm::tests::test_vm_serialization ... ok
+test vm::tests::test_vm_xor ... ok
+
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\builtin_commands_test.rs (target\debug\deps\builtin_commands_test-321246720f1b2059.exe)
+
+running 272 tests
+test cmd_announce_executes ... ok
+test cmd_atoi_executes ... ok
+test cmd_baselevel_executes ... ok
+test cmd_add_reputation_points_executes ... ok
+test cmd_agitcheck2_executes ... ok
+test cmd_agitcheck3_executes ... ok
+test cmd_achievementcomplete_executes ... ok
+test cmd_achievementexists_executes ... ok
+test cmd_bg_get_data_executes ... ok
+test cmd_attachrid_executes ... ok
+test cmd_bg_monster_executes ... ok
+test cmd_bg_reserve_executes ... ok
+test cmd_areapercentheal_executes ... ok
+test cmd_attachnpctimer_attaches ... ok
+test cmd_areawarp_warps_area ... ok
+test cmd_areaannounce_executes ... ok
+test cmd_areamonster_spawns_in_area ... ok
+test cmd_agitcheck_executes ... ok
+test cmd_bg_updatescore_executes ... ok
+test cmd_bg_unbook_executes ... ok
+test cmd_bindatcmd_executes ... ok
+test cmd_callfunc_executes ... ok
+test cmd_callsub_executes ... ok
+test cmd_callshop_executes ... ok
+test cmd_changequest_executes ... ok
+test cmd_charid_executes ... ok
+test cmd_checkcart_executes ... ok
+test cmd_checkcell_executes ... ok
+test cmd_checkdragon_executes ... ok
+test cmd_checkfalcon_executes ... ok
+test cmd_checkoption_executes ... ok
+test cmd_checkquest_executes ... ok
+test cmd_checkre_executes ... ok
+test cmd_checkriding_executes ... ok
+test cmd_checkwall_executes ... ok
+test cmd_checkweight2_executes ... ok
+test cmd_checkweight_executes ... ok
+test cmd_checkwug_executes ... ok
+test cmd_clan_join_executes ... ok
+test cmd_clan_leave_executes ... ok
+test cmd_classchange_executes ... ok
+test cmd_cloakoffnpc_executes ... ok
+test cmd_cloakoffnpcself_executes ... ok
+test cmd_cloakonnpc_executes ... ok
+test cmd_cloakonnpcself_executes ... ok
+test cmd_clone_returns_clone_gid ... ok
+test cmd_compare_executes ... ok
+test cmd_consumeitem_executes ... ok
+test cmd_completequest_executes ... ok
+test cmd_convertpcinfo_executes ... ok
+test cmd_countinarray_executes ... ok
+test cmd_countitem2_executes ... ok
+test cmd_countitem_executes ... ok
+test cmd_cutin_executes ... ok
+test cmd_dead_executes ... ok
+test cmd_debugmes_executes ... ok
+test cmd_delitem_executes ... ok
+test cmd_delwaitingroom_deletes_room ... ok
+test cmd_delwall_executes ... ok
+test cmd_detachnpctimer_detaches ... ok
+test cmd_disablenpc_disables ... ok
+test cmd_disablewaitingroomevent_executes ... ok
+test cmd_disguise_executes ... ok
+test cmd_dispbottom_executes ... ok
+test cmd_distance_executes ... ok
+test cmd_divorce_executes ... ok
+test cmd_doevent_starts_thread ... ok
+test cmd_donpcevent_invokes_event ... ok
+test cmd_eaclass_executes ... ok
+test cmd_eldicastes_dp_executes ... ok
+test cmd_emotion_executes ... ok
+test cmd_enablenpc_enables ... ok
+test cmd_enablewaitingroomevent_executes ... ok
+test cmd_enchantgradeui_executes ... ok
+test cmd_equip_check_executes ... ok
+test cmd_equip_executes ... ok
+test cmd_erasequest_executes ... ok
+test cmd_errormes_executes ... ok
+test cmd_freeloop_executes ... ok
+test cmd_get_reputation_points_executes ... ok
+test cmd_getareausers_counts_area_users ... ok
+test cmd_getarg_executes ... ok
+test cmd_getargcount_executes ... ok
+test cmd_getarraysize_executes ... ok
+test cmd_getattachedrid_executes ... ok
+test cmd_getbattleflag_executes ... ok
+test cmd_getbrokenid_executes ... ok
+test cmd_getcastledata_executes ... ok
+test cmd_getcharid_executes ... ok
+test cmd_getd_executes ... ok
+test cmd_getelementofarray_executes ... ok
+test cmd_getequiparmorlv_executes ... ok
+test cmd_getequipcardcnt_executes ... ok
+test cmd_getequipcardid_executes ... ok
+test cmd_getequipid_executes ... ok
+test cmd_getequipisenableref_executes ... ok
+test cmd_getequipisequiped_executes ... ok
+test cmd_getequipname_executes ... ok
+test cmd_getequippercentrefinery_executes ... ok
+test cmd_getequiprandomoption_executes ... ok
+test cmd_getequiprefinecost_executes ... ok
+test cmd_getequiprefinerycnt_executes ... ok
+test cmd_getequipweaponlv_executes ... ok
+test cmd_getexec_executes ... ok
+test cmd_getfreecell_executes ... ok
+test cmd_getgdskilllv_executes ... ok
+test cmd_getgmlevel_executes ... ok
+test cmd_getgroupitem_executes ... ok
+test cmd_getguildalliance_executes ... ok
+test cmd_getguildmaster_executes ... ok
+test cmd_getguildname_executes ... ok
+test cmd_getitem2_executes ... ok
+test cmd_getitem_executes ... ok
+test cmd_getiteminfo_executes ... ok
+test cmd_getitemname_executes ... ok
+test cmd_getitemslots_executes ... ok
+test cmd_getlook_executes ... ok
+test cmd_getmapflag_returns_flag_value ... ok
+test cmd_getmapusers_counts_users ... ok
+test cmd_getmapxy_executes ... ok
+test cmd_getmercinfo_executes ... ok
+test cmd_getmobdrops_returns_drop_count ... ok
+test cmd_getnameditem_executes ... ok
+test cmd_getnpcid_returns_npc_id ... ok
+test cmd_getnpctimer_returns_timer_info ... ok
+test cmd_getpartnerid_executes ... ok
+test cmd_getpartyleader_executes ... ok
+test cmd_getpartymember_executes ... ok
+test cmd_getpartyname_executes ... ok
+test cmd_getsavepoint_executes ... ok
+test cmd_getskilllv_executes ... ok
+test cmd_getstatus_executes ... ok
+test cmd_gettimetick_executes ... ok
+test cmd_getunitdata_returns_data_len ... ok
+test cmd_getvariableofnpc_executes ... ok
+test cmd_guardian_executes ... ok
+test cmd_guild_has_permission_executes ... ok
+test cmd_getwaitingroomstate_returns_state ... ok
+test cmd_guildopenstorage_executes ... ok
+test cmd_guildid_executes ... ok
+test cmd_guildopenstorage_log_executes ... ok
+test cmd_heal_executes ... ok
+test cmd_hideoffnpc_unhides ... ok
+test cmd_hideonnpc_hides ... ok
+test cmd_implode_executes ... ok
+test cmd_inarray_executes ... ok
+test cmd_initnpctimer_inits ... ok
+test cmd_instance_announce_broadcasts ... ok
+test cmd_instance_check_party_executes ... ok
+test cmd_instance_create_returns_id ... ok
+test cmd_instance_destroy_removes_instance ... ok
+test cmd_instance_enter_returns_ok ... ok
+test cmd_instance_id_returns_instance_id ... ok
+test cmd_instance_live_info_executes ... ok
+test cmd_instance_mapname_returns_instanced_map ... ok
+test cmd_instance_npcname_returns_instanced_npc ... ok
+test cmd_is_function_executes ... ok
+test cmd_is_guild_leader_executes ... ok
+test cmd_is_party_leader_executes ... ok
+test cmd_isbegin_quest_executes ... ok
+test cmd_isequipped_executes ... ok
+test cmd_isequippedcnt_executes ... ok
+test cmd_isloggedin_executes ... ok
+test cmd_ismounting_executes ... ok
+test cmd_item_enchant_executes ... ok
+test cmd_item_reform_executes ... ok
+test cmd_itemlink_executes ... ok
+test cmd_itemskill_executes ... ok
+test cmd_jobcanentermap_executes ... ok
+test cmd_joblevel_executes ... ok
+test cmd_kick_mob_executes ... ok
+test cmd_killmonsterall_kills_map_mobs ... ok
+test cmd_logmes_executes ... ok
+test cmd_killmonster_kills_labeled ... ok
+test cmd_makeitem_executes ... ok
+test cmd_mapannounce_broadcasts_to_map ... ok
+test cmd_maprespawnguildid_executes ... ok
+test cmd_mapwarp_executes ... ok
+test cmd_marriage_executes ... ok
+test cmd_max_executes ... ok
+test cmd_mercenary_get_faith_executes ... ok
+test cmd_mesitemicon_executes ... ok
+test cmd_min_executes ... ok
+test cmd_mesitemlink_executes ... ok
+test cmd_mobcount_counts_labeled ... ok
+test cmd_monster_spawns_and_returns_count ... ok
+test cmd_movenpc_executes ... ok
+test cmd_navigateto_executes ... ok
+test cmd_npcshopadditem_executes ... ok
+test cmd_npcshopattach_executes ... ok
+test cmd_npcshopdelitem_executes ... ok
+test cmd_npcshopupdate_executes ... ok
+test cmd_npcskill_executes ... ok
+test cmd_npctalk_executes ... ok
+test cmd_open_quest_ui_executes ... ok
+test cmd_openstorage_executes ... ok
+test cmd_openstylist_executes ... ok
+test cmd_partyid_executes ... ok
+test cmd_percentheal_executes ... ok
+test cmd_play_bgmall_executes ... ok
+test cmd_playbgm_executes ... ok
+test cmd_playerattached_executes ... ok
+test cmd_progressbar_executes ... ok
+test cmd_progressbar_npc_executes ... ok
+test cmd_pushpc_executes ... ok
+test cmd_query_sql_executes ... ok
+test cmd_questinfo_executes ... ok
+test cmd_questinfo_refresh_executes ... ok
+test cmd_rand_executes ... ok
+test cmd_readbook_executes ... ok
+test cmd_refineui_executes ... ok
+test cmd_removemapflag_removes_flag ... ok
+test cmd_rentalcountitem_executes ... ok
+test cmd_removespecialeffect_executes ... ok
+test cmd_rentitem_executes ... ok
+test cmd_replacestr_executes ... ok
+test cmd_resetlvl_executes ... ok
+test cmd_resetskill_executes ... ok
+test cmd_resetstatus_executes ... ok
+test cmd_rm_executes ... ok
+test cmd_roclass_executes ... ok
+test cmd_savepoint_executes ... ok
+test cmd_searchstores_executes ... ok
+test cmd_setbattleflag_executes ... ok
+test cmd_set_executes ... ok
+test cmd_setcart_executes ... ok
+test cmd_setcastledata_executes ... ok
+test cmd_setcell_executes ... ok
+test cmd_setd_executes ... ok
+test cmd_setitemscript_executes ... ok
+test cmd_setlook_executes ... ok
+test cmd_setmapflag_sets_flag ... ok
+test cmd_setnpcdisplay_executes ... ok
+test cmd_setnpctimer_sets_tick ... ok
+test cmd_setquest_executes ... ok
+test cmd_setriding_executes ... ok
+test cmd_setunitdata_returns_status ... ok
+test cmd_setunittitle_executes ... ok
+test cmd_setwall_executes ... ok
+test cmd_showscript_executes ... ok
+test cmd_skillpoint_executes ... ok
+test cmd_soundeffect_executes ... ok
+test cmd_soundeffectall_executes ... ok
+test cmd_specialeffect2_executes ... ok
+test cmd_specialeffect_executes ... ok
+test cmd_sprintf_executes ... ok
+test cmd_sscanf_executes ... ok
+test cmd_startnpctimer_starts ... ok
+test cmd_statusup_executes ... ok
+test cmd_stopnpctimer_stops ... ok
+test cmd_strcharinfo_executes ... ok
+test cmd_strcmp_executes ... ok
+test cmd_strlen_executes ... ok
+test cmd_strmobinfo_returns_mob_info ... ok
+test cmd_strnpcinfo_executes ... ok
+test cmd_substr_executes ... ok
+test cmd_summon_returns_summon_gid ... ok
+test cmd_transform_executes ... ok
+test cmd_undisguise_executes ... ok
+test cmd_unequip_executes ... ok
+test cmd_unitexists_executes ... ok
+test cmd_unitkill_kills_unit ... ok
+test cmd_unitwarp_warps_unit ... ok
+test cmd_unloadnpc_executes ... ok
+test cmd_viewpoint_executes ... ok
+test cmd_vip_status_executes ... ok
+test cmd_waitingroom2bg_executes ... ok
+test cmd_waitingroom_executes ... ok
+test cmd_warpchar_executes ... ok
+test cmd_warpwaitingpc_warps_players ... ok
+test cmd_warpwaitingpc_warps_waiting_room ... ok
+test cmd_woetimer_executes ... ok
+
+test result: ok. 272 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests\npc_corpus_test.rs (target\debug\deps\npc_corpus_test-7f047b7826bb26c2.exe)
+
+running 1 test
+test npc_corpus_parses_100_percent ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.33s
+
+     Running tests\vm_suspend_resume.rs (target\debug\deps\vm_suspend_resume-57f7b31b2a88a4cb.exe)
+
+running 6 tests
+test test_vm_gas_exhausted_infinite_loop ... ok
+test test_close2_ends_script ... ok
+test test_sleep2_rider_disconnected_after_wakeup ... ok
+test test_sleep2_sets_stop_state ... ok
+test test_sleep2_rider_still_alive ... ok
+test test_close2_continues_server_side ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\rathena_tests-4a4f9f7add752f62.exe)
+
+running 34 tests
+test chaos::tests::test_chaos_config_custom ... ok
+test chaos::tests::test_chaos_config_default ... ok
+test chaos::tests::test_chaos_engine_new ... ok
+test chaos::tests::test_chaos_engine_default ... ok
+test chaos::tests::test_chaos_engine_run ... ok
+test dupe::tests::test_dupe_config_custom ... ok
+test dupe::tests::test_dupe_engine_default ... ok
+test chaos::tests::test_random_chaos_type_deterministic ... ok
+test chaos::tests::test_chaos_result_failed ... ok
+test dupe::tests::test_dupe_config_default ... ok
+test dupe::tests::test_dupe_engine_new ... ok
+test chaos::tests::test_from_test_config ... ok
+test dupe::tests::test_dupe_engine_run ... ok
+test dupe::tests::test_dupe_result_failed ... ok
+test chaos::tests::test_chaos_result_passed ... ok
+test dupe::tests::test_dupe_result_passed ... ok
+test dupe::tests::test_dupe_test_state_create_and_destroy ... ok
+test dupe::tests::test_dupe_test_state_insufficient_items ... ok
+test dupe::tests::test_dupe_test_state_transfer ... ok
+test dupe::tests::test_from_test_config ... ok
+test soak::tests::test_from_test_config ... ok
+test soak::tests::test_soak_config_custom ... ok
+test soak::tests::test_soak_config_default ... ok
+test soak::tests::test_soak_engine_default ... ok
+test soak::tests::test_soak_engine_new ... ok
+test soak::tests::test_soak_engine_run_short ... ok
+test soak::tests::test_soak_result_failed ... ok
+test soak::tests::test_soak_result_passed ... ok
+test tests::test_config_custom ... ok
+test tests::test_config_default ... ok
+test tests::test_harness_default ... ok
+test tests::test_harness_new ... ok
+test tests::test_harness_run_all ... ok
+test tests::test_result_is_passed ... ok
+
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\chaos_tests.rs (target\debug\deps\chaos_tests-0597e99c9785165e.exe)
+
+running 5 tests
+test test_chaos_deterministic_seed ... ok
+test test_chaos_from_test_config ... ok
+test test_chaos_higher_probability_still_passes ... ok
+test test_chaos_injection_count_tracked ... ok
+test test_chaos_low_probability_passes ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\dupe_tests.rs (target\debug\deps\dupe_tests-d5eaf4ab0c2aacc5.exe)
+
+running 5 tests
+test test_dupe_operations_count ... ok
+test test_dupe_low_concurrency_passes ... ok
+test test_dupe_deterministic_seed ... ok
+test test_dupe_higher_concurrency_passes ... ok
+test test_dupe_no_duplicates_under_load ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\soak_tests.rs (target\debug\deps\soak_tests-1b0d50443fae910a.exe)
+
+running 4 tests
+test test_soak_consistency_checks ... ok
+test test_soak_from_test_config ... ok
+test test_soak_memory_no_leaks ... ok
+test test_soak_short_duration_passes ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\rathena_tools-baa0dc651d9d0810.exe)
+
+running 1 test
+test tests::target_packetver_is_20260219 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\adduser\main.rs (target\debug\deps\adduser-b03f6b3ecd72de5d.exe)
+
+running 9 tests
+test tests::test_run_dry_run ... ok
+test tests::test_run_create_account ... ok
+test tests::test_validate_email_valid ... ok
+test tests::test_validate_password_valid ... ok
+test tests::test_run_duplicate_account ... ok
+test tests::test_validate_email_invalid ... ok
+test tests::test_validate_username_invalid ... ok
+test tests::test_validate_username_valid ... ok
+test tests::test_validate_password_invalid ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\csv2yaml\main.rs (target\debug\deps\csv2yaml-a22b76ab40f84d4b.exe)
+
+running 4 tests
+test tests::test_csv2yaml_with_header ... ok
+test tests::test_csv2yaml_without_header ... ok
+test tests::test_custom_delimiter ... ok
+test tests::test_serde_yaml_serialization ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\map_server_generator\main.rs (target\debug\deps\map_server_generator-e72bc441bc540f05.exe)
+
+running 6 tests
+test tests::test_generate_char_config ... ok
+test tests::test_generate_map_config ... ok
+test tests::test_generate_login_config ... ok
+test tests::test_generate_login_only ... ok
+test tests::test_bind_ip_custom ... ok
+test tests::test_generate_all ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src\mapcache\main.rs (target\debug\deps\mapcache-acc663b44b37d041.exe)
+
+running 7 tests
+test tests::test_cell_flags_set ... ok
+test tests::test_cell_flags_default ... ok
+test tests::test_parse_cell_flags ... ok
+test tests::test_parse_invalid_magic ... ok
+test tests::test_parse_too_small ... ok
+test tests::test_parse_map_cache_header ... ok
+test tests::test_hashmap_dedup ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\yaml2sql\main.rs (target\debug\deps\yaml2sql-5fe049fecb9b2188.exe)
+
+running 4 tests
+test tests::test_count_sql_statements ... ok
+test tests::test_sql_escape_string ... ok
+test tests::test_sql_escape_value ... ok
+test tests::test_generate_sql_single_entry ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\rathena_web-2ee089bb21c7ecc7.exe)
+
+running 22 tests
+test admin_handlers::tests::test_sanitize_map_name_invalid ... ok
+test admin_handlers::tests::test_default_config ... ok
+test admin_handlers::tests::test_rate_limiter_lockout_after_5_failures ... ok
+test admin_server::tests::test_admin_port_separated_from_client_port ... ok
+test admin_server::tests::test_admin_port_default ... ok
+test admin_handlers::tests::test_sanitize_map_name_valid ... ok
+test admin_server::tests::test_admin_server_state_clone ... ok
+test admin_session::tests::test_default_is_empty ... ok
+test admin_session::tests::test_create_and_validate_session ... ok
+test admin_session::tests::test_remove_session ... ok
+test admin_session::tests::test_cleanup_expired ... ok
+test admin_auth::tests::test_extract_token_none ... ok
+test admin_session::tests::test_unknown_token_returns_none ... ok
+test admin_auth::tests::test_extract_token_bearer ... ok
+test admin_auth::tests::test_extract_token_bearer_preferred ... ok
+test admin_auth::tests::test_extract_token_cookie ... ok
+test server::tests::test_validate_bemblem_rejects_non_bmp ... ok
+test server::tests::test_validate_bemblem_rejects_too_large ... ok
+test server::tests::test_validate_gif_accepts_valid ... ok
+test tests::test_web_server_config_default ... ok
+test tests::test_web_server_config_serialization ... ok
+test tests::test_web_server_creation ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\main.rs (target\debug\deps\rathena_web-04c88274bad49350.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\admin_integration_test.rs (target\debug\deps\admin_integration_test-a566174651d7120d.exe)
+
+running 31 tests
+test admin_auth_403_for_normal_player ... ok
+test admin_auth_401_without_token ... ok
+test admin_guilds_requires_auth ... ok
+test admin_items_requires_auth ... ok
+test admin_gamelogs_requires_auth ... ok
+test admin_login_rate_limit_429_after_5_failures ... ok
+test admin_ipban_create_and_delete ... ok
+test admin_gamelogs_users_400 ... ok
+test admin_log_path_traversal_rejected ... ok
+test admin_gamelogs_picklog_200 ... ok
+test admin_account_create_and_ban ... ok
+test admin_guilds_200 ... ok
+WARNING: option --ssl-verify-server-cert is disabled, because of an insecure passwordless login.
+test admin_npcs_200 ... ok
+test admin_npcs_requires_auth ... ok
+test admin_root_returns_html ... ok
+test admin_rates_requires_auth ... ok
+test admin_skills_requires_auth ... ok
+test admin_items_200 ... ok
+test admin_rodex_send_creates_mail_and_attachment ... ok
+test admin_players_search_with_stats_and_inventory ... ok
+test admin_backup_create_and_list ... ok
+test admin_skills_200 ... ok
+test admin_top_zeny_requires_auth ... ok
+test admin_top_zeny_200 ... ok
+test admin_broadcast_send ... ok
+test admin_woe_200 ... ok
+test admin_maintenance_writes_yml ... ok
+test admin_map_toggle_blacklist_keeps_other_maps_and_bak ... ok
+test admin_mode_toggle_and_map_toggle_writes_yml ... ok
+test admin_auth_200_for_gm99 ... ok
+test admin_rates_save_and_verify ... ok
+
+test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.94s
+
+     Running tests\integration_test.rs (target\debug\deps\integration_test-dbd375ed80c5abd2.exe)
+
+running 1 test
+test web_integration_round_trip ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+
+   Doc-tests rathena_char
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rathena_common
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rathena_db
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rathena_login
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rathena_map
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rathena_protocol
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rathena_script
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rathena_tests
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rathena_tools
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rathena_web
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

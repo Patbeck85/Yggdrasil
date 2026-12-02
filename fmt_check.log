@@ -1,0 +1,119 @@
+Diff in \\?\C:\Hermes\Yggdrasil\crates\rathena-map\src\test_helpers.rs:20:
+ use crate::skills::registry::SkillRegistry;
+ use crate::social_systems::{GuildController, PartyController, SocialSystemsController};
+ use crate::world_directory::WorldDirectory;
+[31m-use rathena_common::{battle_conf::BattleRates, server_mode::ServerStatus, MapId};
+[0m use rathena_common::server_mode::ServerMode;
+[32m+use rathena_common::{battle_conf::BattleRates, server_mode::ServerStatus, MapId};
+[0m use rathena_db::{
+     repositories::{
+[31m-        CharacterRepository, GuildRepository, InventoryRepository, MailRepository, PartyRepository,
+[0m[31m-        StorageRepository,
+[0m[32m+        CharacterRepository, GuildRepository, InventoryRepository, MailRepository, PartyRepository, StorageRepository,
+[0m     },
+     MobDb, ResilientPool,
+ };
+Diff in \\?\C:\Hermes\Yggdrasil\crates\rathena-map\src\main.rs:16:
+ use rathena_map::server::{start_map_server, MapConfigYaml, MapError, MapState, ShutdownCoordinator};
+ use rathena_map::{
+     GuildController, InstanceManager, MapConfig, MapScriptHost, MarketplaceController, MobAiController, NpcLoader,
+[31m-    PartyController, PlayerManager, QuestController, RegsManager, SocialSystemsController, WarpEntry,
+[0m[31m-    WorldDirectory,
+[0m[32m+    PartyController, PlayerManager, QuestController, RegsManager, SocialSystemsController, WarpEntry, WorldDirectory,
+[0m };
+ use rathena_protocol::codec::PacketEncoder;
+ use rathena_protocol::rate_limit::RateLimiter;
+Diff in \\?\C:\Hermes\Yggdrasil\crates\rathena-map\src\main.rs:493:
+     action: String,
+ }
+ 
+[31m-async fn admin_woe_handler(
+[0m[31m-    State(state): State<Arc<MapState>>,
+[0m[31m-    Json(payload): Json<WoeAction>,
+[0m[31m-) -> impl IntoResponse {
+[0m[32m+async fn admin_woe_handler(State(state): State<Arc<MapState>>, Json(payload): Json<WoeAction>) -> impl IntoResponse {
+[0m     let agitated = match payload.action.as_str() {
+         "start" => state.social_systems.lock().await.agit_start(),
+         "stop" => state.social_systems.lock().await.agit_end(),
+Diff in \\?\C:\Hermes\Yggdrasil\crates\rathena-map\src\main.rs:506:
+         }
+     };
+     info!("WoE agit {}", if agitated { "gestartet" } else { "gestoppt" });
+[31m-    (
+[0m[31m-        StatusCode::OK,
+[0m[31m-        format!("woe {}: agitated={}", payload.action, agitated),
+[0m[31m-    )
+[0m[31m-        .into_response()
+[0m[32m+    (StatusCode::OK, format!("woe {}: agitated={}", payload.action, agitated)).into_response()
+[0m }
+ 
+Diff in \\?\C:\Hermes\Yggdrasil\crates\rathena-map\tests\autosave_integration_test.rs:11:
+ use rathena_common::{CharId, EntityId, MapId};
+ use rathena_db::{PoolBuilder, SchemaManager};
+ use rathena_map::server::{auto_save_all, save_character_full, start_map_server};
+[31m-use rathena_map::{MapConfig};
+[0m use rathena_map::test_helpers::for_test;
+[32m+use rathena_map::MapConfig;
+[0m use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
+ use sha2::Sha256;
+ use sqlx::Row;
+Diff in \\?\C:\Hermes\Yggdrasil\crates\rathena-map\tests\combat_skill_e2e_test.rs:15:
+     repositories::{CharacterRepository, InventoryRepository},
+     PoolBuilder,
+ };
+[31m-use rathena_map::server::{start_map_server};
+[0m[31m-use rathena_map::{MobAiController, WorldDirectory};
+[0m[32m+use rathena_map::server::start_map_server;
+[0m use rathena_map::test_helpers::for_test;
+[32m+use rathena_map::{MobAiController, WorldDirectory};
+[0m use rathena_protocol::gameplay_packets::CzUseSkillPacket;
+ use sqlx::query;
+ use std::net::SocketAddr;
+Diff in \\?\C:\Hermes\Yggdrasil\crates\rathena-map\tests\full_stack_e2e.rs:8:
+ use rathena_char::server::{build_char_state, register_with_login, start_char_listeners, CharConfigYaml};
+ use rathena_db::PoolBuilder;
+ use rathena_login::server::{build_login_state, start_login_listeners, LoginConfigYaml};
+[31m-use rathena_map::server::{start_map_server};
+[0m[31m-use rathena_map::{MapConfig};
+[0m[32m+use rathena_map::server::start_map_server;
+[0m use rathena_map::test_helpers::for_test;
+[32m+use rathena_map::MapConfig;
+[0m use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
+ use rathena_web::{start_web_server, CancellationToken, WebServerConfig, WebState};
+ use sha2::Sha256;
+Diff in \\?\C:\Hermes\Yggdrasil\crates\rathena-map\tests\gameplay_loop_e2e.rs:12:
+     handle_cz_item_throw, handle_cz_req_takeoff_equip, handle_cz_req_wear_equip, handle_cz_restart,
+     handle_cz_status_change, handle_cz_upgrade_skilllevel, handle_cz_use_item, handle_cz_whisper, MapState,
+ };
+[31m-use rathena_map::{MapConfig, WorldDirectory};
+[0m use rathena_map::test_helpers::for_test;
+[32m+use rathena_map::{MapConfig, WorldDirectory};
+[0m use rathena_protocol::codec::PacketEncoder;
+ use sqlx::{query, Row};
+ use std::net::SocketAddr;
+Diff in \\?\C:\Hermes\Yggdrasil\crates\rathena-map\tests\integration_test.rs:8:
+ use rathena_char::server::{build_char_state, start_char_listeners, CharConfigYaml};
+ use rathena_common::MapId;
+ use rathena_db::PoolBuilder;
+[31m-use rathena_map::server::{start_map_server};
+[0m[31m-use rathena_map::{MapConfig};
+[0m[32m+use rathena_map::server::start_map_server;
+[0m use rathena_map::test_helpers::for_test;
+[32m+use rathena_map::MapConfig;
+[0m use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
+ use sha2::Sha256;
+ use sqlx::Row;
+Diff in \\?\C:\Hermes\Yggdrasil\crates\rathena-map\tests\trade_vending_rodex_e2e.rs:11:
+     handle_cz_add_exchange_item, handle_cz_conclude_exchange_item, handle_cz_exec_exchange_item,
+     handle_cz_open_all_rodex, handle_cz_pc_purchase_itemlist_frommc, handle_cz_req_exchange_item,
+     handle_cz_req_open_buying_store, handle_cz_req_open_store2, handle_cz_req_send_rodex2,
+[31m-    handle_cz_req_trade_buying_store, handle_cz_req_zeny_from_rodex,
+[0m[31m-    MapState,
+[0m[32m+    handle_cz_req_trade_buying_store, handle_cz_req_zeny_from_rodex, MapState,
+[0m };
+[31m-use rathena_map::{MapConfig, WorldDirectory};
+[0m use rathena_map::test_helpers::for_test;
+[32m+use rathena_map::{MapConfig, WorldDirectory};
+[0m use rathena_protocol::codec::PacketEncoder;
+ use sqlx::{query, Row};
+ use std::net::SocketAddr;

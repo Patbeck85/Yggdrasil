@@ -181,6 +181,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         inventory_repo: Some(Arc::clone(&state.inventory_repo)),
         storage_repo: Some(Arc::clone(&state.storage_repo)),
         db_pool: Some(Arc::clone(&state.db_pool)),
+        item_db: None,
         player_manager: None,
         regs: None,
         guild_controller: None,

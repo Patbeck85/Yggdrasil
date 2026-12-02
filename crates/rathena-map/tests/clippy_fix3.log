@@ -1,0 +1,36 @@
+    Checking rathena-map v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-map)
+error: function `test_character_a` is never used
+  --> crates\rathena-map\tests\party_guild_woe_e2e.rs:32:4
+   |
+32 | fn test_character_a() -> Character {
+   |    ^^^^^^^^^^^^^^^^
+   |
+   = note: `-D dead-code` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[expect(dead_code)]` or `#[allow(dead_code)]`
+
+error: function `test_character_b` is never used
+   --> crates\rathena-map\tests\party_guild_woe_e2e.rs:117:4
+    |
+117 | fn test_character_b() -> Character {
+    |    ^^^^^^^^^^^^^^^^
+
+error: could not compile `rathena-map` (test "party_guild_woe_e2e") due to 2 previous errors
+warning: build failed, waiting for other jobs to finish...
+error: returning the result of a `let` binding from a block
+   --> crates\rathena-map\tests\trade_vending_rodex_e2e.rs:221:5
+    |
+220 |     let state = for_test(Arc::clone(&pool));
+    |     ---------------------------------------- unnecessary `let` binding
+221 |     state
+    |     ^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#let_and_return
+    = note: `-D clippy::let-and-return` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::let_and_return)]`
+help: return the expression directly
+    |
+220 ~     
+221 ~     for_test(Arc::clone(&pool))
+    |
+
+error: could not compile `rathena-map` (test "trade_vending_rodex_e2e") due to 1 previous error

@@ -1,0 +1,142 @@
+    Checking rathena-map v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-map)
+error: unused import: `tokio::time::timeout`
+  --> crates\rathena-map\tests\combat_skill_e2e_test.rs:28:5
+   |
+28 | use tokio::time::timeout;
+   |     ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `-D unused-imports` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[allow(unused_imports)]`
+
+error: unused import: `rathena_map::regs::RegsManager`
+  --> crates\rathena-map\tests\autosave_integration_test.rs:13:5
+   |
+13 | use rathena_map::regs::RegsManager;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `-D unused-imports` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[allow(unused_imports)]`
+
+error[E0425]: cannot find type `MapState` in this scope
+   --> crates\rathena-map\tests\economy_shop_storage_stylist_e2e.rs:217:74
+    |
+217 | async fn start_test_server(pool: Arc<ResilientPool>) -> (SocketAddr, Arc<MapState>) {
+    |                                                                          ^^^^^^^^ not found in this scope
+    |
+help: you might be missing a type parameter
+    |
+217 | async fn start_test_server<MapState>(pool: Arc<ResilientPool>) -> (SocketAddr, Arc<MapState>) {
+    |                           ++++++++++
+
+error[E0433]: cannot find type `HashMap` in this scope
+   --> crates\rathena-map\tests\economy_shop_storage_stylist_e2e.rs:226:17
+    |
+226 |         labels: HashMap::new(),
+    |                 ^^^^^^^ use of undeclared type `HashMap`
+    |
+help: consider importing this struct
+    |
+ 11 + use std::collections::HashMap;
+    |
+
+error: unused import: `rathena_common::MapId`
+  --> crates\rathena-map\tests\economy_shop_storage_stylist_e2e.rs:11:5
+   |
+11 | use rathena_common::MapId;
+   |     ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `-D unused-imports` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[allow(unused_imports)]`
+
+error: function `test_character_a` is never used
+  --> crates\rathena-map\tests\party_guild_woe_e2e.rs:32:4
+   |
+32 | fn test_character_a() -> Character {
+   |    ^^^^^^^^^^^^^^^^
+   |
+   = note: `-D dead-code` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[expect(dead_code)]` or `#[allow(dead_code)]`
+
+error: function `test_character_b` is never used
+   --> crates\rathena-map\tests\party_guild_woe_e2e.rs:117:4
+    |
+117 | fn test_character_b() -> Character {
+    |    ^^^^^^^^^^^^^^^^
+
+error: could not compile `rathena-map` (test "party_guild_woe_e2e") due to 2 previous errors
+warning: build failed, waiting for other jobs to finish...
+error[E0425]: cannot find type `MapState` in this scope
+   --> crates\rathena-map\tests\gameplay_loop_e2e.rs:139:59
+    |
+139 | async fn build_map_state(pool: Arc<ResilientPool>) -> Arc<MapState> {
+    |                                                           ^^^^^^^^ not found in this scope
+    |
+help: you might be missing a type parameter
+    |
+139 | async fn build_map_state<MapState>(pool: Arc<ResilientPool>) -> Arc<MapState> {
+    |                         ++++++++++
+
+error: unused import: `tokio::time::timeout`
+  --> crates\rathena-map\tests\gameplay_loop_e2e.rs:24:5
+   |
+24 | use tokio::time::timeout;
+   |     ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `-D unused-imports` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[allow(unused_imports)]`
+
+error[E0425]: cannot find function, tuple struct or tuple variant `MapId` in this scope
+   --> crates\rathena-map\tests\trade_vending_rodex_e2e.rs:198:21
+    |
+198 |             map_id: MapId(1),
+    |                     ^^^^^ not found in this scope
+
+error[E0425]: cannot find function, tuple struct or tuple variant `MapId` in this scope
+   --> crates\rathena-map\tests\trade_vending_rodex_e2e.rs:209:21
+    |
+209 |             map_id: MapId(2),
+    |                     ^^^^^ not found in this scope
+
+error: could not compile `rathena-map` (test "combat_skill_e2e_test") due to 1 previous error
+error[E0308]: mismatched types
+   --> crates\rathena-map\tests\trade_vending_rodex_e2e.rs:194:69
+    |
+194 |   async fn build_map_state(pool: Arc<ResilientPool>) -> Arc<MapState> {
+    |  _____________________________________________________________________^
+195 | |     let world = Arc::new(WorldDirectory::new());
+196 | |     world
+197 | |         .register_map(MapConfig {
+...   |
+219 | |     let state = for_test(Arc::clone(&pool));
+220 | | }
+    | |_^ expected `Arc<MapState>`, found `()`
+    |
+    = note: expected struct `std::sync::Arc<rathena_map::server::MapState>`
+            found unit type `()`
+help: consider returning the local binding `state`
+    |
+219 ~     let state = for_test(Arc::clone(&pool));
+220 +     state
+    |
+
+Some errors have detailed explanations: E0425, E0433.
+For more information about an error, try `rustc --explain E0425`.
+error[E0425]: cannot find function, tuple struct or tuple variant `EntityId` in this scope
+   --> crates\rathena-map\tests\trade_vending_rodex_e2e.rs:360:23
+    |
+360 |         sessions.get(&EntityId(10)).cloned().expect("session 10 (A)")
+    |                       ^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function, tuple struct or tuple variant `EntityId` in this scope
+   --> crates\rathena-map\tests\trade_vending_rodex_e2e.rs:364:23
+    |
+364 |         sessions.get(&EntityId(11)).cloned().expect("session 11 (B)")
+    |                       ^^^^^^^^ not found in this scope
+
+error: could not compile `rathena-map` (test "economy_shop_storage_stylist_e2e") due to 3 previous errors
+For more information about this error, try `rustc --explain E0425`.
+error: could not compile `rathena-map` (test "gameplay_loop_e2e") due to 2 previous errors
+error: could not compile `rathena-map` (test "autosave_integration_test") due to 1 previous error
+Some errors have detailed explanations: E0308, E0425.
+For more information about an error, try `rustc --explain E0308`.
+error: could not compile `rathena-map` (test "trade_vending_rodex_e2e") due to 5 previous errors

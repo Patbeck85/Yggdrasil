@@ -1,0 +1,12 @@
+    Checking rathena-map v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-map)
+error[E0062]: field `mail_repo` specified more than once
+   --> crates\rathena-map\tests\trade_vending_rodex_e2e.rs:282:9
+    |
+239 |         mail_repo,
+    |         --------- first use of `mail_repo`
+...
+282 |         mail_repo: Arc::new(rathena_db::repositories::MailRepository::new((*pool).clone())),
+    |         ^^^^^^^^^ used more than once
+
+For more information about this error, try `rustc --explain E0062`.
+error: could not compile `rathena-map` (test "trade_vending_rodex_e2e") due to 1 previous error

@@ -1,0 +1,74 @@
+    Checking rathena-map v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-map)
+error: returning the result of a `let` binding from a block
+   --> crates\rathena-map\tests\trade_vending_rodex_e2e.rs:284:5
+    |
+235 | /     let state = Arc::new(MapState {
+236 | |         world,
+237 | |         character_repo,
+238 | |         inventory_repo,
+...   |
+281 | |         )),
+282 | |     });
+    | |_______- unnecessary `let` binding
+283 |
+284 |       state
+    |       ^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#let_and_return
+    = note: `-D clippy::let-and-return` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::let_and_return)]`
+help: return the expression directly
+    |
+235 ~     
+236 |
+237 ~     Arc::new(MapState {
+238 +         world,
+239 +         character_repo,
+240 +         inventory_repo,
+241 +         mail_repo,
+242 +         db_pool: Arc::clone(&pool),
+243 +         hmac_key: vec![0u8; 32],
+244 +         map_name: "prontera".to_string(),
+245 +         map_id: MapId(1),
+246 +         char_inter_port: 6122,
+247 +         shutdown: Arc::new(ShutdownCoordinator::new()),
+248 +         sessions: Arc::new(RwLock::new(HashMap::new())),
+249 +         character_cache: Arc::new(RwLock::new(HashMap::from([
+250 +             (1001u32, test_character_a()),
+251 +             (1002u32, test_character_b()),
+252 +         ]))),
+253 +         npc_scripts: Arc::new(RwLock::new(HashMap::new())),
+254 +         skill_registry: Arc::new(rathena_map::skills::registry::SkillRegistry::from_skill_db(
+255 +             &rathena_db::static_db::skill_db::SkillDb::empty(),
+256 +         )),
+257 +         mob_ai: Arc::new(tokio::sync::Mutex::new(rathena_map::mob_ai::MobAiController::new())),
+258 +         mob_db: Arc::new(rathena_db::static_db::mob_db::MobDb::empty()),
+259 +         battle_config: Default::default(),
+260 +         battle_conf_rates: Arc::new(RwLock::new(rathena_common::battle_conf::BattleRates::load(
+261 +             "conf/import/battle_conf.txt",
+262 +         ))),
+263 +         server_status: Arc::new(tokio::sync::RwLock::new(rathena_common::server_mode::ServerStatus {
+264 +             mode: rathena_common::server_mode::ServerMode::default(),
+265 +             active_maps: 2,
+266 +             active_mobs: 0,
+267 +             active_skills: 0,
+268 +             active_npcs: 0,
+269 +         })),
+270 +         broadcast_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
+271 +         kick_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
+272 +         rate_limiter: Arc::new(RateLimiter::default()),
+273 +         warp_entries: Arc::new(RwLock::new(HashMap::new())),
+274 +         storage_repo: Arc::new(rathena_db::repositories::StorageRepository::new((*pool).clone())),
+275 +         player_manager: Arc::new(PlayerManager::default()),
+276 +         regs: Arc::new(RegsManager::default()),
+277 +         guild_controller: Arc::new(GuildController::default()),
+278 +         party_controller: Arc::new(PartyController::default()),
+279 +         instance_manager: Arc::new(InstanceManager::default()),
+280 +         quest_controller: Arc::new(QuestController::default()),
+281 +         marketplace_controller: Arc::new(tokio::sync::Mutex::new(
+282 +             rathena_map::marketplace::MarketplaceController::new(),
+283 +         )),
+284 +     })
+    |
+
+error: could not compile `rathena-map` (test "trade_vending_rodex_e2e") due to 1 previous error
