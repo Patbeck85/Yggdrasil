@@ -14,7 +14,7 @@ use crate::instances::InstanceManager;
 use crate::marketplace::MarketplaceController;
 use crate::mob_ai::MobAiController;
 use crate::player_manager::PlayerManager;
-use crate::quest_system::QuestController;
+use crate::quest_system::{AtCommandController, QuestController};
 use crate::regs::RegsManager;
 use crate::server::{MapState, ShutdownCoordinator};
 use crate::skills::registry::SkillRegistry;
@@ -25,6 +25,10 @@ use rathena_common::{battle_conf::BattleRates, server_mode::ServerStatus, MapId}
 use rathena_db::{
     repositories::{
         CharacterRepository, GuildRepository, InventoryRepository, MailRepository, PartyRepository, StorageRepository,
+    },
+    static_db::{
+        item_db::{CombosDb, EnchantGradeDb, ItemDb, RandomOptDb, ReformDb},
+        mob_skill_db::MobSkillDb as MobSkillDbStatic,
     },
     MobDb, ResilientPool,
 };
@@ -66,6 +70,15 @@ pub fn for_test(pool: Arc<ResilientPool>) -> Arc<MapState> {
         skill_registry,
         mob_ai,
         mob_db: Arc::new(MobDb::empty()),
+        mob_skill_db: Arc::new(MobSkillDbStatic::empty()),
+        item_db: Arc::new(ItemDb::empty()),
+        combos_db: Arc::new(CombosDb::empty()),
+        refine_db: Arc::new(ReformDb::empty()),
+        enchantgrade_db: Arc::new(EnchantGradeDb::empty()),
+        randomopt_db: Arc::new(RandomOptDb::empty()),
+        randomopt_group_db: Arc::new(RandomOptDb::empty()),
+        laphine_synthesis_db: Arc::new(ReformDb::empty()),
+        laphine_upgrade_db: Arc::new(ReformDb::empty()),
         battle_config: BattleConfig::default(),
         battle_conf_rates: Arc::new(RwLock::new(BattleRates::default())),
         server_status: Arc::new(tokio::sync::RwLock::new(ServerStatus {
@@ -82,9 +95,10 @@ pub fn for_test(pool: Arc<ResilientPool>) -> Arc<MapState> {
         player_manager: Arc::new(PlayerManager::default()),
         regs: Arc::new(RegsManager::default()),
         guild_controller: Arc::new(Mutex::new(GuildController::default())),
+        quest_controller: Arc::new(QuestController::default()),
+        atcommand_controller: Arc::new(AtCommandController::new()),
         party_controller: Arc::new(Mutex::new(PartyController::default())),
         instance_manager: Arc::new(InstanceManager::default()),
-        quest_controller: Arc::new(QuestController::default()),
         marketplace_controller: Arc::new(Mutex::new(MarketplaceController::new())),
         mail_repo,
         social_systems,

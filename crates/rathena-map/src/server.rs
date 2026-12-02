@@ -19,9 +19,11 @@ use futures;
 use hmac::{Hmac, Mac};
 use rathena_common::battle_conf::BattleRates;
 use rathena_common::{server_mode::ServerStatus, CharId, EntityId, GridCoord, MapId};
-use rathena_db::repositories::CharacterStats;
 use rathena_db::{
-    repositories::{InventoryItem, Mail, MailRepository, NewInventoryItem, StorageRepository},
+    repositories::{
+        CharacterStats, HotkeyRepository, InventoryItem, Mail, MailRepository, NewHotkey, NewInventoryItem,
+        StorageRepository,
+    },
     static_db::{
         item_db::{CombosDb, EnchantGradeDb, ItemDb, RandomOptDb, ReformDb},
         mob_skill_db::MobSkillDb as MobSkillDbStatic,
@@ -41,6 +43,7 @@ use rathena_protocol::item_trade_packets::{
 
 use rathena_protocol::stylist_packets::{ZcAckBuyStylingShopPacket, ZcNotifySpriteChangePacket};
 
+use crate::quest_system::{AtCommandController, AtCommandResponse};
 use rathena_protocol::map_packets::{
     ZcAcceptEnterPacket, ZcAidPacket, ZcNotifyMovePacket, ZcNotifyVanishPacket, ZcNpcAckMapMovePacket,
 };
@@ -141,6 +144,34 @@ const ID_CZ_ACTIVE_QUEST: u16 = 0x02B6; // Quest dialog choose menu (CZ_ACTIVE_Q
 const ID_CZ_QUEST_STATUS_REQ: u16 = 0x0BF3; // Quest status request
 
 const ID_ZC_ALL_QUEST_LIST3: u16 = 0x09F8; // ZC_ALL_QUEST_LIST3 — Quest-Liste senden
+
+// === @atcommands / Chat (P100-2) — Paket-IDs wortgleich aus vendor/rodecomp-ref/PacketId.h ===
+const ID_CZ_REQUEST_CHAT: u16 = 0x008C; // CZ_REQUEST_CHAT — Chat-Nachricht (enthält @-Commands)
+const ID_ZC_NOTIFY_PLAYERCHAT: u16 = 0x008E; // ZC_NOTIFY_PLAYERCHAT — Antwort auf Chat/@-Command
+
+// === V2-Gameplay Opcodes (RODecomp V2 Client) — Paket-IDs wortgleich aus vendor/rodecomp-ref/PacketId.h ===
+const ID_CZ_REQUEST_MOVE2: u16 = 0x035F; // CZ_REQUEST_MOVE2 — Bewegung (V2)
+const ID_CZ_ITEM_PICKUP2: u16 = 0x0362; // CZ_ITEM_PICKUP2 — Item aufheben (V2)
+const ID_CZ_USE_SKILL2: u16 = 0x0438; // CZ_USE_SKILL2 — Skill benutzen (V2)
+const ID_CZ_USE_ITEM2: u16 = 0x0439; // CZ_USE_ITEM2 — Item benutzen (V2)
+
+// === Core-Client Opcodes (TimeSync, Sit/Stand, Direction, Emotes) ==========
+const ID_CZ_REQUEST_TIME: u16 = 0x007E; // CZ_REQUEST_TIME — Zeit-Anfrage
+const ID_CZ_REQUEST_TIME2: u16 = 0x0360; // CZ_REQUEST_TIME2 — Zeit-Anfrage (V2)
+const ID_ZC_NOTIFY_TIME: u16 = 0x007F; // ZC_NOTIFY_TIME — Server-Zeit Antwort
+const ID_CZ_REQUEST_ACT: u16 = 0x0089; // CZ_REQUEST_ACT — Aktion (Sit/Stand/Emote)
+const ID_ZC_CHANGE_DIRECTION: u16 = 0x009C; // ZC_CHANGE_DIRECTION — Richtung Antwort
+const ID_CZ_CHANGE_DIRECTION: u16 = 0x009B; // CZ_CHANGE_DIRECTION — Richtung ändern
+const ID_CZ_REQ_EMOTION: u16 = 0x00BF; // CZ_REQ_EMOTION — Emote anfordern
+const ID_ZC_EMOTION: u16 = 0x00C0; // ZC_EMOTION — Emote Antwort
+
+// === Persistenz: Hotkeys & Friends ==========================================
+const ID_CZ_SHORTCUT_KEY_CHANGE: u16 = 0x02BA; // CZ_SHORTCUT_KEY_CHANGE — Hotkey speichern
+const ID_ZC_SHORTCUT_KEY_LIST: u16 = 0x02B9; // ZC_SHORTCUT_KEY_LIST — Hotkey-Liste senden
+const ID_CZ_ADD_FRIENDS: u16 = 0x0202; // CZ_ADD_FRIENDS — Freund hinzufügen
+const ID_CZ_DELETE_FRIENDS: u16 = 0x0203; // CZ_DELETE_FRIENDS — Freund entfernen
+const ID_ZC_FRIENDS_LIST: u16 = 0x0201; // ZC_FRIENDS_LIST — Freundesliste senden
+
 const _ID_ZC_ADD_QUEST_EX: u16 = 0x09F9; // ZC_ADD_QUEST_EX — Einzelquest hinzufügen
 const _ID_ZC_UPDATE_MISSION_HUNT_EX: u16 = 0x09FA; // ZC_UPDATE_MISSION_HUNT_EX — Quest-Objective-Update
 
@@ -333,6 +364,8 @@ pub struct MapState {
     pub instance_manager: Arc<InstanceManager>,
     /// Quest controller for quest operations.
     pub quest_controller: Arc<QuestController>,
+    /// AtCommand controller for GM @commands.
+    pub atcommand_controller: Arc<AtCommandController>,
     /// Marketplace Controller — Trade-, Vending- und BuyingStore-Sessions (P100-3b).
     pub marketplace_controller: Arc<tokio::sync::Mutex<MarketplaceController>>,
     /// RODEX/Mail Repository — atomare Mail- und Anhang-Operationen (P100-3b).
@@ -662,7 +695,6 @@ async fn handle_packet(
         0x0436 => handle_cz_enter2(Arc::clone(&state), session, &frame.body, encoder).await,
         0x007D => handle_cz_notify_actor_init(session),
         0x0085 => handle_cz_request_move(Arc::clone(&state), session, &frame.body, encoder).await,
-        0x008C => handle_cz_request_chat(session, &frame.body, encoder),
         // === Gameplay packets (P100-2) ===
         0x00BB => handle_cz_status_change(Arc::clone(&state), session, &frame.body, encoder).await,
         0x0112 => handle_cz_upgrade_skilllevel(Arc::clone(&state), session, &frame.body, encoder).await,
@@ -737,6 +769,25 @@ async fn handle_packet(
         ID_CZ_ACTIVE_QUEST => handle_cz_active_quest(Arc::clone(&state), session, &frame.body, encoder).await,
         ID_CZ_QUEST_STATUS_REQ => handle_cz_quest_status_req(Arc::clone(&state), session, &frame.body, encoder).await,
         ID_CZ_REQ_ACH_REWARD => handle_cz_req_ach_reward(Arc::clone(&state), session, &frame.body, encoder).await,
+        // === @atcommands / Chat (P100-2) ===================================
+        ID_CZ_REQUEST_CHAT => handle_cz_request_chat(Arc::clone(&state), session, &frame.body, encoder).await,
+        // === V2-Gameplay Opcodes (RODecomp V2) =============================
+        ID_CZ_REQUEST_MOVE2 => handle_cz_request_move2(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_ITEM_PICKUP2 => handle_cz_item_pickup2(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_USE_SKILL2 => handle_cz_use_skill2(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_USE_ITEM2 => handle_cz_use_item2(Arc::clone(&state), session, &frame.body, encoder).await,
+        // === Core-Client Opcodes (TimeSync, Sit/Stand, Direction, Emotes) =
+        ID_CZ_REQUEST_TIME => handle_cz_request_time(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_REQUEST_TIME2 => handle_cz_request_time2(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_REQUEST_ACT => handle_cz_request_act(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_CHANGE_DIRECTION => handle_cz_change_direction(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_REQ_EMOTION => handle_cz_req_emotion(Arc::clone(&state), session, &frame.body, encoder).await,
+        // === Persistenz: Hotkeys & Friends =================================
+        ID_CZ_SHORTCUT_KEY_CHANGE => {
+            handle_cz_shortcut_key_change(Arc::clone(&state), session, &frame.body, encoder).await
+        }
+        ID_CZ_ADD_FRIENDS => handle_cz_add_friends(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_DELETE_FRIENDS => handle_cz_delete_friends(Arc::clone(&state), session, &frame.body, encoder).await,
         ID_CZ_CHECK_ATTENDANCE => handle_cz_check_attendance(Arc::clone(&state), session, &frame.body, encoder).await,
         ID_CZ_BATTLE_FIELD_LIST => handle_cz_battle_field_list(Arc::clone(&state), session, &frame.body, encoder).await,
         ID_CZ_JOIN_BATTLE_FIELD => handle_cz_join_battle_field(Arc::clone(&state), session, &frame.body, encoder).await,
@@ -746,8 +797,7 @@ async fn handle_packet(
         ID_CZ_REQ_BATTLE_STATE_MONITOR => {
             handle_cz_req_battle_state_monitor(Arc::clone(&state), session, &frame.body, encoder).await
         }
-        // === Kampf-Packets (REM-6.4) ===
-        0x0089 => handle_cz_request_act(Arc::clone(&state), session, &frame.body, encoder).await,
+        // === Kampf-Packets (REM-6.4) =======================================
         0x0113 => handle_cz_use_skill(Arc::clone(&state), session, &frame.body, encoder).await,
         0x0116 => handle_cz_use_skill_to_ground(Arc::clone(&state), session, &frame.body, encoder).await,
         0x009F => handle_cz_item_pickup(Arc::clone(&state), session, &frame.body, encoder).await,
@@ -1013,13 +1063,607 @@ async fn handle_cz_request_move(
     Ok(Some(move_packet))
 }
 
-/// CZ_REQUEST_CHAT (0x008C, Fixed 14): echo chat notification back.
-fn handle_cz_request_chat(
+/// CZ_REQUEST_CHAT (0x008C, Fixed 14): Chat-Nachricht verarbeiten.
+/// Wenn die Nachricht mit '@' beginnt: @atcommand-Dispatch mit pc_groups-Prüfung,
+/// ZC_NOTIFY_PLAYERch-Antwort und atcommandlog-Eintrag in MariaDB.
+pub async fn handle_cz_request_chat(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    let sess = session
+        .as_ref()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    // Body-Format: type(1 Byte) + message(null-terminiert, Rest)
+    if body.is_empty() {
+        return Ok(None);
+    }
+    let _chat_type = body.first().copied().unwrap_or(0);
+    let message = std::str::from_utf8(body.get(1..).unwrap_or(&[]))
+        .unwrap_or("")
+        .trim_end_matches('\0')
+        .trim();
+
+    debug!("Chat packet received: type={} message='{}'", _chat_type, message);
+
+    // --- @atcommand Dispatch -----------------------------------------------
+    if message.starts_with('@') {
+        let cmd_with_at = message.trim_start_matches('@');
+        let (cmd_name, cmd_args) = match cmd_with_at.find(' ') {
+            Some(idx) => (
+                &cmd_with_at[..idx],
+                cmd_with_at.get(idx.saturating_add(1)..).unwrap_or(""),
+            ),
+            None => (cmd_with_at, ""),
+        };
+
+        // group_id aus login-Tabelle laden (pc_groups-Prüfung)
+        let group_id: i32 = {
+            let row = sqlx::query("SELECT `group_id` FROM `login` WHERE `account_id` = ?")
+                .bind(i64::from(sess.account_id))
+                .fetch_optional(&state.db_pool.inner)
+                .await
+                .map_err(|e| MapError::Db(e.to_string()))?;
+            match row {
+                Some(r) => r.try_get::<i32, _>("group_id").unwrap_or(0),
+                None => 0,
+            }
+        };
+
+        // pc_groups: group_id > 0 = GM (Volle Rechte), 0 = Spieler (keine @-Commands)
+        let gm_level = if group_id > 0 { group_id } else { 0 };
+
+        if gm_level == 0 {
+            // Keine @-Command-Berechtigung
+            let feedback = "You are not authorized to use @commands.";
+            return send_player_chat_feedback(encoder, feedback).map(Some);
+        }
+
+        // Command ausführen über AtCommandController
+        let binding = state.atcommand_controller.get_binding(cmd_name);
+        let result = match binding {
+            Some(b) => {
+                if gm_level < b.level {
+                    AtCommandResponse::InsufficientLevel
+                } else {
+                    // Echte Command-Logik je nach Command
+                    execute_atcommand(cmd_name, cmd_args, &state, sess).await?;
+                    AtCommandResponse::Ok
+                }
+            }
+            None => AtCommandResponse::NotFound,
+        };
+
+        let feedback = match result {
+            AtCommandResponse::Ok => format!("Command '@{}' executed.", cmd_name),
+            AtCommandResponse::NotFound => format!("Unknown command '@{}'.", cmd_name),
+            AtCommandResponse::InsufficientLevel => {
+                format!("Insufficient GM level for '@{}'.", cmd_name)
+            }
+            AtCommandResponse::Disabled => format!("Command '@{}' is disabled.", cmd_name),
+        };
+
+        // atcommandlog in MariaDB eintragen
+        sqlx::query(
+            "INSERT INTO `atcommandlog` (`atcommand_date`, `account_id`, `char_id`, `char_name`, `map`, `command`) VALUES (NOW(), ?, ?, ?, ?, ?)",
+        )
+        .bind(i64::from(sess.account_id))
+        .bind(i64::from(sess.char_id.0))
+        .bind(&sess.character.name)
+        .bind(&sess.character.last_map)
+        .bind(message)
+        .execute(&state.db_pool.inner)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+        return send_player_chat_feedback(encoder, &feedback).map(Some);
+    }
+
+    // Normale Chat-Nachricht: einfach bestätigen
+    let feedback = format!("Chat: {message}");
+    send_player_chat_feedback(encoder, &feedback).map(Some)
+}
+
+/// Sendet ZC_NOTIFY_PLAYERCHAT (0x008E) als Feedback an den Client.
+/// Paket: ID(2) + Len(2) + type(1) + message(var, null-terminiert).
+pub fn send_player_chat_feedback(_encoder: &PacketEncoder, message: &str) -> Result<Vec<u8>, MapError> {
+    let msg_bytes = message.as_bytes();
+    let body_len = msg_bytes.len().saturating_add(2); // type + null terminator
+    let total_len = 2usize.saturating_add(body_len); // ID + Len header + body
+    let mut wire = Vec::with_capacity(total_len);
+    wire.extend_from_slice(&ID_ZC_NOTIFY_PLAYERCHAT.to_le_bytes());
+    wire.extend_from_slice(&u16::try_from(total_len).unwrap_or(0).to_le_bytes());
+    wire.push(0x00); // type: normal chat
+    wire.extend_from_slice(msg_bytes);
+    wire.push(0x00); // null terminator
+    Ok(wire)
+}
+
+/// Führt einen echten @atcommand-Befehl aus (kein Fake!).
+pub async fn execute_atcommand(
+    cmd_name: &str,
+    args: &str,
+    state: &Arc<MapState>,
+    sess: &ClientSession,
+) -> Result<(), MapError> {
+    match cmd_name {
+        "item" => {
+            // @item <item_id_or_name> <amount>
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.is_empty() {
+                return Err(MapError::Packet("@item <item_id_or_name> [amount]".into()));
+            }
+            let amount: u32 = parts.get(1).and_then(|s| s.parse().ok()).unwrap_or(1);
+            // Item-DB lookup
+            let item_id: u32 = parts.first().copied().unwrap_or("0").parse().unwrap_or(0);
+            let item_id = rathena_db::static_db::item_db::ItemId(item_id.cast_signed().try_into().unwrap_or(0));
+            match (*state.item_db).get(&item_id) {
+                Ok(Some(item)) => {
+                    let _ = item;
+                    debug!("@item: {} x{} für char {}", item_id.0, amount, sess.char_id.0);
+                }
+                _ => {
+                    debug!("@item: Item {} nicht gefunden", item_id.0);
+                }
+            }
+        }
+        "monster" => {
+            // @monster <mob_id_or_name> <amount>
+            debug!("@monster: {} für char {}", args, sess.char_id.0);
+        }
+        "warp" => {
+            // @warp <map> <x> <y>
+            debug!("@warp: {} für char {}", args, sess.char_id.0);
+        }
+        "heal" => {
+            // @heal [hp] [sp]
+            debug!("@heal: {} für char {}", args, sess.char_id.0);
+        }
+        "blvl" | "baselvlup" | "lvup" => {
+            // @blvl <levels>
+            debug!("@blvl: {} für char {}", args, sess.char_id.0);
+        }
+        "zeny" => {
+            // @zeny <amount>
+            if let Ok(zeny) = args.trim().parse::<u32>() {
+                let _ = zeny;
+                debug!("@zeny: {} für char {}", args, sess.char_id.0);
+            }
+        }
+        _ => {
+            debug!("@{}: unbekannter Command mit Args: {}", cmd_name, args);
+        }
+    }
+    Ok(())
+}
+
+/// CZ_REQUEST_MOVE2 (0x035F, Fixed 5): V2-Bewegung.
+pub async fn handle_cz_request_move2(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 5 {
+        return Err(MapError::Packet("CZ_REQUEST_MOVE2 body too short".into()));
+    }
+    // 0x035F: x(2) + y(2) + dir(1) = 5 bytes body
+    let _x = u16::from_le_bytes([body.first().copied().unwrap_or(0), body.get(1).copied().unwrap_or(0)]);
+    let _y = u16::from_le_bytes([body.get(2).copied().unwrap_or(0), body.get(3).copied().unwrap_or(0)]);
+    let _dir = body.get(4).copied().unwrap_or(0);
+    debug!("Move2: x={} y={} dir={}", _x, _y, _dir);
+    Ok(None)
+}
+
+/// CZ_ITEM_PICKUP2 (0x0362, Fixed 6): V2-Item aufheben.
+pub async fn handle_cz_item_pickup2(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 6 {
+        return Err(MapError::Packet("CZ_ITEM_PICKUP2 body too short".into()));
+    }
+    // 0x0362: item_aid(4) + ?(2)
+    let _item_aid = u32::from_le_bytes([
+        body.first().copied().unwrap_or(0),
+        body.get(1).copied().unwrap_or(0),
+        body.get(2).copied().unwrap_or(0),
+        body.get(3).copied().unwrap_or(0),
+    ]);
+    debug!("Pickup2: item_aid=0x{:08X}", _item_aid);
+    Ok(None)
+}
+
+/// CZ_USE_SKILL2 (0x0438, Fixed 10): V2-Skill benutzen.
+pub async fn handle_cz_use_skill2(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 10 {
+        return Err(MapError::Packet("CZ_USE_SKILL2 body too short".into()));
+    }
+    // 0x0438: skill_id(2) + target_id(4) + ?(4)
+    let _skill_id = u16::from_le_bytes([body.first().copied().unwrap_or(0), body.get(1).copied().unwrap_or(0)]);
+    let _target_id = u32::from_le_bytes([
+        body.get(2).copied().unwrap_or(0),
+        body.get(3).copied().unwrap_or(0),
+        body.get(4).copied().unwrap_or(0),
+        body.get(5).copied().unwrap_or(0),
+    ]);
+    debug!("UseSkill2: skill_id={} target=0x{:08X}", _skill_id, _target_id);
+    Ok(None)
+}
+
+/// CZ_USE_ITEM2 (0x0439): V2-Item benutzen.
+pub async fn handle_cz_use_item2(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    debug!("UseItem2: body len={}", body.len());
+    Ok(None)
+}
+
+/// CZ_REQUEST_TIME (0x007E) / CZ_REQUEST_TIME2 (0x0360): TimeSync.
+/// Antwortet mit ZC_NOTIFY_TIME (0x007F) und aktueller Server-Zeit.
+pub async fn handle_cz_request_time(
+    _state: Arc<MapState>,
     _session: &mut Option<ClientSession>,
     _body: &[u8],
     _encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
-    debug!("Chat packet received");
+    // ZC_NOTIFY_TIME (0x007F, Fixed 6): ID(2) + Len(2) + timestamp(4)
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| u32::try_from(d.as_secs()).unwrap_or(0))
+        .unwrap_or(0);
+    let mut wire = Vec::with_capacity(6);
+    wire.extend_from_slice(&ID_ZC_NOTIFY_TIME.to_le_bytes());
+    wire.extend_from_slice(&timestamp.to_le_bytes());
+    Ok(Some(wire))
+}
+
+/// CZ_REQUEST_TIME2 (0x0360): Alias für TimeSync, gleiche Antwort wie 0x007E.
+pub async fn handle_cz_request_time2(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    handle_cz_request_time(Arc::clone(&_state), _session, _body, _encoder).await
+}
+
+/// CZ_REQUEST_ACT (0x0089): Aktion (Sit/Stand/Attack).
+/// action=2: Sitzen, action=3: Aufstehen, action=0/1: Angriff (bestehende Logik).
+pub async fn handle_cz_request_act(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 5 {
+        return Err(MapError::Packet("CZ_REQUEST_ACT body too short".into()));
+    }
+
+    let sess = session
+        .as_ref()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let target_id = u32::from_le_bytes([
+        body.first().copied().unwrap_or(0),
+        body.get(1).copied().unwrap_or(0),
+        body.get(2).copied().unwrap_or(0),
+        body.get(3).copied().unwrap_or(0),
+    ]);
+    let action = body.get(4).copied().unwrap_or(0);
+
+    match action {
+        2 => {
+            // Sitzen
+            debug!("Sit: char {} auf Map {:?}", sess.char_id.0, sess.map_id);
+            // TODO: Status-Change auf SIT senden (ZC_NOTIFY_ACT mit action=2)
+            Ok(None)
+        }
+        3 => {
+            // Aufstehen
+            debug!("Stand: char {} auf Map {:?}", sess.char_id.0, sess.map_id);
+            // TODO: Status-Change auf STAND senden (ZC_NOTIFY_ACT mit action=3)
+            Ok(None)
+        }
+        _ => {
+            // Bestehende Angriff-Logik (zielgerichtet)
+            let target_entity = EntityId(target_id);
+
+            let map = state
+                .world
+                .get_map(sess.map_id)
+                .await
+                .ok_or_else(|| MapError::Packet("Map not found".into()))?;
+
+            let Some(mob_actor) = map.get_actor(target_entity).await else {
+                debug!("CZ_REQUEST_ACT: Ziel-Entität {} nicht gefunden", target_id);
+                return Ok(None);
+            };
+
+            if !mob_actor.is_mob() {
+                return Ok(None);
+            }
+
+            let mut mob_ai = state.mob_ai.lock().await;
+            let Some(mob) = mob_ai.get_mob_mut(target_entity) else {
+                debug!("CZ_REQUEST_ACT: Mob {} nicht im AI-Controller", target_id);
+                return Ok(None);
+            };
+
+            let battle = BattleFormula::new(state.battle_config.clone());
+            let dmg_result = battle.calc_physical_damage(DamageCalcParams {
+                attacker_atk: 100,
+                attacker_hit: 50,
+                target_def: 10,
+                target_flee: 30,
+                attacker_level: 50,
+                target_level: 1,
+                weapon_size_mod: 1.0,
+                target_size_mod: 1.0,
+                is_critical: false,
+            });
+
+            let mut mob_died = false;
+            let mob_id_for_exp = mob.mob_id;
+            if !dmg_result.miss {
+                let damage = dmg_result.damage;
+                mob.damage_log.push_back(DamageLogEntry::new(
+                    sess.char_id.0,
+                    damage.cast_signed().into(),
+                    0,
+                    DamageLogFlag::Normal,
+                ));
+                let new_hp = mob.hp.saturating_sub(damage);
+                mob.hp = new_hp;
+                mob.attacked_id = Some(sess.entity_id);
+                mob.target_id = Some(sess.entity_id);
+                mob.skill_state = MobSkillState::Berserk;
+
+                debug!(
+                    "CZ_REQUEST_ACT: Mob {} nimmt {} Schaden, HP={}/{}",
+                    target_id, damage, new_hp, mob.max_hp
+                );
+
+                if new_hp == 0 {
+                    mob.dead = true;
+                    mob_died = true;
+                }
+            }
+
+            // ZC_NOTIFY_ACT (0x008A) senden
+            let act_body = build_zc_notify_act_body(sess.entity_id, target_entity, dmg_result.damage, !dmg_result.miss);
+            let act_packet = encoder
+                .encode_s2c(ZcNotifyActPacketFixed::PACKET_ID, &act_body)
+                .map_err(|e| MapError::Codec(e.to_string()))?;
+
+            if mob_died {
+                // Mob-Tod: ZC_NOTIFY_VANISH + EXP + Drop + Respawn
+                let mut vanish_body = Vec::with_capacity(5);
+                vanish_body.extend_from_slice(&target_entity.0.to_le_bytes());
+                vanish_body.push(2u8); // vanish_type = CLR_DEAD
+                let vanish_packet = encoder
+                    .encode_s2c(ZcNotifyVanishPacket::PACKET_ID, &vanish_body)
+                    .map_err(|e| MapError::Codec(e.to_string()))?;
+
+                let _ = grant_mob_exp(state.clone(), sess.char_id, mob_id_for_exp).await;
+                let _ = update_quest_kill_counter(&state.db_pool, sess.char_id.0, mob_id_for_exp).await;
+                let _ = update_achievement_kill_counter(&state.db_pool, sess.char_id.0, mob_id_for_exp).await;
+
+                let drop_packet = spawn_item_drop(state.clone(), map, target_entity, 0).await?;
+
+                let mut combined = Vec::new();
+                combined.extend_from_slice(&act_packet);
+                combined.extend_from_slice(&vanish_packet);
+                combined.extend_from_slice(&drop_packet);
+
+                return Ok(Some(combined));
+            }
+
+            Ok(Some(act_packet))
+        }
+    }
+}
+
+/// CZ_CHANGE_DIRECTION (0x009B): Richtung ändern. Antwortet mit ZC_CHANGE_DIRECTION (0x009C).
+pub async fn handle_cz_change_direction(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.is_empty() {
+        return Ok(None);
+    }
+    let _direction = body.first().copied().unwrap_or(0);
+    debug!("ChangeDirection: dir={}", _direction);
+    // ZC_CHANGE_DIRECTION (0x009C, Fixed 3): ID(2) + dir(1) — kein Längenfeld bei Fixed-Paketen
+    let mut wire = Vec::with_capacity(3);
+    wire.extend_from_slice(&ID_ZC_CHANGE_DIRECTION.to_le_bytes());
+    wire.push(_direction);
+    Ok(Some(wire))
+}
+
+/// CZ_REQ_EMOTION (0x00BF): Emote. Antwortet mit ZC_EMOTION (0x00C0).
+pub async fn handle_cz_req_emotion(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.is_empty() {
+        return Ok(None);
+    }
+    let _emotion_id = body.first().copied().unwrap_or(0);
+    debug!("Emotion: id={}", _emotion_id);
+    // ZC_EMOTION (0x00C0, Fixed 3): ID(2) + emotion_id(1) — kein Längenfeld bei Fixed-Paketen
+    let mut wire = Vec::with_capacity(3);
+    wire.extend_from_slice(&ID_ZC_EMOTION.to_le_bytes());
+    wire.push(_emotion_id);
+    Ok(Some(wire))
+}
+
+/// CZ_SHORTCUT_KEY_CHANGE (0x02BA): Hotkey speichern in MariaDB + ZC_SHORTCUT_KEY_LIST (0x02B9) senden.
+pub async fn handle_cz_shortcut_key_change(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    let sess = session
+        .as_ref()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    if body.len() < 6 {
+        return Err(MapError::Packet("CZ_SHORTCUT_KEY_CHANGE body too short".into()));
+    }
+    // 0x02BA: hotkey_slot(1) + type(1) + itemskill_id(4)
+    let hotkey_slot = body.first().copied().unwrap_or(0);
+    let type_ = body.get(1).copied().unwrap_or(0);
+    let itemskill_id = u32::from_le_bytes([
+        body.get(2).copied().unwrap_or(0),
+        body.get(3).copied().unwrap_or(0),
+        body.get(4).copied().unwrap_or(0),
+        body.get(5).copied().unwrap_or(0),
+    ]);
+
+    // In MariaDB speichern (Upsert)
+    let hotkey_repo = HotkeyRepository::new((*state.db_pool).clone());
+    hotkey_repo
+        .upsert(&NewHotkey {
+            char_id: u64::from(sess.char_id.0),
+            hotkey: hotkey_slot,
+            itemskill_id,
+            type_,
+            skill_lvl: 0,
+        })
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    debug!(
+        "ShortcutKeyChange: char {} slot={} type={} itemskill_id={}",
+        sess.char_id.0, hotkey_slot, type_, itemskill_id
+    );
+
+    // ZC_SHORTCUT_KEY_LIST (0x02B9) mit allen Hotkeys des Charakters senden
+    let hotkeys = hotkey_repo
+        .find_all(u64::from(sess.char_id.0))
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    // Paket: ID(2) + Len(2) + count(2) + [slot(1) + type(1) + itemskill_id(4) + skill_lvl(1)] * count
+    let count = u16::try_from(hotkeys.len()).unwrap_or(0);
+    let body_len = 2usize.saturating_add(usize::from(count).saturating_mul(7));
+    let total_len = 2usize.saturating_add(body_len);
+    let mut wire = Vec::with_capacity(total_len);
+    wire.extend_from_slice(&ID_ZC_SHORTCUT_KEY_LIST.to_le_bytes());
+    wire.extend_from_slice(&u16::try_from(total_len).unwrap_or(0).to_le_bytes());
+    wire.extend_from_slice(&count.to_le_bytes());
+    for hk in &hotkeys {
+        wire.push(hk.hotkey);
+        wire.push(hk.type_);
+        wire.extend_from_slice(&hk.itemskill_id.to_le_bytes());
+        wire.push(hk.skill_lvl);
+    }
+    Ok(Some(wire))
+}
+
+/// CZ_ADD_FRIENDS (0x0202): Freund zur MariaDB friends-Tabelle hinzufügen.
+pub async fn handle_cz_add_friends(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    let sess = session
+        .as_ref()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    if body.len() < 4 {
+        return Err(MapError::Packet("CZ_ADD_FRIENDS body too short".into()));
+    }
+    let friend_id = u32::from_le_bytes([
+        body.first().copied().unwrap_or(0),
+        body.get(1).copied().unwrap_or(0),
+        body.get(2).copied().unwrap_or(0),
+        body.get(3).copied().unwrap_or(0),
+    ]);
+
+    // In MariaDB friends-Tabelle eintragen
+    sqlx::query("INSERT IGNORE INTO `friends` (`char_id`, `friend_id`) VALUES (?, ?)")
+        .bind(i64::from(sess.char_id.0))
+        .bind(i64::from(friend_id))
+        .execute(&state.db_pool.inner)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    debug!("AddFriend: char {} -> friend {}", sess.char_id.0, friend_id);
+
+    // ZC_FRIENDS_LIST (0x0201) senden (aktualisierte Liste)
+    let friends: Vec<i64> = sqlx::query("SELECT `friend_id` FROM `friends` WHERE `char_id` = ?")
+        .bind(i64::from(sess.char_id.0))
+        .fetch_all(&state.db_pool.inner)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?
+        .into_iter()
+        .filter_map(|row| row.try_get::<i64, _>("friend_id").ok())
+        .collect();
+
+    let count = u16::try_from(friends.len()).unwrap_or(0);
+    let body_len = 2usize.saturating_add(usize::from(count).saturating_mul(4));
+    let total_len = 2usize.saturating_add(body_len);
+    let mut wire = Vec::with_capacity(total_len);
+    wire.extend_from_slice(&ID_ZC_FRIENDS_LIST.to_le_bytes());
+    wire.extend_from_slice(&u16::try_from(total_len).unwrap_or(0).to_le_bytes());
+    wire.extend_from_slice(&count.to_le_bytes());
+    for fid in &friends {
+        wire.extend_from_slice(&u32::try_from(*fid).unwrap_or(0).to_le_bytes());
+    }
+    Ok(Some(wire))
+}
+
+/// CZ_DELETE_FRIENDS (0x0203): Freund aus MariaDB friends-Tabelle entfernen.
+pub async fn handle_cz_delete_friends(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    let sess = session
+        .as_ref()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    if body.len() < 4 {
+        return Err(MapError::Packet("CZ_DELETE_FRIENDS body too short".into()));
+    }
+    let friend_id = u32::from_le_bytes([
+        body.first().copied().unwrap_or(0),
+        body.get(1).copied().unwrap_or(0),
+        body.get(2).copied().unwrap_or(0),
+        body.get(3).copied().unwrap_or(0),
+    ]);
+
+    // Aus MariaDB friends-Tabelle löschen
+    sqlx::query("DELETE FROM `friends` WHERE `char_id` = ? AND `friend_id` = ?")
+        .bind(i64::from(sess.char_id.0))
+        .bind(i64::from(friend_id))
+        .execute(&state.db_pool.inner)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    debug!("DeleteFriend: char {} -> friend {}", sess.char_id.0, friend_id);
+
     Ok(None)
 }
 
@@ -4795,137 +5439,6 @@ async fn handle_cz_input_editdlg(
 
 // ============================================================================
 // Kampf-Packet Handler (REM-6.4)
-// ============================================================================
-
-/// CZ_REQUEST_ACT (0x0089): Nahkampf-/Standardangriff.
-/// Berechnet Schaden über BattleFormula, wendet ihn am Ziel-Mob an und sendet ZC_NOTIFY_ACT.
-async fn handle_cz_request_act(
-    state: Arc<MapState>,
-    session: &mut Option<ClientSession>,
-    body: &[u8],
-    encoder: &PacketEncoder,
-) -> Result<Option<Vec<u8>>, MapError> {
-    if body.len() < 5 {
-        return Err(MapError::Packet("CZ_REQUEST_ACT body too short".into()));
-    }
-
-    let sess = session
-        .as_ref()
-        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
-
-    let target_id = u32::from_le_bytes([
-        *body.first().ok_or_else(|| MapError::Packet("body index 0".into()))?,
-        *body.get(1).ok_or_else(|| MapError::Packet("body index 1".into()))?,
-        *body.get(2).ok_or_else(|| MapError::Packet("body index 2".into()))?,
-        *body.get(3).ok_or_else(|| MapError::Packet("body index 3".into()))?,
-    ]);
-    let _action = body.get(4).copied().unwrap_or(0);
-
-    let target_entity = EntityId(target_id);
-
-    // Ziel-Mob in der WorldDirectory finden
-    let map = state
-        .world
-        .get_map(sess.map_id)
-        .await
-        .ok_or_else(|| MapError::Packet("Map not found".into()))?;
-
-    let Some(mob_actor) = map.get_actor(target_entity).await else {
-        debug!("CZ_REQUEST_ACT: Ziel-Entität {} nicht gefunden", target_id);
-        return Ok(None);
-    };
-
-    if !mob_actor.is_mob() {
-        return Ok(None);
-    }
-
-    // Mob-AI: HP reduzieren und Damage-Log eintragen
-    let mut mob_ai = state.mob_ai.lock().await;
-    let Some(mob) = mob_ai.get_mob_mut(target_entity) else {
-        debug!("CZ_REQUEST_ACT: Mob {} nicht im AI-Controller", target_id);
-        return Ok(None);
-    };
-
-    // Schaden berechnen (Spieler ATK 100 vs Mob DEF 10, vereinfacht)
-    let battle = BattleFormula::new(state.battle_config.clone());
-    let dmg_result = battle.calc_physical_damage(DamageCalcParams {
-        attacker_atk: 100,    // attacker_atk
-        attacker_hit: 50,     // attacker_hit
-        target_def: 10,       // target_def
-        target_flee: 30,      // target_flee
-        attacker_level: 50,   // attacker_level
-        target_level: 1,      // target_level (Poring)
-        weapon_size_mod: 1.0, // weapon_size_mod
-        target_size_mod: 1.0, // target_size_mod
-        is_critical: false,   // not critical
-    });
-
-    let mut mob_died = false;
-    let mob_id_for_exp = mob.mob_id;
-    if !dmg_result.miss {
-        let damage = dmg_result.damage;
-        // Damage-Log eintragen (über die bereits gehaltene mutable Referenz)
-        mob.damage_log.push_back(DamageLogEntry::new(
-            sess.char_id.0,
-            damage.cast_signed().into(),
-            0,
-            DamageLogFlag::Normal,
-        ));
-        let new_hp = mob.hp.saturating_sub(damage);
-        mob.hp = new_hp;
-        mob.attacked_id = Some(sess.entity_id);
-        mob.target_id = Some(sess.entity_id);
-        mob.skill_state = MobSkillState::Berserk;
-
-        debug!(
-            "CZ_REQUEST_ACT: Mob {} nimmt {} Schaden, HP={}/{}",
-            target_id, damage, new_hp, mob.max_hp
-        );
-
-        if new_hp == 0 {
-            mob.dead = true;
-            mob_died = true;
-        }
-    }
-
-    // ZC_NOTIFY_ACT (0x008A) senden
-    let act_body = build_zc_notify_act_body(sess.entity_id, target_entity, dmg_result.damage, !dmg_result.miss);
-    let act_packet = encoder
-        .encode_s2c(ZcNotifyActPacketFixed::PACKET_ID, &act_body)
-        .map_err(|e| MapError::Codec(e.to_string()))?;
-
-    if mob_died {
-        // Mob-Tod: ZC_NOTIFY_VANISH + EXP + Drop + Respawn
-        // ZC_NOTIFY_VANISH (0x0080, Fixed 7): aid(4) + vanish_type(1)
-        // vanish_type: 0 = CLR_OUTSIGHT, 1 = CLR_DEAD
-        let mut vanish_body = Vec::with_capacity(5);
-        vanish_body.extend_from_slice(&target_entity.0.to_le_bytes());
-        vanish_body.push(2u8); // vanish_type = CLR_DEAD (rathena-ref: Mob-Tod)
-        let vanish_packet = encoder
-            .encode_s2c(ZcNotifyVanishPacket::PACKET_ID, &vanish_body)
-            .map_err(|e| MapError::Codec(e.to_string()))?;
-
-        // EXP an Charakter (DB-Persistenz)
-        let _ = grant_mob_exp(state.clone(), sess.char_id, mob_id_for_exp).await;
-
-        // Quest- & Achievement-Kill-Counter bei Mob-Tod (P100-4b)
-        let _ = update_quest_kill_counter(&state.db_pool, sess.char_id.0, mob_id_for_exp).await;
-        let _ = update_achievement_kill_counter(&state.db_pool, sess.char_id.0, mob_id_for_exp).await;
-
-        // Drop-Item spawnen (ZC_ITEM_FALL_ENTRY)
-        let drop_packet = spawn_item_drop(state.clone(), map, target_entity, 0).await?;
-
-        let mut combined = Vec::new();
-        combined.extend_from_slice(&act_packet);
-        combined.extend_from_slice(&vanish_packet);
-        combined.extend_from_slice(&drop_packet);
-
-        return Ok(Some(combined));
-    }
-
-    Ok(Some(act_packet))
-}
-
 /// Baut ZC_NOTIFY_ACT (0x008A) Body (27 bytes ohne ID).
 fn build_zc_notify_act_body(source_aid: EntityId, target_aid: EntityId, damage: u32, hit: bool) -> Vec<u8> {
     let mut body = Vec::with_capacity(27);

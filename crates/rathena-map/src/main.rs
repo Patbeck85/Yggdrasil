@@ -19,9 +19,9 @@ use rathena_map::npc_loader::NpcLoaderParams;
 use rathena_map::script_host_impl::MapScriptHostParams;
 use rathena_map::server::{start_map_server, MapConfigYaml, MapError, MapState, ShutdownCoordinator};
 use rathena_map::{
-    GuildController, InstanceManager, MapConfig, MapScriptHost, MarketplaceController, MobAiController, MobSpawnLoader,
-    MobSpawnLoaderConfig, NpcLoader, PartyController, PlayerManager, QuestController, RegsManager,
-    SocialSystemsController, WarpEntry, WorldDirectory,
+    AtCommandController, GuildController, InstanceManager, MapConfig, MapScriptHost, MarketplaceController,
+    MobAiController, MobSpawnLoader, MobSpawnLoaderConfig, NpcLoader, PartyController, PlayerManager, QuestController,
+    RegsManager, SocialSystemsController, WarpEntry, WorldDirectory,
 };
 use rathena_protocol::codec::PacketEncoder;
 use rathena_protocol::rate_limit::RateLimiter;
@@ -259,6 +259,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let party_controller = Arc::new(tokio::sync::Mutex::new(PartyController::default()));
     let instance_manager = Arc::new(InstanceManager::default());
     let quest_controller = Arc::new(QuestController::default());
+    let atcommand_controller = Arc::new(AtCommandController::new());
     let marketplace_controller = Arc::new(tokio::sync::Mutex::new(MarketplaceController::default()));
     let mail_repo = Arc::new(MailRepository::new((*pool).clone()));
     let party_repo = Arc::new(rathena_db::repositories::PartyRepository::new((*pool).clone()));
@@ -313,6 +314,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         party_controller,
         instance_manager,
         quest_controller,
+        atcommand_controller,
         marketplace_controller,
         mail_repo,
         party_repo,
