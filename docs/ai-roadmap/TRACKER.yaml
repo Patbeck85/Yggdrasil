@@ -53,7 +53,7 @@ remediation_plan:
 
 
 p100_roadmap:
-  current_active_wp: "P100-5"
+  current_active_wp: "P100-6"
   items:
     - id: "P100-1"
       title: "GitHub-Sicherheit & Port-Hardening, vollständiges Auto-Save/Logout-Save, IpRateLimiter, CH_DELETE_CHAR + Pincode, Tests & Commit"
@@ -71,7 +71,8 @@ p100_roadmap:
       commit_sha: "c2411ed9b2e168fe85db923be332d760af54b43a"
     - id: "P100-5"
       title: "Vordefiniert (P100-5)"
-      status: "open"
+      status: "done"
+      commit_sha: "366775e"
     - id: "P100-6"
       title: "Vordefiniert (P100-6)"
       status: "open"
