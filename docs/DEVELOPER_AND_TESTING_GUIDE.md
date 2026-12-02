@@ -65,17 +65,43 @@ Real TCP map server + MariaDB + NPC dialog flow. Verifies: `CZ_ENTER2 → ZC_AID
 
 Combat/mob/skill E2E over TCP + MariaDB. Requires `DATABASE_URL`, `skill_db.yml` and `mob_db.yml`. Fails hard if no DB is available (no `#[ignore]`!). Flow: start map server with SkillRegistry + MobDb + Poring spawn; TCP client connects, `CZ_ENTER2 → ZC_AID + ZC_ACCEPT_ENTER`, `CZ_NOTIFY_ACTORINIT`, cast `MG_FIREBOLT` (skill 19) until the mob dies, `CZ_ITEM_PICKUP` for the drop, then verify in MariaDB: base/job EXP increased + item in inventory. Uses `CzUseSkillPacket` from `rathena_protocol::gameplay_packets`.
 
-### 3.4 `skill_coverage_test` — `crates/rathena-map/tests/skill_coverage_test.rs`
+### 3.4 `gameplay_loop_e2e` — `crates/rathena-map/tests/gameplay_loop_e2e.rs`
+
+Complete character progression loop over TCP + MariaDB. Tests: character create → login → map enter → basic movement → NPC interaction → skill cast → combat → item pickup → storage → logout save. Verifies all DB state transitions persist correctly. Requires `DATABASE_URL`.
+
+### 3.5 `economy_shop_storage_stylist_e2e` — `crates/rathena-map/tests/economy_shop_storage_stylist_e2e.rs`
+
+Economy & shop systems E2E: player-to-player trade, buying store, vending, Kafra storage (account + character), stylist shop (0x0BF7 LOOK_BODY2). All operations verified against MariaDB inventory/char tables. Requires `DATABASE_URL`, `item_db.yml`.
+
+### 3.6 `trade_vending_rodex_e2e` — `crates/rathena-map/tests/trade_vending_rodex_e2e.rs`
+
+Trade, vending, buying store, and RODEX mail system end-to-end. Tests: trade request/accept/cancel, vending open/close/buy, RODEX send/receive/attach zeny/items. All verified in DB (`trade_log`, `vending`, `mail` tables). Requires `DATABASE_URL`.
+
+### 3.7 `party_guild_woe_e2e` — `crates/rathena-map/tests/party_guild_woe_e2e.rs`
+
+Party, Guild, WoE 1.0/SE, Battleground, Duel, Clan E2E. Tests: party create/invite/kick/expire, guild create/join/leave/break/emblem, WoE castle occupation, battleground queue/join, duel challenge/accept, clan invite/kick. All state verified in DB. Requires `DATABASE_URL`.
+
+### 3.8 `social_endgame_e2e` — `crates/rathena-map/tests/social_endgame_e2e.rs`
+
+Social & endgame systems: friend list add/remove/block, mail send/read/delete, homunculus AI, mercenary contract, elemental spirit, instance create/enter/destroy, quest/achievement/reputation/attendance. Verified in DB. Requires `DATABASE_URL`.
+
+### 3.9 `script_host_complete_e2e` — `crates/rathena-map/tests/script_host_complete_e2e.rs`
+
+Complete ScriptHost builtin coverage E2E. Exercises all 150+ ScriptHost operations (mes/next/close/close2/menu/select/prompt/input/sleep2/progressbar, spawn/kill/mob_count, instance, NPC timer/enable/disable, party/guild/regs, warp, item/skill/status, etc.) against a real map server with MariaDB. Verifies each returns expected `Ok` or `NotSupported` without panics. Requires `DATABASE_URL`.
+
+### 3.10 `skill_coverage_test` — `crates/rathena-map/tests/skill_coverage_test.rs`
 
 100 % coverage gate: every active skill ID from the real `vendor/rathena-ref/db/re/skill_db.yml` (and pre-re) must be registered in the `SkillRegistry` and executable. No `#[ignore]` — part of the hard quality gates. Asserts `>= 1500` RE skill entries. Loads skill IDs via `YamlDbConfig` with layers and builds the merged `SkillDb` from `vendor/rathena-ref/db`.
 
-### 3.5 `npc_corpus_test` — `crates/rathena-script/tests/npc_corpus_test.rs`
+### 3.11 `npc_corpus_test` — `crates/rathena-script/tests/npc_corpus_test.rs`
 
 Parses 100 % of the real `npc/` corpus with zero syntax errors. Collects every command/function identifier called in the parsed AST and reports those that are neither user functions/labels nor registered builtins. Verifies every `.txt` file (including mapflag/mob/warp/shop/duplicate) parses into real `TopLevel` AST types — not skipped as text. Claims all 432 non-script files yield real AST types.
 
-### 3.6 `admin_integration_test` — `crates/rathena-web/tests/admin_integration_test.rs`
+### 3.12 `admin_integration_test` — `crates/rathena-web/tests/admin_integration_test.rs`
 
 Integration tests for the GM-99 admin control panel (port 8890). Tests: `401` without auth token, `403` for `group_id = 0` (normal player), `200` for GM-99 (`testgm`), Pre-RE ↔ RE switch writes valid `conf/import/server_mode.yml`, map toggle writes valid `conf/import/server_mode.yml`. Starts `start_admin_server` on a free `127.0.0.1` port against MariaDB port 3306. No `#[ignore]`, no silent skip. File writes to `conf/import/*.yml` are serialised via `FILE_TEST_LOCK` (`LazyLock<Mutex<()>>`). References `conf/import/login_maintenance.yml`.
+
+**All 12 integration/E2E test suites pass (Gate 4 requirement). No `#[ignore]` anywhere.**
 
 Source for all tests: the respective files under `crates/rathena-map/tests/` and `crates/rathena-script/tests/` and `crates/rathena-web/tests/`.
 

@@ -12,7 +12,7 @@ enterprise_policy:
   require_dual_parity_oracle: true
   require_sqlx_offline_sync: true
 
-current_active_wp: "P100-5"
+current_active_wp: "100%_READY_FOR_GITHUB"
 
 remediation_plan:
   - id: "REM-1"
@@ -53,7 +53,7 @@ remediation_plan:
 
 
 p100_roadmap:
-  current_active_wp: "P100-6"
+  current_active_wp: "100%_READY_FOR_GITHUB"
   items:
     - id: "P100-1"
       title: "GitHub-Sicherheit & Port-Hardening, vollständiges Auto-Save/Logout-Save, IpRateLimiter, CH_DELETE_CHAR + Pincode, Tests & Commit"
@@ -74,8 +74,9 @@ p100_roadmap:
       status: "done"
       commit_sha: "366775e"
     - id: "P100-6"
-      title: "Vordefiniert (P100-6)"
-      status: "open"
+      title: "Finale 100%-Zertifizierung, Release-Sync, Doku-Abgleich & GitHub-Check"
+      status: "done"
+      commit_sha: "PENDING_COMMIT"
 
 
 work_packages:

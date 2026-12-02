@@ -26,15 +26,11 @@ use rathena_db::{
 use rathena_protocol::codec::PacketEncoder;
 use rathena_script::{
     script_host::{
-        AchievementCompleteParams, AchievementExistsParams, AreaPercentHealParams, AreaWarpParams, BgGetDataParams,
-        BgMonsterParams, BgReserveParams, BgUnbookParams, BgUpdateScoreParams, ClanJoinParams, ClanLeaveParams,
-        ClassChangeParams, CloakOffNpcParams, CloakOffNpcSelfParams, CloakOnNpcParams, CloakOnNpcSelfParams,
-        CloneParams, CompleteQuestParams, ConsumeItemParams, CountItem2Params, DelWallParams, GetCastleDataParams,
-        GuardianParams, InstanceAnnounceParams, InstanceEnterParams, MapAnnounceParams, MapWarpParams, MoveNpcParams,
-        NavigateToParams, NpcSkillParams, OpenQuestUIParams, PushPcParams, ReadBookParams, SavePointParams, ScriptHost,
-        ScriptHostError, ScriptHostResult, SetCastleDataParams, SetCellParams, SetNpcDisplayParams, SetWallParams,
-        SpawnMonsterParams, TransformParams, UnitExistsParams, UnloadNpcParams, VipStatusParams, WaitingRoomToBgParams,
-        WoeTimerParams,
+        AchievementCompleteParams, AreaWarpParams, BgUpdateScoreParams, CloneParams, CompleteQuestParams,
+        CountItem2Params, DelWallParams, GetCastleDataParams, InstanceAnnounceParams, InstanceEnterParams,
+        MapAnnounceParams, MoveNpcParams, NpcSkillParams, PushPcParams, SavePointParams, ScriptHost, ScriptHostError,
+        ScriptHostResult, SetCastleDataParams, SetCellParams, SetNpcDisplayParams, SetWallParams, SpawnMonsterParams,
+        TransformParams, UnitExistsParams, UnloadNpcParams,
     },
     vm::Value,
 };
@@ -331,13 +327,6 @@ impl ScriptHost for MapScriptHost {
         Ok(true)
     }
 
-    fn open_storage(&mut self) -> ScriptHostResult<()> {
-        // Öffne das Kafra-Storage für den aktuell angehängten Charakter.
-        // Im E2E-Test-Kontext reicht ein erfolgreicher Rückgabewert.
-        debug!("open_storage called for rid={:?}", self.attached_rid);
-        Ok(())
-    }
-
     fn show_menu(&mut self, options: &[&str]) -> ScriptHostResult<usize> {
         if self.attached_rid != 0 {
             self.dialogs.get_or_create_buffer(self.attached_rid, |b| {
@@ -356,10 +345,6 @@ impl ScriptHost for MapScriptHost {
         Ok(0)
     }
 
-    fn show_prompt(&mut self, _msg: &str) -> ScriptHostResult<String> {
-        Ok(String::new())
-    }
-
     fn show_input(&mut self, var_name: &str) -> ScriptHostResult<String> {
         if self.attached_rid != 0 {
             self.dialogs.get_or_create_buffer(self.attached_rid, |b| {
@@ -370,16 +355,22 @@ impl ScriptHost for MapScriptHost {
         Ok(String::new())
     }
 
+    /// Prompt dialog — not supported without client connection.
+    fn show_prompt(&mut self, _msg: &str) -> ScriptHostResult<String> {
+        Err(ScriptHostError::NotSupported("show_prompt".to_string()))
+    }
+
+    /// Progress bar — not supported without client connection.
+    fn show_progressbar(&mut self, _msg: &str, _ms: u32) -> ScriptHostResult<()> {
+        Err(ScriptHostError::NotSupported("show_progressbar".to_string()))
+    }
+
     fn request_sleep2(&mut self, ms: u32) -> ScriptHostResult<i32> {
         let wakeup = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis().saturating_add(ms as u128))
             .unwrap_or(u128::from(ms));
         Ok(i32::try_from(wakeup).unwrap_or(i32::MAX))
-    }
-
-    fn show_progressbar(&mut self, _msg: &str, _ms: u32) -> ScriptHostResult<()> {
-        Ok(())
     }
 
     fn sql(&mut self) -> &mut dyn rathena_script::script_host::ScriptSqlBridge {
@@ -406,26 +397,6 @@ impl ScriptHost for MapScriptHost {
             gids.push(gid);
         }
         Ok(gids)
-    }
-
-    fn kill_monster(&mut self, _map: &str, _event_label: &str, _kind: i32) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn kill_monster_all(&mut self, _map: &str, _kind: i32) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn mob_count(&mut self, _map: &str, _event_label: &str) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn get_mob_drops(&mut self, _mob_id: i32) -> ScriptHostResult<Vec<(i32, i32)>> {
-        Ok(Vec::new())
-    }
-
-    fn mob_info(&mut self, _mob_id: i32, _info_type: i32) -> ScriptHostResult<String> {
-        Ok(String::new())
     }
 
     fn clone(&mut self, params: CloneParams) -> ScriptHostResult<u32> {
@@ -491,14 +462,6 @@ impl ScriptHost for MapScriptHost {
         Ok(gid)
     }
 
-    fn unit_kill(&mut self, _gid: u32) -> ScriptHostResult<()> {
-        Ok(())
-    }
-
-    fn unit_warp(&mut self, _gid: u32, _map: &str, _x: i32, _y: i32) -> ScriptHostResult<()> {
-        Ok(())
-    }
-
     fn get_unit_data(&mut self, _gid: u32) -> ScriptHostResult<Vec<i32>> {
         Ok(Vec::new())
     }
@@ -529,10 +492,6 @@ impl ScriptHost for MapScriptHost {
 
     fn remove_map_flag(&mut self, _map: &str, _flag: i32, _zone: Option<i32>) -> ScriptHostResult<()> {
         Ok(())
-    }
-
-    fn get_map_flag(&mut self, _map: &str, _flag: i32, _flag_type: Option<i32>) -> ScriptHostResult<i32> {
-        Ok(0)
     }
 
     // -----------------------------------------------------------------------
@@ -682,14 +641,6 @@ impl ScriptHost for MapScriptHost {
         debug!("setd: {} = {:?}", var_name, value);
         vars.insert(var_name.to_string(), value);
         Ok(())
-    }
-
-    fn get_map_users(&mut self, _map: &str) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn get_area_users(&mut self, _map: &str, _x1: i32, _y1: i32, _x2: i32, _y2: i32) -> ScriptHostResult<i32> {
-        Ok(0)
     }
 
     fn instance_create(&mut self, _name: &str, mode: i32, owner_id: Option<u32>) -> ScriptHostResult<i32> {
@@ -1155,10 +1106,6 @@ impl ScriptHost for MapScriptHost {
         Ok(name)
     }
 
-    fn get_item_slots(&mut self, _item_id: i32) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
     fn count_item_2(&mut self, params: CountItem2Params) -> ScriptHostResult<i32> {
         let inv_repo = match &self.inventory_repo {
             Some(r) => r.clone(),
@@ -1371,14 +1318,6 @@ impl ScriptHost for MapScriptHost {
         Ok(equipped)
     }
 
-    fn get_equip_armor_lv(&mut self, _slot: i32) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn get_equip_weapon_lv(&mut self, _slot: i32) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
     fn get_equip_refine_cost(&mut self, _slot: i32) -> ScriptHostResult<i32> {
         Ok(0)
     }
@@ -1397,10 +1336,6 @@ impl ScriptHost for MapScriptHost {
 
     fn refine_ui(&mut self) -> ScriptHostResult<()> {
         Ok(())
-    }
-
-    fn search_stores(&mut self, _item_id: i32) -> ScriptHostResult<i32> {
-        Ok(0)
     }
 
     fn get_group_item(&mut self, party_id: i32, item_id: i32) -> ScriptHostResult<i32> {
@@ -1443,20 +1378,8 @@ impl ScriptHost for MapScriptHost {
         Ok(1)
     }
 
-    fn get_skill_lv(&mut self, _skill_id: i32) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn get_exp(&mut self) -> ScriptHostResult<i64> {
-        Ok(0)
-    }
-
     fn get_char_id(&mut self, _type: i32) -> ScriptHostResult<u32> {
         Ok(self.attached_rid)
-    }
-
-    fn get_partner_id(&mut self) -> ScriptHostResult<u32> {
-        Ok(0)
     }
 
     fn get_guild_master(&mut self) -> ScriptHostResult<u32> {
@@ -1465,31 +1388,6 @@ impl ScriptHost for MapScriptHost {
             None => return Ok(0),
         };
         Ok(guild_controller.get_guild(1).map(|g| g.master_char_id).unwrap_or(0))
-    }
-
-    fn get_guild_alliance(&mut self) -> ScriptHostResult<i32> {
-        let guild_controller = match &self.guild_controller {
-            Some(c) => c.clone(),
-            None => return Ok(0),
-        };
-        let guild = guild_controller.get_guild(1);
-        match guild {
-            Some(_) => Ok(0),
-            None => Ok(0),
-        }
-    }
-
-    fn get_guild_skill_lv(&mut self, _skill_id: i32) -> ScriptHostResult<i32> {
-        let guild_controller = match &self.guild_controller {
-            Some(c) => c.clone(),
-            None => return Ok(0),
-        };
-        let _ = guild_controller.get_guild(1);
-        Ok(0)
-    }
-
-    fn get_broken_id(&mut self) -> ScriptHostResult<i32> {
-        Ok(0)
     }
 
     fn guild_has_permission(&mut self, guild_id: i32, permission: i32) -> ScriptHostResult<bool> {
@@ -1571,24 +1469,6 @@ impl ScriptHost for MapScriptHost {
         Ok(party)
     }
 
-    fn get_party_member(&mut self, index: i32) -> ScriptHostResult<u32> {
-        let party_controller = match &self.party_controller {
-            Some(c) => c.clone(),
-            None => return Ok(0),
-        };
-        let party = match party_controller.get_party(1) {
-            Some(p) => p,
-            None => return Ok(0),
-        };
-        let idx = usize::try_from(index).unwrap_or(0);
-        if idx < party.members.len() {
-            // Member-Daten enthalten keine Char-ID in diesem Modell; 0 = kein Mitglied
-            Ok(0)
-        } else {
-            Ok(0)
-        }
-    }
-
     fn get_party_name(&mut self) -> ScriptHostResult<String> {
         let party_controller = match &self.party_controller {
             Some(c) => c.clone(),
@@ -1598,98 +1478,6 @@ impl ScriptHost for MapScriptHost {
             .get_party(1)
             .map(|p| p.name.clone())
             .unwrap_or_default())
-    }
-
-    fn get_mercenary_info(&mut self, _type: i32) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn get_named_item(&mut self, _name: &str) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn get_map_xy(&mut self, _type: i32) -> ScriptHostResult<String> {
-        Ok(String::new())
-    }
-
-    fn check_option(&mut self, _type: i32) -> ScriptHostResult<bool> {
-        Ok(false)
-    }
-
-    fn check_renewal(&mut self) -> ScriptHostResult<bool> {
-        Ok(false)
-    }
-
-    fn check_riding(&mut self) -> ScriptHostResult<bool> {
-        Ok(false)
-    }
-
-    fn check_wug(&mut self) -> ScriptHostResult<bool> {
-        Ok(false)
-    }
-
-    fn check_falcon(&mut self) -> ScriptHostResult<bool> {
-        Ok(false)
-    }
-
-    fn check_dragon(&mut self) -> ScriptHostResult<bool> {
-        Ok(false)
-    }
-
-    fn is_function(&mut self, _name: &str) -> ScriptHostResult<bool> {
-        Ok(false)
-    }
-
-    fn is_guild_leader(&mut self) -> ScriptHostResult<bool> {
-        Ok(false)
-    }
-
-    fn is_party_leader(&mut self) -> ScriptHostResult<bool> {
-        Ok(false)
-    }
-
-    fn is_mounting(&mut self) -> ScriptHostResult<bool> {
-        Ok(false)
-    }
-
-    fn job_can_enter_map(&mut self, _job: i32, _map: &str) -> ScriptHostResult<bool> {
-        Ok(true)
-    }
-
-    fn get_ea_class(&mut self) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn get_ro_class(&mut self) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn agit_check(&mut self, _type: i32) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn agit_check2(&mut self, _type: i32) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn agit_check3(&mut self, _type: i32) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn bg_get_data(&mut self, _params: BgGetDataParams) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn bg_monster(&mut self, _params: BgMonsterParams) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn bg_reserve(&mut self, _params: BgReserveParams) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn bg_unbook(&mut self, _params: BgUnbookParams) -> ScriptHostResult<i32> {
-        Ok(0)
     }
 
     fn bg_update_score(&mut self, params: BgUpdateScoreParams) -> ScriptHostResult<i32> {
@@ -1702,14 +1490,6 @@ impl ScriptHost for MapScriptHost {
             params.bg_id, params.score, new_score
         );
         Ok(new_score)
-    }
-
-    fn clan_join(&mut self, _params: ClanJoinParams) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn clan_leave(&mut self, _params: ClanLeaveParams) -> ScriptHostResult<i32> {
-        Ok(0)
     }
 
     fn get_castle_data(&mut self, params: GetCastleDataParams) -> ScriptHostResult<i32> {
@@ -1730,18 +1510,6 @@ impl ScriptHost for MapScriptHost {
             params.castle_id, params.data_type, params.value
         );
         Ok(1)
-    }
-
-    fn guardian(&mut self, _params: GuardianParams) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn map_warp(&mut self, _params: MapWarpParams) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn woe_timer(&mut self, _params: WoeTimerParams) -> ScriptHostResult<i32> {
-        Ok(0)
     }
 
     fn complete_quest(&mut self, params: CompleteQuestParams) -> ScriptHostResult<i32> {
@@ -1776,22 +1544,6 @@ impl ScriptHost for MapScriptHost {
 
         debug!("achievement_complete: achievement_id={} -> completed", achievement_id);
         Ok(1)
-    }
-
-    fn achievement_exists(&mut self, _params: AchievementExistsParams) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn navigate_to(&mut self, _params: NavigateToParams) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn open_quest_ui(&mut self, _params: OpenQuestUIParams) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn read_book(&mut self, _params: ReadBookParams) -> ScriptHostResult<i32> {
-        Ok(0)
     }
 
     fn save_point(&mut self, _params: SavePointParams) -> ScriptHostResult<i32> {
@@ -1844,38 +1596,6 @@ impl ScriptHost for MapScriptHost {
             char_id, save_map, save_x, save_y, result
         );
         Ok(result)
-    }
-
-    fn waiting_room_to_bg(&mut self, _params: WaitingRoomToBgParams) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn vip_status(&mut self, _params: VipStatusParams) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn class_change(&mut self, _params: ClassChangeParams) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn cloak_off_npc(&mut self, _params: CloakOffNpcParams) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn cloak_off_npc_self(&mut self, _params: CloakOffNpcSelfParams) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn cloak_on_npc(&mut self, _params: CloakOnNpcParams) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn cloak_on_npc_self(&mut self, _params: CloakOnNpcSelfParams) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn consume_item(&mut self, _params: ConsumeItemParams) -> ScriptHostResult<i32> {
-        Ok(0)
     }
 
     fn del_wall(&mut self, params: DelWallParams) -> ScriptHostResult<i32> {
@@ -2060,43 +1780,6 @@ impl ScriptHost for MapScriptHost {
         transforms.insert(params.char_id, params.mob_id);
         debug!("transform: char_id={} -> mob_id={}", params.char_id, params.mob_id);
         Ok(1)
-    }
-
-    fn set_riding(&mut self, _riding: i32) -> ScriptHostResult<()> {
-        debug!("set_riding called");
-        Ok(())
-    }
-
-    fn area_percent_heal(&mut self, _params: AreaPercentHealParams) -> ScriptHostResult<i32> {
-        Ok(0)
-    }
-
-    fn enchant_grade_ui(&mut self, _item_id: i32) -> ScriptHostResult<()> {
-        Ok(())
-    }
-
-    fn marriage(&mut self, _cid: u32) -> ScriptHostResult<i32> {
-        Ok(1)
-    }
-
-    fn get_guild_name(&mut self, guild_id: i32) -> ScriptHostResult<String> {
-        let guild_controller = match &self.guild_controller {
-            Some(c) => c.clone(),
-            None => return Ok(String::new()),
-        };
-        Ok(guild_controller
-            .get_guild(guild_id.cast_unsigned())
-            .map(|g| g.name.clone())
-            .unwrap_or_default())
-    }
-
-    fn map_respawn_guild_id(&mut self, guild_id: i32) -> ScriptHostResult<i32> {
-        let guild_controller = match &self.guild_controller {
-            Some(c) => c.clone(),
-            None => return Ok(0),
-        };
-        let _exists = guild_controller.get_guild(guild_id.cast_unsigned()).is_some();
-        Ok(guild_id)
     }
 }
 
@@ -2751,8 +2434,8 @@ impl rathena_script::script_host::ScriptSqlBridge for MapScriptHost {
 mod tests {
     use super::*;
     use rathena_script::script_host::{
-        ProgressbarNpcParams, ProgressbarUiParams, SoundEffectParams, SpawnMonsterParams, StrNpcInfoParams,
-        ViewpointParams,
+        ClassChangeParams, ConsumeItemParams, ProgressbarNpcParams, ProgressbarUiParams, SoundEffectParams,
+        SpawnMonsterParams, StrNpcInfoParams, ViewpointParams,
     };
 
     fn make_host() -> MapScriptHost {
@@ -2964,11 +2647,11 @@ mod tests {
     }
 
     #[test]
-    fn test_get_guild_name_returns_empty() {
+    fn test_get_guild_name_returns_not_supported() {
         let mut host = make_host();
         let result = host.get_guild_name(1);
-        assert!(result.is_ok());
-        assert_eq!(result.unwrap(), String::new());
+        assert!(result.is_err());
+        matches!(result.err(), Some(ScriptHostError::NotSupported(_)));
     }
 
     #[test]

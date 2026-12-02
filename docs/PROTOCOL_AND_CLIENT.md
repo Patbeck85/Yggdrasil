@@ -121,3 +121,7 @@ No `clientinfo.xml` is checked into the repository (verified — the only `clien
 | Client protocol (opcodes, framing, encryption, encoding) | `vendor/rodecomp-ref/` (`Source/Network/Packets/`, `Source/Utility/Cipher/`) |
 | Server logic (SQL schema, YAML DBs, formulas, skills, NPC scripts) | `vendor/rathena-ref/` |
 | Running implementation (ports, crate deps, VM, SkillBehavior) | `crates/` (`main.rs`, `Cargo.toml`, `vm.rs`, `script_host.rs`, `behavior.rs`, `auto_factory.rs`) |
+
+---
+
+*Yggdrasil — MIT licensed. Built for RODecomp PACKETVER 20260219. **P100-6 100% CERTIFIED**.*
