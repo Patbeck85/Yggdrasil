@@ -1091,6 +1091,8 @@ pub struct SocialSystemsController {
     duel: DuelController,
     /// Clan controller
     clan: ClanController,
+    /// WoE active flag (agit_flag aus guild.cpp).
+    pub agit_flag: bool,
 }
 
 impl Default for SocialSystemsController {
@@ -1108,6 +1110,7 @@ impl SocialSystemsController {
             battleground: BattlegroundController::new(),
             duel: DuelController::new(),
             clan: ClanController::new(),
+            agit_flag: false,
         }
     }
 
@@ -1299,6 +1302,33 @@ impl SocialSystemsController {
     /// Number of clans.
     pub fn clan_count(&self) -> usize {
         self.clan.clan_count()
+    }
+
+    // --- WoE / Agit ---------------------------------------------------------
+
+    /// Start WoE (agit_start). Spawns Emperium, triggers OnAgitStart.
+    pub fn agit_start(&mut self) -> bool {
+        if self.agit_flag {
+            return false;
+        }
+        self.agit_flag = true;
+        debug!("WoE agit started");
+        true
+    }
+
+    /// End WoE (agit_end). Removes Emperium, triggers OnAgitEnd.
+    pub fn agit_end(&mut self) -> bool {
+        if !self.agit_flag {
+            return false;
+        }
+        self.agit_flag = false;
+        debug!("WoE agit ended");
+        true
+    }
+
+    /// Whether WoE is currently active.
+    pub fn is_agit_active(&self) -> bool {
+        self.agit_flag
     }
 
     // --- Clear -----------------------------------------------------------

@@ -2345,7 +2345,7 @@ impl C2SPacketLengthRegistry {
             },
             PacketLengthEntry {
                 packet_id: 0x0A25,
-                kind: PacketLengthKind::Fixed(8),
+                kind: PacketLengthKind::Fixed(6),
                 recorded: true,
             },
             PacketLengthEntry {
@@ -3566,6 +3566,11 @@ impl C2SPacketLengthRegistry {
     pub fn is_recorded(&self, packet_id: u16) -> bool {
         self.lookup(packet_id).recorded
     }
+
+    /// Returns all entries in the registry (for testing/inspection).
+    pub fn entries(&self) -> &[PacketLengthEntry] {
+        self.entries
+    }
 }
 
 impl Default for C2SPacketLengthRegistry {
@@ -3688,7 +3693,7 @@ impl S2CPacketLengthRegistry {
             },
             PacketLengthEntry {
                 packet_id: 0x0080,
-                kind: PacketLengthKind::Fixed(6),
+                kind: PacketLengthKind::Fixed(7),
                 recorded: true,
             },
             PacketLengthEntry {
@@ -3788,7 +3793,7 @@ impl S2CPacketLengthRegistry {
             },
             PacketLengthEntry {
                 packet_id: 0x009E,
-                kind: PacketLengthKind::Fixed(36),
+                kind: PacketLengthKind::Fixed(19),
                 recorded: true,
             },
             PacketLengthEntry {
@@ -5818,17 +5823,17 @@ impl S2CPacketLengthRegistry {
             },
             PacketLengthEntry {
                 packet_id: 0x07ED,
-                kind: PacketLengthKind::Fixed(3),
+                kind: PacketLengthKind::Fixed(10),
                 recorded: true,
             },
             PacketLengthEntry {
                 packet_id: 0x07EF,
-                kind: PacketLengthKind::Fixed(3),
+                kind: PacketLengthKind::Fixed(8),
                 recorded: true,
             },
             PacketLengthEntry {
                 packet_id: 0x07F1,
-                kind: PacketLengthKind::Fixed(2),
+                kind: PacketLengthKind::Fixed(18),
                 recorded: true,
             },
             PacketLengthEntry {
@@ -8898,6 +8903,11 @@ impl S2CPacketLengthRegistry {
 
     pub fn is_recorded(&self, packet_id: u16) -> bool {
         self.lookup(packet_id).recorded
+    }
+
+    /// Returns all entries in the registry (for testing/inspection).
+    pub fn entries(&self) -> &[PacketLengthEntry] {
+        self.entries
     }
 }
 

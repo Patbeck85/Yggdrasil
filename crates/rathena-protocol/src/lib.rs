@@ -79,7 +79,7 @@ pub use s2c::S2cPacketId;
 pub use s2c_registry::S2cPacketLengthRegistry;
 
 // Re-export from lengths module for generated code
-pub use lengths::{PacketLengthEntry, PacketLengthInfo};
+pub use lengths::{C2SPacketLengthRegistry, PacketLengthEntry, PacketLengthInfo, S2CPacketLengthRegistry};
 
 /// Header for every packet: 2-byte ID + 2-byte length.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

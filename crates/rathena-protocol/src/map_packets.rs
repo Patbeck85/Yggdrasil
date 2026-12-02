@@ -224,19 +224,21 @@ impl ZcNpcAckMapMovePacket {
 }
 
 /// ZC_NOTIFY_VANISH (0x0080) - Map Server -> Client: Actor vanish
-/// Registry: Fixed 6 bytes total. Struct size = 6.
-/// C++: packetType(2) + aid(4) = 6 bytes wire.
-/// Body = aid(4). Wire = 2 + 4 = 6.
+/// Registry: Fixed 7 bytes total. Struct size = 7.
+/// C++: packetType(2) + aid(4) + type(1) = 7 bytes wire (ActorDisappearPacket).
+/// Body = aid(4) + type(1). Wire = 2 + 5 = 7.
+/// Type: 0 = CLR_OUTSIGHT (out of sight), 1 = CLR_DEAD (dead).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(C, packed)]
 pub struct ZcNotifyVanishPacket {
     pub packet_id: u16,
     pub aid: u32,
+    pub vanish_type: u8,
 }
 
 impl ZcNotifyVanishPacket {
     pub const PACKET_ID: u16 = 0x0080;
-    pub const PACKET_LEN: u16 = 6;
+    pub const PACKET_LEN: u16 = 7;
 }
 
 /// Actor entry packet variants (S2C variable length)
@@ -573,7 +575,7 @@ mod tests {
 
     #[test]
     fn zc_notify_vanish_size() {
-        assert_eq!(std::mem::size_of::<ZcNotifyVanishPacket>(), 6);
+        assert_eq!(std::mem::size_of::<ZcNotifyVanishPacket>(), 7);
     }
 
     #[test]

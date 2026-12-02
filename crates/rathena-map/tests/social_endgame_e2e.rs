@@ -433,8 +433,8 @@ async fn social_endgame_e2e() {
     .await;
 
     // === 7. Achievement: CZ_REQ_ACH_REWARD =================================
-    // Body: [2B placeholder][4B achievement_id]
-    let ach_reward_body: [u8; 6] = [0x25, 0x0A, 1, 0, 0, 0]; // achievement_id = 1
+    // Body: [4B achievement_id] (Registry Fixed 6 = 2B ID + 4 body)
+    let ach_reward_body: [u8; 4] = [1, 0, 0, 0]; // achievement_id = 1
     send_and_collect(
         &mut stream,
         &encoder,

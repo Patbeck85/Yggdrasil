@@ -1860,22 +1860,18 @@ pub async fn handle_cz_item_throw(
     let pos = actor.position;
 
     let item_gid = 9001u32; // simplified: fixed drop GID
-    let mut fall_body = Vec::with_capacity(34);
-    fall_body.extend_from_slice(&item_gid.to_le_bytes()); // item GID (4)
+                            // ZC_ITEM_FALL_ENTRY (0x009E) - Item fall entry (19 bytes wire, 17 body)
+                            // Struct body: item_gid(4) + item_id(4) + identify(1) + x(2) + y(2) + sub_x(1) + sub_y(1) + amount(2) = 17
+    let mut fall_body = Vec::with_capacity(17);
+    fall_body.extend_from_slice(&item_gid.to_le_bytes()); // item_gid (4)
+    fall_body.extend_from_slice(&item_gid.to_le_bytes()); // item_id = item_gid (4)
+    fall_body.extend_from_slice(&[1u8]); // identify (1)
     fall_body.extend_from_slice(&pos.x.to_le_bytes()); // x (2)
     fall_body.extend_from_slice(&pos.y.to_le_bytes()); // y (2)
-    fall_body.push(0u8); // sub_x
-    fall_body.push(0u8); // sub_y
-    fall_body.extend_from_slice(&(count as u32).to_le_bytes()); // amount (4)
-    fall_body.push(1u8); // type
-    fall_body.push(1u8); // is_identified
-    fall_body.push(0u8); // is_damaged
-    fall_body.push(0u8); // refine
-    fall_body.extend_from_slice(&0u32.to_le_bytes()); // card0 (4)
-    fall_body.extend_from_slice(&0u32.to_le_bytes()); // card1 (4)
-    fall_body.extend_from_slice(&0u32.to_le_bytes()); // card2 (4)
-    fall_body.extend_from_slice(&0u32.to_le_bytes()); // card3 (4)
-                                                      // 4+2+2+1+1+4+1+1+1+1+16 = 34 bytes body == registry Fixed(36) - 2 = 34 ✓
+    fall_body.extend_from_slice(&[0u8]); // sub_x (1)
+    fall_body.extend_from_slice(&[0u8]); // sub_y (1)
+    fall_body.extend_from_slice(&count.cast_signed().to_le_bytes()); // amount (2)
+                                                                     // 4+4+1+2+2+1+1+2 = 17 bytes body ✓
 
     // Encode ZC_ITEM_THROW_ACK (0x00AF, Fixed 6): index(2) + count(2)
     let mut ack = Vec::with_capacity(6);
@@ -4869,8 +4865,11 @@ async fn handle_cz_request_act(
 
     if mob_died {
         // Mob-Tod: ZC_NOTIFY_VANISH + EXP + Drop + Respawn
-        let mut vanish_body = Vec::new();
+        // ZC_NOTIFY_VANISH (0x0080, Fixed 7): aid(4) + vanish_type(1)
+        // vanish_type: 0 = CLR_OUTSIGHT, 1 = CLR_DEAD
+        let mut vanish_body = Vec::with_capacity(5);
         vanish_body.extend_from_slice(&target_entity.0.to_le_bytes());
+        vanish_body.push(0u8); // vanish_type = CLR_OUTSIGHT
         let vanish_packet = encoder
             .encode_s2c(ZcNotifyVanishPacket::PACKET_ID, &vanish_body)
             .map_err(|e| MapError::Codec(e.to_string()))?;
@@ -5074,8 +5073,11 @@ async fn handle_cz_use_skill(
             .await
             .ok_or_else(|| MapError::Packet("Map not found".into()))?;
 
-        let mut vanish_body = Vec::new();
+        // ZC_NOTIFY_VANISH (0x0080, Fixed 7): aid(4) + vanish_type(1)
+        // vanish_type: 0 = CLR_OUTSIGHT, 1 = CLR_DEAD
+        let mut vanish_body = Vec::with_capacity(5);
         vanish_body.extend_from_slice(&EntityId(target_id).0.to_le_bytes());
+        vanish_body.push(0u8); // vanish_type = CLR_OUTSIGHT
         let vanish_packet = encoder
             .encode_s2c(ZcNotifyVanishPacket::PACKET_ID, &vanish_body)
             .map_err(|e| MapError::Codec(e.to_string()))?;
@@ -5310,24 +5312,19 @@ async fn spawn_item_drop(
     let mob_actor = map.get_actor(pos_entity).await;
     let pos = mob_actor.map(|a| a.position).unwrap_or_else(|| GridCoord::new(0, 0));
 
-    // ZC_ITEM_FALL_ENTRY (0x009E) - Item fall entry (36 bytes wire, 34 body)
+    // ZC_ITEM_FALL_ENTRY (0x009E) - Item fall entry (19 bytes wire, 17 body)
+    // Struct body: item_gid(4) + item_id(4) + identify(1) + x(2) + y(2) + sub_x(1) + sub_y(1) + amount(2) = 17
     let item_gid = 9000u32; // Vereinfacht: feste Drop-GID
-    let mut body = Vec::with_capacity(34);
-    body.extend_from_slice(&item_gid.to_le_bytes()); // item_id / GID (4)
+    let mut body = Vec::with_capacity(17);
+    body.extend_from_slice(&item_gid.to_le_bytes()); // item_gid (4)
+    body.extend_from_slice(&item_gid.to_le_bytes()); // item_id = item_gid (4)
+    body.extend_from_slice(&[1u8]); // identify (1)
     body.extend_from_slice(&pos.x.to_le_bytes()); // x (2)
     body.extend_from_slice(&pos.y.to_le_bytes()); // y (2)
     body.extend_from_slice(&[0u8]); // sub_x (1)
     body.extend_from_slice(&[0u8]); // sub_y (1)
-    body.extend_from_slice(&1u32.to_le_bytes()); // amount (4)
-    body.extend_from_slice(&[1u8]); // type (1)
-    body.extend_from_slice(&[1u8]); // is_identified (1)
-    body.extend_from_slice(&[0u8]); // is_damaged (1)
-    body.extend_from_slice(&[0u8]); // refine (1)
-    body.extend_from_slice(&0u32.to_le_bytes()); // cards[0] (4)
-    body.extend_from_slice(&0u32.to_le_bytes()); // cards[1] (4)
-    body.extend_from_slice(&0u32.to_le_bytes()); // cards[2] (4)
-    body.extend_from_slice(&0u32.to_le_bytes()); // cards[3] (4)
-                                                 // 4+2+2+1+1+4+1+1+1+1+4+4+4+4 = 34 bytes body ✓
+    body.extend_from_slice(&1i16.to_le_bytes()); // amount (2)
+                                                 // 4+4+1+2+2+1+1+2 = 17 bytes body ✓
 
     let packet = encoder_encode_s2c_fixed(ZcItemFallEntryPacket::PACKET_ID, &body)?;
 
@@ -6548,22 +6545,23 @@ async fn handle_cz_req_ach_reward(
     body: &[u8],
     encoder: &Arc<PacketEncoder>,
 ) -> Result<Option<Vec<u8>>, MapError> {
-    if body.len() < 6 {
+    // Registry Fixed 6: body = 4 bytes (achievement_id u32)
+    if body.len() < 4 {
         return Err(MapError::Packet("CZ_REQ_ACH_REWARD body too short".into()));
     }
     let achievement_id = u32::from_le_bytes([
+        body.first()
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        body.get(1)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 1".into()))?,
         body.get(2)
             .copied()
             .ok_or_else(|| MapError::Packet("body index 2".into()))?,
         body.get(3)
             .copied()
             .ok_or_else(|| MapError::Packet("body index 3".into()))?,
-        body.get(4)
-            .copied()
-            .ok_or_else(|| MapError::Packet("body index 4".into()))?,
-        body.get(5)
-            .copied()
-            .ok_or_else(|| MapError::Packet("body index 5".into()))?,
     ]);
 
     let _sess = session
