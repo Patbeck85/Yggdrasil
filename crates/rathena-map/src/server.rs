@@ -4869,7 +4869,7 @@ async fn handle_cz_request_act(
         // vanish_type: 0 = CLR_OUTSIGHT, 1 = CLR_DEAD
         let mut vanish_body = Vec::with_capacity(5);
         vanish_body.extend_from_slice(&target_entity.0.to_le_bytes());
-        vanish_body.push(0u8); // vanish_type = CLR_OUTSIGHT
+        vanish_body.push(2u8); // vanish_type = CLR_DEAD (rathena-ref: Mob-Tod)
         let vanish_packet = encoder
             .encode_s2c(ZcNotifyVanishPacket::PACKET_ID, &vanish_body)
             .map_err(|e| MapError::Codec(e.to_string()))?;
@@ -5077,7 +5077,7 @@ async fn handle_cz_use_skill(
         // vanish_type: 0 = CLR_OUTSIGHT, 1 = CLR_DEAD
         let mut vanish_body = Vec::with_capacity(5);
         vanish_body.extend_from_slice(&EntityId(target_id).0.to_le_bytes());
-        vanish_body.push(0u8); // vanish_type = CLR_OUTSIGHT
+        vanish_body.push(2u8); // vanish_type = CLR_DEAD (rathena-ref: Mob-Tod)
         let vanish_packet = encoder
             .encode_s2c(ZcNotifyVanishPacket::PACKET_ID, &vanish_body)
             .map_err(|e| MapError::Codec(e.to_string()))?;
@@ -6665,9 +6665,15 @@ async fn handle_cz_join_battle_field(
     // Trete der Queue bei
     let _join_result = sc.join_bg_queue_solo(1, char_id);
 
-    // ZC_JOIN_BATTLE_FIELD (0x7ed): Erfolg = 1, Fehler = 0
+    // ZC_JOIN_BATTLE_FIELD (0x7ed, Fixed(10) = 8 Byte Body)
+    // Layout: [1B result][4B char_id][2B bg_id][1B reserved]
     let result: u8 = 1;
-    let body: [u8; 1] = [result];
+    let char_id = sess.char_id.0;
+    let mut body = Vec::with_capacity(8);
+    body.push(result); // result = 1 (Erfolg)
+    body.extend_from_slice(&char_id.to_le_bytes()); // char_id
+    body.extend_from_slice(&1u16.to_le_bytes()); // bg_id = 1 (Tierra Gorge)
+    body.push(0u8); // reserved
     let packet = encoder
         .encode_s2c(ID_ZC_JOIN_BATTLE_FIELD, &body)
         .map_err(|e| MapError::Codec(e.to_string()))?;
@@ -6694,9 +6700,12 @@ async fn handle_cz_cancel_battle_field(
     // Verlasse die Queue
     let _left = sc.leave_bg_queue(1, char_id);
 
-    // ZC_CANCEL_BATTLE_FIELD (0x7ef): Erfolg = 1
+    // ZC_CANCEL_BATTLE_FIELD (0x7ef, Fixed(8) = 6 Byte Body)
+    // Layout: [1B result][5B reserved]
     let result: u8 = 1;
-    let body: [u8; 1] = [result];
+    let mut body = Vec::with_capacity(6);
+    body.push(result); // result = 1 (Erfolg)
+    body.extend_from_slice(&[0u8; 5]); // reserved
     let packet = encoder
         .encode_s2c(ID_ZC_CANCEL_BATTLE_FIELD, &body)
         .map_err(|e| MapError::Codec(e.to_string()))?;
@@ -6711,8 +6720,9 @@ async fn handle_cz_req_battle_state_monitor(
     _body: &[u8],
     encoder: &Arc<PacketEncoder>,
 ) -> Result<Option<Vec<u8>>, MapError> {
-    // ZC_ACK_BATTLE_STATE_MONITOR: Body ist leer (kein aktiver BG)
-    let body: [u8; 0] = [];
+    // ZC_ACK_BATTLE_STATE_MONITOR (0x7f1, Fixed(18) = 16 Byte Body)
+    // Layout: [16B reserved] (kein aktiver BG)
+    let body = [0u8; 16];
     let packet = encoder
         .encode_s2c(ID_ZC_ACK_BATTLE_STATE_MONITOR, &body)
         .map_err(|e| MapError::Codec(e.to_string()))?;

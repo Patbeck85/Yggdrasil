@@ -390,7 +390,7 @@ async fn social_endgame_e2e() {
     .await;
 
     // === 4. Battleground: CZ_JOIN_BATTLE_FIELD ============================
-    // Body: [2B bg_id][4B char_id] (Handler liest den Body nicht; Registry verlangt 6 Byte)
+    // Body: [2B bg_id][4B char_id] (Registry Fixed(8) = 6 Byte Body)
     let mut bg_join_body = Vec::new();
     bg_join_body.extend_from_slice(&1u16.to_le_bytes());
     bg_join_body.extend_from_slice(&character.char_id.to_le_bytes());
@@ -408,10 +408,15 @@ async fn social_endgame_e2e() {
         .find(|f| f.packet_id == ZC_JOIN_BATTLE_FIELD)
         .map(|f| &f.body)
         .expect("ZC_JOIN_BATTLE_FIELD Frame");
+    assert_eq!(
+        join_body.len(),
+        8,
+        "ZC_JOIN_BATTLE_FIELD muss 8 Byte Body haben (Fixed(10) minus 2B ID)"
+    );
     assert_eq!(join_body.first().copied(), Some(1), "BG-Join sollte erfolgreich sein");
 
     // === 5. Battleground: CZ_CANCEL_BATTLE_FIELD ==========================
-    send_and_collect(
+    let cancel_frames = send_and_collect(
         &mut stream,
         &encoder,
         &mut decoder,
@@ -420,9 +425,24 @@ async fn social_endgame_e2e() {
         ZC_CANCEL_BATTLE_FIELD,
     )
     .await;
+    let cancel_body = cancel_frames
+        .iter()
+        .find(|f| f.packet_id == ZC_CANCEL_BATTLE_FIELD)
+        .map(|f| &f.body)
+        .expect("ZC_CANCEL_BATTLE_FIELD Frame");
+    assert_eq!(
+        cancel_body.len(),
+        6,
+        "ZC_CANCEL_BATTLE_FIELD muss 6 Byte Body haben (Fixed(8) minus 2B ID)"
+    );
+    assert_eq!(
+        cancel_body.first().copied(),
+        Some(1),
+        "BG-Cancel sollte erfolgreich sein"
+    );
 
     // === 6. Battleground: CZ_REQ_BATTLE_STATE_MONITOR ======================
-    send_and_collect(
+    let monitor_frames = send_and_collect(
         &mut stream,
         &encoder,
         &mut decoder,
@@ -431,6 +451,16 @@ async fn social_endgame_e2e() {
         ZC_ACK_BATTLE_STATE_MONITOR,
     )
     .await;
+    let monitor_body = monitor_frames
+        .iter()
+        .find(|f| f.packet_id == ZC_ACK_BATTLE_STATE_MONITOR)
+        .map(|f| &f.body)
+        .expect("ZC_ACK_BATTLE_STATE_MONITOR Frame");
+    assert_eq!(
+        monitor_body.len(),
+        16,
+        "ZC_ACK_BATTLE_STATE_MONITOR muss 16 Byte Body haben (Fixed(18) minus 2B ID)"
+    );
 
     // === 7. Achievement: CZ_REQ_ACH_REWARD =================================
     // Body: [4B achievement_id] (Registry Fixed 6 = 2B ID + 4 body)
