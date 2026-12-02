@@ -76,7 +76,7 @@ p100_roadmap:
     - id: "P100-6"
       title: "Finale 100%-Zertifizierung, Release-Sync, Doku-Abgleich & GitHub-Check"
       status: "done"
-      commit_sha: "PENDING_COMMIT"
+      commit_sha: "e25a10c"
 
 
 work_packages:
