@@ -474,8 +474,8 @@ async fn gameplay_loop_e2e() {
         .await
         .expect("drop handler");
         let resp = result.expect("drop response");
-        // ZC_ITEM_THROW_ACK (6 bytes) + ZC_ITEM_FALL_ENTRY (19 bytes) = 25 bytes
-        assert_eq!(resp.len(), 25);
+        // ZC_ITEM_THROW_ACK (6 bytes) + ZC_ITEM_FALL_ENTRY (36 bytes) = 42 bytes
+        assert_eq!(resp.len(), 42);
         assert_eq!(u16::from_le_bytes([resp[0], resp[1]]), 0x00AF); // ZC_ITEM_THROW_ACK
         assert_eq!(u16::from_le_bytes([resp[6], resp[7]]), 0x009E); // ZC_ITEM_FALL_ENTRY
         println!("C1: Drop handler OK");

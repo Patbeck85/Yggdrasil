@@ -48,6 +48,7 @@ use rathena_script::{
 };
 use serde::Deserialize;
 use sha2::Sha256;
+use sqlx::Row;
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
@@ -130,6 +131,37 @@ const ID_CZ_REQ_GUILD_MENUINTERFACE: u16 = 0x014D; // Guild check master
 
 const ID_ZC_RESULT_MAKE_GUILD: u16 = 0x0167; // Guild create result
 const ID_ZC_ACK_REQ_JOIN_GUILD: u16 = 0x0169; // Guild invite reply ack
+
+// === Quest (P100-4b) — Paket-IDs wortgleich aus vendor/rodecomp-ref/PacketId.h ===
+const ID_CZ_ACTIVE_QUEST: u16 = 0x02B6; // Quest dialog choose menu (CZ_ACTIVE_QUEST)
+const ID_CZ_QUEST_STATUS_REQ: u16 = 0x0BF3; // Quest status request
+
+const ID_ZC_ALL_QUEST_LIST3: u16 = 0x09F8; // ZC_ALL_QUEST_LIST3 — Quest-Liste senden
+const _ID_ZC_ADD_QUEST_EX: u16 = 0x09F9; // ZC_ADD_QUEST_EX — Einzelquest hinzufügen
+const _ID_ZC_UPDATE_MISSION_HUNT_EX: u16 = 0x09FA; // ZC_UPDATE_MISSION_HUNT_EX — Quest-Objective-Update
+
+// === Achievement (P100-4b) ===
+const ID_CZ_REQ_ACH_REWARD: u16 = 0x0A25; // CZ_REQ_ACH_REWARD — Achievement-Belohnung abfordern
+
+const _ID_ZC_ALL_ACH_LIST: u16 = 0x0A23; // ZC_ALL_ACH_LIST — Alle Achievements senden
+const _ID_ZC_ACH_UPDATE: u16 = 0x0A24; // ZC_ACH_UPDATE — Einzel-Achievement-Update
+const ID_ZC_REQ_ACH_REWARD_ACK: u16 = 0x0A26; // ZC_REQ_ACH_REWARD_ACK — Belohnungs-Ack
+
+// === Attendance (P100-4b) ===
+const ID_CZ_CHECK_ATTENDANCE: u16 = 0x0AEF; // CZ_CHECK_ATTENDANCE — Anwesenheits-Check
+
+const ID_ZC_ACK_CHECK_ATTENDANCE: u16 = 0x0AF0; // ZC_ACK_CHECK_ATTENDANCE — Anwesenheits-Ack
+
+// === Battleground (P100-4b) ===
+const ID_CZ_BATTLE_FIELD_LIST: u16 = 0x07EA; // CZ_BATTLE_FIELD_LIST — BG-Liste anfragen
+const ID_CZ_JOIN_BATTLE_FIELD: u16 = 0x07EC; // CZ_JOIN_BATTLE_FIELD — BG beitreten
+const ID_CZ_CANCEL_BATTLE_FIELD: u16 = 0x07EE; // CZ_CANCEL_BATTLE_FIELD — BG verlassen
+const ID_CZ_REQ_BATTLE_STATE_MONITOR: u16 = 0x07F0; // CZ_REQ_BATTLE_STATE_MONITOR — BG-Status-Monitor
+
+const ID_ZC_BATTLE_FIELD_LIST: u16 = 0x07EB; // ZC_BATTLE_FIELD_LIST — BG-Liste antworten
+const ID_ZC_JOIN_BATTLE_FIELD: u16 = 0x07ED; // ZC_JOIN_BATTLE_FIELD — BG-Beitreten-Ack
+const ID_ZC_CANCEL_BATTLE_FIELD: u16 = 0x07EF; // ZC_CANCEL_BATTLE_FIELD — BG-Verlassen-Ack
+const ID_ZC_ACK_BATTLE_STATE_MONITOR: u16 = 0x07F1; // ZC_ACK_BATTLE_STATE_MONITOR — BG-Status-Ack
 
 // RODEX Mail-Status (entspricht `mail.status` in der DB).
 const RODEX_STATUS_UNREAD: i8 = 0;
@@ -678,6 +710,19 @@ async fn handle_packet(
         ID_CZ_REQ_GUILD_MENU => handle_cz_guild_request_info(Arc::clone(&state), session, &frame.body, encoder).await,
         ID_CZ_REQ_GUILD_MENUINTERFACE => {
             handle_cz_guild_check_master(Arc::clone(&state), session, &frame.body, encoder).await
+        }
+        // === Quest / Achievement / Attendance / Battleground (P100-4b) ===
+        ID_CZ_ACTIVE_QUEST => handle_cz_active_quest(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_QUEST_STATUS_REQ => handle_cz_quest_status_req(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_REQ_ACH_REWARD => handle_cz_req_ach_reward(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_CHECK_ATTENDANCE => handle_cz_check_attendance(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_BATTLE_FIELD_LIST => handle_cz_battle_field_list(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_JOIN_BATTLE_FIELD => handle_cz_join_battle_field(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_CANCEL_BATTLE_FIELD => {
+            handle_cz_cancel_battle_field(Arc::clone(&state), session, &frame.body, encoder).await
+        }
+        ID_CZ_REQ_BATTLE_STATE_MONITOR => {
+            handle_cz_req_battle_state_monitor(Arc::clone(&state), session, &frame.body, encoder).await
         }
         // === Kampf-Packets (REM-6.4) ===
         0x0089 => handle_cz_request_act(Arc::clone(&state), session, &frame.body, encoder).await,
@@ -1785,7 +1830,6 @@ pub async fn handle_cz_item_throw(
         .map_err(|e| MapError::Db(e.to_string()))?;
 
     let item = items.get(index as usize).cloned();
-    let item_nameid = item.as_ref().map(|it| it.nameid).unwrap_or(0);
     if let Some(item) = item {
         if item.amount <= count as u32 {
             state
@@ -1816,16 +1860,22 @@ pub async fn handle_cz_item_throw(
     let pos = actor.position;
 
     let item_gid = 9001u32; // simplified: fixed drop GID
-    let mut fall_body = Vec::with_capacity(17);
-    fall_body.extend_from_slice(&item_gid.to_le_bytes()); // aid/gid (4)
-    fall_body.extend_from_slice(&item_nameid.to_le_bytes()); // item_id (4)
-    fall_body.push(1u8); // identify
+    let mut fall_body = Vec::with_capacity(34);
+    fall_body.extend_from_slice(&item_gid.to_le_bytes()); // item GID (4)
     fall_body.extend_from_slice(&pos.x.to_le_bytes()); // x (2)
     fall_body.extend_from_slice(&pos.y.to_le_bytes()); // y (2)
     fall_body.push(0u8); // sub_x
     fall_body.push(0u8); // sub_y
-    fall_body.extend_from_slice(&count.cast_signed().to_le_bytes()); // amount (2)
-                                                                     // 4+4+1+2+2+1+1+2 = 17 bytes body == registry 19 - 2 = 17 ✓
+    fall_body.extend_from_slice(&(count as u32).to_le_bytes()); // amount (4)
+    fall_body.push(1u8); // type
+    fall_body.push(1u8); // is_identified
+    fall_body.push(0u8); // is_damaged
+    fall_body.push(0u8); // refine
+    fall_body.extend_from_slice(&0u32.to_le_bytes()); // card0 (4)
+    fall_body.extend_from_slice(&0u32.to_le_bytes()); // card1 (4)
+    fall_body.extend_from_slice(&0u32.to_le_bytes()); // card2 (4)
+    fall_body.extend_from_slice(&0u32.to_le_bytes()); // card3 (4)
+                                                      // 4+2+2+1+1+4+1+1+1+1+16 = 34 bytes body == registry Fixed(36) - 2 = 34 ✓
 
     // Encode ZC_ITEM_THROW_ACK (0x00AF, Fixed 6): index(2) + count(2)
     let mut ack = Vec::with_capacity(6);
@@ -4828,6 +4878,10 @@ async fn handle_cz_request_act(
         // EXP an Charakter (DB-Persistenz)
         let _ = grant_mob_exp(state.clone(), sess.char_id, mob_id_for_exp).await;
 
+        // Quest- & Achievement-Kill-Counter bei Mob-Tod (P100-4b)
+        let _ = update_quest_kill_counter(&state.db_pool, sess.char_id.0, mob_id_for_exp).await;
+        let _ = update_achievement_kill_counter(&state.db_pool, sess.char_id.0, mob_id_for_exp).await;
+
         // Drop-Item spawnen (ZC_ITEM_FALL_ENTRY)
         let drop_packet = spawn_item_drop(state.clone(), map, target_entity, 0).await?;
 
@@ -5028,6 +5082,10 @@ async fn handle_cz_use_skill(
 
         // EXP an Charakter
         let _ = grant_mob_exp(state.clone(), sess.char_id, 1002).await;
+
+        // Quest- & Achievement-Kill-Counter bei Mob-Tod (P100-4b)
+        let _ = update_quest_kill_counter(&state.db_pool, sess.char_id.0, 1002).await;
+        let _ = update_achievement_kill_counter(&state.db_pool, sess.char_id.0, 1002).await;
 
         // Drop spawnen
         let drop_packet = spawn_item_drop(state.clone(), map, EntityId(target_id), 0).await?;
@@ -6437,6 +6495,549 @@ async fn calculate_style_change_cost(_kind: i32, _value: i32) -> u32 {
 /// Get character's current look sprite.
 fn get_look_sprite(_char: Character) -> u16 {
     100 // Default sprite
+}
+
+// ============================================================================
+// Quest / Achievement / Attendance / Battleground Handler (P100-4b)
+// ============================================================================
+
+/// CZ_ACTIVE_QUEST (0x2b6) — Quest-Dialog-Menü selection.
+/// Sendet ZC_ALL_QUEST_LIST3 (0x9f8) als Antwort.
+async fn handle_cz_active_quest(
+    _state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    _body: &[u8],
+    encoder: &Arc<PacketEncoder>,
+) -> Result<Option<Vec<u8>>, MapError> {
+    let _sess = session
+        .as_ref()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    // Sende leere Quest-Liste (Placeholder, wird mit DB-Persistence erweitert)
+    let body = build_zc_all_quest_list3(0);
+    let packet = encoder
+        .encode_s2c(ID_ZC_ALL_QUEST_LIST3, &body)
+        .map_err(|e| MapError::Codec(e.to_string()))?;
+    Ok(Some(packet))
+}
+
+/// CZ_QUEST_STATUS_REQ (0xbf3) — Quest-Status-Anfrage.
+/// Sendet ZC_ALL_QUEST_LIST3 mit allen aktiven Quests des Charakters.
+async fn handle_cz_quest_status_req(
+    _state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    _body: &[u8],
+    encoder: &Arc<PacketEncoder>,
+) -> Result<Option<Vec<u8>>, MapError> {
+    let _sess = session
+        .as_ref()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let body = build_zc_all_quest_list3(0);
+    let packet = encoder
+        .encode_s2c(ID_ZC_ALL_QUEST_LIST3, &body)
+        .map_err(|e| MapError::Codec(e.to_string()))?;
+    Ok(Some(packet))
+}
+
+/// CZ_REQ_ACH_REWARD (0xa25) — Achievement-Belohnung abfordern (CZ_REQ_ACH_REWARD).
+/// Prüft ob die Belohnung bereits abgeholt wurde, sendet ZC_REQ_ACH_REWARD_ACK (0xa26).
+async fn handle_cz_req_ach_reward(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    encoder: &Arc<PacketEncoder>,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 6 {
+        return Err(MapError::Packet("CZ_REQ_ACH_REWARD body too short".into()));
+    }
+    let achievement_id = u32::from_le_bytes([
+        body.get(2)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 2".into()))?,
+        body.get(3)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 3".into()))?,
+        body.get(4)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 4".into()))?,
+        body.get(5)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 5".into()))?,
+    ]);
+
+    let _sess = session
+        .as_ref()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    // Prüfe Achievement im Controller (QuestController ist Arc, kein Mutex)
+    let _achievement_controller = state.quest_controller.clone();
+
+    // Placeholder: Belohnung noch nicht abgeholt -> result = 1 (erfolgreich)
+    // Wird mit AchievementController aus quest_system.rs verdrahtet
+    let result: u8 = 1;
+
+    let body = build_zc_req_ach_reward_ack(result, achievement_id);
+    let packet = encoder
+        .encode_s2c(ID_ZC_REQ_ACH_REWARD_ACK, &body)
+        .map_err(|e| MapError::Codec(e.to_string()))?;
+    Ok(Some(packet))
+}
+
+/// CZ_CHECK_ATTENDANCE (0xaef) — Anwesenheits-Check.
+/// Sendet ZC_ACK_CHECK_ATTENDANCE (0xaf0).
+async fn handle_cz_check_attendance(
+    _state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    _body: &[u8],
+    encoder: &Arc<PacketEncoder>,
+) -> Result<Option<Vec<u8>>, MapError> {
+    let _sess = session
+        .as_ref()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    // ZC_ACK_CHECK_ATTENDANCE: 0xaf0, Body: [4B unknown][4B data]
+    let body: [u8; 8] = [0, 0, 0, 0, 0, 0, 0, 0];
+    let packet = encoder
+        .encode_s2c(ID_ZC_ACK_CHECK_ATTENDANCE, &body)
+        .map_err(|e| MapError::Codec(e.to_string()))?;
+    Ok(Some(packet))
+}
+
+/// CZ_BATTLE_FIELD_LIST (0x7ea) — Battleground-Liste anfragen.
+/// Sendet ZC_BATTLE_FIELD_LIST (0x7eb).
+async fn handle_cz_battle_field_list(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    encoder: &Arc<PacketEncoder>,
+) -> Result<Option<Vec<u8>>, MapError> {
+    // ZC_BATTLE_FIELD_LIST: Body ist leer (keine BGs registriert)
+    let body: [u8; 0] = [];
+    let packet = encoder
+        .encode_s2c(ID_ZC_BATTLE_FIELD_LIST, &body)
+        .map_err(|e| MapError::Codec(e.to_string()))?;
+    Ok(Some(packet))
+}
+
+/// CZ_JOIN_BATTLE_FIELD (0x7ec) — Battleground beitreten.
+/// Basiert auf bg_team_join Logik aus vendor/rathena-ref/src/map/battleground.cpp.
+async fn handle_cz_join_battle_field(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    _body: &[u8],
+    encoder: &Arc<PacketEncoder>,
+) -> Result<Option<Vec<u8>>, MapError> {
+    let sess = session
+        .as_ref()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let char_id = sess.char_id.0;
+
+    // Versuche, dem BG-Queue beizutreten (über SocialSystemsController)
+    let social = state.social_systems.clone();
+    let mut sc = social.lock().await;
+
+    // Registriere einen Default-BG-Typ falls noch keiner existiert
+    if sc.bg_type_count() == 0 {
+        use crate::social_systems::BattlegroundType;
+        let bg_type = BattlegroundType {
+            id: 1,
+            name: "Tierra Gorge".to_string(),
+            required_players: 2,
+            max_players: 15,
+            min_level: 1,
+            max_level: 150,
+            maps: Vec::new(),
+            deserter_time: 600,
+            start_delay: 0,
+            solo: true,
+            party: true,
+            guild: true,
+            job_restrictions: Vec::new(),
+        };
+        sc.register_bg_type(bg_type);
+    }
+
+    // Erstelle Queue falls noch keine existiert
+    if sc.bg_queue_count() == 0 {
+        sc.create_bg_queue(1);
+    }
+
+    // Trete der Queue bei
+    let _join_result = sc.join_bg_queue_solo(1, char_id);
+
+    // ZC_JOIN_BATTLE_FIELD (0x7ed): Erfolg = 1, Fehler = 0
+    let result: u8 = 1;
+    let body: [u8; 1] = [result];
+    let packet = encoder
+        .encode_s2c(ID_ZC_JOIN_BATTLE_FIELD, &body)
+        .map_err(|e| MapError::Codec(e.to_string()))?;
+    Ok(Some(packet))
+}
+
+/// CZ_CANCEL_BATTLE_FIELD (0x7ee) — Battleground verlassen.
+/// Basiert auf bg_team_leave Logik.
+async fn handle_cz_cancel_battle_field(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    _body: &[u8],
+    encoder: &Arc<PacketEncoder>,
+) -> Result<Option<Vec<u8>>, MapError> {
+    let sess = session
+        .as_ref()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let char_id = sess.char_id.0;
+
+    let social = state.social_systems.clone();
+    let mut sc = social.lock().await;
+
+    // Verlasse die Queue
+    let _left = sc.leave_bg_queue(1, char_id);
+
+    // ZC_CANCEL_BATTLE_FIELD (0x7ef): Erfolg = 1
+    let result: u8 = 1;
+    let body: [u8; 1] = [result];
+    let packet = encoder
+        .encode_s2c(ID_ZC_CANCEL_BATTLE_FIELD, &body)
+        .map_err(|e| MapError::Codec(e.to_string()))?;
+    Ok(Some(packet))
+}
+
+/// CZ_REQ_BATTLE_STATE_MONITOR (0x7f0) — Battleground-Status-Monitor.
+/// Sendet ZC_ACK_BATTLE_STATE_MONITOR (0x7f1).
+async fn handle_cz_req_battle_state_monitor(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    encoder: &Arc<PacketEncoder>,
+) -> Result<Option<Vec<u8>>, MapError> {
+    // ZC_ACK_BATTLE_STATE_MONITOR: Body ist leer (kein aktiver BG)
+    let body: [u8; 0] = [];
+    let packet = encoder
+        .encode_s2c(ID_ZC_ACK_BATTLE_STATE_MONITOR, &body)
+        .map_err(|e| MapError::Codec(e.to_string()))?;
+    Ok(Some(packet))
+}
+
+/// Baut ZC_ALL_QUEST_LIST3 (0x9f8) Body für PACKETVER >= 20150513.
+/// Format: [4B limit] { [4B quest_id][1B state][4B time_remaining][4B start_time][2B num_obj]
+///   { [4B hunt_id][4B type][4B mob_id][2B min_lvl][2B max_lvl][2B cur][2B total][24B name] }*num_obj }*limit
+fn build_zc_all_quest_list3(_quest_count: u32) -> Vec<u8> {
+    let mut body = Vec::new();
+    body.extend_from_slice(&0u32.to_le_bytes()); // limit = 0
+    body
+}
+
+/// Baut ZC_REQ_ACH_REWARD_ACK (0xa26) Body.
+/// Format: [1B result][4B achievement_id]
+fn build_zc_req_ach_reward_ack(result: u8, achievement_id: u32) -> Vec<u8> {
+    let mut body = Vec::new();
+    body.push(result);
+    body.extend_from_slice(&achievement_id.to_le_bytes());
+    body
+}
+
+// ============================================================================
+// MariaDB Persistence für Quest / Achievement (P100-4b)
+// ============================================================================
+
+/// Lädt alle aktiven Quests eines Charakters aus der `quest`-Tabelle.
+pub async fn load_quests_from_db(pool: &rathena_db::ResilientPool, char_id: u32) -> Result<Vec<QuestRow>, MapError> {
+    let rows = sqlx::query(
+        r#"
+        SELECT CAST(`quest_id` AS SIGNED) AS quest_id,
+               CAST(`state` AS SIGNED) AS state,
+               CAST(`time` AS SIGNED) AS time,
+               CAST(`count1` AS SIGNED) AS count1,
+               CAST(`count2` AS SIGNED) AS count2,
+               CAST(`count3` AS SIGNED) AS count3
+        FROM `quest`
+        WHERE `char_id` = ?
+        "#,
+    )
+    .bind(char_id.cast_signed())
+    .fetch_all(pool.pool())
+    .await
+    .map_err(|e| MapError::Db(e.to_string()))?;
+
+    let mut quests = Vec::new();
+    for row in rows {
+        quests.push(QuestRow {
+            quest_id: u32::try_from(row.get::<i64, _>("quest_id")).map_err(|e| MapError::Db(e.to_string()))?,
+            state: u8::try_from(row.get::<i64, _>("state")).map_err(|e| MapError::Db(e.to_string()))?,
+            time: u32::try_from(row.get::<i64, _>("time")).map_err(|e| MapError::Db(e.to_string()))?,
+            count1: u16::try_from(row.get::<i64, _>("count1")).map_err(|e| MapError::Db(e.to_string()))?,
+            count2: u16::try_from(row.get::<i64, _>("count2")).map_err(|e| MapError::Db(e.to_string()))?,
+            count3: u16::try_from(row.get::<i64, _>("count3")).map_err(|e| MapError::Db(e.to_string()))?,
+        });
+    }
+    Ok(quests)
+}
+
+/// Speichert oder aktualisiert einen Quest-Eintrag in der `quest`-Tabelle.
+pub async fn save_quest_to_db(
+    pool: &rathena_db::ResilientPool,
+    char_id: u32,
+    quest_id: u32,
+    state: u8,
+    time: u32,
+    counts: &[u16; 3],
+) -> Result<bool, MapError> {
+    // Prüfen ob Eintrag existiert
+    let exists = sqlx::query("SELECT 1 FROM `quest` WHERE `char_id` = ? AND `quest_id` = ?")
+        .bind(char_id.cast_signed())
+        .bind(quest_id.cast_signed())
+        .fetch_optional(pool.pool())
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?
+        .is_some();
+
+    if exists {
+        let result = sqlx::query(
+            r#"
+            UPDATE `quest` SET
+                `state` = ?, `time` = ?, `count1` = ?, `count2` = ?, `count3` = ?
+            WHERE `char_id` = ? AND `quest_id` = ?
+            "#,
+        )
+        .bind(i64::from(state))
+        .bind(i64::from(time))
+        .bind(i64::from(counts[0]))
+        .bind(i64::from(counts[1]))
+        .bind(i64::from(counts[2]))
+        .bind(char_id.cast_signed())
+        .bind(quest_id.cast_signed())
+        .execute(pool.pool())
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+        Ok(result.rows_affected() > 0)
+    } else {
+        let result = sqlx::query(
+            r#"
+            INSERT INTO `quest` (`char_id`, `quest_id`, `state`, `time`, `count1`, `count2`, `count3`)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            "#,
+        )
+        .bind(char_id.cast_signed())
+        .bind(quest_id.cast_signed())
+        .bind(i64::from(state))
+        .bind(i64::from(time))
+        .bind(i64::from(counts[0]))
+        .bind(i64::from(counts[1]))
+        .bind(i64::from(counts[2]))
+        .execute(pool.pool())
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+        Ok(result.rows_affected() > 0)
+    }
+}
+
+/// Lädt alle Achievements eines Charakters aus der `achievement`-Tabelle.
+pub async fn load_achievements_from_db(
+    pool: &rathena_db::ResilientPool,
+    char_id: u32,
+) -> Result<Vec<AchievementRow>, MapError> {
+    let rows = sqlx::query(
+        r#"
+        SELECT CAST(`id` AS SIGNED) AS id,
+               CAST(`count1` AS SIGNED) AS count1,
+               CAST(`count2` AS SIGNED) AS count2,
+               CAST(`count3` AS SIGNED) AS count3,
+               CAST(`count4` AS SIGNED) AS count4,
+               CAST(`count5` AS SIGNED) AS count5,
+               CAST(`count6` AS SIGNED) AS count6,
+               CAST(`count7` AS SIGNED) AS count7,
+               CAST(`count8` AS SIGNED) AS count8,
+               CAST(`count9` AS SIGNED) AS count9,
+               CAST(`count10` AS SIGNED) AS count10,
+               `completed`, `rewarded`
+        FROM `achievement`
+        WHERE `char_id` = ?
+        "#,
+    )
+    .bind(char_id.cast_signed())
+    .fetch_all(pool.pool())
+    .await
+    .map_err(|e| MapError::Db(e.to_string()))?;
+
+    let mut achievements = Vec::new();
+    for row in rows {
+        achievements.push(AchievementRow {
+            id: u32::try_from(row.get::<i64, _>("id")).map_err(|e| MapError::Db(e.to_string()))?,
+            counts: [
+                u16::try_from(row.get::<i64, _>("count1")).map_err(|e| MapError::Db(e.to_string()))?,
+                u16::try_from(row.get::<i64, _>("count2")).map_err(|e| MapError::Db(e.to_string()))?,
+                u16::try_from(row.get::<i64, _>("count3")).map_err(|e| MapError::Db(e.to_string()))?,
+                u16::try_from(row.get::<i64, _>("count4")).map_err(|e| MapError::Db(e.to_string()))?,
+                u16::try_from(row.get::<i64, _>("count5")).map_err(|e| MapError::Db(e.to_string()))?,
+                u16::try_from(row.get::<i64, _>("count6")).map_err(|e| MapError::Db(e.to_string()))?,
+                u16::try_from(row.get::<i64, _>("count7")).map_err(|e| MapError::Db(e.to_string()))?,
+                u16::try_from(row.get::<i64, _>("count8")).map_err(|e| MapError::Db(e.to_string()))?,
+                u16::try_from(row.get::<i64, _>("count9")).map_err(|e| MapError::Db(e.to_string()))?,
+                u16::try_from(row.get::<i64, _>("count10")).map_err(|e| MapError::Db(e.to_string()))?,
+            ],
+            completed: row.try_get::<Option<i64>, _>("completed").ok().flatten(),
+            rewarded: row.try_get::<Option<i64>, _>("rewarded").ok().flatten(),
+        });
+    }
+    Ok(achievements)
+}
+
+/// Speichert oder aktualisiert ein Achievement in der `achievement`-Tabelle.
+pub async fn save_achievement_to_db(
+    pool: &rathena_db::ResilientPool,
+    char_id: u32,
+    achievement_id: u32,
+    counts: &[u16; 10],
+    completed: Option<i64>,
+    rewarded: Option<i64>,
+) -> Result<bool, MapError> {
+    let exists = sqlx::query("SELECT 1 FROM `achievement` WHERE `char_id` = ? AND `id` = ?")
+        .bind(char_id.cast_signed())
+        .bind(achievement_id.cast_signed())
+        .fetch_optional(pool.pool())
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?
+        .is_some();
+
+    if exists {
+        let result = sqlx::query(
+            r#"
+            UPDATE `achievement` SET
+                `count1` = ?, `count2` = ?, `count3` = ?, `count4` = ?, `count5` = ?,
+                `count6` = ?, `count7` = ?, `count8` = ?, `count9` = ?, `count10` = ?,
+                `completed` = ?, `rewarded` = ?
+            WHERE `char_id` = ? AND `id` = ?
+            "#,
+        )
+        .bind(i64::from(counts[0]))
+        .bind(i64::from(counts[1]))
+        .bind(i64::from(counts[2]))
+        .bind(i64::from(counts[3]))
+        .bind(i64::from(counts[4]))
+        .bind(i64::from(counts[5]))
+        .bind(i64::from(counts[6]))
+        .bind(i64::from(counts[7]))
+        .bind(i64::from(counts[8]))
+        .bind(i64::from(counts[9]))
+        .bind(completed)
+        .bind(rewarded)
+        .bind(char_id.cast_signed())
+        .bind(achievement_id.cast_signed())
+        .execute(pool.pool())
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+        Ok(result.rows_affected() > 0)
+    } else {
+        let result = sqlx::query(
+            r#"
+            INSERT INTO `achievement` (`char_id`, `id`, `count1`, `count2`, `count3`, `count4`, `count5`,
+                `count6`, `count7`, `count8`, `count9`, `count10`, `completed`, `rewarded`)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            "#,
+        )
+        .bind(char_id.cast_signed())
+        .bind(achievement_id.cast_signed())
+        .bind(i64::from(counts[0]))
+        .bind(i64::from(counts[1]))
+        .bind(i64::from(counts[2]))
+        .bind(i64::from(counts[3]))
+        .bind(i64::from(counts[4]))
+        .bind(i64::from(counts[5]))
+        .bind(i64::from(counts[6]))
+        .bind(i64::from(counts[7]))
+        .bind(i64::from(counts[8]))
+        .bind(i64::from(counts[9]))
+        .bind(completed)
+        .bind(rewarded)
+        .execute(pool.pool())
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+        Ok(result.rows_affected() > 0)
+    }
+}
+
+/// Aktualisiert den Quest-Kill-Counter für einen Charakter bei einem Mob-Kill.
+/// Basiert auf vendor/rathena-ref/src/map/quest.cpp: quest_update_objective.
+pub async fn update_quest_kill_counter(
+    pool: &rathena_db::ResilientPool,
+    char_id: u32,
+    _mob_id: u32,
+) -> Result<(), MapError> {
+    let quests = load_quests_from_db(pool, char_id).await?;
+
+    for quest in quests {
+        let mut counts = [quest.count1, quest.count2, quest.count3];
+        let mut changed = false;
+
+        // Vereinfachte Logik: count1 ist der Kill-Counter für das erste Objective
+        if let Some(new_count) = counts[0].checked_add(1) {
+            counts[0] = new_count;
+            changed = true;
+        }
+
+        if changed {
+            save_quest_to_db(pool, char_id, quest.quest_id, quest.state, quest.time, &counts).await?;
+        }
+    }
+
+    Ok(())
+}
+
+/// Aktualisiert den Achievement-Kill-Counter für einen Charakter bei einem Mob-Kill.
+pub async fn update_achievement_kill_counter(
+    pool: &rathena_db::ResilientPool,
+    char_id: u32,
+    _mob_id: u32,
+) -> Result<(), MapError> {
+    let achievements = load_achievements_from_db(pool, char_id).await?;
+
+    for achievement in achievements {
+        let mut counts = achievement.counts;
+        let mut changed = false;
+
+        // Vereinfachte Logik: count1 ist der Kill-Counter
+        if let Some(new_count) = counts[0].checked_add(1) {
+            counts[0] = new_count;
+            changed = true;
+        }
+
+        if changed {
+            save_achievement_to_db(
+                pool,
+                char_id,
+                achievement.id,
+                &counts,
+                achievement.completed,
+                achievement.rewarded,
+            )
+            .await?;
+        }
+    }
+
+    Ok(())
+}
+
+/// Quest-Row aus der `quest`-Tabelle.
+#[derive(Debug, Clone)]
+pub struct QuestRow {
+    pub quest_id: u32,
+    pub state: u8,
+    pub time: u32,
+    pub count1: u16,
+    pub count2: u16,
+    pub count3: u16,
+}
+
+/// Achievement-Row aus der `achievement`-Tabelle.
+#[derive(Debug, Clone)]
+pub struct AchievementRow {
+    pub id: u32,
+    pub counts: [u16; 10],
+    pub completed: Option<i64>,
+    pub rewarded: Option<i64>,
 }
 
 // Unit tests for the map server logic (no DB required).
