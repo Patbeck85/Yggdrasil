@@ -8,6 +8,10 @@ use rathena_common::server_mode::{ServerConfig, ServerStatus};
 use rathena_db::yaml_loader::YamlDbConfig;
 use rathena_db::{
     repositories::{CharacterRepository, InventoryRepository, MailRepository, StorageRepository},
+    static_db::{
+        item_db::{CombosDb, EnchantGradeDb, ItemDb, RandomOptDb, ReformDb},
+        mob_skill_db::MobSkillDb as MobSkillDbStatic,
+    },
     MobDb, PoolBuilder,
 };
 use rathena_map::battle_formula::BattleConfig;
@@ -15,8 +19,9 @@ use rathena_map::npc_loader::NpcLoaderParams;
 use rathena_map::script_host_impl::MapScriptHostParams;
 use rathena_map::server::{start_map_server, MapConfigYaml, MapError, MapState, ShutdownCoordinator};
 use rathena_map::{
-    GuildController, InstanceManager, MapConfig, MapScriptHost, MarketplaceController, MobAiController, NpcLoader,
-    PartyController, PlayerManager, QuestController, RegsManager, SocialSystemsController, WarpEntry, WorldDirectory,
+    GuildController, InstanceManager, MapConfig, MapScriptHost, MarketplaceController, MobAiController, MobSpawnLoader,
+    MobSpawnLoaderConfig, NpcLoader, PartyController, PlayerManager, QuestController, RegsManager,
+    SocialSystemsController, WarpEntry, WorldDirectory,
 };
 use rathena_protocol::codec::PacketEncoder;
 use rathena_protocol::rate_limit::RateLimiter;
@@ -99,13 +104,145 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         vec!["re".to_string(), "pre-re".to_string(), "import".to_string()]
     };
     let mob_db = Arc::new(
-        MobDb::load_named(YamlDbConfig::new(&mob_db_path).with_layers(mob_layers), "mob_db.yml").unwrap_or_else(|e| {
+        MobDb::load_named(
+            YamlDbConfig::new(&mob_db_path).with_layers(mob_layers.clone()),
+            "mob_db.yml",
+        )
+        .unwrap_or_else(|e| {
             warn!("Mob-DB konnte nicht geladen werden ({}), verwende leere DB", e);
             MobDb::empty()
         }),
     );
     info!("Mob-DB geladen: {} Einträge", mob_db.len());
     let mob_count = mob_db.len();
+
+    // Item-Datenbanken laden (item_db.yml, item_combos.yml, refine.yml, enchantgrade.yml,
+    // item_randomopt_db.yml, item_randomopt_group.yml, laphine_synthesis.yml, laphine_upgrade.yml)
+    // Layer-Reihenfolge: Pre-RE -> RE -> Import (letzter Layer gewinnt)
+    let item_db_path = std::env::var("ITEM_DB_PATH").unwrap_or_else(|_| "db".to_string());
+    let item_layers = if server_config.is_renewal() {
+        vec!["pre-re".to_string(), "re".to_string(), "import".to_string()]
+    } else {
+        vec!["re".to_string(), "pre-re".to_string(), "import".to_string()]
+    };
+
+    let item_db = Arc::new(
+        ItemDb::load_named(
+            YamlDbConfig::new(&item_db_path).with_layers(item_layers.clone()),
+            "item_db.yml",
+        )
+        .unwrap_or_else(|e| {
+            warn!("Item-DB konnte nicht geladen werden ({}), verwende leere DB", e);
+            ItemDb::empty()
+        }),
+    );
+    info!("Item-DB geladen: {} Einträge", item_db.len());
+
+    let combos_db = Arc::new(
+        CombosDb::load_named(
+            YamlDbConfig::new(&item_db_path).with_layers(item_layers.clone()),
+            "item_combos.yml",
+        )
+        .unwrap_or_else(|e| {
+            warn!("Combos-DB konnte nicht geladen werden ({}), verwende leere DB", e);
+            CombosDb::empty()
+        }),
+    );
+    info!("Combos-DB geladen: {} Einträge", combos_db.len());
+
+    let refine_db = Arc::new(
+        ReformDb::load_named(
+            YamlDbConfig::new(&item_db_path).with_layers(item_layers.clone()),
+            "refine.yml",
+        )
+        .unwrap_or_else(|e| {
+            warn!("Refine-DB konnte nicht geladen werden ({}), verwende leere DB", e);
+            ReformDb::empty()
+        }),
+    );
+    info!("Refine-DB geladen: {} Einträge", refine_db.len());
+
+    let enchantgrade_db = Arc::new(
+        EnchantGradeDb::load_named(
+            YamlDbConfig::new(&item_db_path).with_layers(item_layers.clone()),
+            "enchantgrade.yml",
+        )
+        .unwrap_or_else(|e| {
+            warn!("EnchantGrade-DB konnte nicht geladen werden ({}), verwende leere DB", e);
+            EnchantGradeDb::empty()
+        }),
+    );
+    info!("EnchantGrade-DB geladen: {} Einträge", enchantgrade_db.len());
+
+    let randomopt_db = Arc::new(
+        RandomOptDb::load_named(
+            YamlDbConfig::new(&item_db_path).with_layers(item_layers.clone()),
+            "item_randomopt_db.yml",
+        )
+        .unwrap_or_else(|e| {
+            warn!("RandomOpt-DB konnte nicht geladen werden ({}), verwende leere DB", e);
+            RandomOptDb::empty()
+        }),
+    );
+    info!("RandomOpt-DB geladen: {} Einträge", randomopt_db.len());
+
+    let randomopt_group_db = Arc::new(
+        RandomOptDb::load_named(
+            YamlDbConfig::new(&item_db_path).with_layers(item_layers.clone()),
+            "item_randomopt_group.yml",
+        )
+        .unwrap_or_else(|e| {
+            warn!(
+                "RandomOptGroup-DB konnte nicht geladen werden ({}), verwende leere DB",
+                e
+            );
+            RandomOptDb::empty()
+        }),
+    );
+    info!("RandomOptGroup-DB geladen: {} Einträge", randomopt_group_db.len());
+
+    let laphine_synthesis_db = Arc::new(
+        ReformDb::load_named(
+            YamlDbConfig::new(&item_db_path).with_layers(item_layers.clone()),
+            "laphine_synthesis.yml",
+        )
+        .unwrap_or_else(|e| {
+            warn!(
+                "LaphineSynthesis-DB konnte nicht geladen werden ({}), verwende leere DB",
+                e
+            );
+            ReformDb::empty()
+        }),
+    );
+    info!("LaphineSynthesis-DB geladen: {} Einträge", laphine_synthesis_db.len());
+
+    let laphine_upgrade_db = Arc::new(
+        ReformDb::load_named(
+            YamlDbConfig::new(&item_db_path).with_layers(item_layers.clone()),
+            "laphine_upgrade.yml",
+        )
+        .unwrap_or_else(|e| {
+            warn!(
+                "LaphineUpgrade-DB konnte nicht geladen werden ({}), verwende leere DB",
+                e
+            );
+            ReformDb::empty()
+        }),
+    );
+    info!("LaphineUpgrade-DB geladen: {} Einträge", laphine_upgrade_db.len());
+
+    // Mob Skill Database laden (mob_skill_db.txt)
+    let mob_skill_db = Arc::new(
+        MobSkillDbStatic::load_named(
+            YamlDbConfig::new(&mob_db_path).with_layers(mob_layers.clone()),
+            "mob_skill_db.txt",
+        )
+        .unwrap_or_else(|e| {
+            warn!("MobSkill-DB konnte nicht geladen werden ({}), verwende leere DB", e);
+            MobSkillDbStatic::empty()
+        }),
+    );
+    info!("MobSkill-DB geladen: {} Einträge", mob_skill_db.len());
 
     // Mob-AI-Controller initialisieren
     let mob_ai = Arc::new(tokio::sync::Mutex::new(MobAiController::new()));
@@ -148,6 +285,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         skill_registry,
         mob_ai,
         mob_db,
+        mob_skill_db,
+        item_db,
+        combos_db,
+        refine_db,
+        enchantgrade_db,
+        randomopt_db,
+        randomopt_group_db,
+        laphine_synthesis_db,
+        laphine_upgrade_db,
         battle_config: battle_config.clone(),
         battle_conf_rates: Arc::new(RwLock::new(BattleRates::load("conf/import/battle_conf.txt"))),
         server_status: Arc::new(tokio::sync::RwLock::new(ServerStatus {
@@ -181,7 +327,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         inventory_repo: Some(Arc::clone(&state.inventory_repo)),
         storage_repo: Some(Arc::clone(&state.storage_repo)),
         db_pool: Some(Arc::clone(&state.db_pool)),
-        item_db: None,
+        item_db: Some(Arc::clone(&state.item_db)),
+        mob_skill_db: Some(Arc::clone(&state.mob_skill_db)),
+        combos_db: Some(Arc::clone(&state.combos_db)),
+        refine_db: Some(Arc::clone(&state.refine_db)),
+        enchantgrade_db: Some(Arc::clone(&state.enchantgrade_db)),
+        randomopt_db: Some(Arc::clone(&state.randomopt_db)),
+        randomopt_group_db: Some(Arc::clone(&state.randomopt_group_db)),
+        laphine_synthesis_db: Some(Arc::clone(&state.laphine_synthesis_db)),
+        laphine_upgrade_db: Some(Arc::clone(&state.laphine_upgrade_db)),
         player_manager: None,
         regs: None,
         guild_controller: None,
@@ -278,6 +432,34 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         info!("{} Maps beim Boot registriert", maps_registered);
     }
     state.server_status.write().await.active_maps = maps_registered;
+
+    // --- Mob Spawn Loader: lädt npc/mobs/*.txt und spawnt Mobs beim Boot ---
+    let mob_spawn_dir = std::path::PathBuf::from("npc/mobs");
+    let next_entity_id = Arc::new(tokio::sync::Mutex::new(10000u32)); // Start nach Spielern
+    let encoder = Arc::new(PacketEncoder::new());
+
+    let spawn_loader = MobSpawnLoader::new(MobSpawnLoaderConfig {
+        spawn_dir: mob_spawn_dir,
+        world: Arc::clone(&state.world),
+        mob_ai: Arc::clone(&state.mob_ai),
+        mob_db: Arc::clone(&state.mob_db),
+        map_script_host: Some(Arc::clone(&npc_loader_host)),
+        encoder,
+        server_mode: server_config.mode,
+        active_maps: active_map_names,
+        next_entity_id,
+    });
+
+    info!("Starte Mob-Spawn-Loader...");
+    match spawn_loader.load_and_spawn_all().await {
+        Ok(spawned) => {
+            info!("Mob-Spawn abgeschlossen: {} Mobs gespawnt", spawned);
+            state.server_status.write().await.active_mobs = spawned as usize;
+        }
+        Err(e) => {
+            warn!("Mob-Spawn fehlgeschlagen: {}", e);
+        }
+    }
 
     // Finale Server-Status-Zusammenfassung (ADMIN-1).
     {

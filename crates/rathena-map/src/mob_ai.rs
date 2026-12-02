@@ -4,6 +4,8 @@
 //! Zero unsafe_code, strict clippy, deterministic by default.
 
 use rathena_common::{EntityId, GridCoord, MapId};
+use rathena_db::static_db::mob_db::MobId;
+use rathena_db::static_db::mob_skill_db::MobSkillDb as MobSkillDbStatic;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use tracing::debug;
@@ -419,6 +421,198 @@ impl MobAiController {
         mob.damage_log.clear();
         true
     }
+
+    // --- Mob Death & Drop Processing ----------------------------------------
+
+    /// Verarbeitet den Mob-Tod: berechnet MVP, würfelt Drops aus mob_db.yml
+    /// mit BattleRates item_rate_* und gibt FloorItemDrops zurück.
+    /// Mirrors rAthena `mob_dead` + `mob_item_drop`.
+    pub fn process_mob_death(
+        &mut self,
+        entity_id: EntityId,
+        mob_db: &crate::MobDb,
+        battle_rates: &crate::BattleRates,
+        killer_char_id: Option<u32>,
+    ) -> (Option<MvpResult>, Vec<FloorItemDrop>) {
+        // MVP berechnen
+        let mvp = self.mob_dead(entity_id, None);
+
+        // Mob-Daten holen für Drops
+        let mob = match self.get_mob(entity_id) {
+            Some(m) => m.clone(),
+            None => return (mvp, Vec::new()),
+        };
+
+        let mut drops = Vec::new();
+        let mut next_gid = 9000u32; // Start GID für FloorItems
+
+        // Mob aus DB holen für Drop-Liste
+        let db_mob_id = MobId(mob.mob_id);
+        if let Some(db_entry) = mob_db.get(&db_mob_id) {
+            // Normale Drops würfeln
+            if let Some(drop_items) = db_entry.dropitem.as_ref() {
+                for drop in drop_items {
+                    let drop_rate = self.calculate_drop_rate(drop.rate, battle_rates, drop.nameid, mob.is_boss);
+
+                    if self.roll_drop(drop_rate) {
+                        let floor_drop = FloorItemDrop {
+                            item_gid: next_gid,
+                            item_id: drop.nameid,
+                            amount: 1,
+                            identify: true,
+                            x: mob.position.x,
+                            y: mob.position.y,
+                            sub_x: 0,
+                            sub_y: 0,
+                            first_char_id: killer_char_id,
+                            second_char_id: None,
+                            third_char_id: None,
+                        };
+                        drops.push(floor_drop);
+                        next_gid = next_gid.saturating_add(1);
+                    }
+                }
+            }
+
+            // MVP Drops falls Boss
+            if mob.is_boss {
+                if let Some(mvp_items) = db_entry.mvpitem.as_ref() {
+                    for mvp_drop in mvp_items {
+                        let drop_rate = self.calculate_drop_rate(mvp_drop.rate, battle_rates, mvp_drop.nameid, true);
+
+                        if self.roll_drop(drop_rate) {
+                            let floor_drop = FloorItemDrop {
+                                item_gid: next_gid,
+                                item_id: mvp_drop.nameid,
+                                amount: 1,
+                                identify: true,
+                                x: mob.position.x,
+                                y: mob.position.y,
+                                sub_x: 0,
+                                sub_y: 0,
+                                first_char_id: killer_char_id,
+                                second_char_id: None,
+                                third_char_id: None,
+                            };
+                            drops.push(floor_drop);
+                            next_gid = next_gid.saturating_add(1);
+                        }
+                    }
+                }
+            }
+        }
+
+        (mvp, drops)
+    }
+
+    /// Berechnet die finale Drop-Rate mit BattleRates Modifikatoren
+    fn calculate_drop_rate(
+        &self,
+        base_rate: u32,
+        battle_rates: &crate::BattleRates,
+        item_id: u32,
+        is_mvp: bool,
+    ) -> u32 {
+        // Item-Typ bestimmen (vereinfacht über ItemId-Ranges)
+        let rate_type = if is_mvp {
+            battle_rates.item_rate_mvp
+        } else if (5000..6000).contains(&item_id) {
+            // Karten
+            battle_rates.item_rate_card
+        } else if (10000..20000).contains(&item_id) {
+            // Ausrüstung
+            battle_rates.item_rate_equip
+        } else if (500..1000).contains(&item_id) {
+            // Heilitems
+            battle_rates.item_rate_heal
+        } else if (1000..2000).contains(&item_id) {
+            // Verbrauchsitems
+            battle_rates.item_rate_use
+        } else {
+            battle_rates.item_rate_common
+        };
+
+        // Rate anwenden: base_rate * rate_type / 100
+        let product = u64::from(base_rate).saturating_mul(u64::from(rate_type));
+        let divided = product.saturating_div(100);
+        u32::try_from(divided).unwrap_or(u32::MAX)
+    }
+
+    /// Würfelt ob Drop fällt (1/10000 basis)
+    fn roll_drop(&self, rate: u32) -> bool {
+        use rand::Rng;
+        let mut rng = rand::rng();
+        rng.random_range(0..10000) < rate
+    }
+
+    // --- Mob Skill AI (mob_skill_db) ----------------------------------------
+
+    /// Prüft mob_skill_db Bedingungen und führt passende Skills aus
+    /// Mirrors rAthena `mobskill_use` + `mob_ai_sub_hard` skill checks
+    pub fn process_mob_skills(
+        &mut self,
+        entity_id: EntityId,
+        mob_skill_db: &MobSkillDbStatic,
+        now_ms: u64,
+        current_hp_pct: u8,
+        skill_state: MobSkillState,
+    ) -> Vec<MobSkillCheckResult> {
+        let mut results = Vec::new();
+
+        // Extrahiere alle benötigten Mob-Daten (vermeidet mutable borrow conflict)
+        let (mob_id, last_skill_check, mob_exists) = {
+            let mob = match self.get_mob(entity_id) {
+                Some(m) => m,
+                None => return results,
+            };
+            (mob.mob_id, mob.last_skill_check, true)
+        };
+
+        if !mob_exists {
+            return results;
+        }
+
+        // Skills für diese Mob-ID holen
+        let skills = mob_skill_db.get_skills_for_mob(mob_id.try_into().unwrap_or(0));
+
+        for skill_entry in skills {
+            // Bedingung prüfen
+            let condition = MobSkillCondition::from_condition_str(&format!("{:?}", skill_entry.condition));
+            let should_cast = match condition {
+                MobSkillCondition::Always => true,
+                MobSkillCondition::OnSpawn => false, // nur einmal beim Spawn
+                MobSkillCondition::OnDead => false,  // wird in process_mob_death gehandhabt
+                MobSkillCondition::OnLowHp => current_hp_pct <= skill_entry.condition_value.try_into().unwrap_or(0),
+                MobSkillCondition::OnIdle => skill_state == MobSkillState::Idle,
+                MobSkillCondition::OnChase => skill_state == MobSkillState::Walk,
+                MobSkillCondition::OnAttack => skill_state == MobSkillState::Berserk,
+                MobSkillCondition::OnSkill => false, // würde Rekursion bedeuten
+                MobSkillCondition::OnRudeAttacked => true,
+                MobSkillCondition::OnTargetLowHp => false,
+                MobSkillCondition::OnTargetDead => false,
+            };
+
+            // Cooldown prüfen
+            let can_cast = if should_cast {
+                let cooldown = skill_entry.delay as u64;
+                now_ms.saturating_sub(last_skill_check) >= cooldown
+            } else {
+                false
+            };
+
+            if can_cast {
+                // Last skill check updaten (separater mutable borrow nach abgeschlossenem immutable borrow)
+                if let Some(mob_mut) = self.get_mob_mut(entity_id) {
+                    mob_mut.last_skill_check = now_ms;
+                }
+                results.push(MobSkillCheckResult::CastSkill(
+                    skill_entry.skill_id.try_into().unwrap_or(0),
+                ));
+            }
+        }
+
+        results
+    }
 }
 
 /// Loot ownership — pick-up priority for dropped items.
@@ -458,6 +652,80 @@ impl Default for LootOwnership {
         Self::new()
     }
 }
+
+/// Mob Drop Entry — mirrors rAthena `s_mob_drop`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MobDropEntry {
+    pub nameid: u32,
+    pub rate: u32, // 1/10000 (0.01%)
+    pub steal_protected: bool,
+}
+
+/// MVP Drop Entry
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MvpDropEntry {
+    pub nameid: u32,
+    pub rate: u32,
+}
+
+/// Item Drop für FloorItems (ZC_ITEM_FALL_ENTRY)
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FloorItemDrop {
+    pub item_gid: u32,
+    pub item_id: u32,
+    pub amount: u16,
+    pub identify: bool,
+    pub x: u16,
+    pub y: u16,
+    pub sub_x: u8,
+    pub sub_y: u8,
+    pub first_char_id: Option<u32>,
+    pub second_char_id: Option<u32>,
+    pub third_char_id: Option<u32>,
+}
+
+/// Mob Skill Check Result
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MobSkillCheckResult {
+    None,
+    CastSkill(u16), // skill_id
+}
+
+/// Mob Skill AI Condition — mirrors rAthena mob_skill_db condition types
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum MobSkillCondition {
+    Always,
+    OnSpawn,
+    OnDead,
+    OnLowHp, // HP%
+    OnIdle,
+    OnChase,
+    OnAttack,
+    OnSkill,
+    OnRudeAttacked,
+    OnTargetLowHp,
+    OnTargetDead,
+}
+
+impl MobSkillCondition {
+    pub fn from_condition_str(s: &str) -> Self {
+        match s.to_lowercase().as_str() {
+            "always" => Self::Always,
+            "onspawn" | "on_spawn" => Self::OnSpawn,
+            "ondead" | "on_dead" => Self::OnDead,
+            "onlowhp" | "on_low_hp" => Self::OnLowHp,
+            "onidle" | "on_idle" => Self::OnIdle,
+            "onchase" | "on_chase" => Self::OnChase,
+            "onattack" | "on_attack" => Self::OnAttack,
+            "onskill" | "on_skill" => Self::OnSkill,
+            "onrudeattacked" | "on_rude_attacked" => Self::OnRudeAttacked,
+            "ontargetlowhp" | "on_target_low_hp" => Self::OnTargetLowHp,
+            "ontargetdead" | "on_target_dead" => Self::OnTargetDead,
+            _ => Self::Always,
+        }
+    }
+}
+
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,

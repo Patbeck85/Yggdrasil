@@ -32,6 +32,19 @@ pub struct MobData {
     pub range3: Option<u32>,
     #[serde(default)]
     pub range4: Option<u32>,
+    /// Drop-Liste (nameid, rate) pro Mob — mirrors rAthena mob_db dropitems
+    #[serde(default)]
+    pub dropitem: Option<Vec<MobDrop>>,
+    /// MVP-Drops (nameid, rate) — mirrors rAthena mob_db mvpitems
+    #[serde(default)]
+    pub mvpitem: Option<Vec<MobDrop>>,
+}
+
+/// Ein Drop-Eintrag aus mob_db.yml
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct MobDrop {
+    pub nameid: u32,
+    pub rate: u32,
 }
 
 /// Mob database wrapper.
@@ -65,6 +78,14 @@ impl MobDb {
 
     pub fn len(&self) -> usize {
         self.inner.len()
+    }
+
+    /// Holt einen Mob-Eintrag by ID
+    pub fn get(&self, id: &MobId) -> Option<MobData> {
+        self.inner
+            .entries()
+            .find(|(k, _)| *k == id)
+            .and_then(|(_, v)| MobData::from_yaml_value(v).ok())
     }
 
     pub fn entries(&self) -> impl Iterator<Item = (&MobId, &serde_yaml::Value)> {

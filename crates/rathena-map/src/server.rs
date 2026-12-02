@@ -22,6 +22,10 @@ use rathena_common::{server_mode::ServerStatus, CharId, EntityId, GridCoord, Map
 use rathena_db::repositories::CharacterStats;
 use rathena_db::{
     repositories::{InventoryItem, Mail, MailRepository, NewInventoryItem, StorageRepository},
+    static_db::{
+        item_db::{CombosDb, EnchantGradeDb, ItemDb, RandomOptDb, ReformDb},
+        mob_skill_db::MobSkillDb as MobSkillDbStatic,
+    },
     Character, CharacterRepository, MobDb, ResilientPool,
 };
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
@@ -283,6 +287,24 @@ pub struct MapState {
     pub mob_ai: Arc<tokio::sync::Mutex<MobAiController>>,
     /// Mob-Datenbank — Basiswerte (HP, EXP) pro Mob-ID aus mob_db.yml.
     pub mob_db: Arc<MobDb>,
+    /// Mob Skill Database — Skills pro Mob-ID aus mob_skill_db.txt
+    pub mob_skill_db: Arc<MobSkillDbStatic>,
+    /// Item-Datenbank — alle Items aus item_db.yml
+    pub item_db: Arc<ItemDb>,
+    /// Combos-Datenbank — Skill-Combos aus item_combos.yml
+    pub combos_db: Arc<CombosDb>,
+    /// Refine-Datenbank — Aufwertungs-Chancen aus refine.yml
+    pub refine_db: Arc<ReformDb>,
+    /// EnchantGrade-Datenbank — Verzauberungs-Grades aus enchantgrade.yml
+    pub enchantgrade_db: Arc<EnchantGradeDb>,
+    /// RandomOpt-Datenbank — Zufalls-Optionen aus item_randomopt_db.yml
+    pub randomopt_db: Arc<RandomOptDb>,
+    /// RandomOptGroup-Datenbank — Zufalls-Optionen-Gruppen aus item_randomopt_group.yml
+    pub randomopt_group_db: Arc<RandomOptDb>,
+    /// LaphineSynthesis-Datenbank — Laphine-Synthese aus laphine_synthesis.yml
+    pub laphine_synthesis_db: Arc<ReformDb>,
+    /// LaphineUpgrade-Datenbank — Laphine-Upgrade aus laphine_upgrade.yml
+    pub laphine_upgrade_db: Arc<ReformDb>,
     /// Battle-Formel-Konfiguration (gesteuert durch Server-Modus: Pre-RE vs RE).
     pub battle_config: BattleConfig,
     /// EXP/Drop-Raten aus conf/import/battle_conf.txt — ueber POST /__admin_reload_battleconf
@@ -4662,7 +4684,15 @@ async fn handle_cz_contact_npc(
         inventory_repo: Some(Arc::clone(&state.inventory_repo)),
         storage_repo: Some(Arc::clone(&state.storage_repo)),
         db_pool: Some(Arc::clone(&state.db_pool)),
-        item_db: None,
+        item_db: Some(Arc::clone(&state.item_db)),
+        mob_skill_db: Some(Arc::clone(&state.mob_skill_db)),
+        combos_db: Some(Arc::clone(&state.combos_db)),
+        refine_db: Some(Arc::clone(&state.refine_db)),
+        enchantgrade_db: Some(Arc::clone(&state.enchantgrade_db)),
+        randomopt_db: Some(Arc::clone(&state.randomopt_db)),
+        randomopt_group_db: Some(Arc::clone(&state.randomopt_group_db)),
+        laphine_synthesis_db: Some(Arc::clone(&state.laphine_synthesis_db)),
+        laphine_upgrade_db: Some(Arc::clone(&state.laphine_upgrade_db)),
         player_manager: None,
         regs: None,
         guild_controller: None,
@@ -5600,6 +5630,45 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
                     drop(mob_ai);
 
                     for entity_id in mob_ids {
+                        // --- Mob Skill AI (mob_skill_db) ---
+                        // Kopiere Werte zuerst, dann rufe process_mob_skills mit eigenem Lock auf
+                        // (vermeidet mutable borrow conflict mit get_mob_mut weiter unten)
+                        {
+                            let mob_ai_ro = state.mob_ai.lock().await;
+                            let Some(mob_ro) = mob_ai_ro.get_mob(entity_id) else {
+                                continue;
+                            };
+                            if mob_ro.dead {
+                                continue;
+                            }
+                            let mob_skill_db = Arc::clone(&state.mob_skill_db);
+                            let current_hp_pct = if mob_ro.max_hp > 0 {
+                                let ratio = mob_ro
+                                    .hp
+                                    .saturating_mul(100)
+                                    .checked_div(mob_ro.max_hp)
+                                    .unwrap_or(0);
+                                u8::try_from(ratio.min(255)).unwrap_or(255)
+                            } else {
+                                0
+                            };
+                            let skill_state = mob_ro.skill_state;
+                            drop(mob_ai_ro); // Lock freigeben vor process_mob_skills
+
+                            let _skill_results = {
+                                let mut mob_ai_rw = state.mob_ai.lock().await;
+                                mob_ai_rw.process_mob_skills(
+                                    entity_id,
+                                    &mob_skill_db,
+                                    now_ms,
+                                    current_hp_pct,
+                                    skill_state,
+                                )
+                            };
+                            // TODO: Skill-Results anwenden (Skill casten, Ziel anwählen, etc.)
+                        }
+
+                        // --- Mob-AI-Tick: Angriff / Think-Time ---
                         let mut mob_ai = state.mob_ai.lock().await;
                         let Some(mob) = mob_ai.get_mob_mut(entity_id) else {
                             drop(mob_ai);
@@ -5715,7 +5784,15 @@ async fn handle_cz_ack_select_dealtype(
         inventory_repo: Some(Arc::clone(&state.inventory_repo)),
         storage_repo: Some(Arc::clone(&state.storage_repo)),
         db_pool: Some(Arc::clone(&state.db_pool)),
-        item_db: None,
+        item_db: Some(Arc::clone(&state.item_db)),
+        mob_skill_db: Some(Arc::clone(&state.mob_skill_db)),
+        combos_db: Some(Arc::clone(&state.combos_db)),
+        refine_db: Some(Arc::clone(&state.refine_db)),
+        enchantgrade_db: Some(Arc::clone(&state.enchantgrade_db)),
+        randomopt_db: Some(Arc::clone(&state.randomopt_db)),
+        randomopt_group_db: Some(Arc::clone(&state.randomopt_group_db)),
+        laphine_synthesis_db: Some(Arc::clone(&state.laphine_synthesis_db)),
+        laphine_upgrade_db: Some(Arc::clone(&state.laphine_upgrade_db)),
         player_manager: Some(Arc::clone(&state.player_manager)),
         regs: Some(Arc::clone(&state.regs)),
         guild_controller: None,
@@ -5808,7 +5885,15 @@ async fn handle_cz_pc_purchase_itemlist(
             inventory_repo: Some(Arc::clone(&state.inventory_repo)),
             storage_repo: Some(Arc::clone(&state.storage_repo)),
             db_pool: Some(Arc::clone(&state.db_pool)),
-            item_db: None,
+            item_db: Some(Arc::clone(&state.item_db)),
+            mob_skill_db: Some(Arc::clone(&state.mob_skill_db)),
+            combos_db: Some(Arc::clone(&state.combos_db)),
+            refine_db: Some(Arc::clone(&state.refine_db)),
+            enchantgrade_db: Some(Arc::clone(&state.enchantgrade_db)),
+            randomopt_db: Some(Arc::clone(&state.randomopt_db)),
+            randomopt_group_db: Some(Arc::clone(&state.randomopt_group_db)),
+            laphine_synthesis_db: Some(Arc::clone(&state.laphine_synthesis_db)),
+            laphine_upgrade_db: Some(Arc::clone(&state.laphine_upgrade_db)),
             player_manager: Some(Arc::clone(&state.player_manager)),
             regs: Some(Arc::clone(&state.regs)),
             guild_controller: None,
@@ -5837,7 +5922,15 @@ async fn handle_cz_pc_purchase_itemlist(
         inventory_repo: Some(Arc::clone(&state.inventory_repo)),
         storage_repo: Some(Arc::clone(&state.storage_repo)),
         db_pool: Some(Arc::clone(&state.db_pool)),
-        item_db: None,
+        item_db: Some(Arc::clone(&state.item_db)),
+        mob_skill_db: Some(Arc::clone(&state.mob_skill_db)),
+        combos_db: Some(Arc::clone(&state.combos_db)),
+        refine_db: Some(Arc::clone(&state.refine_db)),
+        enchantgrade_db: Some(Arc::clone(&state.enchantgrade_db)),
+        randomopt_db: Some(Arc::clone(&state.randomopt_db)),
+        randomopt_group_db: Some(Arc::clone(&state.randomopt_group_db)),
+        laphine_synthesis_db: Some(Arc::clone(&state.laphine_synthesis_db)),
+        laphine_upgrade_db: Some(Arc::clone(&state.laphine_upgrade_db)),
         player_manager: Some(Arc::clone(&state.player_manager)),
         regs: Some(Arc::clone(&state.regs)),
         guild_controller: None,
@@ -5921,7 +6014,15 @@ async fn handle_cz_pc_sell_itemlist(
         inventory_repo: Some(Arc::clone(&state.inventory_repo)),
         storage_repo: Some(Arc::clone(&state.storage_repo)),
         db_pool: Some(Arc::clone(&state.db_pool)),
-        item_db: None,
+        item_db: Some(Arc::clone(&state.item_db)),
+        mob_skill_db: Some(Arc::clone(&state.mob_skill_db)),
+        combos_db: Some(Arc::clone(&state.combos_db)),
+        refine_db: Some(Arc::clone(&state.refine_db)),
+        enchantgrade_db: Some(Arc::clone(&state.enchantgrade_db)),
+        randomopt_db: Some(Arc::clone(&state.randomopt_db)),
+        randomopt_group_db: Some(Arc::clone(&state.randomopt_group_db)),
+        laphine_synthesis_db: Some(Arc::clone(&state.laphine_synthesis_db)),
+        laphine_upgrade_db: Some(Arc::clone(&state.laphine_upgrade_db)),
         player_manager: Some(Arc::clone(&state.player_manager)),
         regs: Some(Arc::clone(&state.regs)),
         guild_controller: None,
@@ -6026,7 +6127,15 @@ async fn handle_cz_move_item_from_body_to_store(
         inventory_repo: Some(Arc::clone(&state.inventory_repo)),
         storage_repo: Some(Arc::clone(&state.storage_repo)),
         db_pool: Some(Arc::clone(&state.db_pool)),
-        item_db: None,
+        item_db: Some(Arc::clone(&state.item_db)),
+        mob_skill_db: Some(Arc::clone(&state.mob_skill_db)),
+        combos_db: Some(Arc::clone(&state.combos_db)),
+        refine_db: Some(Arc::clone(&state.refine_db)),
+        enchantgrade_db: Some(Arc::clone(&state.enchantgrade_db)),
+        randomopt_db: Some(Arc::clone(&state.randomopt_db)),
+        randomopt_group_db: Some(Arc::clone(&state.randomopt_group_db)),
+        laphine_synthesis_db: Some(Arc::clone(&state.laphine_synthesis_db)),
+        laphine_upgrade_db: Some(Arc::clone(&state.laphine_upgrade_db)),
         player_manager: Some(Arc::clone(&state.player_manager)),
         regs: Some(Arc::clone(&state.regs)),
         guild_controller: None,
@@ -6084,7 +6193,15 @@ async fn handle_cz_move_item_from_store_to_body(
         inventory_repo: Some(Arc::clone(&state.inventory_repo)),
         storage_repo: Some(Arc::clone(&state.storage_repo)),
         db_pool: Some(Arc::clone(&state.db_pool)),
-        item_db: None,
+        item_db: Some(Arc::clone(&state.item_db)),
+        mob_skill_db: Some(Arc::clone(&state.mob_skill_db)),
+        combos_db: Some(Arc::clone(&state.combos_db)),
+        refine_db: Some(Arc::clone(&state.refine_db)),
+        enchantgrade_db: Some(Arc::clone(&state.enchantgrade_db)),
+        randomopt_db: Some(Arc::clone(&state.randomopt_db)),
+        randomopt_group_db: Some(Arc::clone(&state.randomopt_group_db)),
+        laphine_synthesis_db: Some(Arc::clone(&state.laphine_synthesis_db)),
+        laphine_upgrade_db: Some(Arc::clone(&state.laphine_upgrade_db)),
         player_manager: Some(Arc::clone(&state.player_manager)),
         regs: Some(Arc::clone(&state.regs)),
         guild_controller: None,
@@ -6139,7 +6256,15 @@ async fn handle_cz_req_open_guild_storage(
         inventory_repo: Some(Arc::clone(&state.inventory_repo)),
         storage_repo: Some(Arc::clone(&state.storage_repo)),
         db_pool: Some(Arc::clone(&state.db_pool)),
-        item_db: None,
+        item_db: Some(Arc::clone(&state.item_db)),
+        mob_skill_db: Some(Arc::clone(&state.mob_skill_db)),
+        combos_db: Some(Arc::clone(&state.combos_db)),
+        refine_db: Some(Arc::clone(&state.refine_db)),
+        enchantgrade_db: Some(Arc::clone(&state.enchantgrade_db)),
+        randomopt_db: Some(Arc::clone(&state.randomopt_db)),
+        randomopt_group_db: Some(Arc::clone(&state.randomopt_group_db)),
+        laphine_synthesis_db: Some(Arc::clone(&state.laphine_synthesis_db)),
+        laphine_upgrade_db: Some(Arc::clone(&state.laphine_upgrade_db)),
         player_manager: Some(Arc::clone(&state.player_manager)),
         regs: Some(Arc::clone(&state.regs)),
         guild_controller: None,
@@ -6226,7 +6351,15 @@ async fn handle_cz_move_item_from_body_to_guild_storage(
         inventory_repo: Some(Arc::clone(&state.inventory_repo)),
         storage_repo: Some(Arc::clone(&state.storage_repo)),
         db_pool: Some(Arc::clone(&state.db_pool)),
-        item_db: None,
+        item_db: Some(Arc::clone(&state.item_db)),
+        mob_skill_db: Some(Arc::clone(&state.mob_skill_db)),
+        combos_db: Some(Arc::clone(&state.combos_db)),
+        refine_db: Some(Arc::clone(&state.refine_db)),
+        enchantgrade_db: Some(Arc::clone(&state.enchantgrade_db)),
+        randomopt_db: Some(Arc::clone(&state.randomopt_db)),
+        randomopt_group_db: Some(Arc::clone(&state.randomopt_group_db)),
+        laphine_synthesis_db: Some(Arc::clone(&state.laphine_synthesis_db)),
+        laphine_upgrade_db: Some(Arc::clone(&state.laphine_upgrade_db)),
         player_manager: Some(Arc::clone(&state.player_manager)),
         regs: Some(Arc::clone(&state.regs)),
         guild_controller: None,
@@ -6291,7 +6424,15 @@ async fn handle_cz_move_item_from_guild_storage_to_body(
         inventory_repo: Some(Arc::clone(&state.inventory_repo)),
         storage_repo: Some(Arc::clone(&state.storage_repo)),
         db_pool: Some(Arc::clone(&state.db_pool)),
-        item_db: None,
+        item_db: Some(Arc::clone(&state.item_db)),
+        mob_skill_db: Some(Arc::clone(&state.mob_skill_db)),
+        combos_db: Some(Arc::clone(&state.combos_db)),
+        refine_db: Some(Arc::clone(&state.refine_db)),
+        enchantgrade_db: Some(Arc::clone(&state.enchantgrade_db)),
+        randomopt_db: Some(Arc::clone(&state.randomopt_db)),
+        randomopt_group_db: Some(Arc::clone(&state.randomopt_group_db)),
+        laphine_synthesis_db: Some(Arc::clone(&state.laphine_synthesis_db)),
+        laphine_upgrade_db: Some(Arc::clone(&state.laphine_upgrade_db)),
         player_manager: Some(Arc::clone(&state.player_manager)),
         regs: Some(Arc::clone(&state.regs)),
         guild_controller: None,
@@ -6358,7 +6499,15 @@ async fn handle_cz_req_style_change_v3(
         inventory_repo: Some(Arc::clone(&state.inventory_repo)),
         storage_repo: Some(Arc::clone(&state.storage_repo)),
         db_pool: Some(Arc::clone(&state.db_pool)),
-        item_db: None,
+        item_db: Some(Arc::clone(&state.item_db)),
+        mob_skill_db: Some(Arc::clone(&state.mob_skill_db)),
+        combos_db: Some(Arc::clone(&state.combos_db)),
+        refine_db: Some(Arc::clone(&state.refine_db)),
+        enchantgrade_db: Some(Arc::clone(&state.enchantgrade_db)),
+        randomopt_db: Some(Arc::clone(&state.randomopt_db)),
+        randomopt_group_db: Some(Arc::clone(&state.randomopt_group_db)),
+        laphine_synthesis_db: Some(Arc::clone(&state.laphine_synthesis_db)),
+        laphine_upgrade_db: Some(Arc::clone(&state.laphine_upgrade_db)),
         player_manager: Some(Arc::clone(&state.player_manager)),
         regs: Some(Arc::clone(&state.regs)),
         guild_controller: None,

@@ -40,6 +40,7 @@ pub mod mapreg;
 pub mod marketplace;
 pub mod mercenary_ai;
 pub mod mob_ai;
+pub mod mob_spawn_loader;
 pub mod navigation;
 pub mod npc_loader;
 pub mod pathfinding;
@@ -92,9 +93,10 @@ pub use marketplace::{
 };
 pub use mercenary_ai::{MercGuildType, MercenaryController, MercenaryData, MAX_MER_DISTANCE};
 pub use mob_ai::{
-    DamageLogEntry, DamageLogFlag, LootOwnership, MobAiController, MobBossType, MobClass, MobData, MobSize,
-    MobSkillState,
+    DamageLogEntry, DamageLogFlag, FloorItemDrop, LootOwnership, MobAiController, MobBossType, MobClass, MobData,
+    MobDropEntry, MobSize, MobSkillCheckResult, MobSkillCondition, MobSkillState, MvpDropEntry,
 };
+pub use mob_spawn_loader::{MobSpawnLoader, MobSpawnLoaderConfig};
 pub use navigation::{NavMode, NavState, NavigationService};
 pub use npc_loader::{MapflagEntry, MonsterEntry, NpcEntry, NpcLoader, WarpEntry};
 pub use pathfinding::{PathResult, Pathfinder};
@@ -108,6 +110,8 @@ pub use quest_system::{
     QuestDropItem, QuestObjective, QuestResponse, QuestResult, QuestSystemController, ReputationController,
     ReputationEntry, ReputationGroupEntry, ReputationResult, RodexController, RodexResponse, RodexResult,
 };
+pub use rathena_common::battle_conf::BattleRates;
+pub use rathena_db::MobDb;
 pub use regs::{RegEntry, RegScope, RegValue, RegsManager};
 pub use sc_data::{ScData, ScDataManager, ScEntry, ScType};
 pub use script_host_impl::{MapScriptHost, NpcDialogBuffer, NpcDialogBufferRegistry};
