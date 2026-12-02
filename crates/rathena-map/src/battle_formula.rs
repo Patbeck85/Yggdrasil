@@ -3,6 +3,7 @@
 //! rAthena-compatible formulas for both Pre-Renewal and Renewal clients.
 
 use crate::player_entity::TraitStats;
+use num_traits::NumCast;
 use serde::{Deserialize, Serialize};
 
 /// Damage type classification
@@ -116,26 +117,14 @@ pub struct DamageCalcParams {
 
 /// Truncate f64 towards zero, exactly like C++ `(int)` cast.
 #[inline]
-pub fn f64_to_i64_trunc(value: f64) -> Option<i64> {
+fn f64_to_i64_trunc(value: f64) -> Option<i64> {
     if value.is_nan() || value.is_infinite() {
         return None;
     }
     if value > i64::MAX as f64 || value < i64::MIN as f64 {
         return None;
     }
-    Some(value.trunc() as i64)
-}
-
-/// Truncate f64 towards zero into i32, exactly like C++ `(int)` cast.
-#[inline]
-pub fn f64_to_i32_trunc(value: f64) -> Option<i32> {
-    f64_to_i64_trunc(value).and_then(|v| {
-        if v > i32::MAX as i64 || v < i32::MIN as i64 {
-            None
-        } else {
-            Some(v as i32)
-        }
-    })
+    NumCast::from(value.trunc())
 }
 
 /// Integer division truncating towards zero (C++ semantics for signed ints).
@@ -179,13 +168,16 @@ pub fn cap_value_i32(value: i32, min: i32, max: i32) -> i32 {
 
 /// Convert i64 to u32 safely (saturating at 0 and u32::MAX).
 #[inline]
-pub fn i64_to_u32_sat(value: i64) -> u32 {
-    if value <= 0 {
-        0
-    } else if value > u32::MAX as i64 {
-        u32::MAX
-    } else {
-        value as u32
+fn i64_to_u32_sat(value: i64) -> u32 {
+    match NumCast::from(value) {
+        Some(v) => v,
+        None => {
+            if value < 0 {
+                0
+            } else {
+                u32::MAX
+            }
+        }
     }
 }
 
@@ -272,7 +264,7 @@ impl BattleFormula {
             target_def,
             target_def2: target_def / 2,
             target_size: 1,
-            weapon_size_mod_pct: (weapon_size_mod * 100.0) as i32,
+            weapon_size_mod_pct: NumCast::from(weapon_size_mod * 100.0).unwrap_or(0),
             is_critical,
             renewal: self.config.renewal,
             skill_ratio_pct: 100,
@@ -309,7 +301,7 @@ impl BattleFormula {
             int: 0,
             dex: 0,
             base_level: 0,
-            target_mdef: target_mdef,
+            target_mdef,
             target_mdef2: 0,
             target_size: 1,
             is_critical,
@@ -584,10 +576,10 @@ pub struct SkillDelayParams {
 
 /// Pre-RE VIT-based defense reduction (vit_def) for players.
 /// C++: vit_def = ((3 * def2) / 10) + rnd(0, (def2*def2)/150 - (3*def2)/10 - 1) + (def2 / 2)
-pub fn calc_vit_def_pre_re_pc(def2: i64) -> i64 {
-    let term1 = (3 * def2) / 10;
-    let term3 = def2 / 2;
-    term1 + term3
+fn calc_vit_def_pre_re_pc(def2: i64) -> Option<i64> {
+    let term1 = idiv_trunc(imul_i128(3i64, def2)?.try_into().ok()?, 10)?;
+    let term3 = idiv_trunc(def2, 2)?;
+    iadd_i64(term1, term3)
 }
 
 /// Renewal VIT-based defense reduction (vit_def) = def2 for players/monsters.
@@ -597,75 +589,82 @@ pub fn calc_vit_def_renewal(def2: i64) -> i64 {
 
 /// Pre-RE defense reduction: damage * (100 - def1) / 100 - vit_def
 pub fn defense_reduction_pre_re(damage: i64, def1: i64, vit_def: i64) -> Option<i64> {
-    let rate = 100i64 - def1;
-    let d = atk_rate(damage, rate as i32)?;
-    let d = iadd_i64(d, -vit_def)?;
+    let rate = isub_i64(100i64, def1)?;
+    let d = atk_rate(damage, i32::try_from(rate).ok()?)?;
+    let neg_vit_def = isub_i64(0i64, vit_def)?;
+    let d = iadd_i64(d, neg_vit_def)?;
     Some(d)
 }
 
 /// Renewal defense reduction: damage * (4000 + def1) / (4000 + 10 * def1) - vit_def
 pub fn defense_reduction_renewal(damage: i64, def1: i64, vit_def: i64) -> Option<i64> {
-    let numerator = 4000i64 + def1;
-    let denominator = 4000i64 + 10 * def1;
+    let numerator = iadd_i64(4000i64, def1)?;
+    let ten_def1 = imul_i128(10i64, def1)?.try_into().ok()?;
+    let denominator = iadd_i64(4000i64, ten_def1)?;
     if denominator == 0 {
         return None;
     }
     let product: i128 = imul_i128(damage, numerator)?;
     let product_i64: i64 = product.try_into().ok()?;
     let d = idiv_trunc(product_i64, denominator)?;
-    let d = iadd_i64(d, -vit_def)?;
+    let neg_vit_def = isub_i64(0i64, vit_def)?;
+    let d = iadd_i64(d, neg_vit_def)?;
     Some(d)
 }
 
 /// Pre-RE magic defense reduction: damage * (100 - mdef) / 100 - mdef2
 pub fn mdef_reduction_pre_re(damage: i64, mdef: i64, mdef2: i64) -> Option<i64> {
-    let rate = 100i64 - mdef;
-    let d = atk_rate(damage, rate as i32)?;
-    let d = iadd_i64(d, -mdef2)?;
+    let rate = isub_i64(100i64, mdef)?;
+    let d = atk_rate(damage, i32::try_from(rate).ok()?)?;
+    let neg_mdef2 = isub_i64(0i64, mdef2)?;
+    let d = iadd_i64(d, neg_mdef2)?;
     Some(d)
 }
 
 /// Renewal magic defense reduction: damage * (1000 + mdef) / (1000 + mdef * 10) - mdef2
 pub fn mdef_reduction_renewal(damage: i64, mdef: i64, mdef2: i64) -> Option<i64> {
-    let numerator = 1000i64 + mdef;
-    let denominator = 1000i64 + mdef * 10;
+    let numerator = iadd_i64(1000i64, mdef)?;
+    let ten_mdef = imul_i128(10i64, mdef)?.try_into().ok()?;
+    let denominator = iadd_i64(1000i64, ten_mdef)?;
     if denominator == 0 {
         return None;
     }
     let product: i128 = imul_i128(damage, numerator)?;
     let product_i64: i64 = product.try_into().ok()?;
     let d = idiv_trunc(product_i64, denominator)?;
-    let d = iadd_i64(d, -mdef2)?;
+    let neg_mdef2 = isub_i64(0i64, mdef2)?;
+    let d = iadd_i64(d, neg_mdef2)?;
     Some(d)
 }
 
 /// Calculate physical weapon base damage (before defense reduction).
-pub fn calc_weapon_base_damage(params: &PhysicalDamageParams) -> Option<(i64, i64)> {
+fn calc_weapon_base_damage(params: &PhysicalDamageParams) -> Option<(i64, i64)> {
     let atk = params.atk as i64;
     let _atk2 = params.atk2 as i64;
     let str_val = params.str as i64;
     let dex_val = params.dex as i64;
     let _base_level = params.base_level as i64;
 
-    let is_ranged = matches!(
-        params.weapon_type,
-        6 | 7 | 8 | 9 | 10 | 11 | 12
-    );
+    let is_ranged = matches!(params.weapon_type, 6..=12);
     let base_stat = if is_ranged { dex_val } else { str_val };
 
-    let variance = (5 * atk * 4) / 100;
-    let base_stat_bonus = (atk * base_stat) / 200;
+    // Use i128 intermediates to avoid overflow on atk * base_stat
+    let five_times_atk: i128 = imul_i128(5i64, atk)?;
+    let five_times_atk_times_four: i128 = imul_i128(five_times_atk.try_into().ok()?, 4i64)?;
+    let variance = idiv_trunc(five_times_atk_times_four.try_into().ok()?, 100i64)?;
+    let atk_times_base_stat: i128 = imul_i128(atk, base_stat)?;
+    let base_stat_bonus = idiv_trunc(atk_times_base_stat.try_into().ok()?, 200i64)?;
 
-    let atkmin = atk - variance + base_stat_bonus;
-    let atkmax = atk + variance + base_stat_bonus;
+    let atkmin = iadd_i64(iadd_i64(atk, isub_i64(0i64, variance)?)?, base_stat_bonus)?;
+    let atkmax = iadd_i64(iadd_i64(atk, variance)?, base_stat_bonus)?;
 
     let atkmin = if atkmin < 0 { 0 } else { atkmin };
-    let atkmax = if atkmax > i64::MAX { i64::MAX } else { atkmax };
+    // i64::MAX is the max, so `atkmax > i64::MAX` is always false — skip that check.
 
     let damage = if params.is_critical {
         atkmax
     } else {
-        (atkmin + atkmax) / 2
+        idiv_trunc(iadd_i64(atkmin, atkmax)?, 2i64)?
     };
 
     let damage = sizefix(damage, params.weapon_size_mod_pct)?;
@@ -709,7 +708,7 @@ pub fn calc_physical_damage_detailed(params: PhysicalDamageParams) -> Option<i64
 
         let def1 = params.target_def as i64;
         let def2 = params.target_def2 as i64;
-        let vit_def = calc_vit_def_pre_re_pc(def2);
+        let vit_def = calc_vit_def_pre_re_pc(def2)?;
 
         damage = defense_reduction_pre_re(damage, def1, vit_def)?;
 
@@ -777,14 +776,17 @@ pub fn calc_aspd(params: AspdParams) -> Option<i32> {
         if params.dual_wield {
             let w1 = params.base_delay as i64;
             let w2 = params.second_weapon_delay as i64;
-            amotion = (w1 + w2) * 7 / 10;
+            let sum = iadd_i64(w1, w2)?;
+            let product: i128 = imul_i128(sum, 7)?;
+            let product_i64: i64 = product.try_into().ok()?;
+            amotion = idiv_trunc(product_i64, 10)?;
         }
 
         if params.has_shield {
-            amotion = amotion + params.base_delay as i64;
+            amotion = iadd_i64(amotion, params.base_delay as i64)?;
         }
 
-        let stat_reduction = 4 * params.agi as i64 + params.dex as i64;
+        let stat_reduction = iadd_i64(imul_i128(4, params.agi as i64)?.try_into().ok()?, params.dex as i64)?;
         let product: i128 = imul_i128(amotion, stat_reduction)?;
         let product_i64: i64 = product.try_into().ok()?;
         let reduction = idiv_trunc(product_i64, 1000)?;
@@ -795,17 +797,22 @@ pub fn calc_aspd(params: AspdParams) -> Option<i32> {
         let min_aspd: i64 = 50;
         let amotion = cap_value_i64(amotion, 1, min_aspd);
 
-        Some(amotion as i32)
+        Some(i32::try_from(amotion).ok()?)
     } else {
         let mut aspd = params.base_delay as i64;
 
         if params.has_shield {
-            aspd += params.base_delay as i64;
+            aspd = iadd_i64(aspd, params.base_delay as i64)?;
         } else if params.dual_wield {
-            aspd += params.second_weapon_delay as i64 / 4;
+            let div_result = idiv_trunc(params.second_weapon_delay as i64, 4)?;
+            aspd = iadd_i64(aspd, div_result)?;
         }
 
-        let div = if is_ranged_weapon(params.weapon_type) { 7.0f64 } else { 5.0f64 };
+        let div = if is_ranged_weapon(params.weapon_type) {
+            7.0f64
+        } else {
+            5.0f64
+        };
         let dex_sq = (params.dex as f64).powi(2);
         let agi_sq = (params.agi as f64).powi(2);
         let temp_aspd_inner = dex_sq / div + agi_sq * 0.5f64;
@@ -815,7 +822,8 @@ pub fn calc_aspd(params: AspdParams) -> Option<i32> {
         let val = params.val as i64;
         let agi = params.agi as i64;
 
-        let bonus_term_product: i128 = imul_i128(aspd_bonus + val, agi)?;
+        let bonus_term_sum = iadd_i64(aspd_bonus, val)?;
+        let bonus_term_product: i128 = imul_i128(bonus_term_sum, agi)?;
         let bonus_term_i64: i64 = bonus_term_product.try_into().ok()?;
         let bonus_term = idiv_trunc(bonus_term_i64, 200)?;
         let temp_aspd_i64 = f64_to_i64_trunc(temp_aspd).unwrap_or(0);
@@ -827,13 +835,13 @@ pub fn calc_aspd(params: AspdParams) -> Option<i32> {
         let min_aspd: i64 = 50;
         result = cap_value_i64(result, 1, min_aspd);
 
-        Some(result as i32)
+        Some(i32::try_from(result).ok()?)
     }
 }
 
 #[inline]
 fn is_ranged_weapon(weapon_type: u8) -> bool {
-    matches!(weapon_type, 6 | 7 | 8 | 9 | 10 | 11 | 12)
+    matches!(weapon_type, 6..=12)
 }
 
 /// Calculate skill cast time in ms.
@@ -850,7 +858,8 @@ pub fn calc_cast_time(params: CastTimeParams) -> Option<i32> {
 
         let varcast_reduction = params.reduce_cast_rate as i64;
         if varcast_reduction > 0 {
-            let product: i128 = imul_i128(time, 100 - varcast_reduction)?;
+            let reduction = isub_i64(100, varcast_reduction)?;
+            let product: i128 = imul_i128(time, reduction)?;
             let product_i64: i64 = product.try_into().ok()?;
             time = idiv_trunc(product_i64, 100)?;
         }
@@ -859,16 +868,16 @@ pub fn calc_cast_time(params: CastTimeParams) -> Option<i32> {
         let product_i64: i64 = product.try_into().ok()?;
         time = idiv_trunc(product_i64, 100)?;
 
-        let total = time + fixed;
+        let total = iadd_i64(time, fixed)?;
         let total = if total < 0 { 0 } else { total };
 
-        Some(total as i32)
+        Some(i32::try_from(total).ok()?)
     } else {
         let mut time = params.base_cast as i64;
 
         if (params.cast_nodex & 1) == 0 {
             let castrate_dex_scale = 150;
-            let scale = castrate_dex_scale as i64 - params.dex as i64;
+            let scale = isub_i64(castrate_dex_scale as i64, params.dex as i64)?;
             if scale > 0 {
                 let product: i128 = imul_i128(time, scale)?;
                 let product_i64: i64 = product.try_into().ok()?;
@@ -879,7 +888,8 @@ pub fn calc_cast_time(params: CastTimeParams) -> Option<i32> {
         }
 
         if params.reduce_cast_rate != 0 {
-            let product: i128 = imul_i128(time, 100 - params.reduce_cast_rate as i64)?;
+            let reduction = isub_i64(100, params.reduce_cast_rate as i64)?;
+            let product: i128 = imul_i128(time, reduction)?;
             let product_i64: i64 = product.try_into().ok()?;
             time = idiv_trunc(product_i64, 100)?;
         }
@@ -892,7 +902,7 @@ pub fn calc_cast_time(params: CastTimeParams) -> Option<i32> {
 
         let time = if time < 0 { 0 } else { time };
 
-        Some(time as i32)
+        Some(i32::try_from(time).ok()?)
     }
 }
 
@@ -901,11 +911,11 @@ pub fn calc_skill_delay(params: SkillDelayParams) -> Option<i32> {
     let mut time = params.base_delay as i64;
 
     if time < 0 {
-        time = -time;
+        time = isub_i64(0, time)?;
     }
 
     if params.delay_dependon_dex && (params.delay_nodex & 1) == 0 {
-        let scale = params.castrate_dex_scale as i64 - params.dex as i64;
+        let scale = isub_i64(params.castrate_dex_scale as i64, params.dex as i64)?;
         if scale > 0 {
             let product: i128 = imul_i128(time, scale)?;
             let product_i64: i64 = product.try_into().ok()?;
@@ -916,7 +926,7 @@ pub fn calc_skill_delay(params: SkillDelayParams) -> Option<i32> {
     }
 
     if params.delay_dependon_agi && (params.delay_nodex & 1) == 0 {
-        let scale = params.castrate_dex_scale as i64 - params.agi as i64;
+        let scale = isub_i64(params.castrate_dex_scale as i64, params.agi as i64)?;
         if scale > 0 {
             let product: i128 = imul_i128(time, scale)?;
             let product_i64: i64 = product.try_into().ok()?;
@@ -928,7 +938,8 @@ pub fn calc_skill_delay(params: SkillDelayParams) -> Option<i32> {
 
     if params.delay_pct != 0 {
         let reduction = if params.delay_pct > 100 { 100 } else { params.delay_pct };
-        let product: i128 = imul_i128(time, 100 - reduction as i64)?;
+        let reduction_val = isub_i64(100, reduction as i64)?;
+        let product: i128 = imul_i128(time, reduction_val)?;
         let product_i64: i64 = product.try_into().ok()?;
         time = idiv_trunc(product_i64, 100)?;
     }
@@ -941,17 +952,11 @@ pub fn calc_skill_delay(params: SkillDelayParams) -> Option<i32> {
 
     let time = if time < 0 { 0 } else { time };
 
-    Some(time as i32)
+    i32::try_from(time).ok()
 }
 
 /// Calculate misc damage.
-pub fn calc_misc_damage(
-    skill_lv: i64,
-    dex: i64,
-    int: i64,
-    base_level: i64,
-    renewal: bool,
-) -> Option<i64> {
+pub fn calc_misc_damage(skill_lv: i64, dex: i64, int: i64, base_level: i64, renewal: bool) -> Option<i64> {
     if renewal {
         let term1 = 3.0f64 + base_level as f64 / 100.0f64;
         let term2 = 1.0f64 + int as f64 / 35.0f64;
@@ -971,18 +976,12 @@ pub fn calc_misc_damage(
 
 impl BattleFormula {
     /// Calculate physical damage with detailed params (1:1 rAthena)
-    pub fn calc_physical_damage_detailed_api(
-        &self,
-        params: PhysicalDamageParams,
-    ) -> Option<i64> {
+    pub fn calc_physical_damage_detailed_api(&self, params: PhysicalDamageParams) -> Option<i64> {
         calc_physical_damage_detailed(params)
     }
 
     /// Calculate magical damage with detailed params (1:1 rAthena)
-    pub fn calc_magical_damage_detailed_api(
-        &self,
-        params: MagicalDamageParams,
-    ) -> Option<i64> {
+    pub fn calc_magical_damage_detailed_api(&self, params: MagicalDamageParams) -> Option<i64> {
         calc_magical_damage_detailed(params)
     }
 
@@ -1002,13 +1001,7 @@ impl BattleFormula {
     }
 
     /// Calculate misc damage
-    pub fn calc_misc_damage_api(
-        &self,
-        skill_lv: i64,
-        dex: i64,
-        int: i64,
-        base_level: i64,
-    ) -> Option<i64> {
+    pub fn calc_misc_damage_api(&self, skill_lv: i64, dex: i64, int: i64, base_level: i64) -> Option<i64> {
         calc_misc_damage(skill_lv, dex, int, base_level, self.config.renewal)
     }
 }
@@ -1086,7 +1079,7 @@ mod tests {
     fn test_critical_hit() {
         let formula = BattleFormula::new(BattleConfig::default());
 
-        let normal = formula.calc_physical_damage(DamageCalcParams {
+        let _normal = formula.calc_physical_damage(DamageCalcParams {
             attacker_atk: 100,
             attacker_hit: 50,
             target_def: 20,
@@ -1220,7 +1213,7 @@ mod tests {
     fn test_size_modifiers() {
         let formula = BattleFormula::new(BattleConfig::default());
 
-        let normal = formula.calc_physical_damage(DamageCalcParams {
+        let _normal = formula.calc_physical_damage(DamageCalcParams {
             attacker_atk: 100,
             attacker_hit: 50,
             target_def: 20,
