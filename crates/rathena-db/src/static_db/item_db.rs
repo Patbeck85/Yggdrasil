@@ -2,6 +2,7 @@
 
 use crate::error::{DbError, DbResult};
 use crate::static_db::{FromYamlValue, StaticDatabase, StaticDb};
+use crate::yaml_loader::{YamlDb, YamlDbConfig};
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
 use std::hash::Hash;
@@ -56,6 +57,14 @@ impl ItemDb {
         inner.map(|inner| Self { inner })
     }
 
+    /// Lädt eine einzelne benannte Datenbank-Datei (z. B. `item_db.yml`) aus jedem
+    /// Layer-Verzeichnis mit Precedence (letzter Layer gewinnt).
+    pub fn load_named(config: YamlDbConfig, file_name: &str) -> DbResult<Self> {
+        let yaml_db = YamlDb::<ItemId>::load_named(config, file_name)?;
+        let inner: StaticDb<ItemId, ItemData> = StaticDb::from_yaml_db(yaml_db);
+        Ok(Self { inner })
+    }
+
     pub fn header(&self) -> Option<&crate::yaml_loader::YamlHeader> {
         self.inner.header()
     }
@@ -78,6 +87,13 @@ impl ItemDb {
         match raw {
             Some(value) => Ok(Some(ItemData::from_yaml_value(value)?)),
             None => Ok(None),
+        }
+    }
+
+    /// Erstellt eine leere ItemDb (für den Fall, dass item_db.yml nicht verfügbar ist).
+    pub fn empty() -> Self {
+        Self {
+            inner: StaticDb::new_empty(),
         }
     }
 }
@@ -156,6 +172,14 @@ impl CombosDb {
         StaticDb::<ComboId, ComboData>::load(db_root).map(|inner| Self { inner })
     }
 
+    /// Lädt eine einzelne benannte Datenbank-Datei (z. B. `item_combos.yml`) aus jedem
+    /// Layer-Verzeichnis mit Precedence (letzter Layer gewinnt).
+    pub fn load_named(config: YamlDbConfig, file_name: &str) -> DbResult<Self> {
+        let yaml_db = YamlDb::<ComboId>::load_named(config, file_name)?;
+        let inner: StaticDb<ComboId, ComboData> = StaticDb::from_yaml_db(yaml_db);
+        Ok(Self { inner })
+    }
+
     pub fn header(&self) -> Option<&crate::yaml_loader::YamlHeader> {
         self.inner.header()
     }
@@ -170,6 +194,13 @@ impl CombosDb {
 
     pub fn entries(&self) -> impl Iterator<Item = (&ComboId, &serde_yaml::Value)> {
         self.inner.entries()
+    }
+
+    /// Erstellt eine leere CombosDb.
+    pub fn empty() -> Self {
+        Self {
+            inner: StaticDb::new_empty(),
+        }
     }
 }
 
@@ -247,6 +278,14 @@ impl RandomOptDb {
         StaticDb::<RandomOptId, RandomOptData>::load(db_root).map(|inner| Self { inner })
     }
 
+    /// Lädt eine einzelne benannte Datenbank-Datei (z. B. `item_randomopt_db.yml`) aus jedem
+    /// Layer-Verzeichnis mit Precedence (letzter Layer gewinnt).
+    pub fn load_named(config: YamlDbConfig, file_name: &str) -> DbResult<Self> {
+        let yaml_db = YamlDb::<RandomOptId>::load_named(config, file_name)?;
+        let inner: StaticDb<RandomOptId, RandomOptData> = StaticDb::from_yaml_db(yaml_db);
+        Ok(Self { inner })
+    }
+
     pub fn header(&self) -> Option<&crate::yaml_loader::YamlHeader> {
         self.inner.header()
     }
@@ -261,6 +300,13 @@ impl RandomOptDb {
 
     pub fn entries(&self) -> impl Iterator<Item = (&RandomOptId, &serde_yaml::Value)> {
         self.inner.entries()
+    }
+
+    /// Erstellt eine leere RandomOptDb.
+    pub fn empty() -> Self {
+        Self {
+            inner: StaticDb::new_empty(),
+        }
     }
 }
 
@@ -336,6 +382,14 @@ impl EnchantGradeDb {
         StaticDb::<EnchantGradeId, EnchantGradeData>::load(db_root).map(|inner| Self { inner })
     }
 
+    /// Lädt eine einzelne benannte Datenbank-Datei (z. B. `enchantgrade.yml`) aus jedem
+    /// Layer-Verzeichnis mit Precedence (letzter Layer gewinnt).
+    pub fn load_named(config: YamlDbConfig, file_name: &str) -> DbResult<Self> {
+        let yaml_db = YamlDb::<EnchantGradeId>::load_named(config, file_name)?;
+        let inner: StaticDb<EnchantGradeId, EnchantGradeData> = StaticDb::from_yaml_db(yaml_db);
+        Ok(Self { inner })
+    }
+
     pub fn header(&self) -> Option<&crate::yaml_loader::YamlHeader> {
         self.inner.header()
     }
@@ -350,6 +404,13 @@ impl EnchantGradeDb {
 
     pub fn entries(&self) -> impl Iterator<Item = (&EnchantGradeId, &serde_yaml::Value)> {
         self.inner.entries()
+    }
+
+    /// Erstellt eine leere EnchantGradeDb.
+    pub fn empty() -> Self {
+        Self {
+            inner: StaticDb::new_empty(),
+        }
     }
 }
 
@@ -425,6 +486,14 @@ impl ReformDb {
         StaticDb::<ReformId, ReformData>::load(db_root).map(|inner| Self { inner })
     }
 
+    /// Lädt eine einzelne benannte Datenbank-Datei (z. B. `refine.yml`) aus jedem
+    /// Layer-Verzeichnis mit Precedence (letzter Layer gewinnt).
+    pub fn load_named(config: YamlDbConfig, file_name: &str) -> DbResult<Self> {
+        let yaml_db = YamlDb::<ReformId>::load_named(config, file_name)?;
+        let inner: StaticDb<ReformId, ReformData> = StaticDb::from_yaml_db(yaml_db);
+        Ok(Self { inner })
+    }
+
     pub fn header(&self) -> Option<&crate::yaml_loader::YamlHeader> {
         self.inner.header()
     }
@@ -439,6 +508,13 @@ impl ReformDb {
 
     pub fn entries(&self) -> impl Iterator<Item = (&ReformId, &serde_yaml::Value)> {
         self.inner.entries()
+    }
+
+    /// Erstellt eine leere ReformDb.
+    pub fn empty() -> Self {
+        Self {
+            inner: StaticDb::new_empty(),
+        }
     }
 }
 

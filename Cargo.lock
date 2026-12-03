@@ -2108,6 +2108,7 @@ dependencies = [
  "sha2",
  "slotmap",
  "sqlx",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio 1.54.1",
  "tokio-util",

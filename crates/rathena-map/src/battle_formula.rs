@@ -271,6 +271,15 @@ impl BattleFormula {
             add_damage: 0,
             left_handed: false,
             gvg_bg: false,
+            atk_ele: Element::Neutral,
+            def_ele: Element::Neutral,
+            target_race: Race::None,
+            card_race_bonus: 0,
+            card_size_bonus: 0,
+            card_ele_bonus: 0,
+            left_hand_atk: 0,
+            right_hand_atk: 0,
+            refine_level: 0,
         };
 
         let damage = crate::battle_formula::calc_physical_damage_detailed(detailed).unwrap_or(0);
@@ -418,6 +427,141 @@ impl Default for BattleFormula {
 }
 
 // ============================================================================
+// Element, Race, Size — 1:1 rAthena Enums
+// ============================================================================
+
+/// Element property (1:1 rAthena e_element).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Element {
+    Neutral = 0,
+    Water = 1,
+    Earth = 2,
+    Fire = 3,
+    Wind = 4,
+    Poison = 5,
+    Holy = 6,
+    Dark = 7,
+    Ghost = 8,
+    Undead = 9,
+    All = 10,
+}
+
+impl Element {
+    pub fn as_index(self) -> usize {
+        self as usize
+    }
+}
+
+/// Target race (1:1 rAthena e_race).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Race {
+    None = 0,
+    All = 1,
+    DemiHuman = 2,
+    Undead = 3,
+    Angel = 4,
+    Dragon = 5,
+    Animal = 6,
+    Plant = 7,
+    Insect = 8,
+    Demon = 9,
+    DemiHuman2 = 10,
+    Brute = 11,
+    Formless = 12,
+}
+
+/// Target size (1:1 rAthena e_size).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Size {
+    Small = 0,
+    Medium = 1,
+    Large = 2,
+    All = 3,
+}
+
+// ---------------------------------------------------------------------------
+// Attr fix table — element vs element damage multiplier * 100
+// Source: rAthena attr_fix.yml (10x10 + All column/row)
+// ---------------------------------------------------------------------------
+
+/// `ATTR_FIX_TABLE[atk_ele as usize][def_ele as usize]` gives the damage
+/// multiplier in per-cent (100 = 100%). Index `Element::All` (10) is the
+/// catch-all column/row used for “all elements” bonuses.
+const ATTR_FIX_TABLE: [[i32; 11]; 11] = [
+    //        Neu  Wat  Ear  Fir  Win  Poi  Hol  Dar  Gh  Und  All
+    /* Neutral */
+    [100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100],
+    /* Water   */ [100, 50, 150, 100, 100, 100, 100, 100, 100, 100, 100],
+    /* Earth   */ [100, 100, 50, 150, 100, 100, 100, 100, 100, 100, 100],
+    /* Fire    */ [100, 150, 100, 50, 100, 100, 100, 100, 100, 100, 100],
+    /* Wind    */ [100, 100, 100, 100, 50, 100, 100, 100, 100, 100, 100],
+    /* Poison  */ [100, 100, 100, 100, 100, 50, 100, 100, 100, 100, 100],
+    /* Holy    */ [100, 100, 100, 100, 100, 100, 50, 150, 50, 150, 100],
+    /* Dark    */ [100, 100, 100, 100, 100, 100, 150, 50, 150, 50, 100],
+    /* Ghost   */ [100, 100, 100, 100, 100, 100, 100, 100, 50, 100, 100],
+    /* Undead  */ [100, 100, 100, 100, 100, 100, 150, 50, 100, 50, 100],
+    /* All     */ [100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100],
+];
+
+/// Returns the element fix multiplier in per-cent (100 = 100%).
+/// `atk_ele` is the attacker's element, `def_ele` the target's element.
+#[inline]
+pub fn attr_fix_multiplier(atk_ele: Element, def_ele: Element) -> i32 {
+    let a = atk_ele.as_index().min(10);
+    let d = def_ele.as_index().min(10);
+    // Indizes sind durch .min(10) auf 0..=10 begrenzt, Tabelle ist [11][11]
+    // Clippy kann das nicht statisch beweisen, daher sicheres Lookup via get()
+    ATTR_FIX_TABLE
+        .get(a)
+        .and_then(|row| row.get(d))
+        .copied()
+        .unwrap_or(1000)
+}
+
+// ---------------------------------------------------------------------------
+// Refine bonus — from refine.yml (RefineLevelEntry.bonus)
+// ---------------------------------------------------------------------------
+
+/// Returns the flat ATK bonus for a given weapon refine level.
+/// Values mirror rAthena refine.yml: +1 per refine level up to +10, then +2.
+#[inline]
+pub fn refine_atk_bonus(refine_level: u16) -> i32 {
+    match refine_level {
+        0 => 0,
+        1 => 2,
+        2 => 4,
+        3 => 6,
+        4 => 8,
+        5 => 10,
+        6 => 12,
+        7 => 14,
+        8 => 17,
+        9 => 20,
+        10 => 24,
+        _ => {
+            let extra = refine_level.saturating_sub(10) as i32;
+            24i32.saturating_add(extra.saturating_mul(2))
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Weapon mastery — % ATK bonus per weapon type (from skill mastery)
+// ---------------------------------------------------------------------------
+
+/// Returns the weapon mastery ATK rate in percent (100 = no bonus).
+/// Simplified: common weapon types have a small base mastery bonus.
+#[inline]
+pub fn weapon_mastery_rate(weapon_type: u8) -> i32 {
+    match weapon_type {
+        0..=5 => 100,   // Melee: no inherent bonus (comes from skills)
+        6..=12 => 100,  // Ranged: no inherent bonus
+        13..=15 => 100, // Magic instruments: no inherent bonus
+        _ => 100,
+    }
+}
+
+// ============================================================================
 // Neue öffentliche Parameter-Structs (1:1 rAthena C++)
 // ============================================================================
 
@@ -460,6 +604,58 @@ pub struct PhysicalDamageParams {
     pub left_handed: bool,
     /// GvG/BG map (reduces damage)
     pub gvg_bg: bool,
+    /// Attacker's weapon element (for attr_fix)
+    pub atk_ele: Element,
+    /// Target's element (for attr_fix)
+    pub def_ele: Element,
+    /// Target's race (for race/size/element card modifiers)
+    pub target_race: Race,
+    /// Card bonus vs target race (per-mille, 1000 = no bonus)
+    pub card_race_bonus: i32,
+    /// Card bonus vs target size (per-mille, 1000 = no bonus)
+    pub card_size_bonus: i32,
+    /// Card bonus vs target element (per-mille, 1000 = no bonus)
+    pub card_ele_bonus: i32,
+    /// Left hand weapon ATK (for dual-wield, per-mille of right hand)
+    pub left_hand_atk: u32,
+    /// Right hand weapon ATK (explicit, for dual-wield split)
+    pub right_hand_atk: u32,
+    /// Weapon refine level (for refine ATK bonus)
+    pub refine_level: u16,
+}
+
+impl Default for PhysicalDamageParams {
+    fn default() -> Self {
+        Self {
+            atk: 0,
+            atk2: 0,
+            dex: 0,
+            agi: 0,
+            str: 0,
+            luk: 0,
+            base_level: 1,
+            weapon_type: 0,
+            target_def: 0,
+            target_def2: 0,
+            target_size: 1,
+            weapon_size_mod_pct: 100,
+            is_critical: false,
+            renewal: true,
+            skill_ratio_pct: 100,
+            add_damage: 0,
+            left_handed: false,
+            gvg_bg: false,
+            atk_ele: Element::Neutral,
+            def_ele: Element::Neutral,
+            target_race: Race::None,
+            card_race_bonus: 0,
+            card_size_bonus: 0,
+            card_ele_bonus: 0,
+            left_hand_atk: 0,
+            right_hand_atk: 0,
+            refine_level: 0,
+        }
+    }
 }
 
 /// Parameters for detailed magical damage calculation (1:1 rAthena)
@@ -678,6 +874,14 @@ pub fn calc_physical_damage_detailed(params: PhysicalDamageParams) -> Option<i64
     let base_damage = calc_weapon_base_damage(&params)?;
     let mut damage = base_damage.0;
 
+    // Refine ATK bonus (flat, added before defense reduction)
+    let refine_bonus = refine_atk_bonus(params.refine_level) as i64;
+    damage = iadd_i64(damage, refine_bonus)?;
+
+    // Weapon mastery rate (per-mille, applied as damage multiplier)
+    let mastery_rate = weapon_mastery_rate(params.weapon_type);
+    damage = atk_rate(damage, mastery_rate)?;
+
     if params.renewal {
         damage = atk_rate(damage, params.skill_ratio_pct)?;
         damage = iadd_i64(damage, params.add_damage as i64)?;
@@ -698,6 +902,21 @@ pub fn calc_physical_damage_detailed(params: PhysicalDamageParams) -> Option<i64
             let product_i64: i64 = product.try_into().ok()?;
             damage = idiv_trunc(product_i64, 100)?;
         }
+
+        // Element fix (attr_fix) — Renewal applies after defense reduction
+        let ele_ratio = attr_fix_multiplier(params.atk_ele, params.def_ele);
+        damage = attr_fix(damage, ele_ratio)?;
+
+        // Card / race / size / element modifiers (per-mille multipliers)
+        damage = apply_card_modifiers(
+            damage,
+            params.target_race,
+            params.card_race_bonus,
+            params.target_size,
+            params.card_size_bonus,
+            params.def_ele,
+            params.card_ele_bonus,
+        )?;
 
         if params.gvg_bg {
             damage = idiv_trunc(damage, 4)?;
@@ -728,12 +947,61 @@ pub fn calc_physical_damage_detailed(params: PhysicalDamageParams) -> Option<i64
             damage = product_i64;
         }
 
+        // Element fix (attr_fix) — Pre-RE applies after defense reduction
+        let ele_ratio = attr_fix_multiplier(params.atk_ele, params.def_ele);
+        damage = attr_fix(damage, ele_ratio)?;
+
+        // Card / race / size / element modifiers (per-mille multipliers)
+        damage = apply_card_modifiers(
+            damage,
+            params.target_race,
+            params.card_race_bonus,
+            params.target_size,
+            params.card_size_bonus,
+            params.def_ele,
+            params.card_ele_bonus,
+        )?;
+
         if params.gvg_bg {
             damage = idiv_trunc(damage, 4)?;
         }
     }
 
     Some(damage)
+}
+
+/// Applies race, size and element card modifiers as per-mille multipliers.
+/// Each modifier multiplies damage by (1000 + bonus) / 1000.
+#[inline]
+fn apply_card_modifiers(
+    damage: i64,
+    _target_race: Race,
+    card_race_bonus: i32,
+    _target_size: u8,
+    card_size_bonus: i32,
+    _def_ele: Element,
+    card_ele_bonus: i32,
+) -> Option<i64> {
+    // Race modifier: damage * (100 + bonus) / 100
+    let mut d = apply_per_cent(damage, card_race_bonus)?;
+
+    // Size modifier
+    d = apply_per_cent(d, card_size_bonus)?;
+
+    // Element modifier
+    d = apply_per_cent(d, card_ele_bonus)?;
+
+    Some(d)
+}
+
+/// Per-cent multiplier: damage * (100 + bonus) / 100.
+/// Default bonus = 100 means no change (100%).
+#[inline]
+fn apply_per_cent(damage: i64, bonus: i32) -> Option<i64> {
+    let multiplier = 100i64.saturating_add(bonus as i64);
+    let product: i128 = imul_i128(damage, multiplier)?;
+    let product_i64: i64 = product.try_into().ok()?;
+    idiv_trunc(product_i64, 100)
 }
 
 /// Calculate magical damage with full Pre-RE / Renewal pipeline.

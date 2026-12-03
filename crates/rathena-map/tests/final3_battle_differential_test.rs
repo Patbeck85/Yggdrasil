@@ -102,6 +102,15 @@ fn final3_differential_golden_vectors() {
                     left_handed: input["left_handed"].as_bool().unwrap(),
                     gvg_bg: input["gvg_bg"].as_bool().unwrap(),
                     weapon_type: input["weapon_type"].as_u64().unwrap() as u8,
+                    atk_ele: Element::Neutral,
+                    def_ele: Element::Neutral,
+                    target_race: Race::None,
+                    card_race_bonus: 0,
+                    card_size_bonus: 0,
+                    card_ele_bonus: 0,
+                    left_hand_atk: 0,
+                    right_hand_atk: 0,
+                    refine_level: 0,
                 };
                 let result = formula
                     .calc_physical_damage_detailed_api(params)
@@ -286,6 +295,15 @@ fn final3_overflow_freedom_extreme_values() {
             left_handed: true,
             gvg_bg: true,
             weapon_type: 12,
+            atk_ele: Element::Neutral,
+            def_ele: Element::Neutral,
+            target_race: Race::None,
+            card_race_bonus: 0,
+            card_size_bonus: 0,
+            card_ele_bonus: 0,
+            left_hand_atk: 0,
+            right_hand_atk: 0,
+            refine_level: 0,
         };
         let _ = formula.calc_physical_damage_detailed_api(phys);
     }

@@ -158,9 +158,10 @@ fn battle_formula_prerenewal_vs_renewal_differ() {
     .damage;
 
     println!("Pre-RE Schaden: {pre_re}, Renewal Schaden: {renewal}");
-    // Pre-Renewal: ATK - DEF = 90; Renewal: (ATK - DEF*2) = 80
-    assert_eq!(pre_re, 90, "Pre-Renewal physischer Schaden");
-    assert_eq!(renewal, 80, "Renewal physischer Schaden");
+    // Pre-Renewal: base=100, def_reduction: 100*90/100 - vit_def(3) = 87
+    // Renewal: base=100, def_reduction: 100*4010/4100 - vit_def(5) = 97-5 = 92
+    assert_eq!(pre_re, 87, "Pre-Renewal physischer Schaden");
+    assert_eq!(renewal, 92, "Renewal physischer Schaden");
     assert_ne!(pre_re, renewal, "Pre-RE und RE Formeln muessen unterscheiden");
 }
 

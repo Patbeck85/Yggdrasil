@@ -48,7 +48,8 @@ pub use repositories::{
 pub use schema::{run_migrations, MigrationRecord, SchemaManager, SCHEMA_VERSION};
 pub use static_db::{
     AchievementDb, BarterDb, CastleDb, CombosDb, ElementalDb, EnchantGradeDb, HomunculusDb, InstanceDb, ItemDb, JobDb,
-    MercenaryDb, MobDb, PetDb, QuestDb, RandomOptDb, ReformDb, RuneTabletDb, SkillDb, StatusDb, StylistDb, ZoneDb,
+    MercenaryDb, MobDb, MobSkillDb, PetDb, QuestDb, RandomOptDb, ReformDb, RuneTabletDb, SkillDb, StatusDb, StylistDb,
+    ZoneDb,
 };
 pub use yaml_loader::{load_yaml_db, YamlDb, YamlDbConfig, YamlEntry, YamlHeader};
 

@@ -32,6 +32,7 @@ pub mod delayed_damage_queue;
 pub mod elemental_ai;
 pub mod homunculus_ai;
 pub mod instances;
+pub mod item_bonus_engine;
 pub mod item_ops;
 pub mod line_of_sight;
 pub mod map_actor;
@@ -73,6 +74,10 @@ pub use elemental_ai::{
 };
 pub use homunculus_ai::{HomGrade, HomState, HomType, HomunculusController, HomunculusData};
 pub use instances::{InstanceConfig, InstanceManager, InstanceStatus, InstanceType, MapInstance};
+pub use item_bonus_engine::{
+    check_item_combo, AggregateBonuses, ItemBonus, ItemBonus2, ItemBonus3, ItemBonus4, ItemBonusEngine, ItemBonusSet,
+    ItemCombo,
+};
 pub use item_ops::{
     EnchantGradeCalculator, EnchantGradeChance, EnchantGradeEntry, EnchantGradeGroup, EnchantGradeLevel,
     EnchantGradeOption, EnchantGradeResult, ItemOpsController, LaphineRequirement, LaphineSynthesisCalculator,
