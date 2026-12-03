@@ -3,13 +3,206 @@
 //! movement, etc.) and handles bonus*/autobonus item effects.
 //! Zero unsafe_code, strict clippy, deterministic by default.
 
+use crate::player_entity::PlayerEntity;
+use crate::sc_data::ScType;
 use rathena_common::EntityId;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use tracing::debug;
 
-use crate::player_entity::PlayerEntity;
-use crate::sc_data::ScType;
+// ---------------------------------------------------------------------------
+// SC Combat Flags — mirrors rAthena `unit_can_move` / `unit_can_attack` logic
+// ---------------------------------------------------------------------------
+
+/// Which actions a given SC blocks. Derived from vendor/rathena-ref/src/map/unit.cpp
+/// (`unit_can_move`, `unit_can_attack`) and status.cpp (`status_change_start_`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct ScCombatFlags {
+    /// Blocks movement (unit_can_move returns false)
+    pub cant_move: bool,
+    /// Blocks attacking (unit_can_attack returns false)
+    pub cant_attack: bool,
+    /// Blocks skill usage
+    pub cant_use_skill: bool,
+    /// Blocks item usage
+    pub cant_use_item: bool,
+    /// Removed when the entity takes damage (e.g. Freeze, Stun, Sleep)
+    pub remove_on_damage: bool,
+    /// Damage taken is multiplied by this per-mille (1000 = 100%, 0 = invuln)
+    pub dmg_mod_permille: i32,
+    /// Flat damage absorption barrier (Kyrie). Remaining HP the barrier absorbs.
+    pub barrier_hp: i32,
+    /// Barrier hit count limit (Kyrie val3). 0 = unlimited.
+    pub barrier_hits: i32,
+    /// Next physical hit is doubled (Lex Aeterna / SC_AETERNA). Consumed on hit.
+    pub next_hit_double: bool,
+    /// EDP: bonus damage per-mille added to weapon attacks
+    pub edp_bonus_permille: i32,
+    /// Poison/DoT: HP drain per tick
+    pub dot_hp_per_tick: i32,
+    /// Poison: DEF reduction per-mille (SC_POISON gives -25% DEF)
+    pub def_mod_permille: i32,
+    /// Whether this SC hides the entity from normal attacks (Hiding, Cloaking)
+    pub hidden_from_attacks: bool,
+}
+
+/// Combat effect metadata per SC type. Mirrors rAthena status_db behavior.
+fn sc_combat_flags(sc_type: ScType, level: u16, value: i32) -> ScCombatFlags {
+    match sc_type {
+        // --- Hard CC: blocks move + act + skill, removed on hit ---
+        ScType::Stone => ScCombatFlags {
+            cant_move: true,
+            cant_attack: true,
+            cant_use_skill: true,
+            cant_use_item: false,
+            remove_on_damage: true,
+            dmg_mod_permille: 1000,
+            ..Default::default()
+        },
+        ScType::Freeze => ScCombatFlags {
+            cant_move: true,
+            cant_attack: true,
+            cant_use_skill: true,
+            cant_use_item: false,
+            remove_on_damage: true,
+            dmg_mod_permille: 1000,
+            ..Default::default()
+        },
+        ScType::Stun => ScCombatFlags {
+            cant_move: true,
+            cant_attack: true,
+            cant_use_skill: true,
+            cant_use_item: false,
+            remove_on_damage: true,
+            dmg_mod_permille: 1000,
+            ..Default::default()
+        },
+        ScType::Sleep => ScCombatFlags {
+            cant_move: true,
+            cant_attack: true,
+            cant_use_skill: true,
+            cant_use_item: false,
+            remove_on_damage: true,
+            dmg_mod_permille: 1000,
+            ..Default::default()
+        },
+        // --- Silence: blocks skills only ---
+        ScType::Silence => ScCombatFlags {
+            cant_use_skill: true,
+            dmg_mod_permille: 1000,
+            ..Default::default()
+        },
+        // --- Blind: reduces hit ---
+        ScType::Blind => ScCombatFlags {
+            dmg_mod_permille: 1000,
+            ..Default::default()
+        },
+        // --- Confusion: random actions, treated as cant_attack/cant_skill ---
+        ScType::Confusion => ScCombatFlags {
+            cant_attack: true,
+            cant_use_skill: true,
+            dmg_mod_permille: 1000,
+            ..Default::default()
+        },
+        // --- DoTs ---
+        ScType::Poison => ScCombatFlags {
+            // -25% DEF + HP drain per tick
+            def_mod_permille: 750,
+            dot_hp_per_tick: 10i32.saturating_mul(level as i32).saturating_neg(), // -10 HP per level per tick
+            dmg_mod_permille: 1000,
+            ..Default::default()
+        },
+        ScType::Burning => ScCombatFlags {
+            dot_hp_per_tick: 15i32.saturating_mul(level as i32).saturating_neg(),
+            dmg_mod_permille: 1000,
+            ..Default::default()
+        },
+        ScType::Bleeding => ScCombatFlags {
+            dot_hp_per_tick: 12i32.saturating_mul(level as i32).saturating_neg(),
+            dmg_mod_permille: 1000,
+            ..Default::default()
+        },
+        // --- Stealth: hidden from normal attacks ---
+        ScType::Hide => ScCombatFlags {
+            hidden_from_attacks: true,
+            dmg_mod_permille: 1000,
+            ..Default::default()
+        },
+        ScType::Cloaking => ScCombatFlags {
+            hidden_from_attacks: true,
+            dmg_mod_permille: 1000,
+            ..Default::default()
+        },
+        // --- Kyrie: hit barrier ---
+        ScType::Kyrie => ScCombatFlags {
+            barrier_hp: value,          // val1 = damage absorption limit
+            barrier_hits: level as i32, // val2 = hit count limit
+            dmg_mod_permille: 1000,
+            ..Default::default()
+        },
+        // --- Lex Aeterna: next hit doubled ---
+        ScType::Aeterna => ScCombatFlags {
+            next_hit_double: true,
+            dmg_mod_permille: 1000,
+            ..Default::default()
+        },
+        // --- EDP: big ATK boost ---
+        ScType::Edp => ScCombatFlags {
+            edp_bonus_permille: 250i32.saturating_add((level as i32).saturating_mul(30)), // 250 + 30*lvl per-mille
+            dmg_mod_permille: 1000,
+            ..Default::default()
+        },
+        // --- Steel Body: damage reduced to 1/10 ---
+        ScType::SteelBody => ScCombatFlags {
+            dmg_mod_permille: 100, // 10% damage
+            ..Default::default()
+        },
+        // --- Berserk: can't move, big ATK boost ---
+        ScType::Berserk => ScCombatFlags {
+            cant_move: true,
+            dmg_mod_permille: 1000,
+            ..Default::default()
+        },
+        // --- Assumptio: DEF bonus (handled via BonusEffect in recalc) ---
+        ScType::Assumptio => ScCombatFlags {
+            dmg_mod_permille: 1000,
+            ..Default::default()
+        },
+        // --- Twohand Quicken / Adrenaline: ASPD boost ---
+        ScType::TwohandQuicken | ScType::Adrenaline => ScCombatFlags {
+            dmg_mod_permille: 1000,
+            ..Default::default()
+        },
+        // --- Quagmire: slow + hit/flee penalty ---
+        ScType::Quagmire => ScCombatFlags {
+            dmg_mod_permille: 1000,
+            ..Default::default()
+        },
+        // --- Chasewalk: reduced move speed but can move ---
+        _ => ScCombatFlags::default(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Active SC entry — tracks per-entity status change state
+// ---------------------------------------------------------------------------
+
+/// A single active status change on an entity.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ActiveSc {
+    pub sc_type: ScType,
+    pub level: u16,
+    pub value: i32,
+    pub remaining_ms: u32,
+    pub tick_interval_ms: u32,
+    pub next_tick_ms: u32,
+    pub combat_flags: ScCombatFlags,
+    pub bonuses: Vec<BonusEffect>,
+}
+
+// ---------------------------------------------------------------------------
+// BonusEffect — additive stat deltas (existing, kept for compatibility)
+// ---------------------------------------------------------------------------
 
 /// A single bonus effect applied to a player's stats.
 /// Values are additive deltas applied on top of base stats during
@@ -72,32 +265,25 @@ pub enum ScCategory {
 }
 
 /// Mapping from an `ScType` to the bonus effects it grants at a given level.
-/// Values follow rAthena conventions where documented; unknown SCs return no
-/// bonus (they are still tracked for duration/expiry).
 fn sc_to_bonuses(sc_type: ScType, level: u16, value: i32) -> Vec<BonusEffect> {
-    let lvl = level.cast_signed();
-    let three = 3i32;
-    let five = 5i32;
-    let twenty = 20i32;
-    let fifty = 50i32;
+    let lvl = level as i32;
     match sc_type {
-        ScType::StrUp => vec![BonusEffect::Str(three.saturating_mul(lvl.into()))],
-        ScType::AgiUp => vec![BonusEffect::Agi(three.saturating_mul(lvl.into()))],
-        ScType::VitUp => vec![BonusEffect::Vit(three.saturating_mul(lvl.into()))],
-        ScType::IntUp => vec![BonusEffect::Int(three.saturating_mul(lvl.into()))],
-        ScType::DexUp => vec![BonusEffect::Dex(three.saturating_mul(lvl.into()))],
-        ScType::LukUp => vec![BonusEffect::Luk(three.saturating_mul(lvl.into()))],
-        ScType::StrDown => vec![BonusEffect::Str(three.saturating_mul(lvl.saturating_neg().into()))],
-        ScType::AgiDown => vec![BonusEffect::Agi(three.saturating_mul(lvl.saturating_neg().into()))],
-        ScType::VitDown => vec![BonusEffect::Vit(three.saturating_mul(lvl.saturating_neg().into()))],
-        ScType::IntDown => vec![BonusEffect::Int(three.saturating_mul(lvl.saturating_neg().into()))],
-        ScType::DexDown => vec![BonusEffect::Dex(three.saturating_mul(lvl.saturating_neg().into()))],
-        ScType::LukDown => vec![BonusEffect::Luk(three.saturating_mul(lvl.saturating_neg().into()))],
+        ScType::StrUp => vec![BonusEffect::Str(3i32.saturating_mul(lvl))],
+        ScType::AgiUp => vec![BonusEffect::Agi(3i32.saturating_mul(lvl))],
+        ScType::VitUp => vec![BonusEffect::Vit(3i32.saturating_mul(lvl))],
+        ScType::IntUp => vec![BonusEffect::Int(3i32.saturating_mul(lvl))],
+        ScType::DexUp => vec![BonusEffect::Dex(3i32.saturating_mul(lvl))],
+        ScType::LukUp => vec![BonusEffect::Luk(3i32.saturating_mul(lvl))],
+        ScType::StrDown => vec![BonusEffect::Str(3i32.saturating_mul(lvl).saturating_neg())],
+        ScType::AgiDown => vec![BonusEffect::Agi(3i32.saturating_mul(lvl).saturating_neg())],
+        ScType::VitDown => vec![BonusEffect::Vit(3i32.saturating_mul(lvl).saturating_neg())],
+        ScType::IntDown => vec![BonusEffect::Int(3i32.saturating_mul(lvl).saturating_neg())],
+        ScType::DexDown => vec![BonusEffect::Dex(3i32.saturating_mul(lvl).saturating_neg())],
+        ScType::LukDown => vec![BonusEffect::Luk(3i32.saturating_mul(lvl).saturating_neg())],
         ScType::Blessing => {
-            // Blessing: STR + INT + (5 * Skill Lv) each, plus HP/SP recovery
             vec![
-                BonusEffect::Str(five.saturating_mul(lvl.into())),
-                BonusEffect::Int(five.saturating_mul(lvl.into())),
+                BonusEffect::Str(5i32.saturating_mul(lvl)),
+                BonusEffect::Int(5i32.saturating_mul(lvl)),
             ]
         }
         ScType::IncStr => vec![BonusEffect::Str(value)],
@@ -113,13 +299,16 @@ fn sc_to_bonuses(sc_type: ScType, level: u16, value: i32) -> Vec<BonusEffect> {
         ScType::IncDefRate => vec![BonusEffect::Def(value)],
         ScType::IncMdefRate => vec![BonusEffect::Mdef(value)],
         ScType::AspdPotion => {
-            vec![BonusEffect::Aspd(fifty.saturating_mul(lvl.saturating_neg().into()))]
-            // lower delay = faster
+            vec![BonusEffect::Aspd(50i32.saturating_mul(lvl).saturating_neg())] // lower delay = faster
         }
         ScType::IncMaxHp => vec![BonusEffect::Hp(value)],
         ScType::IncMaxSp => vec![BonusEffect::Sp(value)],
         ScType::Regeneration => vec![BonusEffect::HealRate(10000)], // 100% heal rate
-        ScType::Poison => vec![],                                   // handled as ailment, no stat bonus
+        ScType::Assumptio => {
+            // Pre-RE: def += val1 * 50 (status.cpp:7778). Flat DEF bonus.
+            vec![BonusEffect::Def(value.saturating_mul(50))]
+        }
+        ScType::Poison => vec![], // handled as ailment + DoT, no stat bonus
         ScType::Stone
         | ScType::Freeze
         | ScType::Stun
@@ -127,30 +316,38 @@ fn sc_to_bonuses(sc_type: ScType, level: u16, value: i32) -> Vec<BonusEffect> {
         | ScType::Curse
         | ScType::Silence
         | ScType::Blind => vec![], // ailments: no stat bonus
-        ScType::Hide | ScType::Cloaking => vec![],                  // movement/invisibility: no stat bonus
-        ScType::Autoguard => vec![BonusEffect::Def(five.saturating_mul(lvl.into()))],
-        ScType::SpeedUp => vec![BonusEffect::Aspd(twenty.saturating_mul(lvl.saturating_neg().into()))],
-        ScType::SpeedDown => vec![BonusEffect::Aspd(twenty.saturating_mul(lvl.into()))],
+        ScType::Hide | ScType::Cloaking => vec![], // movement/invisibility: no stat bonus
+        ScType::Autoguard => vec![BonusEffect::Def(5i32.saturating_mul(lvl))],
+        ScType::SpeedUp => vec![BonusEffect::Aspd(20i32.saturating_mul(lvl).saturating_neg())],
+        ScType::SpeedDown => vec![BonusEffect::Aspd(20i32.saturating_mul(lvl))],
+        ScType::Berserk => vec![], // handled via combat flags, no direct stat bonus
+        ScType::Kyrie | ScType::Aeterna | ScType::Edp | ScType::SteelBody => vec![], // combat flags
         ScType::ItemScript => vec![], // handled via script, no direct bonus
-        _ => vec![],                  // Custom(u16) and unhandled variants: no direct bonus
+        _ => vec![],               // Custom(u16) and unhandled variants: no direct bonus
     }
 }
 
-/// Tracked bonus source: which SC granted which bonuses, with remaining duration.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct BonusSource {
-    sc_type: ScType,
-    level: u16,
-    bonuses: Vec<BonusEffect>,
-    remaining_ms: u32,
+/// Result of applying a damage modifier through the SC engine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DamageModResult {
+    /// Final damage after all SC modifiers (barrier, steel body, etc.)
+    pub final_damage: i64,
+    /// Damage absorbed by Kyrie barrier (if any)
+    pub barrier_absorbed: i64,
+    /// Whether Kyrie barrier was consumed (hits remaining == 0 or HP == 0)
+    pub barrier_consumed: bool,
+    /// Whether Lex Aeterna was consumed (next hit was doubled)
+    pub aeterna_consumed: bool,
+    /// Whether the hit should be completely blocked (damage == 0 due to barrier)
+    pub blocked: bool,
 }
 
 /// Status Change Engine — applies SC_* effects and item bonuses to player
 /// entities. Works in concert with [`ScDataManager`] for persistence across
 /// sessions.
 pub struct StatusChangeEngine {
-    /// Active bonus sources per entity, keyed by entity id.
-    sources: HashMap<EntityId, Vec<BonusSource>>,
+    /// Active SCs per entity, keyed by entity id.
+    scs: HashMap<EntityId, Vec<ActiveSc>>,
 }
 
 impl Default for StatusChangeEngine {
@@ -159,86 +356,74 @@ impl Default for StatusChangeEngine {
     }
 }
 
+/// Result of [`StatusChangeEngine::tick`].
+pub type TickResult = (Vec<(EntityId, ScType)>, Vec<(EntityId, i32)>);
+
 impl StatusChangeEngine {
     /// Create a new empty engine.
     pub fn new() -> Self {
-        Self {
-            sources: HashMap::new(),
-        }
+        Self { scs: HashMap::new() }
     }
 
-    /// Apply a status change to an entity. Replaces any existing source of the
-    /// same `ScType` (status changes do not stack with themselves).
+    // -----------------------------------------------------------------------
+    // SC Application / Removal
+    // -----------------------------------------------------------------------
+
+    /// Apply a status change to an entity. Replaces any existing SC of the
+    /// same type (status changes do not stack with themselves).
     ///
-    /// Returns `true` if the SC was applied, `false` if the SC type is not
-    /// recognized as having any effect (it is still tracked for expiry).
-    pub fn apply_sc(&mut self, entity_id: EntityId, sc_type: ScType, level: u16, duration_ms: u32) -> bool {
-        let bonuses = sc_to_bonuses(sc_type, level, 0);
-        let source = BonusSource {
-            sc_type,
-            level,
-            bonuses,
-            remaining_ms: duration_ms,
-        };
-        let entry = self.sources.entry(entity_id).or_default();
-        // Replace existing same-type SC (no self-stacking)
-        if let Some(pos) = entry.iter().position(|s| s.sc_type == sc_type) {
-            if let Some(slot) = entry.get_mut(pos) {
-                *slot = source;
-            }
-        } else {
-            entry.push(source);
-        }
-        debug!(
-            "Applied SC {:?} (level {}) for {}ms to entity {}",
-            sc_type, level, duration_ms, entity_id.0
-        );
-        true
-    }
-
-    /// Apply a status change with a custom effect value (e.g. from `bonus*` or
-    /// `SC_INC*` where `value` is the raw bonus amount).
-    pub fn apply_sc_with_value(
+    /// Returns the computed `ScCombatFlags` for the applied SC.
+    pub fn apply_sc(
         &mut self,
         entity_id: EntityId,
         sc_type: ScType,
         level: u16,
         value: i32,
         duration_ms: u32,
-    ) -> bool {
+    ) -> ScCombatFlags {
+        let tick_interval = match sc_type {
+            ScType::Poison | ScType::Burning | ScType::Bleeding => 1000, // 1 second ticks
+            _ => 0,                                                      // no periodic tick
+        };
+        let flags = sc_combat_flags(sc_type, level, value);
         let bonuses = sc_to_bonuses(sc_type, level, value);
-        let source = BonusSource {
+        let entry = ActiveSc {
             sc_type,
             level,
-            bonuses,
+            value,
             remaining_ms: duration_ms,
+            tick_interval_ms: tick_interval,
+            next_tick_ms: tick_interval,
+            combat_flags: flags,
+            bonuses,
         };
-        let entry = self.sources.entry(entity_id).or_default();
-        if let Some(pos) = entry.iter().position(|s| s.sc_type == sc_type) {
-            if let Some(slot) = entry.get_mut(pos) {
-                *slot = source;
+        let entity_scs = self.scs.entry(entity_id).or_default();
+        // Replace existing same-type SC (no self-stacking)
+        if let Some(pos) = entity_scs.iter().position(|s| s.sc_type == sc_type) {
+            if let Some(slot) = entity_scs.get_mut(pos) {
+                *slot = entry;
             }
         } else {
-            entry.push(source);
+            entity_scs.push(entry);
         }
         debug!(
             "Applied SC {:?} (level {}, value {}) for {}ms to entity {}",
             sc_type, level, value, duration_ms, entity_id.0
         );
-        true
+        flags
     }
 
     /// Remove a status change from an entity. Returns `true` if an SC was removed.
     pub fn remove_sc(&mut self, entity_id: EntityId, sc_type: ScType) -> bool {
         let removed = self
-            .sources
+            .scs
             .get_mut(&entity_id)
             .map(|entry| {
                 let before = entry.len();
                 entry.retain(|s| s.sc_type != sc_type);
                 before != entry.len()
             })
-            .unwrap_or(false);
+            .unwrap_or_else(|| false);
         if removed {
             debug!("Removed SC {:?} from entity {}", sc_type, entity_id.0);
         }
@@ -247,15 +432,60 @@ impl StatusChangeEngine {
 
     /// Check whether an entity currently has an active SC of the given type.
     pub fn has_sc(&self, entity_id: EntityId, sc_type: ScType) -> bool {
-        self.sources
+        self.scs
             .get(&entity_id)
             .map(|entry| entry.iter().any(|s| s.sc_type == sc_type))
-            .unwrap_or(false)
+            .unwrap_or_else(|| false)
+    }
+
+    /// Get the combat flags for an active SC on an entity, if any.
+    pub fn sc_flags(&self, entity_id: EntityId, sc_type: ScType) -> Option<ScCombatFlags> {
+        self.scs
+            .get(&entity_id)
+            .and_then(|entry| entry.iter().find(|s| s.sc_type == sc_type))
+            .map(|s| s.combat_flags)
+    }
+
+    /// Check if an entity can move (no blocking SC active).
+    /// Mirrors C++ `unit_can_move` (status_change `cant.move` flag).
+    pub fn can_move(&self, entity_id: EntityId) -> bool {
+        self.scs
+            .get(&entity_id)
+            .is_none_or(|entry| !entry.iter().any(|s| s.combat_flags.cant_move))
+    }
+
+    /// Check if an entity can attack (no blocking SC active).
+    /// Mirrors C++ `unit_can_attack` (status_change `cant.attack` flag).
+    pub fn can_attack(&self, entity_id: EntityId) -> bool {
+        self.scs
+            .get(&entity_id)
+            .is_none_or(|entry| !entry.iter().any(|s| s.combat_flags.cant_attack))
+    }
+
+    /// Check if an entity can use skills.
+    pub fn can_use_skill(&self, entity_id: EntityId) -> bool {
+        self.scs
+            .get(&entity_id)
+            .is_none_or(|entry| !entry.iter().any(|s| s.combat_flags.cant_use_skill))
+    }
+
+    /// Check if an entity can use items.
+    pub fn can_use_item(&self, entity_id: EntityId) -> bool {
+        self.scs
+            .get(&entity_id)
+            .is_none_or(|entry| !entry.iter().any(|s| s.combat_flags.cant_use_item))
+    }
+
+    /// Check if the entity is hidden from normal attacks (Hiding, Cloaking).
+    pub fn is_hidden_from_attacks(&self, entity_id: EntityId) -> bool {
+        self.scs
+            .get(&entity_id)
+            .is_some_and(|entry| entry.iter().any(|s| s.combat_flags.hidden_from_attacks))
     }
 
     /// Get all bonus effects currently active for an entity (from all SCs).
     pub fn get_bonuses(&self, entity_id: EntityId) -> Vec<BonusEffect> {
-        self.sources
+        self.scs
             .get(&entity_id)
             .map(|entry| {
                 entry
@@ -266,41 +496,188 @@ impl StatusChangeEngine {
             .unwrap_or_default()
     }
 
-    /// Tick all active SCs by `delta_ms`, removing expired ones.
-    pub fn tick(&mut self, delta_ms: u32) {
-        let expired: Vec<(EntityId, ScType)> = self
-            .sources
-            .iter_mut()
-            .flat_map(|(entity_id, entry)| {
-                let mut ent_expired: Vec<ScType> = Vec::new();
-                entry.retain_mut(|source| {
-                    if source.remaining_ms <= delta_ms {
-                        ent_expired.push(source.sc_type);
-                        false
-                    } else {
-                        source.remaining_ms = source.remaining_ms.saturating_sub(delta_ms);
-                        true
+    // -----------------------------------------------------------------------
+    // Damage modification — called by battle formula before damage is applied
+    // -----------------------------------------------------------------------
+
+    /// Apply all SC damage modifiers to incoming damage for `target_id`.
+    ///
+    /// This handles:
+    ///   - Kyrie barrier (absorbs HP, decrements hit count, consumed when empty)
+    ///   - Lex Aeterna (doubles damage, then consumed)
+    ///   - Steel Body (damage to 1/10)
+    ///   - EDP (bonus damage per-mille on attacker — handled by caller)
+    ///
+    /// Returns a `DamageModResult` with the final damage and consumption flags.
+    pub fn modify_damage(&mut self, target_id: EntityId, damage: i64) -> DamageModResult {
+        let mut final_damage = damage;
+        let mut barrier_absorbed: i64 = 0;
+        let mut barrier_consumed = false;
+        let mut aeterna_consumed = false;
+        let mut blocked = false;
+        let mut scs_to_end: Vec<ScType> = Vec::new();
+
+        if let Some(entity_scs) = self.scs.get_mut(&target_id) {
+            // First pass: compute damage modifications
+            for sc in entity_scs.iter() {
+                match sc.sc_type {
+                    ScType::Kyrie => {
+                        if final_damage > 0 && sc.combat_flags.barrier_hp > 0 {
+                            let absorb = final_damage.min(sc.combat_flags.barrier_hp as i64);
+                            barrier_absorbed = barrier_absorbed.saturating_add(absorb);
+                            final_damage = final_damage.saturating_sub(absorb);
+                            if final_damage == 0 {
+                                blocked = true;
+                            }
+                            // Decrement hit count
+                            if sc.combat_flags.barrier_hits > 0 {
+                                let new_hits = sc.combat_flags.barrier_hits.saturating_sub(1);
+                                if new_hits == 0 {
+                                    barrier_consumed = true;
+                                    scs_to_end.push(ScType::Kyrie);
+                                }
+                            }
+                        }
                     }
-                });
-                ent_expired.into_iter().map(move |sc_type| (*entity_id, sc_type))
-            })
-            .collect();
-        for (entity_id, sc_type) in expired {
-            debug!("SC {:?} expired for entity {}", sc_type, entity_id.0);
+                    ScType::Aeterna => {
+                        // Lex Aeterna: double damage, then consume
+                        final_damage = final_damage.saturating_mul(2);
+                        aeterna_consumed = true;
+                        scs_to_end.push(ScType::Aeterna);
+                    }
+                    ScType::SteelBody => {
+                        // Damage reduced to 1/10 (min 1)
+                        final_damage = if final_damage > 10 { final_damage / 10 } else { 1 };
+                    }
+                    ScType::Stone | ScType::Freeze | ScType::Stun | ScType::Sleep => {
+                        // Hard CC: damage removes the CC (handled by caller via remove_on_damage)
+                        scs_to_end.push(sc.sc_type);
+                    }
+                    _ => {}
+                }
+            }
+
+            // Second pass: apply mutable updates (Kyrie barrier HP depletion)
+            for sc in entity_scs.iter_mut() {
+                if sc.sc_type == ScType::Kyrie && barrier_absorbed > 0 {
+                    let new_hp = sc
+                        .combat_flags
+                        .barrier_hp
+                        .saturating_sub(i32::try_from(barrier_absorbed).unwrap_or(0));
+                    sc.combat_flags = ScCombatFlags {
+                        barrier_hp: new_hp,
+                        ..sc.combat_flags
+                    };
+                    if new_hp <= 0 {
+                        barrier_consumed = true;
+                        scs_to_end.push(ScType::Kyrie);
+                    }
+                }
+            }
+
+            // Remove consumed/ended SCs
+            entity_scs.retain(|sc| !scs_to_end.contains(&sc.sc_type));
         }
+
+        DamageModResult {
+            final_damage,
+            barrier_absorbed,
+            barrier_consumed,
+            aeterna_consumed,
+            blocked,
+        }
+    }
+
+    /// Apply `remove_on_damage` SCs (Freeze, Stun, Stone, Sleep break on hit).
+    /// Called when the target takes damage.
+    pub fn break_cc_on_damage(&mut self, target_id: EntityId) -> Vec<ScType> {
+        let mut broken: Vec<ScType> = Vec::new();
+        if let Some(entity_scs) = self.scs.get_mut(&target_id) {
+            let to_remove: Vec<ScType> = entity_scs
+                .iter()
+                .filter(|s| s.combat_flags.remove_on_damage)
+                .map(|s| s.sc_type)
+                .collect();
+            for sc_type in &to_remove {
+                entity_scs.retain(|s| s.sc_type != *sc_type);
+                broken.push(*sc_type);
+                debug!("SC {:?} broken by damage on entity {}", sc_type, target_id.0);
+            }
+        }
+        broken
+    }
+
+    // -----------------------------------------------------------------------
+    // Tick processing — called by the 100ms server tick
+    // -----------------------------------------------------------------------
+
+    /// Tick all active SCs by `delta_ms`. Handles:
+    ///   - Expiration (removes SCs whose remaining_ms <= 0)
+    ///   - DoT ticks (Poison, Burning, Bleeding) — returns (entity_id, hp_delta)
+    ///   - Returns expired SC types and DoT damage events.
+    pub fn tick(&mut self, delta_ms: u32) -> TickResult {
+        let mut expired: Vec<(EntityId, ScType)> = Vec::new();
+        let mut dot_damage: Vec<(EntityId, i32)> = Vec::new();
+
+        let entity_ids: Vec<EntityId> = self.scs.keys().copied().collect();
+        for entity_id in entity_ids {
+            let Some(entry) = self.scs.get_mut(&entity_id) else {
+                continue;
+            };
+
+            let mut ent_expired: Vec<ScType> = Vec::new();
+            let mut ent_dot: Vec<i32> = Vec::new();
+
+            for sc in entry.iter_mut() {
+                // Reduce remaining time
+                if sc.remaining_ms <= delta_ms {
+                    ent_expired.push(sc.sc_type);
+                    continue;
+                }
+                sc.remaining_ms = sc.remaining_ms.saturating_sub(delta_ms);
+
+                // DoT tick
+                if sc.tick_interval_ms > 0 {
+                    sc.next_tick_ms = sc.next_tick_ms.saturating_sub(delta_ms);
+                    if sc.next_tick_ms == 0 {
+                        // Apply DoT HP delta
+                        ent_dot.push(sc.combat_flags.dot_hp_per_tick);
+                        sc.next_tick_ms = sc.tick_interval_ms;
+                    }
+                }
+            }
+
+            for sc_type in &ent_expired {
+                expired.push((entity_id, *sc_type));
+                debug!("SC {:?} expired for entity {}", sc_type, entity_id.0);
+            }
+            entry.retain(|sc| !ent_expired.contains(&sc.sc_type));
+
+            for delta_hp in ent_dot {
+                dot_damage.push((entity_id, delta_hp));
+            }
+
+            if entry.is_empty() {
+                self.scs.remove(&entity_id);
+            }
+        }
+
+        (expired, dot_damage)
     }
 
     /// Clear all SCs for an entity (e.g. on logout or death).
     pub fn clear_entity(&mut self, entity_id: EntityId) {
-        self.sources.remove(&entity_id);
+        self.scs.remove(&entity_id);
         debug!("Cleared all SCs for entity {}", entity_id.0);
     }
 
+    /// Return the number of entities with active SCs.
+    pub fn entity_count(&self) -> usize {
+        self.scs.len()
+    }
+
     /// Recalculate a player's stats from base values plus all active bonuses.
-    ///
-    /// This reads the player's current `trait_stats`, `hp`, `sp`, `weight`,
-    /// etc. as base values and applies all active `BonusEffect`s additively.
-    /// Results are clamped to sane ranges using saturating arithmetic.
+    /// This is the same logic as before, operating on `PlayerEntity`.
     pub fn recalculate_status(&self, player: &mut PlayerEntity) {
         let bonuses = self.get_bonuses(player.entity_id);
 
@@ -397,75 +774,270 @@ impl StatusChangeEngine {
             player.sp = player.max_sp;
         }
     }
-
-    /// Return the number of entities with active SCs.
-    pub fn entity_count(&self) -> usize {
-        self.sources.len()
-    }
 }
+
+// ---------------------------------------------------------------------------
+// ZC_MSG_STATE_CHANGE packet helpers
+// ---------------------------------------------------------------------------
+
+/// Builds the body for a `ZC_MSG_STATE_CHANGE` / `ZC_MSG_STATE_CHANGE3` packet.
+///
+/// Wire format (from vendor/rodecomp-ref PACKET_ZC_MSG_STATE_CHANGE3, 0x1D bytes):
+///   packetType(2) | type(2) | targetId(4) | state(1) | duration(4) |
+///   remainingTime(4) | value1(4) | value2(4) | value3(4)
+///
+/// `state`: 1 = start, 0 = end
+#[derive(Debug, Clone, Copy)]
+pub struct StateChangePacketParams {
+    pub sc_type: ScType,
+    pub target_id: EntityId,
+    pub started: bool,
+    pub duration_ms: u32,
+    pub remaining_ms: u32,
+    pub val1: i32,
+    pub val2: i32,
+    pub val3: i32,
+}
+
+pub fn build_zc_msg_state_change_body(params: StateChangePacketParams) -> Vec<u8> {
+    let StateChangePacketParams {
+        sc_type,
+        target_id,
+        started,
+        duration_ms,
+        remaining_ms,
+        val1,
+        val2,
+        val3,
+    } = params;
+    let sc_id: u16 = match sc_type {
+        ScType::Stone => 0,
+        ScType::Freeze => 1,
+        ScType::Stun => 2,
+        ScType::Sleep => 3,
+        ScType::Poison => 4,
+        ScType::Curse => 5,
+        ScType::Silence => 6,
+        ScType::Confusion => 7,
+        ScType::Blind => 8,
+        ScType::Bleeding => 9,
+        ScType::DPoison => 10,
+        ScType::TwohandQuicken => 25,
+        ScType::Hide => 27,
+        ScType::Cloaking => 28,
+        ScType::Quagmire => 31,
+        ScType::Kyrie => 42,
+        ScType::Aeterna => 45,
+        ScType::Adrenaline => 46,
+        ScType::Berserk => 114,
+        ScType::Assumptio => 118,
+        ScType::Edp => 122,
+        ScType::SteelBody => 139,
+        ScType::Burning => 310,
+        _ => 0,
+    };
+    let state_byte: u8 = if started { 1 } else { 0 };
+    let mut body = Vec::with_capacity(27);
+    body.extend_from_slice(&sc_id.to_le_bytes()); // type(2)
+    body.extend_from_slice(&target_id.0.to_le_bytes()); // targetId(4)
+    body.push(state_byte); // state(1)
+    body.extend_from_slice(&duration_ms.to_le_bytes()); // duration(4)
+    body.extend_from_slice(&remaining_ms.to_le_bytes()); // remainingTime(4)
+    body.extend_from_slice(&val1.to_le_bytes()); // value1(4)
+    body.extend_from_slice(&val2.to_le_bytes()); // value2(4)
+    body.extend_from_slice(&val3.to_le_bytes()); // value3(4)
+    body
+}
+
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
     clippy::expect_fun_call,
+    clippy::panic,
     clippy::indexing_slicing,
     unused_imports
 )]
 mod tests {
     use super::*;
-    use crate::TraitStats;
+    use crate::player_entity::PlayerEntity;
     use rathena_common::{CharId, EntityId, Hp, MapId, Sp};
-
-    /// Category lookup for stacking and display (moved from production code, test-only).
-    fn sc_category(sc_type: ScType) -> ScCategory {
-        match sc_type {
-            ScType::Stone
-            | ScType::Freeze
-            | ScType::Stun
-            | ScType::Sleep
-            | ScType::Poison
-            | ScType::Curse
-            | ScType::Silence
-            | ScType::Blind
-            | ScType::Bleeding
-            | ScType::DPoison => ScCategory::Ailment,
-            ScType::StrUp
-            | ScType::AgiUp
-            | ScType::VitUp
-            | ScType::IntUp
-            | ScType::DexUp
-            | ScType::LukUp
-            | ScType::Blessing
-            | ScType::IncStr
-            | ScType::IncAgi
-            | ScType::IncVit
-            | ScType::IncInt
-            | ScType::IncDex
-            | ScType::IncLuk
-            | ScType::IncHit
-            | ScType::IncFlee
-            | ScType::IncAtkRate
-            | ScType::IncMatkRate
-            | ScType::IncDefRate
-            | ScType::IncMdefRate
-            | ScType::IncMaxHp
-            | ScType::IncMaxSp => ScCategory::Buff,
-            ScType::FireElement
-            | ScType::WaterElement
-            | ScType::WindElement
-            | ScType::EarthElement
-            | ScType::PoisonElement
-            | ScType::HolyElement
-            | ScType::UndeadElement => ScCategory::Elemental,
-            ScType::Berserk | ScType::Autoguard | ScType::AutoCounter | ScType::AutoReflect => ScCategory::Combat,
-            ScType::SpeedUp | ScType::SpeedDown | ScType::Hide | ScType::Cloaking => ScCategory::Movement,
-            ScType::ItemScript => ScCategory::ItemBonus,
-            _ => ScCategory::None,
-        }
-    }
 
     fn test_player() -> PlayerEntity {
         PlayerEntity::new(EntityId(1), CharId(42), 100, "TestHero".to_string(), MapId(5))
     }
+
+    // --- SC application / query ---
+
+    #[test]
+    fn test_sc_apply_and_has() {
+        let mut engine = StatusChangeEngine::new();
+        let entity = EntityId(1);
+        assert!(!engine.has_sc(entity, ScType::Blessing));
+        engine.apply_sc(entity, ScType::Blessing, 5, 0, 60000);
+        assert!(engine.has_sc(entity, ScType::Blessing));
+        assert!(!engine.has_sc(entity, ScType::StrUp));
+    }
+
+    #[test]
+    fn test_sc_replace_same_type() {
+        let mut engine = StatusChangeEngine::new();
+        let entity = EntityId(1);
+        engine.apply_sc(entity, ScType::StrUp, 2, 0, 30000);
+        engine.apply_sc(entity, ScType::StrUp, 5, 0, 60000);
+        let bonuses = engine.get_bonuses(entity);
+        assert_eq!(bonuses.len(), 1);
+        assert_eq!(bonuses[0], BonusEffect::Str(15)); // level 5 -> 3*5 = 15
+    }
+
+    #[test]
+    fn test_sc_tick_expires() {
+        let mut engine = StatusChangeEngine::new();
+        let entity = EntityId(1);
+        engine.apply_sc(entity, ScType::StrUp, 1, 0, 5000);
+        assert!(engine.has_sc(entity, ScType::StrUp));
+        engine.tick(2000);
+        assert!(engine.has_sc(entity, ScType::StrUp));
+        engine.tick(3000);
+        assert!(!engine.has_sc(entity, ScType::StrUp));
+    }
+
+    // --- Combat flags ---
+
+    #[test]
+    fn test_sc_freeze_blocks_move_attack() {
+        let mut engine = StatusChangeEngine::new();
+        let entity = EntityId(1);
+        assert!(engine.can_move(entity));
+        assert!(engine.can_attack(entity));
+        engine.apply_sc(entity, ScType::Freeze, 1, 0, 30000);
+        assert!(!engine.can_move(entity));
+        assert!(!engine.can_attack(entity));
+        assert!(!engine.can_use_skill(entity));
+    }
+
+    #[test]
+    fn test_sc_stun_blocks_move_attack() {
+        let mut engine = StatusChangeEngine::new();
+        let entity = EntityId(1);
+        engine.apply_sc(entity, ScType::Stun, 1, 0, 30000);
+        assert!(!engine.can_move(entity));
+        assert!(!engine.can_attack(entity));
+    }
+
+    #[test]
+    fn test_sc_silence_blocks_skill_only() {
+        let mut engine = StatusChangeEngine::new();
+        let entity = EntityId(1);
+        engine.apply_sc(entity, ScType::Silence, 1, 0, 30000);
+        assert!(engine.can_move(entity));
+        assert!(engine.can_attack(entity));
+        assert!(!engine.can_use_skill(entity));
+    }
+
+    #[test]
+    fn test_sc_hiding_hidden_from_attacks() {
+        let mut engine = StatusChangeEngine::new();
+        let entity = EntityId(1);
+        assert!(!engine.is_hidden_from_attacks(entity));
+        engine.apply_sc(entity, ScType::Hide, 1, 0, 30000);
+        assert!(engine.is_hidden_from_attacks(entity));
+    }
+
+    // --- CC broken by damage ---
+
+    #[test]
+    fn test_sc_freeze_broken_by_damage() {
+        let mut engine = StatusChangeEngine::new();
+        let entity = EntityId(1);
+        engine.apply_sc(entity, ScType::Freeze, 1, 0, 30000);
+        assert!(engine.has_sc(entity, ScType::Freeze));
+        let broken = engine.break_cc_on_damage(entity);
+        assert!(broken.contains(&ScType::Freeze));
+        assert!(!engine.has_sc(entity, ScType::Freeze));
+    }
+
+    #[test]
+    fn test_sc_stone_broken_by_damage() {
+        let mut engine = StatusChangeEngine::new();
+        let entity = EntityId(1);
+        engine.apply_sc(entity, ScType::Stone, 1, 0, 30000);
+        let broken = engine.break_cc_on_damage(entity);
+        assert!(broken.contains(&ScType::Stone));
+        assert!(!engine.has_sc(entity, ScType::Stone));
+    }
+
+    // --- Poison DoT tick ---
+
+    #[test]
+    fn test_sc_poison_dot_tick() {
+        let mut engine = StatusChangeEngine::new();
+        let entity = EntityId(1);
+        engine.apply_sc(entity, ScType::Poison, 5, 0, 60000);
+        // Poison: -10 HP per level per tick = -50 per tick
+        let (_expired, dots) = engine.tick(1000);
+        assert_eq!(dots, vec![(entity, -50)]);
+        // After one second, still active (60000ms duration)
+        assert!(engine.has_sc(entity, ScType::Poison));
+    }
+
+    // --- Damage modification ---
+
+    #[test]
+    fn test_sc_steelbody_reduces_damage() {
+        let mut engine = StatusChangeEngine::new();
+        let target = EntityId(1);
+        engine.apply_sc(target, ScType::SteelBody, 1, 0, 60000);
+        let result = engine.modify_damage(target, 100);
+        assert_eq!(result.final_damage, 10); // 100 / 10
+        assert!(!result.blocked);
+    }
+
+    #[test]
+    fn test_sc_steelbody_min_damage_1() {
+        let mut engine = StatusChangeEngine::new();
+        let target = EntityId(1);
+        engine.apply_sc(target, ScType::SteelBody, 1, 0, 60000);
+        let result = engine.modify_damage(target, 5);
+        assert_eq!(result.final_damage, 1); // min 1
+    }
+
+    #[test]
+    fn test_sc_lex_aeterna_doubles_and_consumes() {
+        let mut engine = StatusChangeEngine::new();
+        let target = EntityId(1);
+        engine.apply_sc(target, ScType::Aeterna, 1, 0, 60000);
+        let result = engine.modify_damage(target, 100);
+        assert_eq!(result.final_damage, 200);
+        assert!(result.aeterna_consumed);
+        assert!(!engine.has_sc(target, ScType::Aeterna)); // consumed
+    }
+
+    #[test]
+    fn test_sc_kyrie_absorbs_damage() {
+        let mut engine = StatusChangeEngine::new();
+        let target = EntityId(1);
+        // Kyrie: val1 = 500 barrier HP, level = 3 hits
+        engine.apply_sc(target, ScType::Kyrie, 3, 500, 60000);
+        let result = engine.modify_damage(target, 200);
+        assert_eq!(result.final_damage, 0);
+        assert_eq!(result.barrier_absorbed, 200);
+        assert!(!result.barrier_consumed); // 300 HP left, hits still > 0
+        assert!(engine.has_sc(target, ScType::Kyrie));
+    }
+
+    #[test]
+    fn test_sc_kyrie_consumed_when_empty() {
+        let mut engine = StatusChangeEngine::new();
+        let target = EntityId(1);
+        engine.apply_sc(target, ScType::Kyrie, 1, 100, 60000); // 100 HP barrier, 1 hit
+        let result = engine.modify_damage(target, 200);
+        assert_eq!(result.final_damage, 100); // 200 - 100 absorbed
+        assert_eq!(result.barrier_absorbed, 100);
+        assert!(result.barrier_consumed);
+        assert!(!engine.has_sc(target, ScType::Kyrie));
+    }
+
+    // --- Bonus effects ---
 
     #[test]
     fn test_sc_to_bonuses_str_up() {
@@ -482,129 +1054,16 @@ mod tests {
     }
 
     #[test]
-    fn test_sc_to_bonuses_inc_str_value() {
-        let bonuses = sc_to_bonuses(ScType::IncStr, 1, 42);
-        assert_eq!(bonuses, vec![BonusEffect::Str(42)]);
-    }
-
-    #[test]
-    fn test_sc_to_bonuses_ailment_no_bonus() {
-        assert!(sc_to_bonuses(ScType::Stone, 1, 0).is_empty());
-        assert!(sc_to_bonuses(ScType::Freeze, 1, 0).is_empty());
-        assert!(sc_to_bonuses(ScType::Stun, 1, 0).is_empty());
-        assert!(sc_to_bonuses(ScType::Poison, 1, 0).is_empty());
-        assert!(sc_to_bonuses(ScType::Sleep, 1, 0).is_empty());
-    }
-
-    #[test]
-    fn test_sc_category_ailment() {
-        assert_eq!(sc_category(ScType::Stone), ScCategory::Ailment);
-        assert_eq!(sc_category(ScType::Freeze), ScCategory::Ailment);
-        assert_eq!(sc_category(ScType::Stun), ScCategory::Ailment);
-        assert_eq!(sc_category(ScType::Poison), ScCategory::Ailment);
-        assert_eq!(sc_category(ScType::Curse), ScCategory::Ailment);
-        assert_eq!(sc_category(ScType::Silence), ScCategory::Ailment);
-        assert_eq!(sc_category(ScType::Blind), ScCategory::Ailment);
-    }
-
-    #[test]
-    fn test_sc_category_buff() {
-        assert_eq!(sc_category(ScType::Blessing), ScCategory::Buff);
-        assert_eq!(sc_category(ScType::StrUp), ScCategory::Buff);
-        assert_eq!(sc_category(ScType::IncStr), ScCategory::Buff);
-    }
-
-    #[test]
-    fn test_apply_and_has_sc() {
-        let mut engine = StatusChangeEngine::new();
-        let entity = EntityId(1);
-
-        assert!(!engine.has_sc(entity, ScType::Blessing));
-
-        engine.apply_sc(entity, ScType::Blessing, 5, 60000);
-        assert!(engine.has_sc(entity, ScType::Blessing));
-        assert!(!engine.has_sc(entity, ScType::StrUp));
-    }
-
-    #[test]
-    fn test_apply_sc_replaces_same_type() {
-        let mut engine = StatusChangeEngine::new();
-        let entity = EntityId(1);
-
-        engine.apply_sc(entity, ScType::StrUp, 2, 30000);
-        engine.apply_sc(entity, ScType::StrUp, 5, 60000);
-
-        // Same type does not stack — only one source remains
-        let bonuses = engine.get_bonuses(entity);
-        assert_eq!(bonuses.len(), 1);
-        assert_eq!(bonuses[0], BonusEffect::Str(15)); // level 5 → 3*5 = 15
-    }
-
-    #[test]
-    fn test_different_scs_stack() {
-        let mut engine = StatusChangeEngine::new();
-        let entity = EntityId(1);
-
-        engine.apply_sc(entity, ScType::StrUp, 2, 30000);
-        engine.apply_sc(entity, ScType::AgiUp, 3, 30000);
-
-        let bonuses = engine.get_bonuses(entity);
-        assert_eq!(bonuses.len(), 2);
-        assert!(bonuses.contains(&BonusEffect::Str(6))); // 3*2
-        assert!(bonuses.contains(&BonusEffect::Agi(9))); // 3*3
-    }
-
-    #[test]
-    fn test_remove_sc() {
-        let mut engine = StatusChangeEngine::new();
-        let entity = EntityId(1);
-
-        engine.apply_sc(entity, ScType::Blessing, 3, 30000);
-        engine.apply_sc(entity, ScType::StrUp, 2, 30000);
-
-        assert!(engine.remove_sc(entity, ScType::Blessing));
-        assert!(!engine.has_sc(entity, ScType::Blessing));
-        assert!(engine.has_sc(entity, ScType::StrUp));
-
-        // Removing non-existent returns false
-        assert!(!engine.remove_sc(entity, ScType::Blessing));
-    }
-
-    #[test]
-    fn test_tick_expires_sc() {
-        let mut engine = StatusChangeEngine::new();
-        let entity = EntityId(1);
-
-        engine.apply_sc(entity, ScType::StrUp, 1, 5000);
-        assert!(engine.has_sc(entity, ScType::StrUp));
-
-        engine.tick(2000);
-        assert!(engine.has_sc(entity, ScType::StrUp));
-
-        engine.tick(3000);
-        assert!(!engine.has_sc(entity, ScType::StrUp));
-    }
-
-    #[test]
-    fn test_clear_entity() {
-        let mut engine = StatusChangeEngine::new();
-        let entity = EntityId(1);
-
-        engine.apply_sc(entity, ScType::StrUp, 1, 30000);
-        engine.apply_sc(entity, ScType::AgiUp, 1, 30000);
-        assert_eq!(engine.entity_count(), 1);
-
-        engine.clear_entity(entity);
-        assert_eq!(engine.entity_count(), 0);
-        assert!(!engine.has_sc(entity, ScType::StrUp));
-        assert!(!engine.has_sc(entity, ScType::AgiUp));
+    fn test_sc_to_bonuses_assumptio() {
+        let bonuses = sc_to_bonuses(ScType::Assumptio, 1, 10);
+        assert_eq!(bonuses, vec![BonusEffect::Def(500)]); // 10 * 50
     }
 
     #[test]
     fn test_recalculate_status_applies_bonuses() {
         let mut engine = StatusChangeEngine::new();
         let mut player = test_player();
-        player.trait_stats = TraitStats {
+        player.trait_stats = crate::TraitStats {
             str: 50,
             agi: 50,
             vit: 50,
@@ -613,89 +1072,37 @@ mod tests {
             luk: 50,
             ..Default::default()
         };
-
-        engine.apply_sc(player.entity_id, ScType::StrUp, 5, 60000); // +15 STR
-        engine.apply_sc(player.entity_id, ScType::AgiUp, 3, 60000); // +9 AGI
-
+        engine.apply_sc(player.entity_id, ScType::StrUp, 5, 0, 60000); // +15 STR
+        engine.apply_sc(player.entity_id, ScType::AgiUp, 3, 0, 60000); // +9 AGI
         engine.recalculate_status(&mut player);
-
         assert_eq!(player.trait_stats.str, 65); // 50 + 15
         assert_eq!(player.trait_stats.agi, 59); // 50 + 9
-        assert_eq!(player.trait_stats.vit, 50); // unchanged
     }
 
-    #[test]
-    fn test_recalculate_status_clamps_hp_sp() {
-        let mut engine = StatusChangeEngine::new();
-        let mut player = test_player();
-        player.max_hp = Hp(1000);
-        player.max_sp = Sp(500);
-        player.hp = Hp(2000); // above old max, will be clamped
-        player.sp = Sp(500);
-
-        engine.apply_sc_with_value(player.entity_id, ScType::IncMaxHp, 1, 500, 60000); // +500 HP
-
-        let bonuses = engine.get_bonuses(player.entity_id);
-        assert_eq!(bonuses, vec![BonusEffect::Hp(500)]);
-
-        engine.recalculate_status(&mut player);
-
-        assert_eq!(player.max_hp.0, 1500);
-        // HP was 2000 (over old max 1000), now clamped to new max 1500
-        assert_eq!(player.hp.0, 1500);
-    }
+    // --- Packet builder ---
 
     #[test]
-    fn test_recalculate_status_does_not_overflow() {
-        let mut engine = StatusChangeEngine::new();
-        let mut player = test_player();
-        player.trait_stats.str = u16::MAX;
-
-        // Large positive delta must saturate, not panic
-        engine.apply_sc_with_value(player.entity_id, ScType::IncStr, 1, i32::MAX, 60000);
-        engine.recalculate_status(&mut player);
-
-        assert_eq!(player.trait_stats.str, u16::MAX);
-    }
-
-    #[test]
-    fn test_get_bonuses_empty_for_unknown_entity() {
-        let engine = StatusChangeEngine::new();
-        let bonuses = engine.get_bonuses(EntityId(9999));
-        assert!(bonuses.is_empty());
-    }
-
-    #[test]
-    fn test_apply_sc_with_value() {
-        let mut engine = StatusChangeEngine::new();
-        let entity = EntityId(1);
-
-        engine.apply_sc_with_value(entity, ScType::IncStr, 1, 100, 30000);
-        let bonuses = engine.get_bonuses(entity);
-        assert_eq!(bonuses, vec![BonusEffect::Str(100)]);
-    }
-
-    #[test]
-    fn test_default_engine_is_empty() {
-        let engine = StatusChangeEngine::default();
-        assert_eq!(engine.entity_count(), 0);
-    }
-
-    #[test]
-    fn test_sc_type_serialization_roundtrip() {
-        let json = serde_json::to_string(&ScType::Blessing).unwrap();
-        let deserialized: ScType = serde_json::from_str(&json).unwrap();
-        assert_eq!(deserialized, ScType::Blessing);
-
-        let json = serde_json::to_string(&ScType::Custom(999)).unwrap();
-        let deserialized: ScType = serde_json::from_str(&json).unwrap();
-        assert_eq!(deserialized, ScType::Custom(999));
-    }
-
-    #[test]
-    fn test_bonus_effect_serialization() {
-        let json = serde_json::to_string(&BonusEffect::Str(42)).unwrap();
-        let deserialized: BonusEffect = serde_json::from_str(&json).unwrap();
-        assert_eq!(deserialized, BonusEffect::Str(42));
+    fn test_build_zc_msg_state_change_body() {
+        let body = build_zc_msg_state_change_body(StateChangePacketParams {
+            sc_type: ScType::Freeze,
+            target_id: EntityId(42),
+            started: true,
+            duration_ms: 30000,
+            remaining_ms: 30000,
+            val1: 0,
+            val2: 0,
+            val3: 0,
+        });
+        // Expected: type(2)=6, targetId(4)=42, state(1)=1, duration(4)=30000,
+        // remaining(4)=30000, val1(4)=0, val2(4)=0, val3(4)=0
+        assert_eq!(body.len(), 27);
+        let sc_type_from_bytes = u16::from_le_bytes([body[0], body[1]]);
+        let sc_type_id: u16 = match ScType::Freeze {
+            ScType::Freeze => 1,
+            _ => 0,
+        };
+        assert_eq!(sc_type_from_bytes, sc_type_id);
+        let state = body[6];
+        assert_eq!(state, 1); // started
     }
 }

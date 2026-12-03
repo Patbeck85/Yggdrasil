@@ -58,6 +58,26 @@ pub enum ScType {
     SightTracker,
     Autoguard,
     SoulLink,
+    /// Kyrie — Hit-Barriere, absorbiert Schaden bis Limit
+    Kyrie,
+    /// Lex Aeterna — nächster Hit wird verdoppelt, dann verbraucht
+    Aeterna,
+    /// EDP — Enchant Deadly Poison, starker ATK-Bonus + Gift-Element
+    Edp,
+    /// Steel Body — reduziert eingehenden Schaden massiv
+    SteelBody,
+    /// Assumptio — erhöht DEF (Pre-RE) / erhält Schaden (RE)
+    Assumptio,
+    /// Twohand Quicken — ASPD-Bonus für Zweihand-Waffen
+    TwohandQuicken,
+    /// Adrenaline — ASPD + Krit-Bonus
+    Adrenaline,
+    /// Quagmire — verlangsamt und senkt HIT/FLEE im Bereich
+    Quagmire,
+    /// Burning — DoT, Feuer-Element-Schaden pro Tick
+    Burning,
+    /// Confusion — verwirrt, zufällige Aktionen
+    Confusion,
     /// Common ailments (from C++ sc_type SC_COMMON_MIN..SC_COMMON_MAX)
     Stone,
     Freeze,

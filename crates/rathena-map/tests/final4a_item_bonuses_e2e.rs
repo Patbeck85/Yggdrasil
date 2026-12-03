@@ -205,28 +205,31 @@ fn final4a_combat_damage_increases_with_card_bonus() {
 
 #[test]
 fn final4a_attr_fix_element_table() {
-    // rAthena attr_fix.yml:
-    // Fire vs Water = 150 (Fire strong vs Water), Fire vs Earth = 100, Fire vs Fire = 50
+    // rAthena attr_fix.yml (re/attr_fix.yml, Level 1):
+    // Water vs Fire = 150 (Water strong vs Fire), Fire vs Water = 90 (Fire weak vs Water)
+    let ratio = attr_fix_multiplier(Element::Water, Element::Fire);
+    assert_eq!(ratio, 150, "Water vs Fire sollte 150 (150%) sein");
+
     let ratio = attr_fix_multiplier(Element::Fire, Element::Water);
-    assert_eq!(ratio, 150, "Fire vs Water sollte 150 (150%) sein");
+    assert_eq!(ratio, 90, "Fire vs Water sollte 90 (90%) sein");
 
     let ratio = attr_fix_multiplier(Element::Fire, Element::Earth);
-    assert_eq!(ratio, 100, "Fire vs Earth sollte 100 (100%) sein");
+    assert_eq!(ratio, 150, "Fire vs Earth sollte 150 (150%) sein");
 
     let ratio = attr_fix_multiplier(Element::Fire, Element::Fire);
-    assert_eq!(ratio, 50, "Fire vs Fire sollte 50 (50%) sein");
+    assert_eq!(ratio, 25, "Fire vs Fire sollte 25 (25%) sein");
 
     // Neutral vs all: 100% (100 per-cent)
     let ratio = attr_fix_multiplier(Element::Neutral, Element::Neutral);
     assert_eq!(ratio, 100, "Neutral vs Neutral sollte 100 (100%) sein");
 
-    // Holy vs Undead: 150%
+    // Holy vs Undead: 125% (re/attr_fix.yml Level 1)
     let ratio = attr_fix_multiplier(Element::Holy, Element::Undead);
-    assert_eq!(ratio, 150, "Holy vs Undead sollte 150 (150%) sein");
+    assert_eq!(ratio, 125, "Holy vs Undead sollte 125 (125%) sein");
 
-    // Dark vs Holy: 150%
+    // Dark vs Holy: 125% (re/attr_fix.yml Level 1)
     let ratio = attr_fix_multiplier(Element::Dark, Element::Holy);
-    assert_eq!(ratio, 150, "Dark vs Holy sollte 150 (150%) sein");
+    assert_eq!(ratio, 125, "Dark vs Holy sollte 125 (125%) sein");
 }
 
 // ---------------------------------------------------------------------------
@@ -377,16 +380,16 @@ fn final4a_battle_formula_element_fix_in_damage() {
         .calc_physical_damage_detailed_api(vs_earth)
         .expect("Damage calc should succeed");
 
-    // rAthena attr_fix: Fire vs Water = 150%, Fire vs Earth = 100%
+    // rAthena attr_fix.yml (re/Level 1): Fire vs Water = 90% (weak), Fire vs Earth = 150% (strong)
     assert!(
-        damage_water > damage_neutral,
-        "Fire vs Water ({}) sollte mehr Schaden als vs Neutral ({}) machen (150% Fix)",
+        damage_water < damage_neutral,
+        "Fire vs Water ({}) sollte weniger Schaden als vs Neutral ({}) machen (90% Fix)",
         damage_water,
         damage_neutral
     );
     assert!(
-        damage_earth == damage_neutral,
-        "Fire vs Earth ({}) sollte gleichen Schaden wie vs Neutral ({}) machen (100% Fix)",
+        damage_earth > damage_neutral,
+        "Fire vs Earth ({}) sollte mehr Schaden als vs Neutral ({}) machen (150% Fix)",
         damage_earth,
         damage_neutral
     );

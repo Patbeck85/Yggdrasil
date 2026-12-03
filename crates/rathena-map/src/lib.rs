@@ -135,7 +135,10 @@ pub use social_systems::{
     MAX_PARTY_BOOKING_RESULTS,
 };
 pub use spatial_grid::{SpatialGrid, DEFAULT_CELL_SIZE};
-pub use status_change_engine::{BonusEffect, ScCategory, StatusChangeEngine};
+pub use status_change_engine::{
+    build_zc_msg_state_change_body, ActiveSc, BonusEffect, DamageModResult, ScCategory, ScCombatFlags,
+    StatusChangeEngine,
+};
 pub use world_directory::{MapConfig, WorldDirectory, WorldMap};
 pub use zones::{Zone, ZoneManager, ZoneType};
 

@@ -1104,4 +1104,39 @@ mod tests {
             6
         );
     }
+
+    #[test]
+    fn zc_msg_state_change3_size() {
+        assert_eq!(std::mem::size_of::<ZcMsgStateChange3Packet>(), 29);
+    }
+
+    #[test]
+    fn zc_msg_state_change3_packet_id() {
+        assert_eq!(ZcMsgStateChange3Packet::PACKET_ID, 0x983);
+    }
+}
+
+/// ZC_MSG_STATE_CHANGE / ZC_MSG_STATE_CHANGE2 / ZC_MSG_STATE_CHANGE3
+/// Map Server -> Client: Status change notice (SC start/end)
+/// Registry: Variable lengths per version.
+/// PACKET_ZC_MSG_STATE_CHANGE3 (0x983): 0x1D bytes (29 bytes total)
+///   packetType(2) | type(2) | targetId(4) | state(1) | duration(4) |
+///   remainingTime(4) | value1(4) | value2(4) | value3(4)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcMsgStateChange3Packet {
+    pub packet_id: u16,
+    pub sc_type: u16,
+    pub target_id: u32,
+    pub state: u8,
+    pub duration: u32,
+    pub remaining_time: u32,
+    pub value1: i32,
+    pub value2: i32,
+    pub value3: i32,
+}
+
+impl ZcMsgStateChange3Packet {
+    pub const PACKET_ID: u16 = 0x983;
+    pub const PACKET_LEN: u16 = 29;
 }
