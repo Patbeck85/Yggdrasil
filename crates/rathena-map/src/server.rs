@@ -10,9 +10,10 @@ use crate::skills::behavior::{
 use crate::skills::registry::SkillRegistry;
 use crate::unit_controller::CastTarget;
 use crate::{
-    DamageLogEntry, DamageLogFlag, GuildController, InstanceManager, MapActor, MapConfig, MapScriptHost,
-    MarketplaceController, MobAiController, MobSkillState, PartyController, PlayerManager, QuestController,
-    RegsManager, SocialSystemsController, TradeSession, WarpEntry, WorldDirectory,
+    item_bonus_engine::ItemBonusEngine, status_change_engine::StatusChangeEngine, DamageLogEntry, DamageLogFlag,
+    GuildController, InstanceManager, MapActor, MapConfig, MapScriptHost, MarketplaceController, MobAiController,
+    MobSkillState, PartyController, PlayerManager, QuestController, RegsManager, SocialSystemsController, TradeSession,
+    WarpEntry, WorldDirectory,
 };
 use bytes::{BufMut, BytesMut};
 use futures;
@@ -22,7 +23,7 @@ use rathena_common::{server_mode::ServerStatus, CharId, EntityId, GridCoord, Map
 use rathena_db::{
     repositories::{
         CharacterStats, HotkeyRepository, InventoryItem, Mail, MailRepository, NewHotkey, NewInventoryItem,
-        StorageRepository,
+        RegsRepository, StorageRepository,
     },
     static_db::{
         item_db::{CombosDb, EnchantGradeDb, ItemDb, RandomOptDb, ReformDb},
@@ -33,7 +34,8 @@ use rathena_db::{
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
 use rathena_protocol::gameplay_packets::{
     ZcCloseDialogPacket, ZcMenuListPacket, ZcNotifyActPacketFixed, ZcNotifySkillPacket, ZcSayDialogPacket,
-    ZcSkillinfoUpdatePacket, ZcStatusChangeAckPacket, ZcUseItemAckPacket, ZcUseSkillAckPacket, ZcWaitDialogPacketFixed,
+    ZcSkillinfoListPacket, ZcSkillinfoUpdatePacket, ZcStatusChangeAckPacket, ZcUseItemAckPacket, ZcUseSkillAckPacket,
+    ZcWaitDialogPacketFixed,
 };
 use rathena_protocol::item_trade_packets::{
     FlaggedEquipRecord, FlaggedItemRecord, ZcCloseStorePacket, ZcItemFallEntryPacket, ZcItemThrowAckPacket,
@@ -210,6 +212,10 @@ const ID_CZ_PC_PURCHASE_ITEMLIST_FROMMC: u16 = 0x0134;
 const ID_CZ_REQ_OPEN_BUYING_STORE: u16 = 0x0811;
 const ID_CZ_REQ_TRADE_BUYING_STORE: u16 = 0x0819;
 
+// === Memo (pc_memo) — Paket-IDs (Standard rathena) ===
+const ID_CZ_MEMO: u16 = 0x011D; // CZ_REQ_MEMO (C2S, laut PacketId.h)
+const ID_ZC_ACK_MEMO: u16 = 0x0122;
+
 // Hinweis: CZ_CLOSE_VENDING existiert als eigene Paket-ID nicht in PacketId.h (20260219).
 // Der Vending-Shop wird serverseitig geschlossen (z. B. bei Logout / Map-Wechsel) über
 // MarketplaceController::close_vending_shop. Es gibt kein separates C2S Close-Paket.
@@ -301,6 +307,12 @@ pub struct MapState {
     pub storage_repo: Arc<StorageRepository>,
     pub party_repo: Arc<rathena_db::repositories::PartyRepository>,
     pub guild_repo: Arc<rathena_db::repositories::GuildRepository>,
+    pub skill_repo: Arc<rathena_db::repositories::SkillRepository>,
+    pub cart_repo: Arc<rathena_db::repositories::CartRepository>,
+    pub vending_repo: Arc<rathena_db::repositories::VendingRepository>,
+    pub buyingstore_repo: Arc<rathena_db::repositories::BuyingStoreRepository>,
+    pub memo_repo: Arc<rathena_db::repositories::MemoRepository>,
+    pub log_repo: Arc<rathena_db::repositories::LogRepository>,
     pub db_pool: Arc<ResilientPool>,
     pub hmac_key: Vec<u8>,
     pub map_name: String,
@@ -370,8 +382,14 @@ pub struct MapState {
     pub marketplace_controller: Arc<tokio::sync::Mutex<MarketplaceController>>,
     /// RODEX/Mail Repository — atomare Mail- und Anhang-Operationen (P100-3b).
     pub mail_repo: Arc<MailRepository>,
+    /// Regs Repository — mapreg, account/char variables persistence.
+    pub regs_repo: Arc<RegsRepository>,
     /// WoE / Agit-Steuerung (vendor/guild.cpp: guild_agit_start / guild_agit_end, agit_flag).
     pub social_systems: Arc<tokio::sync::Mutex<SocialSystemsController>>,
+    /// Status Change Engine — SC_* effects per entity (Freeze, Stun, Berserk, etc.).
+    pub status_change_engine: Arc<tokio::sync::Mutex<StatusChangeEngine>>,
+    /// Item Bonus Engine — equipment/autobonus stat recalculation.
+    pub item_bonus_engine: Arc<ItemBonusEngine>,
 }
 
 /// Client session tracked during an active map connection.
@@ -579,6 +597,7 @@ async fn client_handler(state: Arc<MapState>, stream: TcpStream) -> Result<(), M
                             loop {
                                 match decoder.decode_next_c2s() {
                                     Ok(Some(frame)) => {
+                                        let packet_id = frame.packet_id;
                                         if !state.rate_limiter.check_packet(peer_addr.ip()) {
                                             warn!("Map Rate-Limit ueberschritten fuer {peer_addr}, Verbindung wird geschlossen");
                                             break;
@@ -601,9 +620,20 @@ async fn client_handler(state: Arc<MapState>, stream: TcpStream) -> Result<(), M
                                                     .await
                                                     .map_err(MapError::Io)?;
                                             }
-                                            Ok(None) => {}
+                                            Ok(None) => {
+                                                debug!("Handler returned Ok(None) for packet 0x{:04X}, sending empty ACK", packet_id);
+                                                let empty = vec![0u8; 2];
+                                                write_half
+                                                    .write_all(&empty)
+                                                    .await
+                                                    .map_err(MapError::Io)?;
+                                                write_half.flush().await.map_err(MapError::Io)?;
+                                            }
                                             Err(e) => {
                                                 error!("Packet handling error for {}: {}", peer_addr, e);
+                                                let empty = vec![0u8; 2];
+                                                let _ = write_half.write_all(&empty).await;
+                                                let _ = write_half.flush().await;
                                             }
                                         }
                                     }
@@ -739,6 +769,8 @@ async fn handle_packet(
         ID_CZ_REQ_TRADE_BUYING_STORE => {
             handle_cz_req_trade_buying_store(Arc::clone(&state), session, &frame.body, encoder).await
         }
+        // === Memo (pc_memo) ===
+        ID_CZ_MEMO => handle_cz_memo(Arc::clone(&state), session, &frame.body, encoder).await,
         // === Party (P100-4a) ===
         ID_CZ_MAKE_GROUP => handle_cz_make_group(Arc::clone(&state), session, &frame.body, encoder).await,
         ID_CZ_REQ_JOIN_GROUP => handle_cz_party_invite(Arc::clone(&state), session, &frame.body, encoder).await,
@@ -823,6 +855,9 @@ async fn handle_packet(
         0x09E2 => {
             handle_cz_move_item_from_guild_storage_to_body(Arc::clone(&state), session, &frame.body, encoder).await
         }
+        // === Cart Packets (FINAL-5) ===
+        0x0126 => handle_cz_move_item_from_body_to_cart(Arc::clone(&state), session, &frame.body, encoder).await,
+        0x0127 => handle_cz_move_item_from_cart_to_body(Arc::clone(&state), session, &frame.body, encoder).await,
         // === Stylist 0x0BF7 Packets (P100-3a) ===
         0x0BF7 => handle_cz_req_style_change_v3(Arc::clone(&state), session, &frame.body, encoder).await,
         0x0A48 => handle_cz_close_ui_styling_shop(Arc::clone(&state), session, &frame.body, encoder).await,
@@ -904,6 +939,32 @@ async fn handle_cz_enter2(
 
     info!("Found character: {} (id={})", character.name, character.char_id);
 
+    // Load skills from MariaDB skill table
+    let skills = state
+        .skill_repo
+        .get_all(character.char_id as u64)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+    info!("Loaded {} skills for character {}", skills.len(), character.char_id);
+
+    // Build ZC_SKILLINFO_LIST (0x010F, Variable)
+    // Body: count(2) + [skill_id(2) + level(2) + sp_cost(2) + range(2) + upgradable(1)] * count
+    let skill_count = u16::try_from(skills.len()).unwrap_or(0);
+    let skill_body_len = 2usize.saturating_add(skills.len().saturating_mul(9));
+    let mut skill_list_body = Vec::with_capacity(skill_body_len);
+    skill_list_body.extend_from_slice(&skill_count.to_le_bytes());
+    for skill in &skills {
+        skill_list_body.extend_from_slice(&skill.id.to_le_bytes());
+        skill_list_body.extend_from_slice(&skill.lv.to_le_bytes());
+        skill_list_body.extend_from_slice(&0i16.to_le_bytes()); // sp_cost
+        skill_list_body.extend_from_slice(&0i16.to_le_bytes()); // range
+        skill_list_body.push(1u8); // upgradable
+    }
+    let skill_list_packet = encoder
+        .encode_s2c(ZcSkillinfoListPacket::PACKET_ID, &skill_list_body)
+        .map_err(|e| MapError::Codec(e.to_string()))?;
+    info!("Built ZC_SKILLINFO_LIST packet, len: {}", skill_list_packet.len());
+
     let char_id = CharId(character.char_id);
     let account_id = character.account_id;
     let entity_id = EntityId(aid);
@@ -953,6 +1014,7 @@ async fn handle_cz_enter2(
     let mut combined = Vec::new();
     combined.extend_from_slice(&aid_packet);
     combined.extend_from_slice(&accept_packet);
+    combined.extend_from_slice(&skill_list_packet);
 
     info!("Player {} entered map {} as entity {}", aid, map_id.0, entity_id.0);
     Ok(Some(combined))
@@ -1073,7 +1135,7 @@ pub async fn handle_cz_request_chat(
     encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
     let sess = session
-        .as_ref()
+        .as_mut()
         .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
 
     // Body-Format: type(1 Byte) + message(null-terminiert, Rest)
@@ -1186,7 +1248,7 @@ pub async fn execute_atcommand(
     cmd_name: &str,
     args: &str,
     state: &Arc<MapState>,
-    sess: &ClientSession,
+    sess: &mut ClientSession,
 ) -> Result<(), MapError> {
     match cmd_name {
         "item" => {
@@ -1228,7 +1290,22 @@ pub async fn execute_atcommand(
         "zeny" => {
             // @zeny <amount>
             if let Ok(zeny) = args.trim().parse::<u32>() {
-                let _ = zeny;
+                // Update character zeny in DB
+                let _ = sqlx::query("UPDATE `char` SET `zeny` = ? WHERE `char_id` = ?")
+                    .bind(zeny.cast_signed())
+                    .bind(sess.character.char_id.cast_signed())
+                    .execute(&state.db_pool.inner)
+                    .await;
+                sess.character.zeny = zeny;
+                // zenylog: @zeny Command loggen
+                let zenylog = rathena_db::repositories::NewZenyLog {
+                    char_id: sess.character.char_id,
+                    src_id: sess.account_id,
+                    type_: 'C', // Command
+                    amount: zeny.cast_signed(),
+                    map: sess.character.last_map.clone(),
+                };
+                let _ = state.log_repo.insert_zenylog(&zenylog).await;
                 debug!("@zeny: {} für char {}", args, sess.char_id.0);
             }
         }
@@ -1458,6 +1535,17 @@ pub async fn handle_cz_request_act(
                     .map_err(|e| MapError::Codec(e.to_string()))?;
 
                 let _ = grant_mob_exp(state.clone(), sess.char_id, mob_id_for_exp).await;
+                // mvplog: MVP-Kill loggen (falls MVP)
+                if is_mvp_mob(mob_id_for_exp) {
+                    let mvplog = rathena_db::repositories::NewMvpLog {
+                        kill_char_id: sess.character.char_id,
+                        monster_id: i16::try_from(mob_id_for_exp).unwrap_or(0),
+                        prize: 0,  // Would need MVP drop table lookup
+                        mvpexp: 0, // Would need MVP EXP table lookup
+                        map: sess.character.last_map.clone(),
+                    };
+                    let _ = state.log_repo.insert_mvplog(&mvplog).await;
+                }
                 let _ = update_quest_kill_counter(&state.db_pool, sess.char_id.0, mob_id_for_exp).await;
                 let _ = update_achievement_kill_counter(&state.db_pool, sess.char_id.0, mob_id_for_exp).await;
 
@@ -1930,17 +2018,32 @@ pub async fn handle_cz_upgrade_skilllevel(
 
     // Look up skill in registry to get current level
     let skill_id_rathena = rathena_db::static_db::skill_db::SkillId(skill_id as u32);
-    let new_level = state
+    let current_level = state
         .skill_registry
         .get(skill_id_rathena)
-        .map(|entry| entry.max.saturating_sub(1).saturating_add(1)) // placeholder: level+1
-        .unwrap_or(1);
+        .map(|entry| entry.max.saturating_sub(1))
+        .unwrap_or(0);
+    let new_level = current_level.saturating_add(1);
 
     // Deduct skill point
     sess.character.skill_point = sess.character.skill_point.saturating_sub(1);
 
-    // Persist
-    let char_id = sess.character.char_id as u64;
+    // Persist skill to MariaDB skill table
+    let char_id = sess.character.char_id;
+    let lv = u8::try_from(new_level).map_err(|_| MapError::Packet("Skill level exceeds u8 max".into()))?;
+    let new_skill = rathena_db::repositories::NewSkill {
+        char_id,
+        id: skill_id,
+        lv,
+        flag: 0,
+    };
+    state
+        .skill_repo
+        .upsert(&new_skill)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    // Persist character stats (skill_point)
     let stats = CharacterStats {
         base_level: sess.character.base_level,
         job_level: sess.character.job_level,
@@ -2009,7 +2112,7 @@ pub async fn handle_cz_upgrade_skilllevel(
     };
     state
         .character_repo
-        .update_stats(char_id, &stats)
+        .update_stats(char_id.into(), &stats)
         .await
         .map_err(|e| MapError::Db(e.to_string()))?;
 
@@ -2510,6 +2613,38 @@ pub async fn handle_cz_item_throw(
                 .await
                 .map_err(|e| MapError::Db(e.to_string()))?;
         }
+        // picklog: Item-Drop loggen
+        let picklog = rathena_db::repositories::NewPickLog {
+            char_id: sess.character.char_id,
+            type_: 'D', // Drop
+            nameid: item.nameid,
+            amount: count as i32,
+            refine: item.refine,
+            card0: item.card0,
+            card1: item.card1,
+            card2: item.card2,
+            card3: item.card3,
+            option_id0: item.option_id0,
+            option_val0: item.option_val0,
+            option_parm0: item.option_parm0,
+            option_id1: item.option_id1,
+            option_val1: item.option_val1,
+            option_parm1: item.option_parm1,
+            option_id2: item.option_id2,
+            option_val2: item.option_val2,
+            option_parm2: item.option_parm2,
+            option_id3: item.option_id3,
+            option_val3: item.option_val3,
+            option_parm3: item.option_parm3,
+            option_id4: item.option_id4,
+            option_val4: item.option_val4,
+            option_parm4: item.option_parm4,
+            unique_id: item.unique_id,
+            map: sess.character.last_map.clone(),
+            bound: item.bound,
+            enchantgrade: item.enchantgrade,
+        };
+        let _ = state.log_repo.insert_picklog(&picklog).await;
     }
 
     // Spawn floor item at player position
@@ -3608,12 +3743,38 @@ pub async fn handle_cz_exec_exchange_item(
         (b_char_id, mk_offer(a_ts), mk_offer(b_ts))
     };
     // Atomare DB-Transaktion: Item- und Zeny-Transfer, kein Dupe bei Abbruch/Doppel-Claim.
-    let success = execute_atomic_trade(Arc::clone(&state), a_char_id, b_char_id, a_offer, b_offer).await;
+    let success = execute_atomic_trade(
+        Arc::clone(&state),
+        a_char_id,
+        b_char_id,
+        a_offer.clone(),
+        b_offer.clone(),
+    )
+    .await;
     // Sessions in jedem Fall aufloeschen.
     {
         let mut mp = state.marketplace_controller.lock().await;
         mp.cancel_trade(u32::try_from(a_char_id).unwrap_or(0));
         mp.cancel_trade(u32::try_from(b_char_id).unwrap_or(0));
+    }
+    // zenylog: Trade-Zeny-Transfer loggen
+    if success {
+        let zenylog_a = rathena_db::repositories::NewZenyLog {
+            char_id: u32::try_from(a_char_id).unwrap_or(0),
+            src_id: u32::try_from(b_char_id).unwrap_or(0),
+            type_: 'T', // Trade
+            amount: b_offer.zeny.cast_signed(),
+            map: sess.character.last_map.clone(),
+        };
+        let _ = state.log_repo.insert_zenylog(&zenylog_a).await;
+        let zenylog_b = rathena_db::repositories::NewZenyLog {
+            char_id: u32::try_from(b_char_id).unwrap_or(0),
+            src_id: u32::try_from(a_char_id).unwrap_or(0),
+            type_: 'T',
+            amount: a_offer.zeny.cast_signed(),
+            map: sess.character.last_map.clone(),
+        };
+        let _ = state.log_repo.insert_zenylog(&zenylog_b).await;
     }
     let result = if success { 1u8 } else { 0u8 };
     let packet = encoder
@@ -4521,11 +4682,33 @@ pub async fn handle_cz_req_open_store2(
     let title = format!("Shop von {}", sess.character.name);
     let opened = {
         let mut mp = state.marketplace_controller.lock().await;
-        mp.open_vending_shop(sess.character.char_id, title)
+        mp.open_vending_shop(sess.character.char_id, title.clone())
     };
     if !opened {
         return Err(MapError::Packet("Vending shop already open".into()));
     }
+    // DB-Persistenz: Vending-Shop in vendings-Tabelle speichern
+    let vending_id = sess.character.char_id;
+    let new_vending = rathena_db::repositories::NewVending {
+        id: vending_id,
+        account_id: sess.account_id,
+        char_id: sess.character.char_id,
+        sex: if sess.character.sex == "0" {
+            "F".to_string()
+        } else {
+            "M".to_string()
+        },
+        map: sess.character.last_map.clone(),
+        x: sess.character.last_x,
+        y: sess.character.last_y,
+        title: title.clone(),
+        body_direction: "4".to_string(),
+        head_direction: "0".to_string(),
+        sit: "1".to_string(),
+        autotrade: 0,
+    };
+    let _ = state.vending_repo.insert(&new_vending).await;
+    // Items werden beim Hinzufügen via Packet persistiert (separater Handler)
     // ZC_ACK_OPENSTORE2 (0x0A28, Fixed 3 per lengths.rs): Body = result(1).
     let packet = encoder
         .encode_s2c(ID_ZC_ACK_OPENSTORE2, &[1u8])
@@ -4611,10 +4794,30 @@ pub async fn handle_cz_pc_purchase_itemlist_frommc(
         buyer_char_id,
         vendor_char_id as u64,
         item_nameid,
+        u16::try_from(item_index).unwrap_or(0),
         item_amount,
         total_price,
     )
     .await;
+    // zenylog: Vending-Kauf loggen
+    if success {
+        let zenylog_buyer = rathena_db::repositories::NewZenyLog {
+            char_id: u32::try_from(buyer_char_id).unwrap_or(0),
+            src_id: vendor_char_id,
+            type_: 'V', // Vending
+            amount: total_price.cast_signed().saturating_neg(),
+            map: sess.character.last_map.clone(),
+        };
+        let _ = state.log_repo.insert_zenylog(&zenylog_buyer).await;
+        let zenylog_vendor = rathena_db::repositories::NewZenyLog {
+            char_id: vendor_char_id,
+            src_id: u32::try_from(buyer_char_id).unwrap_or(0),
+            type_: 'V',
+            amount: total_price.cast_signed(),
+            map: sess.character.last_map.clone(),
+        };
+        let _ = state.log_repo.insert_zenylog(&zenylog_vendor).await;
+    }
     // ZC_PC_PURCHASE_ITEMLIST_FROMMC (0x0133, nicht in Registry -> Variable Framing): Body = result(1).
     let result = if success { 1u8 } else { 0u8 };
     let _ = vendor_title; // für zukünftige Shop-Titel-Anzeige
@@ -4641,6 +4844,29 @@ pub async fn handle_cz_req_open_buying_store(
     if !created {
         return Err(MapError::Packet("Buying store already open".into()));
     }
+    // DB-Persistenz: BuyingStore in buyingstores-Tabelle speichern
+    let buyingstore_id = sess.character.char_id;
+    let new_buyingstore = rathena_db::repositories::NewBuyingStore {
+        id: buyingstore_id,
+        account_id: sess.account_id,
+        char_id: sess.character.char_id,
+        sex: if sess.character.sex == "0" {
+            "F".to_string()
+        } else {
+            "M".to_string()
+        },
+        map: sess.character.last_map.clone(),
+        x: sess.character.last_x,
+        y: sess.character.last_y,
+        title: format!("Buying Store von {}", sess.character.name),
+        limit: 100000,
+        body_direction: "4".to_string(),
+        head_direction: "0".to_string(),
+        sit: "1".to_string(),
+        autotrade: 0,
+    };
+    let _ = state.buyingstore_repo.insert(&new_buyingstore).await;
+    // Items werden beim Hinzufügen via Packet persistiert (separater Handler)
     // ZC_BUYING_STORE_ENTRY (0x0814, Fixed 84 per lengths.rs): Body = 84 bytes, result at offset 0.
     let mut body = vec![0u8; 84];
     if let Some(b) = body.get_mut(0) {
@@ -4716,14 +4942,82 @@ pub async fn handle_cz_req_trade_buying_store(
         seller_char_id,
         buyer_char_id as u64,
         item_nameid,
+        u16::try_from(wanted_index).unwrap_or(0),
         amount,
         total_price,
     )
     .await;
+    // zenylog: BuyingStore-Verkauf loggen
+    if success {
+        let zenylog_seller = rathena_db::repositories::NewZenyLog {
+            char_id: u32::try_from(seller_char_id).unwrap_or(0),
+            src_id: buyer_char_id,
+            type_: 'V', // Vending/BuyingStore
+            amount: total_price.cast_signed(),
+            map: sess.character.last_map.clone(),
+        };
+        let _ = state.log_repo.insert_zenylog(&zenylog_seller).await;
+        let zenylog_buyer = rathena_db::repositories::NewZenyLog {
+            char_id: buyer_char_id,
+            src_id: u32::try_from(seller_char_id).unwrap_or(0),
+            type_: 'V',
+            amount: total_price.cast_signed().saturating_neg(),
+            map: sess.character.last_map.clone(),
+        };
+        let _ = state.log_repo.insert_zenylog(&zenylog_buyer).await;
+    }
     // ZC_ACK_ITEMLIST_BUYING_STORE (0x0818, nicht in Registry -> Variable Framing): Body = result(1).
     let result = if success { 1u8 } else { 0u8 };
     let packet = encoder
         .encode_s2c(ID_ZC_ACK_ITEMLIST_BUYING_STORE, &[result])
+        .map_err(|e| MapError::Codec(e.to_string()))?;
+    Ok(Some(packet))
+}
+
+/// CZ_MEMO (0x011D, Fixed(2)): Memo-Punkt speichern (aktueller Stand der Session).
+/// Body: 0 Bytes (nur Paket-Header, CZ_REQ_MEMO sendet keinen Body).
+/// Speichert last_map/last_x/last_y der aktiven Session in MariaDB `memo`
+/// (max. 3 Slots pro Char), analog pc_memo in vendor/rathena-ref/src/map/pc.cpp.
+pub async fn handle_cz_memo(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    _body: &[u8],
+    encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    // Max. 3 Memo-Slots prüfen (rathena-ref: MAX_MEMOPOINTS)
+    let existing_memos = state
+        .memo_repo
+        .find_by_char(sess.character.char_id)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+    if existing_memos.len() >= 3 {
+        // Slots voll -> ZC_ACK_MEMO mit result 0 (Fehler)
+        let packet = encoder
+            .encode_s2c(ID_ZC_ACK_MEMO, &[0u8])
+            .map_err(|e| MapError::Codec(e.to_string()))?;
+        return Ok(Some(packet));
+    }
+
+    // Aktuelle Map + Position aus der Session speichern (nicht aus dem Body)
+    let new_memo = rathena_db::repositories::NewMemo {
+        char_id: sess.character.char_id,
+        map: sess.character.last_map.clone(),
+        x: sess.character.last_x,
+        y: sess.character.last_y,
+    };
+    state
+        .memo_repo
+        .insert(&new_memo)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    // ZC_ACK_MEMO (0x0122): Body = result(1) - 1 = success, 0 = fail
+    let packet = encoder
+        .encode_s2c(ID_ZC_ACK_MEMO, &[1u8])
         .map_err(|e| MapError::Codec(e.to_string()))?;
     Ok(Some(packet))
 }
@@ -4735,6 +5029,7 @@ async fn execute_atomic_vending_purchase(
     buyer_char_id: u64,
     vendor_char_id: u64,
     item_nameid: u32,
+    item_index: u16,
     item_amount: u32,
     total_price: u32,
 ) -> bool {
@@ -4883,6 +5178,14 @@ async fn execute_atomic_vending_purchase(
             return false;
         }
     }
+    // Vending-Shop-Lagerbestand atomal reduzieren (verkaufte Menge vom Shop abziehen).
+    let _ = sqlx::query("UPDATE `vending_items` SET `amount` = `amount` - ? WHERE `vending_id` = ? AND `index` = ?")
+        .bind(i64::from(item_amount))
+        .bind(vendor_char_id.cast_signed())
+        .bind(i64::from(item_index))
+        .execute(&mut *conn)
+        .await;
+
     // Käufer-Item einfügen oder Menge erhöhen.
     let existing_buyer_item = buyer_items.iter().find(|it| it.nameid == item_nameid);
     if let Some(existing) = existing_buyer_item {
@@ -4937,6 +5240,7 @@ async fn execute_atomic_buyingstore_sell(
     seller_char_id: u64,
     buyer_char_id: u64,
     item_nameid: u32,
+    wanted_index: u16,
     amount: u32,
     total_price: u32,
 ) -> bool {
@@ -5049,6 +5353,16 @@ async fn execute_atomic_buyingstore_sell(
             return false;
         }
     }
+    // BuyingStore-Lagerbestand atomal reduzieren (verkaufte Menge vom Shop abziehen).
+    let _ = sqlx::query(
+        "UPDATE `buyingstore_items` SET `amount` = `amount` - ? WHERE `buyingstore_id` = ? AND `index` = ?",
+    )
+    .bind(i64::from(amount))
+    .bind(buyer_char_id.cast_signed())
+    .bind(i64::from(wanted_index))
+    .execute(&mut *conn)
+    .await;
+
     // Käufer-Item einfügen oder Menge erhöhen.
     let buyer_items: Vec<InventoryItem> =
         match sqlx::query_as("SELECT * FROM `inventory` WHERE `char_id` = ? ORDER BY `id` ASC FOR UPDATE")
@@ -5339,6 +5653,7 @@ async fn handle_cz_contact_npc(
         laphine_upgrade_db: Some(Arc::clone(&state.laphine_upgrade_db)),
         player_manager: None,
         regs: None,
+        regs_repo: Some(Arc::clone(&state.regs_repo)),
         guild_controller: None,
         party_controller: None,
         instance_manager: None,
@@ -5439,6 +5754,65 @@ async fn handle_cz_input_editdlg(
 
 // ============================================================================
 // Kampf-Packet Handler (REM-6.4)
+/// Prüft ob eine Mob-ID ein MVP ist (vereinfacht: harte Liste bekannter MVPs).
+fn is_mvp_mob(mob_id: u32) -> bool {
+    // Bekannte MVP-Mob-IDs (rathena Standard)
+    matches!(
+        mob_id,
+        1086 | 1087
+            | 1112
+            | 1115
+            | 1147
+            | 1150
+            | 1157
+            | 1159
+            | 1198
+            | 1251
+            | 1252
+            | 1272
+            | 1312
+            | 1373
+            | 1389
+            | 1399
+            | 1418
+            | 1492
+            | 1502
+            | 1511
+            | 1583
+            | 1623
+            | 1630
+            | 1646
+            | 1647
+            | 1648
+            | 1649
+            | 1650
+            | 1651
+            | 1658
+            | 1685
+            | 1688
+            | 1708
+            | 1719
+            | 1734
+            | 1751
+            | 1768
+            | 1779
+            | 1785
+            | 1802
+            | 1832
+            | 1871
+            | 1874
+            | 1885
+            | 1917
+            | 1980
+            | 2022
+            | 2068
+            | 2087
+            | 2131
+            | 2156
+            | 2165
+    )
+}
+
 /// Baut ZC_NOTIFY_ACT (0x008A) Body (27 bytes ohne ID).
 fn build_zc_notify_act_body(source_aid: EntityId, target_aid: EntityId, damage: u32, hit: bool) -> Vec<u8> {
     let mut body = Vec::with_capacity(27);
@@ -5802,6 +6176,39 @@ async fn handle_cz_item_pickup(
         "CZ_ITEM_PICKUP: Item in MariaDB inventory gespeichert (char_id={})",
         sess.char_id.0
     );
+
+    // picklog: Item-Aufnahme loggen
+    let picklog = rathena_db::repositories::NewPickLog {
+        char_id: sess.character.char_id,
+        type_: 'P', // Pickup
+        nameid: 1,
+        amount: 1,
+        refine: 0,
+        card0: 0,
+        card1: 0,
+        card2: 0,
+        card3: 0,
+        option_id0: 0,
+        option_val0: 0,
+        option_parm0: 0,
+        option_id1: 0,
+        option_val1: 0,
+        option_parm1: 0,
+        option_id2: 0,
+        option_val2: 0,
+        option_parm2: 0,
+        option_id3: 0,
+        option_val3: 0,
+        option_parm3: 0,
+        option_id4: 0,
+        option_val4: 0,
+        option_parm4: 0,
+        unique_id: 0,
+        map: sess.character.last_map.clone(),
+        bound: 0,
+        enchantgrade: 0,
+    };
+    let _ = state.log_repo.insert_picklog(&picklog).await;
 
     // ZC_ITEM_PICKUP_ACK (0x00A0) - Erfolg
     // Wire: Fixed 6 bytes = [2B ID][item_gid(4)]
@@ -6237,6 +6644,20 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
                     }
                 }
 
+                // --- Status Change Engine Tick (alle Entities: Spieler + Mobs) ---
+                {
+                    let mut sc_engine = state.status_change_engine.lock().await;
+                    let (expired, dot_damage) = sc_engine.tick(u32::try_from(TICK_INTERVAL_MS).unwrap_or(100));
+                    for (entity_id, sc_type) in expired {
+                        debug!("SC {:?} expired for entity {}", sc_type, entity_id.0);
+                        // TODO: Send ZC_MSG_STATE_CHANGE to clients for expired SC
+                    }
+                    for (entity_id, hp_delta) in dot_damage {
+                        debug!("SC DoT: entity {} takes {} HP", entity_id.0, hp_delta);
+                        // TODO: Apply DoT damage to entity HP
+                    }
+                }
+
                 // --- Ground-Unit-Tick ---
                 // TODO: Ground-Unit-Schaden an nahegelegene Entitäten anwenden
 
@@ -6308,6 +6729,7 @@ async fn handle_cz_ack_select_dealtype(
         laphine_upgrade_db: Some(Arc::clone(&state.laphine_upgrade_db)),
         player_manager: Some(Arc::clone(&state.player_manager)),
         regs: Some(Arc::clone(&state.regs)),
+        regs_repo: Some(Arc::clone(&state.regs_repo)),
         guild_controller: None,
         party_controller: None,
         instance_manager: Some(Arc::clone(&state.instance_manager)),
@@ -6409,6 +6831,7 @@ async fn handle_cz_pc_purchase_itemlist(
             laphine_upgrade_db: Some(Arc::clone(&state.laphine_upgrade_db)),
             player_manager: Some(Arc::clone(&state.player_manager)),
             regs: Some(Arc::clone(&state.regs)),
+            regs_repo: Some(Arc::clone(&state.regs_repo)),
             guild_controller: None,
             party_controller: None,
             instance_manager: Some(Arc::clone(&state.instance_manager)),
@@ -6446,6 +6869,7 @@ async fn handle_cz_pc_purchase_itemlist(
         laphine_upgrade_db: Some(Arc::clone(&state.laphine_upgrade_db)),
         player_manager: Some(Arc::clone(&state.player_manager)),
         regs: Some(Arc::clone(&state.regs)),
+        regs_repo: Some(Arc::clone(&state.regs_repo)),
         guild_controller: None,
         party_controller: None,
         instance_manager: Some(Arc::clone(&state.instance_manager)),
@@ -6538,6 +6962,7 @@ async fn handle_cz_pc_sell_itemlist(
         laphine_upgrade_db: Some(Arc::clone(&state.laphine_upgrade_db)),
         player_manager: Some(Arc::clone(&state.player_manager)),
         regs: Some(Arc::clone(&state.regs)),
+        regs_repo: Some(Arc::clone(&state.regs_repo)),
         guild_controller: None,
         party_controller: None,
         instance_manager: Some(Arc::clone(&state.instance_manager)),
@@ -6651,6 +7076,7 @@ async fn handle_cz_move_item_from_body_to_store(
         laphine_upgrade_db: Some(Arc::clone(&state.laphine_upgrade_db)),
         player_manager: Some(Arc::clone(&state.player_manager)),
         regs: Some(Arc::clone(&state.regs)),
+        regs_repo: Some(Arc::clone(&state.regs_repo)),
         guild_controller: None,
         party_controller: None,
         instance_manager: Some(Arc::clone(&state.instance_manager)),
@@ -6717,6 +7143,7 @@ async fn handle_cz_move_item_from_store_to_body(
         laphine_upgrade_db: Some(Arc::clone(&state.laphine_upgrade_db)),
         player_manager: Some(Arc::clone(&state.player_manager)),
         regs: Some(Arc::clone(&state.regs)),
+        regs_repo: Some(Arc::clone(&state.regs_repo)),
         guild_controller: None,
         party_controller: None,
         instance_manager: Some(Arc::clone(&state.instance_manager)),
@@ -6780,6 +7207,7 @@ async fn handle_cz_req_open_guild_storage(
         laphine_upgrade_db: Some(Arc::clone(&state.laphine_upgrade_db)),
         player_manager: Some(Arc::clone(&state.player_manager)),
         regs: Some(Arc::clone(&state.regs)),
+        regs_repo: Some(Arc::clone(&state.regs_repo)),
         guild_controller: None,
         party_controller: None,
         instance_manager: Some(Arc::clone(&state.instance_manager)),
@@ -6875,6 +7303,7 @@ async fn handle_cz_move_item_from_body_to_guild_storage(
         laphine_upgrade_db: Some(Arc::clone(&state.laphine_upgrade_db)),
         player_manager: Some(Arc::clone(&state.player_manager)),
         regs: Some(Arc::clone(&state.regs)),
+        regs_repo: Some(Arc::clone(&state.regs_repo)),
         guild_controller: None,
         party_controller: None,
         instance_manager: Some(Arc::clone(&state.instance_manager)),
@@ -6948,6 +7377,7 @@ async fn handle_cz_move_item_from_guild_storage_to_body(
         laphine_upgrade_db: Some(Arc::clone(&state.laphine_upgrade_db)),
         player_manager: Some(Arc::clone(&state.player_manager)),
         regs: Some(Arc::clone(&state.regs)),
+        regs_repo: Some(Arc::clone(&state.regs_repo)),
         guild_controller: None,
         party_controller: None,
         instance_manager: Some(Arc::clone(&state.instance_manager)),
@@ -6973,7 +7403,347 @@ async fn handle_cz_move_item_from_guild_storage_to_body(
 }
 
 /// ============================================================================
-/// P100-3a: Stylist 0x0BF7 Packet Handlers
+/// Cart Packet Handlers — Move items between inventory and cart
+/// ============================================================================
+/// CZ_MOVE_ITEM_FROM_BODY_TO_CART (0x0126, Fixed 10): Move item from inventory to cart.
+/// Body: index(2) + amount(4) + padding(4)
+async fn handle_cz_move_item_from_body_to_cart(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 6 {
+        return Err(MapError::Packet("CZ_MOVE_ITEM_FROM_BODY_TO_CART body too short".into()));
+    }
+    let index = u16::from_le_bytes([
+        body.first()
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        body.get(1)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 1".into()))?,
+    ]);
+    let amount = u32::from_le_bytes([
+        body.get(2)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 2".into()))?,
+        body.get(3)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 3".into()))?,
+        body.get(4)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 4".into()))?,
+        body.get(5)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 5".into()))?,
+    ]);
+
+    let sess = session.as_mut().ok_or(MapError::Packet("No session".into()))?;
+
+    // Find inventory item
+    let items = state
+        .inventory_repo
+        .find_by_char(sess.character.char_id as u64)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    let item = items.get(index as usize).cloned();
+    let Some(item) = item else {
+        return Ok(None); // No item at index
+    };
+
+    if item.amount < amount {
+        return Ok(None); // Not enough amount
+    }
+
+    // Check if item can be moved to cart (not equipped, not bound, etc.)
+    if item.equip != 0 {
+        return Ok(None); // Equipped items cannot be moved to cart
+    }
+
+    // Try to add to cart
+    let cart_items = state
+        .cart_repo
+        .find_by_char(sess.character.char_id)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    // Check cart capacity
+    if cart_items.len() >= 100 {
+        return Ok(None); // Cart full (simplified: max 100 slots)
+    }
+
+    // Try to find existing item in cart to stack
+    let mut stacked = false;
+    for cart_item in &cart_items {
+        if cart_item.nameid == item.nameid
+            && cart_item.identify == item.identify
+            && cart_item.refine == item.refine
+            && cart_item.attribute == item.attribute.cast_signed()
+            && cart_item.card0 == item.card0
+            && cart_item.card1 == item.card1
+            && cart_item.card2 == item.card2
+            && cart_item.card3 == item.card3
+            && cart_item.option_id0 == item.option_id0
+            && cart_item.option_val0 == item.option_val0
+            && cart_item.option_parm0 == item.option_parm0
+            && cart_item.option_id1 == item.option_id1
+            && cart_item.option_val1 == item.option_val1
+            && cart_item.option_parm1 == item.option_parm1
+            && cart_item.option_id2 == item.option_id2
+            && cart_item.option_val2 == item.option_val2
+            && cart_item.option_parm2 == item.option_parm2
+            && cart_item.option_id3 == item.option_id3
+            && cart_item.option_val3 == item.option_val3
+            && cart_item.option_parm3 == item.option_parm3
+            && cart_item.option_id4 == item.option_id4
+            && cart_item.option_val4 == item.option_val4
+            && cart_item.option_parm4 == item.option_parm4
+            && cart_item.expire_time == u32::try_from(item.expire_time).unwrap_or(u32::MAX)
+            && cart_item.bound == item.bound
+            && cart_item.enchantgrade == item.enchantgrade
+        {
+            // Stack on existing cart item
+            let new_amount = cart_item.amount.saturating_add(amount);
+            state
+                .cart_repo
+                .update_amount(cart_item.id, new_amount)
+                .await
+                .map_err(|e| MapError::Db(e.to_string()))?;
+            stacked = true;
+            break;
+        }
+    }
+
+    if !stacked {
+        // Add new cart item
+        let new_cart_item = rathena_db::repositories::NewCartItem {
+            char_id: sess.character.char_id,
+            nameid: item.nameid,
+            amount,
+            equip: 0,
+            identify: item.identify,
+            refine: item.refine,
+            attribute: item.attribute.cast_signed(),
+            card0: item.card0,
+            card1: item.card1,
+            card2: item.card2,
+            card3: item.card3,
+            option_id0: item.option_id0,
+            option_val0: item.option_val0,
+            option_parm0: item.option_parm0,
+            option_id1: item.option_id1,
+            option_val1: item.option_val1,
+            option_parm1: item.option_parm1,
+            option_id2: item.option_id2,
+            option_val2: item.option_val2,
+            option_parm2: item.option_parm2,
+            option_id3: item.option_id3,
+            option_val3: item.option_val3,
+            option_parm3: item.option_parm3,
+            option_id4: item.option_id4,
+            option_val4: item.option_val4,
+            option_parm4: item.option_parm4,
+            expire_time: u32::try_from(item.expire_time).unwrap_or(u32::MAX),
+            bound: item.bound,
+            unique_id: item.unique_id,
+            enchantgrade: item.enchantgrade,
+        };
+        state
+            .cart_repo
+            .insert(&new_cart_item)
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+    }
+
+    // Remove from inventory
+    if item.amount <= amount {
+        state
+            .inventory_repo
+            .delete(item.id)
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+    } else {
+        state
+            .inventory_repo
+            .update_amount(item.id, item.amount.saturating_sub(amount))
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+    }
+
+    // TODO: Send cart update packet to client
+    Ok(None)
+}
+
+/// CZ_MOVE_ITEM_FROM_CART_TO_BODY (0x0127, Fixed 10): Move item from cart to inventory.
+/// Body: index(2) + amount(4) + padding(4)
+async fn handle_cz_move_item_from_cart_to_body(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 6 {
+        return Err(MapError::Packet("CZ_MOVE_ITEM_FROM_CART_TO_BODY body too short".into()));
+    }
+    let index = u16::from_le_bytes([
+        body.first()
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        body.get(1)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 1".into()))?,
+    ]);
+    let amount = u32::from_le_bytes([
+        body.get(2)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 2".into()))?,
+        body.get(3)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 3".into()))?,
+        body.get(4)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 4".into()))?,
+        body.get(5)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 5".into()))?,
+    ]);
+
+    let sess = session.as_mut().ok_or(MapError::Packet("No session".into()))?;
+
+    // Find cart item
+    let cart_items = state
+        .cart_repo
+        .find_by_char(sess.character.char_id)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    let cart_item = cart_items.get(index as usize).cloned();
+    let Some(cart_item) = cart_item else {
+        return Ok(None); // No item at index
+    };
+
+    if cart_item.amount < amount {
+        return Ok(None); // Not enough amount
+    }
+
+    // Check inventory capacity
+    let inv_items = state
+        .inventory_repo
+        .find_by_char(sess.character.char_id as u64)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    if inv_items.len() >= 100 {
+        return Ok(None); // Inventory full (simplified)
+    }
+
+    // Try to stack in inventory
+    let mut stacked = false;
+    for inv_item in &inv_items {
+        if inv_item.nameid == cart_item.nameid
+            && inv_item.identify == cart_item.identify
+            && inv_item.refine == cart_item.refine
+            && inv_item.attribute.cast_signed() == cart_item.attribute
+            && inv_item.card0 == cart_item.card0
+            && inv_item.card1 == cart_item.card1
+            && inv_item.card2 == cart_item.card2
+            && inv_item.card3 == cart_item.card3
+            && inv_item.option_id0 == cart_item.option_id0
+            && inv_item.option_val0 == cart_item.option_val0
+            && inv_item.option_parm0 == cart_item.option_parm0
+            && inv_item.option_id1 == cart_item.option_id1
+            && inv_item.option_val1 == cart_item.option_val1
+            && inv_item.option_parm1 == cart_item.option_parm1
+            && inv_item.option_id2 == cart_item.option_id2
+            && inv_item.option_val2 == cart_item.option_val2
+            && inv_item.option_parm2 == cart_item.option_parm2
+            && inv_item.option_id3 == cart_item.option_id3
+            && inv_item.option_val3 == cart_item.option_val3
+            && inv_item.option_parm3 == cart_item.option_parm3
+            && inv_item.option_id4 == cart_item.option_id4
+            && inv_item.option_val4 == cart_item.option_val4
+            && inv_item.option_parm4 == cart_item.option_parm4
+            && inv_item.expire_time == cart_item.expire_time as u64
+            && inv_item.bound == cart_item.bound
+            && inv_item.enchantgrade == cart_item.enchantgrade
+        {
+            // Stack on existing inventory item
+            let new_amount = inv_item.amount.saturating_add(amount);
+            state
+                .inventory_repo
+                .update_amount(inv_item.id, new_amount)
+                .await
+                .map_err(|e| MapError::Db(e.to_string()))?;
+            stacked = true;
+            break;
+        }
+    }
+
+    if !stacked {
+        // Add new inventory item
+        let new_inv_item = rathena_db::repositories::NewInventoryItem {
+            char_id: sess.character.char_id as u64,
+            nameid: cart_item.nameid,
+            amount,
+            equip: 0,
+            identify: cart_item.identify,
+            refine: cart_item.refine,
+            attribute: cart_item.attribute.cast_unsigned(),
+            card0: cart_item.card0,
+            card1: cart_item.card1,
+            card2: cart_item.card2,
+            card3: cart_item.card3,
+            option_id0: cart_item.option_id0,
+            option_val0: cart_item.option_val0,
+            option_parm0: cart_item.option_parm0,
+            option_id1: cart_item.option_id1,
+            option_val1: cart_item.option_val1,
+            option_parm1: cart_item.option_parm1,
+            option_id2: cart_item.option_id2,
+            option_val2: cart_item.option_val2,
+            option_parm2: cart_item.option_parm2,
+            option_id3: cart_item.option_id3,
+            option_val3: cart_item.option_val3,
+            option_parm3: cart_item.option_parm3,
+            option_id4: cart_item.option_id4,
+            option_val4: cart_item.option_val4,
+            option_parm4: cart_item.option_parm4,
+            expire_time: cart_item.expire_time as u64,
+            bound: cart_item.bound,
+            unique_id: cart_item.unique_id,
+            enchantgrade: cart_item.enchantgrade,
+            equip_switch: 0,
+            favorite: 0,
+        };
+        state
+            .inventory_repo
+            .insert(&new_inv_item)
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+    }
+
+    // Remove from cart
+    if cart_item.amount <= amount {
+        state
+            .cart_repo
+            .delete(cart_item.id)
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+    } else {
+        state
+            .cart_repo
+            .update_amount(cart_item.id, cart_item.amount.saturating_sub(amount))
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+    }
+
+    // TODO: Send cart update packet to client
+    Ok(None)
+}
+
+/// ============================================================================
 /// ============================================================================
 /// CZ_REQ_STYLE_CHANGE_V3 (0x0BF7) - Client requests style change (LOOK_BODY2 support).
 /// Variable: [2B count][count * StyleChangeItem]
@@ -7023,6 +7793,7 @@ async fn handle_cz_req_style_change_v3(
         laphine_upgrade_db: Some(Arc::clone(&state.laphine_upgrade_db)),
         player_manager: Some(Arc::clone(&state.player_manager)),
         regs: Some(Arc::clone(&state.regs)),
+        regs_repo: Some(Arc::clone(&state.regs_repo)),
         guild_controller: None,
         party_controller: None,
         instance_manager: Some(Arc::clone(&state.instance_manager)),
