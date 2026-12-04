@@ -68,6 +68,7 @@ fn build_host() -> MapScriptHost {
         laphine_upgrade_db: None,
         player_manager: None,
         regs: None,
+        regs_repo: None,
         guild_controller: Some(guild_controller),
         party_controller: Some(party_controller),
         instance_manager: Some(instance_manager),

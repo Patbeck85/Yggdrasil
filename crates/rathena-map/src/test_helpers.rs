@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use crate::battle_formula::BattleConfig;
 use crate::instances::InstanceManager;
+use crate::item_bonus_engine::ItemBonusEngine;
 use crate::marketplace::MarketplaceController;
 use crate::mob_ai::MobAiController;
 use crate::player_manager::PlayerManager;
@@ -19,12 +20,15 @@ use crate::regs::RegsManager;
 use crate::server::{MapState, ShutdownCoordinator};
 use crate::skills::registry::SkillRegistry;
 use crate::social_systems::{GuildController, PartyController, SocialSystemsController};
+use crate::status_change_engine::StatusChangeEngine;
 use crate::world_directory::WorldDirectory;
 use rathena_common::server_mode::ServerMode;
 use rathena_common::{battle_conf::BattleRates, server_mode::ServerStatus, MapId};
 use rathena_db::{
     repositories::{
-        CharacterRepository, GuildRepository, InventoryRepository, MailRepository, PartyRepository, StorageRepository,
+        BuyingStoreRepository, CartRepository, CharacterRepository, GuildRepository, InventoryRepository,
+        LogRepository, MailRepository, MemoRepository, PartyRepository, RegsRepository, SkillRepository,
+        StorageRepository, VendingRepository,
     },
     static_db::{
         item_db::{CombosDb, EnchantGradeDb, ItemDb, RandomOptDb, ReformDb},
@@ -45,7 +49,14 @@ pub fn for_test(pool: Arc<ResilientPool>) -> Arc<MapState> {
     let storage_repo = Arc::new(StorageRepository::new((*pool).clone()));
     let party_repo = Arc::new(PartyRepository::new((*pool).clone()));
     let guild_repo = Arc::new(GuildRepository::new((*pool).clone()));
+    let regs_repo = Arc::new(RegsRepository::new((*pool).clone()));
     let mail_repo = Arc::new(MailRepository::new((*pool).clone()));
+    let skill_repo = Arc::new(SkillRepository::new((*pool).clone()));
+    let cart_repo = Arc::new(CartRepository::new((*pool).clone()));
+    let vending_repo = Arc::new(VendingRepository::new((*pool).clone()));
+    let buyingstore_repo = Arc::new(BuyingStoreRepository::new((*pool).clone()));
+    let memo_repo = Arc::new(MemoRepository::new((*pool).clone()));
+    let log_repo = Arc::new(LogRepository::new((*pool).clone()));
 
     let skill_registry = Arc::new(SkillRegistry::new());
     let mob_ai = Arc::new(Mutex::new(MobAiController::new()));
@@ -56,6 +67,12 @@ pub fn for_test(pool: Arc<ResilientPool>) -> Arc<MapState> {
         character_repo,
         inventory_repo,
         storage_repo,
+        skill_repo,
+        cart_repo,
+        vending_repo,
+        buyingstore_repo,
+        memo_repo,
+        log_repo,
         party_repo,
         guild_repo,
         db_pool: pool,
@@ -101,6 +118,9 @@ pub fn for_test(pool: Arc<ResilientPool>) -> Arc<MapState> {
         instance_manager: Arc::new(InstanceManager::default()),
         marketplace_controller: Arc::new(Mutex::new(MarketplaceController::new())),
         mail_repo,
+        regs_repo,
         social_systems,
+        status_change_engine: Arc::new(tokio::sync::Mutex::new(StatusChangeEngine::new())),
+        item_bonus_engine: Arc::new(ItemBonusEngine::new()),
     })
 }

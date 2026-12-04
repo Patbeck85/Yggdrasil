@@ -632,6 +632,7 @@ mod tests {
             laphine_upgrade_db: None,
             player_manager: None,
             regs: None,
+            regs_repo: None,
             guild_controller: None,
             party_controller: None,
             instance_manager: None,

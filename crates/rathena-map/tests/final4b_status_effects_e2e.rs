@@ -70,8 +70,11 @@ fn final4b_hit_breaks_stun() {
     assert!(engine.has_sc(TEST_ENTITY, ScType::Stun));
 
     let broken = engine.break_cc_on_damage(TEST_ENTITY);
-    assert!(broken.contains(&ScType::Stun), "Stun muss durch Hit gebrochen werden");
-    assert!(!engine.has_sc(TEST_ENTITY, ScType::Stun), "Stun muss entfernt sein");
+    assert!(
+        !broken.contains(&ScType::Stun),
+        "Stun darf durch Hit NICHT gebrochen werden"
+    );
+    assert!(engine.has_sc(TEST_ENTITY, ScType::Stun), "Stun muss erhalten bleiben");
 }
 
 // ---------------------------------------------------------------------------

@@ -19,7 +19,7 @@ use crate::{
 };
 use rathena_common::{EntityId, GridCoord, MapId};
 use rathena_db::{
-    repositories::{Character, GuildStorageItem, InventoryItem},
+    repositories::{Character, GuildStorageItem, InventoryItem, RegsRepository},
     static_db::{
         item_db::{CombosDb, EnchantGradeDb, ItemDb, RandomOptDb, ReformDb},
         mob_skill_db::MobSkillDb as MobSkillDbStatic,
@@ -143,6 +143,7 @@ pub struct MapScriptHost {
     laphine_upgrade_db: Option<Arc<ReformDb>>,
     player_manager: Option<Arc<PlayerManager>>,
     regs: Option<Arc<RegsManager>>,
+    regs_repo: Option<Arc<RegsRepository>>,
     guild_controller: Option<Arc<GuildController>>,
     party_controller: Option<Arc<PartyController>>,
     instance_manager: Option<Arc<InstanceManager>>,
@@ -193,6 +194,7 @@ impl Clone for MapScriptHost {
             laphine_upgrade_db: self.laphine_upgrade_db.clone(),
             player_manager: self.player_manager.clone(),
             regs: self.regs.clone(),
+            regs_repo: self.regs_repo.clone(),
             guild_controller: self.guild_controller.clone(),
             party_controller: self.party_controller.clone(),
             instance_manager: self.instance_manager.clone(),
@@ -241,6 +243,7 @@ pub struct MapScriptHostParams {
     pub laphine_upgrade_db: Option<Arc<ReformDb>>,
     pub player_manager: Option<Arc<PlayerManager>>,
     pub regs: Option<Arc<RegsManager>>,
+    pub regs_repo: Option<Arc<RegsRepository>>,
     pub guild_controller: Option<Arc<GuildController>>,
     pub party_controller: Option<Arc<PartyController>>,
     pub instance_manager: Option<Arc<InstanceManager>>,
@@ -268,6 +271,7 @@ impl MapScriptHost {
             laphine_upgrade_db: params.laphine_upgrade_db,
             player_manager: params.player_manager,
             regs: params.regs,
+            regs_repo: params.regs_repo,
             guild_controller: params.guild_controller,
             party_controller: params.party_controller,
             instance_manager: params.instance_manager,
@@ -662,7 +666,29 @@ impl ScriptHost for MapScriptHost {
     fn set_var(&mut self, var_name: &str, value: Value) -> ScriptHostResult<()> {
         let mut vars = self.dyn_vars.lock().unwrap_or_else(|e| e.into_inner());
         debug!("set_var: {} = {:?}", var_name, value);
-        vars.insert(var_name.to_string(), value);
+        vars.insert(var_name.to_string(), value.clone());
+
+        // Persist mapreg variables ($var) to DB via RegsRepository
+        if var_name.starts_with('$') && self.regs_repo.is_some() {
+            let var_name_clean = &var_name[1..]; // Remove leading $
+            let value_str = match &value {
+                Value::Str(s) => s.clone(),
+                Value::Int(i) => i.to_string(),
+                Value::Nil => String::new(),
+                _ => format!("{:?}", value),
+            };
+            let new_map_reg = rathena_db::repositories::NewMapReg {
+                varname: var_name_clean.as_bytes().to_vec(),
+                index: 0,
+                value: value_str,
+            };
+            let regs_repo = self
+                .regs_repo
+                .as_ref()
+                .ok_or(ScriptHostError::SqlError("RegsRepository not configured".into()))?;
+            tokio::task::block_in_place(|| futures::executor::block_on(regs_repo.set_map_var(&new_map_reg)))
+                .map_err(|e| ScriptHostError::SqlError(e.to_string()))?;
+        }
         Ok(())
     }
 
@@ -2502,6 +2528,7 @@ mod tests {
             laphine_upgrade_db: None,
             player_manager: None,
             regs: None,
+            regs_repo: None,
             guild_controller: None,
             party_controller: None,
             instance_manager: None,

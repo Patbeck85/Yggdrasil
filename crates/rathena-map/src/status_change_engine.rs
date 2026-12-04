@@ -73,7 +73,7 @@ fn sc_combat_flags(sc_type: ScType, level: u16, value: i32) -> ScCombatFlags {
             cant_attack: true,
             cant_use_skill: true,
             cant_use_item: false,
-            remove_on_damage: true,
+            remove_on_damage: false,
             dmg_mod_permille: 1000,
             ..Default::default()
         },
@@ -157,9 +157,11 @@ fn sc_combat_flags(sc_type: ScType, level: u16, value: i32) -> ScCombatFlags {
             dmg_mod_permille: 100, // 10% damage
             ..Default::default()
         },
-        // --- Berserk: can't move, big ATK boost ---
+        // --- Berserk: CAN move (allows walking), blocks skills/items, big ATK boost ---
         ScType::Berserk => ScCombatFlags {
-            cant_move: true,
+            cant_move: false,
+            cant_use_skill: true,
+            cant_use_item: true,
             dmg_mod_permille: 1000,
             ..Default::default()
         },

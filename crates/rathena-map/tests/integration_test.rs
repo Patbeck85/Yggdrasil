@@ -28,6 +28,7 @@ type HmacSha256 = Hmac<Sha256>;
 const CZ_ENTER2: u16 = 0x0436;
 const ZC_AID: u16 = 0x0283;
 const ZC_ACCEPT_ENTER: u16 = 0x0073;
+const ZC_SKILLINFO_LIST: u16 = 0x010F; // beim Map-Enter mitgesendet, muss konsumiert werden
 const CZ_NOTIFY_ACTORINIT: u16 = 0x007D;
 const CZ_REQUEST_MOVE: u16 = 0x0085;
 const ZC_NOTIFY_MOVE: u16 = 0x0086;
@@ -347,6 +348,16 @@ async fn test_map_tcp_mariadb_integration() {
         accept_frame.packet_id, ZC_ACCEPT_ENTER,
         "Expected ZC_ACCEPT_ENTER (0x0073), got 0x{:04X}",
         accept_frame.packet_id
+    );
+
+    // ZC_SKILLINFO_LIST (0x010F) wird beim Map-Enter mitgesendet (vor
+    // CZ_NOTIFY_ACTORINIT). Muss hier konsumiert werden, sonst liest der
+    // folgende read_next_s2c_packet es fälschlich als ZC_NOTIFY_MOVE.
+    let skill_frame = read_next_s2c_packet(&mut stream, &mut decoder).await;
+    assert_eq!(
+        skill_frame.packet_id, ZC_SKILLINFO_LIST,
+        "Expected ZC_SKILLINFO_LIST (0x010F), got 0x{:04X}",
+        skill_frame.packet_id
     );
 
     // --- CZ_NOTIFY_ACTORINIT (0x007D, Fixed 2) ---

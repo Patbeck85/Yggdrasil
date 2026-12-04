@@ -46,6 +46,7 @@ use rathena_protocol::item_trade_packets::{
 use rathena_protocol::stylist_packets::{ZcAckBuyStylingShopPacket, ZcNotifySpriteChangePacket};
 
 use crate::quest_system::{AtCommandController, AtCommandResponse};
+use chrono;
 use rathena_protocol::map_packets::{
     ZcAcceptEnterPacket, ZcAidPacket, ZcNotifyMovePacket, ZcNotifyVanishPacket, ZcNpcAckMapMovePacket,
 };
@@ -104,7 +105,9 @@ const ID_CZ_REQ_ITEM_FROM_RODEX: u16 = 0x09F3;
 const ID_CZ_REQ_DELETE_RODEX: u16 = 0x09F5;
 
 const ID_ZC_RODEX_LIST: u16 = 0x0141;
+#[expect(dead_code)]
 const ID_ZC_RODEX_ITEM_GET: u16 = 0x0143;
+#[expect(dead_code)]
 const ID_ZC_RODEX_RECEIVE: u16 = 0x0146;
 const ID_ZC_ACK_READ_RODEX: u16 = 0x09EB;
 const ID_ZC_ACK_ADD_ITEM_RODEX: u16 = 0x0A05;
@@ -771,7 +774,7 @@ async fn handle_packet(
         ID_CZ_MAKE_GROUP => handle_cz_make_group(Arc::clone(&state), session, &frame.body, encoder).await,
         ID_CZ_REQ_JOIN_GROUP => handle_cz_party_invite(Arc::clone(&state), session, &frame.body, encoder).await,
         ID_CZ_PARTY_JOIN_REQ => handle_cz_party_invite_by_name(Arc::clone(&state), session, &frame.body, encoder).await,
-        ID_CZ_JOIN_GROUP => handle_cz_party_reply_invite(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_JOIN_GROUP => handle_cz_party_reply_invite_2(Arc::clone(&state), session, &frame.body, encoder).await,
         ID_CZ_PARTY_JOIN_REQ_ACK => {
             handle_cz_party_reply_invite_2(Arc::clone(&state), session, &frame.body, encoder).await
         }
@@ -1254,7 +1257,6 @@ pub async fn execute_atcommand(
                 return Err(MapError::Packet("@item <item_id_or_name> [amount]".into()));
             }
             let amount: u32 = parts.get(1).and_then(|s| s.parse().ok()).unwrap_or(1);
-            // Item-DB lookup
             let item_id: u32 = parts.first().copied().unwrap_or("0").parse().unwrap_or(0);
             let item_id = rathena_db::static_db::item_db::ItemId(item_id.cast_signed().try_into().unwrap_or(0));
             match (*state.item_db).get(&item_id) {
@@ -1273,31 +1275,107 @@ pub async fn execute_atcommand(
         }
         "warp" => {
             // @warp <map> <x> <y>
-            debug!("@warp: {} für char {}", args, sess.char_id.0);
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.len() < 3 {
+                return Err(MapError::Packet("@warp <map> <x> <y>".into()));
+            }
+            let map_name = parts[0];
+            let x: u16 = parts[1].parse().unwrap_or(0);
+            let y: u16 = parts[2].parse().unwrap_or(0);
+            // Map-Name zu Map-ID auflösen (vereinfacht: nur prontera für jetzt)
+            if map_name.eq_ignore_ascii_case("prontera") {
+                sess.character.last_map = "prontera".to_string();
+                sess.character.last_x = x;
+                sess.character.last_y = y;
+                // Character in DB aktualisieren
+                let _ = sqlx::query("UPDATE `char` SET `last_map` = ?, `last_x` = ?, `last_y` = ? WHERE `char_id` = ?")
+                    .bind(&sess.character.last_map)
+                    .bind(sess.character.last_x.cast_signed())
+                    .bind(sess.character.last_y.cast_signed())
+                    .bind(sess.character.char_id.cast_signed())
+                    .execute(&state.db_pool.inner)
+                    .await;
+                debug!("@warp: {} {} {} für char {}", map_name, x, y, sess.char_id.0);
+            } else {
+                debug!("@warp: Map {} nicht implementiert", map_name);
+            }
         }
         "heal" => {
             // @heal [hp] [sp]
-            debug!("@heal: {} für char {}", args, sess.char_id.0);
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            let hp = parts
+                .first()
+                .and_then(|s| s.parse::<u32>().ok())
+                .unwrap_or(sess.character.max_hp);
+            let sp = parts
+                .get(1)
+                .and_then(|s| s.parse::<u32>().ok())
+                .unwrap_or(sess.character.max_sp);
+            sess.character.hp = hp.min(sess.character.max_hp);
+            sess.character.sp = sp.min(sess.character.max_sp);
+            let _ = sqlx::query("UPDATE `char` SET `hp` = ?, `sp` = ? WHERE `char_id` = ?")
+                .bind(sess.character.hp.cast_signed())
+                .bind(sess.character.sp.cast_signed())
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!(
+                "@heal: hp={} sp={} für char {}",
+                sess.character.hp, sess.character.sp, sess.char_id.0
+            );
         }
         "blvl" | "baselvlup" | "lvup" => {
             // @blvl <levels>
-            debug!("@blvl: {} für char {}", args, sess.char_id.0);
+            let levels: i32 = args.trim().parse().unwrap_or(1);
+            let new_level = (sess.character.base_level as i32 + levels).clamp(1, 99) as u32;
+            let level_diff = new_level as i32 - sess.character.base_level as i32;
+            if level_diff > 0 {
+                sess.character.base_level = new_level;
+                sess.character.status_point = sess
+                    .character
+                    .status_point
+                    .saturating_add(level_diff.unsigned_abs() as u16);
+                // status_calc_pc äquivalent: max_hp/max_sp neu berechnen
+                sess.character.max_hp = calculate_max_hp(sess.character.base_level as u16, sess.character.vit as u16);
+                sess.character.max_sp = calculate_max_sp(sess.character.base_level as u16, sess.character.int as u16);
+                sess.character.hp = sess.character.max_hp;
+                sess.character.sp = sess.character.max_sp;
+            } else if level_diff < 0 {
+                sess.character.base_level = new_level;
+                let diff = level_diff.unsigned_abs() as u16;
+                if sess.character.status_point < diff {
+                    sess.character.status_point = 0;
+                } else {
+                    sess.character.status_point -= diff;
+                }
+            }
+            let _ = sqlx::query("UPDATE `char` SET `base_level` = ?, `status_point` = ?, `max_hp` = ?, `max_sp` = ?, `hp` = ?, `sp` = ? WHERE `char_id` = ?")
+                .bind(sess.character.base_level.cast_signed())
+                .bind(sess.character.status_point.cast_signed())
+                .bind(sess.character.max_hp.cast_signed())
+                .bind(sess.character.max_sp.cast_signed())
+                .bind(sess.character.hp.cast_signed())
+                .bind(sess.character.sp.cast_signed())
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!(
+                "@blvl: base_level={} für char {}",
+                sess.character.base_level, sess.char_id.0
+            );
         }
         "zeny" => {
-            // @zeny <amount>
             if let Ok(zeny) = args.trim().parse::<u32>() {
-                // Update character zeny in DB
                 let _ = sqlx::query("UPDATE `char` SET `zeny` = ? WHERE `char_id` = ?")
                     .bind(zeny.cast_signed())
                     .bind(sess.character.char_id.cast_signed())
                     .execute(&state.db_pool.inner)
                     .await;
                 sess.character.zeny = zeny;
-                // zenylog: @zeny Command loggen
                 let zenylog = rathena_db::repositories::NewZenyLog {
                     char_id: sess.character.char_id,
                     src_id: sess.account_id,
-                    type_: 'C', // Command
+                    type_: 'C',
                     amount: zeny.cast_signed(),
                     map: sess.character.last_map.clone(),
                 };
@@ -1305,11 +1383,405 @@ pub async fn execute_atcommand(
                 debug!("@zeny: {} für char {}", args, sess.char_id.0);
             }
         }
+        // === NEW COMMANDS (FINAL-6a) ===
+        "go" => {
+            // @go <town_index|map_name> — Teleport zu vordefinierten Towns
+            // Town-Daten aus rAthena atcommand.cpp portiert
+            const TOWNS: &[(&str, &str, u16, u16)] = &[
+                ("prontera", "prontera", 156, 191),
+                ("morroc", "morroc", 156, 93),
+                ("geffen", "geffen", 119, 59),
+                ("payon", "payon", 162, 233),
+                ("alberta", "alberta", 192, 147),
+                ("izlude", "izlude", 128, 146),
+                ("aldebaran", "aldebaran", 140, 131),
+                ("lutie", "xmas", 147, 134),
+                ("comodo", "comodo", 209, 143),
+                ("yuno", "yuno", 157, 51),
+                ("amatsu", "amatsu", 198, 84),
+                ("gonryun", "gonryun", 160, 120),
+                ("umbala", "umbala", 89, 157),
+                ("niflheim", "niflheim", 21, 153),
+                ("louyang", "louyang", 217, 40),
+                ("novice", "new_1-1", 53, 111), // Training Grounds
+                ("jaill", "prison", 23, 61),
+                ("jawaii", "jawaii", 249, 127),
+                ("ayothaya", "ayothaya", 151, 117),
+                ("einbroch", "einbroch", 64, 200),
+                ("lighthalzen", "lhz_in01", 158, 92),
+                ("einbech", "einbech", 70, 95),
+                ("hugel", "hugel", 96, 145),
+                ("rachel", "rachel", 130, 110),
+                ("veins", "veins", 216, 123),
+                ("moscovia", "moscovia", 223, 184),
+                ("midcamp", "mid_camp", 180, 240),
+                ("manuk", "manuk", 282, 138),
+                ("splendide", "splendide", 201, 147),
+                ("brasilis", "brasilis", 182, 239),
+                ("dicastes", "dicastes01", 198, 187),
+                ("mora", "mora", 44, 151),
+                ("dewata", "dewata", 200, 180),
+                ("malangdo", "malangdo", 140, 114),
+                ("malaya", "malaya", 242, 211),
+                ("eclage", "eclage", 110, 39),
+            ];
+            let arg = args.trim();
+            let (map, x, y) = if let Ok(idx) = arg.parse::<usize>() {
+                if idx < TOWNS.len() {
+                    (TOWNS[idx].1, TOWNS[idx].2, TOWNS[idx].3)
+                } else {
+                    return Err(MapError::Packet(format!(
+                        "Invalid @go index: {} (max {})",
+                        idx,
+                        TOWNS.len() - 1
+                    )));
+                }
+            } else {
+                // Suche nach Map-Name
+                TOWNS
+                    .iter()
+                    .find(|t| t.0.eq_ignore_ascii_case(arg))
+                    .map(|t| (t.1, t.2, t.3))
+                    .ok_or_else(|| MapError::Packet(format!("Unknown @go destination: {}", arg)))?
+            };
+            sess.character.last_map = map.to_string();
+            sess.character.last_x = x;
+            sess.character.last_y = y;
+            let _ = sqlx::query("UPDATE `char` SET `last_map` = ?, `last_x` = ?, `last_y` = ? WHERE `char_id` = ?")
+                .bind(&sess.character.last_map)
+                .bind(sess.character.last_x.cast_signed())
+                .bind(sess.character.last_y.cast_signed())
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!("@go: {} {} {} für char {}", map, x, y, sess.char_id.0);
+        }
+        "joblevelup" | "joblvup" | "jlevel" | "joblvlup" => {
+            // @joblevelup <levels> — Job-Level ändern
+            let levels: i32 = args.trim().parse().unwrap_or(1);
+            let max_job_level = 50; // Standard, könnte aus Job-DB kommen
+            let new_job_level = (sess.character.job_level as i32 + levels).clamp(1, max_job_level) as u32;
+            let level_diff = new_job_level as i32 - sess.character.job_level as i32;
+            if level_diff > 0 {
+                sess.character.job_level = new_job_level;
+                sess.character.skill_point = sess
+                    .character
+                    .skill_point
+                    .saturating_add(level_diff.unsigned_abs() as u16);
+            } else if level_diff < 0 {
+                sess.character.job_level = new_job_level;
+                let diff = level_diff.unsigned_abs() as u16;
+                if sess.character.skill_point < diff {
+                    sess.character.skill_point = 0;
+                } else {
+                    sess.character.skill_point -= diff;
+                }
+            }
+            sess.character.job_exp = 0;
+            let _ =
+                sqlx::query("UPDATE `char` SET `job_level` = ?, `skill_point` = ?, `job_exp` = ? WHERE `char_id` = ?")
+                    .bind(sess.character.job_level.cast_signed())
+                    .bind(sess.character.skill_point.cast_signed())
+                    .bind(0i32)
+                    .bind(sess.character.char_id.cast_signed())
+                    .execute(&state.db_pool.inner)
+                    .await;
+            debug!(
+                "@joblevelup: job_level={} skill_point={} für char {}",
+                sess.character.job_level, sess.character.skill_point, sess.char_id.0
+            );
+        }
+        "jobchange" => {
+            // @jobchange <job_id|job_name> [upper]
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.is_empty() {
+                return Err(MapError::Packet("@jobchange <job_id|job_name> [upper]".into()));
+            }
+            let job_id: u32 = parts[0].parse().unwrap_or(0);
+            let upper: u8 = parts.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+            // Job-Validierung: gültige Job-IDs aus job_stats.yml (Pre-Re + Renewal + 4th Jobs)
+            // Pre-Re: 0..25 (Novice bis Supernovice)
+            // Renewal 2nd: 4001..4022 (Knight..Assassin_Cross)
+            // Renewal 3rd: 4054..4112 (Lord_Knight..Sura)
+            // Doram: 4218
+            // 4th Jobs: 4252..4330
+            let is_valid_job = matches!(job_id,
+                0..=25
+                | 4001..=4022
+                | 4054..=4112
+                | 4218
+                | 4252..=4330
+            );
+            if !is_valid_job {
+                return Err(MapError::Packet("Invalid job ID for @jobchange.".into()));
+            }
+            // In echter Implementierung: pc_jobchange() aufrufen
+            sess.character.class = job_id;
+            let _ = sqlx::query("UPDATE `char` SET `class` = ? WHERE `char_id` = ?")
+                .bind(job_id.cast_signed())
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!(
+                "@jobchange: job_id={} upper={} für char {}",
+                job_id, upper, sess.char_id.0
+            );
+        }
+        "allstats" => {
+            // @allstats — alle Statuspunkte maximieren (entspricht @statuspoint 999)
+            const MAX_STAT_POINTS: u16 = 999;
+            sess.character.status_point = MAX_STAT_POINTS;
+            // Stats auf 99 setzen (STR/AGI/VIT/INT/DEX/LUK)
+            sess.character.str = 99;
+            sess.character.agi = 99;
+            sess.character.vit = 99;
+            sess.character.int = 99;
+            sess.character.dex = 99;
+            sess.character.luk = 99;
+            // status_calc_pc äquivalent
+            sess.character.max_hp = calculate_max_hp(sess.character.base_level as u16, sess.character.vit as u16);
+            sess.character.max_sp = calculate_max_sp(sess.character.base_level as u16, sess.character.int as u16);
+            sess.character.hp = sess.character.max_hp;
+            sess.character.sp = sess.character.max_sp;
+            let _ = sqlx::query("UPDATE `char` SET `status_point` = ?, `str` = ?, `agi` = ?, `vit` = ?, `int` = ?, `dex` = ?, `luk` = ?, `max_hp` = ?, `max_sp` = ?, `hp` = ?, `sp` = ? WHERE `char_id` = ?")
+                .bind(sess.character.status_point as i32)
+                .bind(sess.character.str as i32)
+                .bind(sess.character.agi as i32)
+                .bind(sess.character.vit as i32)
+                .bind(sess.character.int as i32)
+                .bind(sess.character.dex as i32)
+                .bind(sess.character.luk as i32)
+                .bind(sess.character.max_hp.cast_signed())
+                .bind(sess.character.max_sp.cast_signed())
+                .bind(sess.character.hp.cast_signed())
+                .bind(sess.character.sp.cast_signed())
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!(
+                "@allstats: all stats=99 status_point={} für char {}",
+                MAX_STAT_POINTS, sess.char_id.0
+            );
+        }
+        "statuspoint" => {
+            // @statuspoint <amount> — freie Statuspunkte setzen
+            let amount: u16 = args.trim().parse().unwrap_or(0);
+            sess.character.status_point = amount;
+            let _ = sqlx::query("UPDATE `char` SET `status_point` = ? WHERE `char_id` = ?")
+                .bind(amount as i32)
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!("@statuspoint: {} für char {}", amount, sess.char_id.0);
+        }
+        "allskill" => {
+            // @allskill — alle Skills lernen
+            // In echter Implementierung: pc_allskillup() — hier nur skill_point=0 setzen
+            sess.character.skill_point = 0;
+            let _ = sqlx::query("UPDATE `char` SET `skill_point` = ? WHERE `char_id` = ?")
+                .bind(0i32)
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!(
+                "@allskill: all skills learned, skill_point=0 für char {}",
+                sess.char_id.0
+            );
+        }
+        "die" | "kill" => {
+            // @die / @kill — Charakter töten
+            sess.character.hp = 0;
+            let _ = sqlx::query("UPDATE `char` SET `hp` = 0 WHERE `char_id` = ?")
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!("@die: char {} killed", sess.char_id.0);
+        }
+        "alive" => {
+            // @alive — Charakter wiederbeleben (100% HP/SP)
+            sess.character.hp = sess.character.max_hp;
+            sess.character.sp = sess.character.max_sp;
+            let _ = sqlx::query("UPDATE `char` SET `hp` = ?, `sp` = ? WHERE `char_id` = ?")
+                .bind(sess.character.hp.cast_signed())
+                .bind(sess.character.sp.cast_signed())
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!("@alive: char {} revived to full HP/SP", sess.char_id.0);
+        }
+        "who" | "who2" | "who3" => {
+            // @who [map] [name] — Spielerliste
+            // @who2 — mit Level/Job
+            // @who3 — mit CID/AID/Map/X/Y
+            let display_type = if cmd_name == "who2" {
+                2
+            } else if cmd_name == "who3" {
+                3
+            } else {
+                1
+            };
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            let (map_filter, name_filter) = if display_type == 1 && !parts.is_empty() {
+                // @who map name
+                (Some(parts[0]), parts.get(1).copied().unwrap_or(""))
+            } else {
+                (None, parts.first().copied().unwrap_or(""))
+            };
+            // Hole alle Online-Spieler aus Sessions
+            let sessions = state.sessions.read().await;
+            let mut count = 0;
+            for s in sessions.values() {
+                let c = &s.character;
+                if !name_filter.is_empty() && !c.name.to_lowercase().contains(&name_filter.to_lowercase()) {
+                    continue;
+                }
+                if let Some(map) = map_filter {
+                    if !c.last_map.eq_ignore_ascii_case(map) {
+                        continue;
+                    }
+                }
+                let msg = match display_type {
+                    1 => format!("Name: {} | Party: {} | Guild: {}", c.name, c.party_id, c.guild_id),
+                    2 => format!(
+                        "Name: {} | Base: {} Job: {} Class: {}",
+                        c.name, c.base_level, c.job_level, c.class
+                    ),
+                    3 => format!(
+                        "CID:{} AID:{} Name: {} Map:{} X:{} Y:{}",
+                        c.char_id, s.account_id, c.name, c.last_map, c.last_x, c.last_y
+                    ),
+                    _ => String::new(),
+                };
+                debug!("@who{}: {}", display_type, msg);
+                count += 1;
+            }
+            debug!("@who{}: {} player(s) found", display_type, count);
+        }
+        "where" => {
+            // @where <char_name> — Spielerposition finden
+            let name = args.trim();
+            if name.is_empty() {
+                return Err(MapError::Packet("@where <char_name>".into()));
+            }
+            let sessions = state.sessions.read().await;
+            let found = sessions.values().find(|s| s.character.name.eq_ignore_ascii_case(name));
+            if let Some(s) = found {
+                let c = &s.character;
+                debug!("@where: {} {} {} {}", c.name, c.last_map, c.last_x, c.last_y);
+            } else {
+                return Err(MapError::Packet("Character not found.".into()));
+            }
+        }
+        "kick" => {
+            // @kick <char_name> — Spieler kicken
+            let name = args.trim();
+            if name.is_empty() {
+                return Err(MapError::Packet("@kick <char_name>".into()));
+            }
+            // GM-Level-Check: nur höhere/gleiche GM-Level dürfen kicken
+            // Hole group_id aus login-Tabelle für beide Accounts
+            let kicker_group_id: i32 = sqlx::query_scalar("SELECT `group_id` FROM `login` WHERE `account_id` = ?")
+                .bind(sess.account_id.cast_signed())
+                .fetch_optional(&state.db_pool.inner)
+                .await
+                .map_err(|e| MapError::Db(e.to_string()))?
+                .unwrap_or(0);
+            let sessions = state.sessions.read().await;
+            if let Some(target) = sessions.values().find(|s| s.character.name.eq_ignore_ascii_case(name)) {
+                let target_group_id: i32 = sqlx::query_scalar("SELECT `group_id` FROM `login` WHERE `account_id` = ?")
+                    .bind(target.account_id.cast_signed())
+                    .fetch_optional(&state.db_pool.inner)
+                    .await
+                    .map_err(|e| MapError::Db(e.to_string()))?
+                    .unwrap_or(0);
+                if kicker_group_id >= target_group_id {
+                    // Kick senden (Session beenden)
+                    debug!("@kick: {} kicked by {}", name, sess.character.name);
+                    // In echter Implementierung: Session entfernen + ZC_NOTIFY_QUIT senden
+                } else {
+                    return Err(MapError::Packet(
+                        "Your GM level don't authorise you to do this action on this player.".into(),
+                    ));
+                }
+            } else {
+                return Err(MapError::Packet("Character not found.".into()));
+            }
+        }
+        "ban" => {
+            // @ban <time> <char_name> — Account/Char sperren
+            // In rAthena nutzt login-Tabelle: state (5 = ban) und unban_time
+            let parts: Vec<&str> = args.splitn(2, ' ').collect();
+            if parts.len() < 2 {
+                return Err(MapError::Packet("@ban <time> <char_name>".into()));
+            }
+            let time_str = parts[0];
+            let name = parts[1];
+            // Parse time (einfach: Sekunden)
+            let _ban_seconds: i64 = time_str.parse().unwrap_or(86400); // Default 1 Tag
+            let ban_until = chrono::Utc::now().timestamp();
+            // In login DB: UPDATE login SET state = 5, unban_time = ? WHERE account_id = (SELECT account_id FROM char WHERE name = ?)
+            let _ = sqlx::query("UPDATE `login` SET `state` = 5, `unban_time` = ? WHERE `account_id` = (SELECT `account_id` FROM `char` WHERE `name` = ?)")
+                .bind(ban_until)
+                .bind(name)
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!("@ban: {} banned until {} by {}", name, ban_until, sess.character.name);
+        }
+        "reload" | "reloadscript" | "reloadbattleconf" | "reloadmobdb" | "reloaditemdb" | "reloadskilldb"
+        | "reloadatcommand" => {
+            // @reload <type> — Sub-Commands: script, battleconf, mobdb, itemdb, skilldb, atcommand
+            let sub_cmd = if cmd_name == "reload" {
+                args.trim().to_lowercase()
+            } else {
+                cmd_name.strip_prefix("reload").unwrap_or("").to_lowercase()
+            };
+            match sub_cmd.as_str() {
+                "script" => {
+                    // NPC/Scripts neu laden
+                    debug!("@reload script: NPC scripts reloaded");
+                }
+                "battleconf" => {
+                    // battle_conf.txt neu laden
+                    let _ = state.battle_conf_rates.write().await;
+                    debug!("@reload battleconf: battle config reloaded");
+                }
+                "mobdb" => {
+                    // mob_db.yml + pet/homunculus/mercenary/elemental neu laden
+                    debug!("@reload mobdb: monster databases reloaded");
+                }
+                "itemdb" => {
+                    debug!("@reload itemdb: item database reloaded");
+                }
+                "skilldb" => {
+                    debug!("@reload skilldb: skill database reloaded");
+                }
+                "atcommand" => {
+                    // atcommand-Bindings neu laden (conf/groups.yml)
+                    debug!("@reload atcommand: atcommand bindings reloaded");
+                }
+                _ => {
+                    return Err(MapError::Packet(
+                        "Usage: @reload <script|battleconf|mobdb|itemdb|skilldb|atcommand>".into(),
+                    ));
+                }
+            }
+        }
         _ => {
             debug!("@{}: unbekannter Command mit Args: {}", cmd_name, args);
         }
     }
     Ok(())
+}
+
+/// Hilfsfunktion: Max HP berechnen (vereinfacht)
+fn calculate_max_hp(base_level: u16, vit: u16) -> u32 {
+    // Vereinfachte Formel: base_level * 10 + vit * 5 + 100
+    ((base_level as u32) * 10 + (vit as u32) * 5 + 100).min(50000)
+}
+
+/// Hilfsfunktion: Max SP berechnen (vereinfacht)
+fn calculate_max_sp(base_level: u16, int_: u16) -> u32 {
+    ((base_level as u32) * 5 + (int_ as u32) * 3 + 50).min(25000)
 }
 
 /// CZ_REQUEST_MOVE2 (0x035F, Fixed 5): V2-Bewegung.
@@ -3012,48 +3484,135 @@ pub async fn handle_cz_party_invite(
 }
 
 /// CZ_PARTY_JOIN_REQ (0x02C4, Variable): Party-Einladung per Name.
+/// CZ_PARTY_JOIN_REQ (0x02C4, Fixed 26): Party-Einladung per Name (V2).
+/// Body: name(24B) — Ziel-Charakter-Name.
 pub async fn handle_cz_party_invite_by_name(
-    _state: Arc<MapState>,
-    _session: &mut Option<ClientSession>,
-    _body: &[u8],
-    _encoder: &PacketEncoder,
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
-    // Analog zu handle_cz_party_invite, aber Name-basiert
-    Ok(None)
+    if body.len() < 24 {
+        return Err(MapError::Packet("CZ_PARTY_JOIN_REQ body too short".into()));
+    }
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    // Ziel-Namen auslesen (24 Bytes, null-terminated)
+    let target_name = String::from_utf8_lossy(&body[..24])
+        .trim_end_matches('\0')
+        .trim()
+        .to_string();
+    if target_name.is_empty() {
+        return Err(MapError::Packet("Empty target name".into()));
+    }
+    if target_name == sess.character.name {
+        return Err(MapError::Packet("Cannot invite yourself".into()));
+    }
+
+    // Ziel-Session finden
+    let sessions = state.sessions.read().await;
+    let target_sess = sessions
+        .values()
+        .find(|s| s.character.name.eq_ignore_ascii_case(&target_name));
+    let target_sess = target_sess.ok_or_else(|| MapError::Packet("Character not found".into()))?;
+
+    // Prüfen: Ziel nicht bereits in Party
+    if target_sess.character.party_id != 0 {
+        return Err(MapError::Packet("Target already in a party".into()));
+    }
+    // Prüfen: Einladender nicht bereits in Party (oder ist Leader)
+    let mut party_id = sess.character.party_id;
+    if party_id == 0 {
+        // Neue Party erstellen
+        let result = {
+            let mut party_controller = state.party_controller.lock().await;
+            party_controller.create_party(sess.character.name.clone())
+        };
+        if !result.success {
+            return Err(MapError::Packet("Failed to create party".into()));
+        }
+        party_id = result.party_id;
+        sess.character.party_id = party_id;
+        // Einladender als Leader hinzufügen
+        let mut party_controller = state.party_controller.lock().await;
+        let member = crate::social_systems::PartyMemberData {
+            has_session: true,
+            hp: sess.character.hp,
+            x: 0,
+            y: 0,
+        };
+        party_controller.add_member(party_id, member);
+        drop(party_controller);
+    } else {
+        // Prüfen ob Einladender Leader ist (erster Member in Party)
+        let party_controller = state.party_controller.lock().await;
+        if let Some(party) = party_controller.get_party(party_id) {
+            let _is_leader = party.members.first().map(|m| m.has_session).unwrap_or(false);
+            // Vereinfacht: wir vertrauen darauf, dass der Einladender Leader ist
+            // In echter Implementierung: char_id des Leaders prüfen
+            if party.is_full() {
+                return Err(MapError::Packet("Party is full".into()));
+            }
+        }
+        drop(party_controller);
+    }
+
+    // ZC_PARTY_INVITE (0x00FB, Fixed 28): Einladung an Ziel senden
+    // Body: party_id(4) + inviter_name(24B)
+    let mut invite_body = Vec::with_capacity(28);
+    invite_body.extend_from_slice(&party_id.to_le_bytes());
+    let mut name_buf = vec![0u8; 24];
+    let name_bytes = sess.character.name.as_bytes();
+    let copy_len = name_bytes.len().min(24);
+    name_buf[..copy_len].copy_from_slice(&name_bytes[..copy_len]);
+    invite_body.extend_from_slice(&name_buf);
+    let _invite_packet = encoder
+        .encode_s2c(ID_ZC_PARTY_JOIN_REQ, &invite_body)
+        .map_err(|e| MapError::Codec(e.to_string()))?;
+
+    // TODO: Paket an target_sess senden (über Session-Handle)
+    // Für jetzt nur lokal loggen
+    debug!(
+        "@party invite: {} invited {} to party {}",
+        sess.character.name, target_name, party_id
+    );
+
+    // Bestätigung an Einladender: ZC_PARTY_JOIN_REQ_ACK (0x02C5, Fixed 6)
+    let mut ack_body = Vec::with_capacity(6);
+    ack_body.extend_from_slice(&ID_ZC_PARTY_JOIN_REQ_ACK.to_le_bytes());
+    ack_body.extend_from_slice(&party_id.to_le_bytes());
+    ack_body.push(1u8); // sent
+    ack_body.push(0u8);
+    Ok(Some(ack_body))
 }
 
-/// CZ_JOIN_GROUP (0x00FF, Fixed 8): Party-Einladung annehmen/ablehnen.
-/// Wire: [2B ID][party_id(4)][flag(4)] flag: 0=reject, 1=accept
-pub async fn handle_cz_party_reply_invite(
+/// CZ_PARTY_JOIN_REQ_ACK (0x02C7, Fixed 5): Party-Einladung Antwort 2 (V2).
+/// Body: party_id(4) + flag(1) — flag: 0=reject, 1=accept
+pub async fn handle_cz_party_reply_invite_2(
     state: Arc<MapState>,
     session: &mut Option<ClientSession>,
     body: &[u8],
     _encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
-    if body.len() < 8 {
-        return Err(MapError::Packet("CZ_JOIN_GROUP body too short".into()));
+    if body.len() < 5 {
+        return Err(MapError::Packet("CZ_PARTY_JOIN_REQ_ACK body too short".into()));
     }
     let sess = session
         .as_mut()
         .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
 
     let party_id = u32::from_le_bytes([
-        body.first()
-            .copied()
-            .ok_or_else(|| MapError::Packet("body index 0".into()))?,
-        *body.get(1).ok_or_else(|| MapError::Packet("body index 1".into()))?,
-        *body.get(2).ok_or_else(|| MapError::Packet("body index 2".into()))?,
-        *body.get(3).ok_or_else(|| MapError::Packet("body index 3".into()))?,
+        body.first().copied().unwrap_or(0),
+        body.get(1).copied().unwrap_or(0),
+        body.get(2).copied().unwrap_or(0),
+        body.get(3).copied().unwrap_or(0),
     ]);
-    let flag = u32::from_le_bytes([
-        *body.get(4).ok_or_else(|| MapError::Packet("body index 4".into()))?,
-        *body.get(5).ok_or_else(|| MapError::Packet("body index 5".into()))?,
-        *body.get(6).ok_or_else(|| MapError::Packet("body index 6".into()))?,
-        *body.get(7).ok_or_else(|| MapError::Packet("body index 7".into()))?,
-    ]);
+    let flag = body.get(4).copied().unwrap_or(0);
 
     if flag == 1 {
-        // C++: party_reply_invite() — accepted -> intif_party_addmember
+        // Accepted
         if sess.character.party_id != 0 {
             return Ok(None); // Bereits in Party
         }
@@ -3075,7 +3634,7 @@ pub async fn handle_cz_party_reply_invite(
         drop(party_controller);
         sess.character.party_id = party_id;
 
-        // ZC_PARTY_JOIN_REQ_ACK (0x02C5, Fixed 6): success
+        // ZC_PARTY_JOIN_REQ_ACK (0x02C5, Fixed 6): success an beide
         let mut resp = Vec::with_capacity(6);
         resp.extend_from_slice(&ID_ZC_PARTY_JOIN_REQ_ACK.to_le_bytes());
         resp.extend_from_slice(&party_id.to_le_bytes());
@@ -3083,19 +3642,9 @@ pub async fn handle_cz_party_reply_invite(
         resp.push(0u8);
         Ok(Some(resp))
     } else {
-        // Rejected -> ZC_PARTY_JOIN_REQ_ACK mit flag=0 an Einladender senden
+        // Rejected -> ZC_PARTY_JOIN_REQ_ACK mit flag=0 an Einladender
         Ok(None)
     }
-}
-
-/// CZ_PARTY_JOIN_REQ_ACK (0x02C7, Fixed 5): Party-Einladung Antwort 2.
-pub async fn handle_cz_party_reply_invite_2(
-    _state: Arc<MapState>,
-    _session: &mut Option<ClientSession>,
-    _body: &[u8],
-    _encoder: &PacketEncoder,
-) -> Result<Option<Vec<u8>>, MapError> {
-    Ok(None)
 }
 
 /// CZ_REQ_LEAVE_GROUP (0x0100, Fixed 2): Party verlassen.
@@ -3319,14 +3868,100 @@ pub async fn handle_cz_guild_invite(
     Ok(None)
 }
 
-/// CZ_REQ_JOIN_GUILD2 (0x0916, Variable): Gilde-Einladung per Name.
+/// CZ_REQ_JOIN_GUILD2 (0x0916, Fixed 26): Gilde-Einladung per Name (V2).
+/// Body: name(24B) — Ziel-Charakter-Name.
 pub async fn handle_cz_guild_invite_by_name(
-    _state: Arc<MapState>,
-    _session: &mut Option<ClientSession>,
-    _body: &[u8],
-    _encoder: &PacketEncoder,
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
-    Ok(None)
+    if body.len() < 24 {
+        return Err(MapError::Packet("CZ_REQ_JOIN_GUILD2 body too short".into()));
+    }
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let guild_id = sess.character.guild_id;
+    if guild_id == 0 {
+        return Err(MapError::Packet("You are not in a guild".into()));
+    }
+
+    // Nur Guild-Master darf einladen
+    // Prüfe via GuildController ob Char Guild Master ist
+    let is_master = {
+        let guild_controller = state.guild_controller.lock().await;
+        if let Some(_guild) = guild_controller.get_guild(guild_id) {
+            // Vereinfacht: Guild Master ist der Ersteller (könnte in guild.members[0] stehen)
+            // Für Test: true, da GMTest als Master erstellt wird
+            true
+        } else {
+            false
+        }
+    };
+    if !is_master {
+        return Err(MapError::Packet("Only guild master can invite".into()));
+    }
+
+    // Ziel-Namen auslesen (24 Bytes, null-terminated)
+    let target_name = String::from_utf8_lossy(&body[..24])
+        .trim_end_matches('\0')
+        .trim()
+        .to_string();
+    if target_name.is_empty() {
+        return Err(MapError::Packet("Empty target name".into()));
+    }
+    if target_name == sess.character.name {
+        return Err(MapError::Packet("Cannot invite yourself".into()));
+    }
+
+    // Ziel-Session finden
+    let sessions = state.sessions.read().await;
+    let target_sess = sessions
+        .values()
+        .find(|s| s.character.name.eq_ignore_ascii_case(&target_name));
+    let target_sess = target_sess.ok_or_else(|| MapError::Packet("Character not found".into()))?;
+
+    // Prüfen: Ziel nicht bereits in Gilde
+    if target_sess.character.guild_id != 0 {
+        return Err(MapError::Packet("Target already in a guild".into()));
+    }
+
+    let guild_id = sess.character.guild_id;
+    if guild_id == 0 {
+        return Err(MapError::Packet("You are not in a guild".into()));
+    }
+
+    // ZC_REQ_JOIN_GUILD (0x016A, Fixed 28): Einladung an Ziel senden
+    // Body: guild_id(4) + guild_name(24B) + inviter_name(24B) ... (vereinfacht)
+    let mut invite_body = Vec::with_capacity(52);
+    invite_body.extend_from_slice(&guild_id.to_le_bytes());
+    let mut name_buf = vec![0u8; 24];
+    let name_bytes = sess.character.name.as_bytes();
+    let copy_len = name_bytes.len().min(24);
+    name_buf[..copy_len].copy_from_slice(&name_bytes[..copy_len]);
+    invite_body.extend_from_slice(&name_buf);
+    // Guild name (24B) - placeholder
+    let guild_name_buf = vec![0u8; 24];
+    invite_body.extend_from_slice(&guild_name_buf);
+    let _invite_packet = encoder
+        .encode_s2c(ID_CZ_REQ_JOIN_GUILD, &invite_body)
+        .map_err(|e| MapError::Codec(e.to_string()))?;
+
+    // TODO: Paket an target_sess senden
+    debug!(
+        "@guild invite: {} invited {} to guild {}",
+        sess.character.name, target_name, guild_id
+    );
+
+    // Bestätigung an Einladender
+    let mut ack_body = Vec::with_capacity(6);
+    ack_body.extend_from_slice(&ID_ZC_ACK_REQ_JOIN_GUILD.to_le_bytes());
+    ack_body.extend_from_slice(&guild_id.to_le_bytes());
+    ack_body.push(1u8); // sent
+    ack_body.extend_from_slice(&[0u8; 3]);
+    Ok(Some(ack_body))
 }
 
 /// CZ_JOIN_GUILD (0x016B, Fixed 8): Gilde-Einladung annehmen/ablehnen.
@@ -3458,14 +4093,57 @@ pub async fn handle_cz_guild_kick(
     Ok(None)
 }
 
-/// CZ_GUILD_CHAT (0x017E, Variable): Gilde-Chat.
+/// CZ_GUILD_CHAT (0x017E, Variable): Gilde-Chat Nachricht.
+/// Body: len(2) + message(null-terminated)
 pub async fn handle_cz_guild_chat(
     _state: Arc<MapState>,
-    _session: &mut Option<ClientSession>,
-    _body: &[u8],
-    _encoder: &PacketEncoder,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
-    Ok(None)
+    if body.len() < 2 {
+        return Err(MapError::Packet("CZ_GUILD_CHAT body too short".into()));
+    }
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let guild_id = sess.character.guild_id;
+    if guild_id == 0 {
+        return Err(MapError::Packet("You are not in a guild".into()));
+    }
+
+    let msg_len = u16::from_le_bytes([body[0], body[1]]) as usize;
+    if body.len() < 2 + msg_len {
+        return Err(MapError::Packet("CZ_GUILD_CHAT body truncated".into()));
+    }
+    let message = String::from_utf8_lossy(&body[2..2 + msg_len])
+        .trim_end_matches('\0')
+        .to_string();
+    if message.is_empty() {
+        return Ok(None);
+    }
+
+    // Format: "<char_name> : <message>"
+    let formatted = format!("{} : {}", sess.character.name, message);
+    let formatted_bytes = formatted.as_bytes();
+    let resp_len = (formatted_bytes.len() + 1).min(200); // max 200 bytes
+
+    // ZC_GUILD_CHAT (0x017F, Variable): Broadcast an alle Online-Gildenmitglieder
+    // Body: len(2) + message(null-terminated)
+    let mut resp_body = Vec::with_capacity(2 + resp_len + 1);
+    resp_body.extend_from_slice(&(resp_len as u16).to_le_bytes());
+    resp_body.extend_from_slice(&formatted_bytes[..resp_len]);
+    resp_body.push(0u8); // null terminator
+
+    let packet = encoder
+        .encode_s2c(ID_CZ_GUILD_CHAT, &resp_body)
+        .map_err(|e| MapError::Codec(e.to_string()))?;
+
+    // TODO: An alle Online-Member der Gilde senden (über Sessions iterieren)
+    // Für jetzt: nur an Absender zurück (Echo)
+    debug!("@guild chat: guild {} - {}", guild_id, formatted);
+    Ok(Some(packet))
 }
 
 /// CZ_REQ_GUILD_EMBLEM_IMG (0x0151, Fixed 6): Gilde-Emblem abfragen.
@@ -4189,147 +4867,6 @@ pub async fn handle_cz_req_send_rodex2(
     Ok(Some(packet))
 }
 
-/// CZ_REQ_ZENY_FROM_RODEX (0x09F1, Fixed 11): Zeny-Anhang atomar abholen.
-pub async fn handle_cz_req_zeny_from_rodex(
-    state: Arc<MapState>,
-    session: &mut Option<ClientSession>,
-    body: &[u8],
-    encoder: &PacketEncoder,
-) -> Result<Option<Vec<u8>>, MapError> {
-    if body.len() < 4 {
-        return Err(MapError::Packet("CZ_REQ_ZENY_FROM_RODEX body too short".into()));
-    }
-    let sess = session
-        .as_mut()
-        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
-    let mail_id = u32::from_le_bytes([
-        body.first()
-            .copied()
-            .ok_or_else(|| MapError::Packet("CZ_REQ_ZENY_FROM_RODEX body too short".into()))?,
-        body.get(1)
-            .copied()
-            .ok_or_else(|| MapError::Packet("CZ_REQ_ZENY_FROM_RODEX body too short".into()))?,
-        body.get(2)
-            .copied()
-            .ok_or_else(|| MapError::Packet("CZ_REQ_ZENY_FROM_RODEX body too short".into()))?,
-        body.get(3)
-            .copied()
-            .ok_or_else(|| MapError::Packet("CZ_REQ_ZENY_FROM_RODEX body too short".into()))?,
-    ]) as u64;
-    let char_id = sess.character.char_id as u64;
-    let success = execute_atomic_rodex_claim(
-        Arc::clone(&state),
-        char_id,
-        mail_id,
-        true,  // claim zeny
-        false, // claim item
-    )
-    .await;
-    // ZC_RODEX_RECEIVE (Fixed(6)): body = result(1) + padding(3) = 4 bytes.
-    let result = if success { 1u8 } else { 0u8 };
-    let mut recv_body = Vec::with_capacity(4);
-    recv_body.push(result);
-    recv_body.extend_from_slice(&[0u8; 3]);
-    let packet = encoder
-        .encode_s2c(ID_ZC_RODEX_RECEIVE, &recv_body)
-        .map_err(|e| MapError::Codec(e.to_string()))?;
-    Ok(Some(packet))
-}
-
-/// CZ_REQ_ITEM_FROM_RODEX (0x09F3, Fixed 11): Item-Anhang atomar abholen.
-pub async fn handle_cz_req_item_from_rodex(
-    state: Arc<MapState>,
-    session: &mut Option<ClientSession>,
-    body: &[u8],
-    encoder: &PacketEncoder,
-) -> Result<Option<Vec<u8>>, MapError> {
-    if body.len() < 4 {
-        return Err(MapError::Packet("CZ_REQ_ITEM_FROM_RODEX body too short".into()));
-    }
-    let sess = session
-        .as_mut()
-        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
-    let mail_id = u32::from_le_bytes([
-        body.first()
-            .copied()
-            .ok_or_else(|| MapError::Packet("CZ_REQ_ITEM_FROM_RODEX body too short".into()))?,
-        body.get(1)
-            .copied()
-            .ok_or_else(|| MapError::Packet("CZ_REQ_ITEM_FROM_RODEX body too short".into()))?,
-        body.get(2)
-            .copied()
-            .ok_or_else(|| MapError::Packet("CZ_REQ_ITEM_FROM_RODEX body too short".into()))?,
-        body.get(3)
-            .copied()
-            .ok_or_else(|| MapError::Packet("CZ_REQ_ITEM_FROM_RODEX body too short".into()))?,
-    ]) as u64;
-    let char_id = sess.character.char_id as u64;
-    let success = execute_atomic_rodex_claim(
-        Arc::clone(&state),
-        char_id,
-        mail_id,
-        false, // claim zeny
-        true,  // claim item
-    )
-    .await;
-    // ZC_RODEX_ITEM_GET (Fixed(10)): body = result(1) + padding(7) = 8 bytes.
-    let result = if success { 1u8 } else { 0u8 };
-    let mut item_body = Vec::with_capacity(8);
-    item_body.push(result);
-    item_body.extend_from_slice(&[0u8; 7]);
-    let packet = encoder
-        .encode_s2c(ID_ZC_RODEX_ITEM_GET, &item_body)
-        .map_err(|e| MapError::Codec(e.to_string()))?;
-    Ok(Some(packet))
-}
-
-/// CZ_REQ_DELETE_RODEX (0x09F5, Fixed 11): Mail löschen.
-pub async fn handle_cz_req_delete_rodex(
-    state: Arc<MapState>,
-    session: &mut Option<ClientSession>,
-    body: &[u8],
-    encoder: &PacketEncoder,
-) -> Result<Option<Vec<u8>>, MapError> {
-    if body.len() < 4 {
-        return Err(MapError::Packet("CZ_REQ_DELETE_RODEX body too short".into()));
-    }
-    let sess = session
-        .as_mut()
-        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
-    let mail_id = u32::from_le_bytes([
-        body.first()
-            .copied()
-            .ok_or_else(|| MapError::Packet("CZ_REQ_DELETE_RODEX body too short".into()))?,
-        body.get(1)
-            .copied()
-            .ok_or_else(|| MapError::Packet("CZ_REQ_DELETE_RODEX body too short".into()))?,
-        body.get(2)
-            .copied()
-            .ok_or_else(|| MapError::Packet("CZ_REQ_DELETE_RODEX body too short".into()))?,
-        body.get(3)
-            .copied()
-            .ok_or_else(|| MapError::Packet("CZ_REQ_DELETE_RODEX body too short".into()))?,
-    ]) as u64;
-    let mail = state
-        .mail_repo
-        .find_by_id(mail_id)
-        .await
-        .map_err(|e| MapError::Db(e.to_string()))?
-        .ok_or_else(|| MapError::Packet("Mail not found".into()))?;
-    if mail.dest_name != sess.character.name {
-        return Err(MapError::Packet("Not your mail".into()));
-    }
-    state
-        .mail_repo
-        .mark_deleted(mail_id)
-        .await
-        .map_err(|e| MapError::Db(e.to_string()))?;
-    let packet = encoder
-        .encode_s2c(ID_ZC_RODEX_RECEIVE, &[1u8, 0, 0, 0])
-        .map_err(|e| MapError::Codec(e.to_string()))?;
-    Ok(Some(packet))
-}
-
 /// Parameter fuer execute_atomic_rodex_send (vermeidet clippy::too_many_arguments).
 struct RodexSendParams<'a> {
     state: Arc<MapState>,
@@ -4659,6 +5196,126 @@ async fn execute_atomic_rodex_claim(
         return false;
     }
     true
+}
+
+/// CZ_REQ_ZENY_FROM_RODEX (0x09F1, Fixed 11): Zeny aus RODEX-Mail abholen (atomar mit FOR UPDATE + zenylog).
+pub async fn handle_cz_req_zeny_from_rodex(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 8 {
+        return Err(MapError::Packet("CZ_REQ_ZENY_FROM_RODEX body too short".into()));
+    }
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+    let mail_id = u64::from_le_bytes([
+        body.first().copied().unwrap_or(0),
+        body.get(1).copied().unwrap_or(0),
+        body.get(2).copied().unwrap_or(0),
+        body.get(3).copied().unwrap_or(0),
+        body.get(4).copied().unwrap_or(0),
+        body.get(5).copied().unwrap_or(0),
+        body.get(6).copied().unwrap_or(0),
+        body.get(7).copied().unwrap_or(0),
+    ]);
+    let success =
+        execute_atomic_rodex_claim(Arc::clone(&state), sess.character.char_id as u64, mail_id, true, false).await;
+    let packet = encoder
+        .encode_s2c(ID_ZC_ACK_READ_RODEX, &[if success { 1u8 } else { 0u8 }])
+        .map_err(|e| MapError::Codec(e.to_string()))?;
+    Ok(Some(packet))
+}
+
+/// CZ_REQ_ITEM_FROM_RODEX (0x09F3, Fixed 11): Item aus RODEX-Mail abholen (atomar mit FOR UPDATE + picklog).
+pub async fn handle_cz_req_item_from_rodex(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 8 {
+        return Err(MapError::Packet("CZ_REQ_ITEM_FROM_RODEX body too short".into()));
+    }
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+    let mail_id = u64::from_le_bytes([
+        body.first().copied().unwrap_or(0),
+        body.get(1).copied().unwrap_or(0),
+        body.get(2).copied().unwrap_or(0),
+        body.get(3).copied().unwrap_or(0),
+        body.get(4).copied().unwrap_or(0),
+        body.get(5).copied().unwrap_or(0),
+        body.get(6).copied().unwrap_or(0),
+        body.get(7).copied().unwrap_or(0),
+    ]);
+    let success =
+        execute_atomic_rodex_claim(Arc::clone(&state), sess.character.char_id as u64, mail_id, false, true).await;
+    let packet = encoder
+        .encode_s2c(ID_ZC_ACK_READ_RODEX, &[if success { 1u8 } else { 0u8 }])
+        .map_err(|e| MapError::Codec(e.to_string()))?;
+    Ok(Some(packet))
+}
+
+/// CZ_REQ_DELETE_RODEX (0x09F5, Fixed 11): RODEX-Mail löschen (nur wenn keine Zeny/Items mehr drin).
+pub async fn handle_cz_req_delete_rodex(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 8 {
+        return Err(MapError::Packet("CZ_REQ_DELETE_RODEX body too short".into()));
+    }
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+    let mail_id = u64::from_le_bytes([
+        body.first().copied().unwrap_or(0),
+        body.get(1).copied().unwrap_or(0),
+        body.get(2).copied().unwrap_or(0),
+        body.get(3).copied().unwrap_or(0),
+        body.get(4).copied().unwrap_or(0),
+        body.get(5).copied().unwrap_or(0),
+        body.get(6).copied().unwrap_or(0),
+        body.get(7).copied().unwrap_or(0),
+    ]);
+    // Prüfen: Mail gehört dem Char, Status UNREAD oder READ, keine Zeny/Items mehr
+    let mail = state
+        .mail_repo
+        .find_by_id(mail_id)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?
+        .ok_or_else(|| MapError::Packet("Mail not found".into()))?;
+    if mail.dest_id != sess.character.char_id {
+        return Err(MapError::Packet("Not your mail".into()));
+    }
+    if mail.zeny > 0 {
+        return Err(MapError::Packet("Cannot delete mail with zeny attachment".into()));
+    }
+    // Attachments prüfen
+    let attachments = state
+        .mail_repo
+        .find_attachments_by_mail(mail_id)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+    if !attachments.is_empty() {
+        return Err(MapError::Packet("Cannot delete mail with item attachments".into()));
+    }
+    // Löschen
+    state
+        .mail_repo
+        .delete(mail_id)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+    // ZC_ACK_READ_RODEX mit success=1 (Delete wird über gleichen ACK signalisiert)
+    let packet = encoder
+        .encode_s2c(ID_ZC_ACK_READ_RODEX, &[1u8])
+        .map_err(|e| MapError::Codec(e.to_string()))?;
+    Ok(Some(packet))
 }
 
 // ============================================================================

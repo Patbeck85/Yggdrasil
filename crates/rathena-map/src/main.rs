@@ -19,9 +19,10 @@ use rathena_map::npc_loader::NpcLoaderParams;
 use rathena_map::script_host_impl::MapScriptHostParams;
 use rathena_map::server::{start_map_server, MapConfigYaml, MapError, MapState, ShutdownCoordinator};
 use rathena_map::{
-    AtCommandController, GuildController, InstanceManager, MapConfig, MapScriptHost, MarketplaceController,
-    MobAiController, MobSpawnLoader, MobSpawnLoaderConfig, NpcLoader, PartyController, PlayerManager, QuestController,
-    RegsManager, SocialSystemsController, WarpEntry, WorldDirectory,
+    item_bonus_engine::ItemBonusEngine, status_change_engine::StatusChangeEngine, AtCommandController, GuildController,
+    InstanceManager, MapConfig, MapScriptHost, MarketplaceController, MobAiController, MobSpawnLoader,
+    MobSpawnLoaderConfig, NpcLoader, PartyController, PlayerManager, QuestController, RegsManager,
+    SocialSystemsController, WarpEntry, WorldDirectory,
 };
 use rathena_protocol::codec::PacketEncoder;
 use rathena_protocol::rate_limit::RateLimiter;
@@ -33,6 +34,7 @@ use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::sync::RwLock;
 use tokio_util::sync::CancellationToken;
+use tracing::debug;
 use tracing::{error, info, warn};
 
 #[tokio::main]
@@ -259,11 +261,227 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let party_controller = Arc::new(tokio::sync::Mutex::new(PartyController::default()));
     let instance_manager = Arc::new(InstanceManager::default());
     let quest_controller = Arc::new(QuestController::default());
-    let atcommand_controller = Arc::new(AtCommandController::new());
+    // Create and register all GM @atcommands before wrapping in Arc
+    let mut atcommand_controller = AtCommandController::new();
+    {
+        use rathena_map::quest_system::AtCommandBinding;
+        // Level 1: Basic GM commands
+        atcommand_controller.register(AtCommandBinding {
+            command: "go".into(),
+            npc_event: "".into(),
+            level: 1,
+            level2: 0,
+        });
+        atcommand_controller.register(AtCommandBinding {
+            command: "warp".into(),
+            npc_event: "".into(),
+            level: 1,
+            level2: 0,
+        });
+        atcommand_controller.register(AtCommandBinding {
+            command: "where".into(),
+            npc_event: "".into(),
+            level: 1,
+            level2: 0,
+        });
+        atcommand_controller.register(AtCommandBinding {
+            command: "who".into(),
+            npc_event: "".into(),
+            level: 1,
+            level2: 0,
+        });
+        atcommand_controller.register(AtCommandBinding {
+            command: "who2".into(),
+            npc_event: "".into(),
+            level: 1,
+            level2: 0,
+        });
+        atcommand_controller.register(AtCommandBinding {
+            command: "who3".into(),
+            npc_event: "".into(),
+            level: 1,
+            level2: 0,
+        });
+        atcommand_controller.register(AtCommandBinding {
+            command: "joblevelup".into(),
+            npc_event: "".into(),
+            level: 1,
+            level2: 0,
+        });
+        atcommand_controller.register(AtCommandBinding {
+            command: "joblvup".into(),
+            npc_event: "".into(),
+            level: 1,
+            level2: 0,
+        });
+        atcommand_controller.register(AtCommandBinding {
+            command: "jlevel".into(),
+            npc_event: "".into(),
+            level: 1,
+            level2: 0,
+        });
+        atcommand_controller.register(AtCommandBinding {
+            command: "joblvlup".into(),
+            npc_event: "".into(),
+            level: 1,
+            level2: 0,
+        });
+        atcommand_controller.register(AtCommandBinding {
+            command: "heal".into(),
+            npc_event: "".into(),
+            level: 1,
+            level2: 0,
+        });
+        atcommand_controller.register(AtCommandBinding {
+            command: "alive".into(),
+            npc_event: "".into(),
+            level: 1,
+            level2: 0,
+        });
+        // Level 2: Character modification
+        atcommand_controller.register(AtCommandBinding {
+            command: "jobchange".into(),
+            npc_event: "".into(),
+            level: 2,
+            level2: 0,
+        });
+        atcommand_controller.register(AtCommandBinding {
+            command: "allstats".into(),
+            npc_event: "".into(),
+            level: 2,
+            level2: 0,
+        });
+        atcommand_controller.register(AtCommandBinding {
+            command: "statuspoint".into(),
+            npc_event: "".into(),
+            level: 2,
+            level2: 0,
+        });
+        atcommand_controller.register(AtCommandBinding {
+            command: "allskill".into(),
+            npc_event: "".into(),
+            level: 2,
+            level2: 0,
+        });
+        atcommand_controller.register(AtCommandBinding {
+            command: "item".into(),
+            npc_event: "".into(),
+            level: 2,
+            level2: 0,
+        });
+        atcommand_controller.register(AtCommandBinding {
+            command: "zeny".into(),
+            npc_event: "".into(),
+            level: 2,
+            level2: 0,
+        });
+        atcommand_controller.register(AtCommandBinding {
+            command: "die".into(),
+            npc_event: "".into(),
+            level: 2,
+            level2: 0,
+        });
+        atcommand_controller.register(AtCommandBinding {
+            command: "kill".into(),
+            npc_event: "".into(),
+            level: 2,
+            level2: 0,
+        });
+        // Level 3: Player management
+        atcommand_controller.register(AtCommandBinding {
+            command: "kick".into(),
+            npc_event: "".into(),
+            level: 3,
+            level2: 0,
+        });
+        atcommand_controller.register(AtCommandBinding {
+            command: "ban".into(),
+            npc_event: "".into(),
+            level: 3,
+            level2: 0,
+        });
+        // Level 4: Server reload commands
+        atcommand_controller.register(AtCommandBinding {
+            command: "reload".into(),
+            npc_event: "".into(),
+            level: 4,
+            level2: 0,
+        });
+        atcommand_controller.register(AtCommandBinding {
+            command: "reloadscript".into(),
+            npc_event: "".into(),
+            level: 4,
+            level2: 0,
+        });
+        atcommand_controller.register(AtCommandBinding {
+            command: "reloadbattleconf".into(),
+            npc_event: "".into(),
+            level: 4,
+            level2: 0,
+        });
+        atcommand_controller.register(AtCommandBinding {
+            command: "reloadmobdb".into(),
+            npc_event: "".into(),
+            level: 4,
+            level2: 0,
+        });
+        atcommand_controller.register(AtCommandBinding {
+            command: "reloaditemdb".into(),
+            npc_event: "".into(),
+            level: 4,
+            level2: 0,
+        });
+        atcommand_controller.register(AtCommandBinding {
+            command: "reloadskilldb".into(),
+            npc_event: "".into(),
+            level: 4,
+            level2: 0,
+        });
+        atcommand_controller.register(AtCommandBinding {
+            command: "reloadatcommand".into(),
+            npc_event: "".into(),
+            level: 4,
+            level2: 0,
+        });
+        // Monster/NPC commands
+        atcommand_controller.register(AtCommandBinding {
+            command: "monster".into(),
+            npc_event: "".into(),
+            level: 2,
+            level2: 0,
+        });
+        atcommand_controller.register(AtCommandBinding {
+            command: "killmonster".into(),
+            npc_event: "".into(),
+            level: 2,
+            level2: 0,
+        });
+        info!(
+            "Registered {} @atcommand bindings",
+            atcommand_controller.binding_count()
+        );
+    }
+    let atcommand_controller = Arc::new(atcommand_controller);
+
     let marketplace_controller = Arc::new(tokio::sync::Mutex::new(MarketplaceController::default()));
     let mail_repo = Arc::new(MailRepository::new((*pool).clone()));
     let party_repo = Arc::new(rathena_db::repositories::PartyRepository::new((*pool).clone()));
     let guild_repo = Arc::new(rathena_db::repositories::GuildRepository::new((*pool).clone()));
+    let skill_repo = Arc::new(rathena_db::repositories::SkillRepository::new((*pool).clone()));
+    let cart_repo = Arc::new(rathena_db::repositories::CartRepository::new((*pool).clone()));
+    let vending_repo = Arc::new(rathena_db::repositories::VendingRepository::new((*pool).clone()));
+    let buyingstore_repo = Arc::new(rathena_db::repositories::BuyingStoreRepository::new((*pool).clone()));
+    let memo_repo = Arc::new(rathena_db::repositories::MemoRepository::new((*pool).clone()));
+    let log_repo = Arc::new(rathena_db::repositories::LogRepository::new((*pool).clone()));
+    let regs_repo = Arc::new(rathena_db::repositories::RegsRepository::new((*pool).clone()));
+
+    // Load mapreg from DB at boot
+    let mapreg_vars = regs_repo.get_all_map_vars().await.unwrap_or_default();
+    info!("Loaded {} mapreg variables from DB", mapreg_vars.len());
+    for var in &mapreg_vars {
+        let varname_str = String::from_utf8_lossy(&var.varname);
+        debug!("mapreg: {}[{}] = {}", varname_str, var.index, var.value);
+    }
 
     let map_id = rathena_common::MapId(yaml_config.map_id.unwrap_or(1));
     let map_name = yaml_config.map_name.unwrap_or_else(|| "prontera.gat".to_string());
@@ -274,6 +492,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         character_repo,
         inventory_repo: Arc::new(InventoryRepository::new((*pool).clone())),
         storage_repo: Arc::new(StorageRepository::new((*pool).clone())),
+        skill_repo,
+        cart_repo,
+        vending_repo,
+        buyingstore_repo,
+        memo_repo,
+        log_repo,
+        regs_repo,
         db_pool: pool,
         hmac_key,
         map_name: map_name.clone(),
@@ -320,6 +545,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         party_repo,
         guild_repo,
         social_systems: Arc::new(tokio::sync::Mutex::new(SocialSystemsController::default())),
+        status_change_engine: Arc::new(tokio::sync::Mutex::new(StatusChangeEngine::new())),
+        item_bonus_engine: Arc::new(ItemBonusEngine::new()),
     });
 
     // --- NPC Loader: lädt NPC-Scripts beim Boot und registriert sie im MapState ---
@@ -340,6 +567,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         laphine_upgrade_db: Some(Arc::clone(&state.laphine_upgrade_db)),
         player_manager: None,
         regs: None,
+        regs_repo: Some(Arc::clone(&state.regs_repo)),
         guild_controller: None,
         party_controller: None,
         instance_manager: None,

@@ -572,7 +572,7 @@ impl RegsRepository {
     /// Gets a map register value.
     pub async fn get_map_var(&self, varname: &str, index: u32) -> DbResult<Option<String>> {
         let row = query("SELECT `value` FROM `mapreg` WHERE `varname` = ? AND `index` = ?")
-            .bind(varname)
+            .bind(varname.as_bytes())
             .bind(i64::from(index))
             .fetch_optional(&self.pool.inner)
             .await
@@ -584,7 +584,7 @@ impl RegsRepository {
     /// Deletes a map register.
     pub async fn delete_map_var(&self, varname: &str, index: u32) -> DbResult<bool> {
         let result = query("DELETE FROM `mapreg` WHERE `varname` = ? AND `index` = ?")
-            .bind(varname)
+            .bind(varname.as_bytes())
             .bind(i64::from(index))
             .execute(&self.pool.inner)
             .await

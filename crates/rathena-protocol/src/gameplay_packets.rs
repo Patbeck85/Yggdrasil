@@ -799,6 +799,21 @@ impl ZcSkillinfoUpdatePacket {
     pub const PACKET_LEN: u16 = 11;
 }
 
+/// ZC_SKILLINFO_LIST (0x010F) - Map Server -> Client: Skill list
+/// Registry: Variable length. Body: count(2) + [skill_id(2) + level(2) + sp_cost(2) + range(2) + upgradable(1)] * count
+/// Wire: [2B ID][2B TotalLen][Body] — Variable S2C packet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcSkillinfoListPacket {
+    pub packet_id: u16,
+    // Body is variable: count + skill entries
+}
+
+impl ZcSkillinfoListPacket {
+    pub const PACKET_ID: u16 = 0x010F;
+    // Variable length - no fixed PACKET_LEN
+}
+
 /// CZ_USE_ITEM (0x00A7) - Client -> Map Server: Item use request
 /// Registry: Fixed 9 bytes total. C++ clif_packetdb.hpp (rathena-ref):
 /// parseable_packet(0x00a7,8,clif_parse_UseItem,2,4) → index(2)+amount(2) body = 4, total 6?

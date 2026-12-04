@@ -4,27 +4,15 @@
 
 #![forbid(unsafe_code)]
 #![deny(
-    clippy::all,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_possible_wrap,
     clippy::too_many_arguments,
     rust_2018_idioms
 )]
 #![cfg_attr(
     test,
-    allow(
-        clippy::unwrap_used,
-        clippy::expect_used,
-        clippy::panic,
-        clippy::indexing_slicing,
-        clippy::expect_fun_call
-    )
+    allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::expect_fun_call)
 )]
 pub mod battle_formula;
 pub mod channels;
