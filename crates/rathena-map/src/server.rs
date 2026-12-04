@@ -214,7 +214,7 @@ const ID_CZ_REQ_TRADE_BUYING_STORE: u16 = 0x0819;
 
 // === Memo (pc_memo) — Paket-IDs (Standard rathena) ===
 const ID_CZ_MEMO: u16 = 0x011D; // CZ_REQ_MEMO (C2S, laut PacketId.h)
-const ID_ZC_ACK_MEMO: u16 = 0x0122;
+const ID_ZC_ACK_MEMO: u16 = 0x011E; // laut PacketId.h (ID_ZC_ACK_REMEMBER_WARPPOINT = 0x11e), nicht 0x0122
 
 // Hinweis: CZ_CLOSE_VENDING existiert als eigene Paket-ID nicht in PacketId.h (20260219).
 // Der Vending-Shop wird serverseitig geschlossen (z. B. bei Logout / Map-Wechsel) über

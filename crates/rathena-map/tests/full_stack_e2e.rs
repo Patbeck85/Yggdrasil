@@ -50,6 +50,9 @@ const CZ_REQUEST_MOVE: u16 = 0x0085;
 const ZC_AID: u16 = 0x0283;
 const ZC_ACCEPT_ENTER: u16 = 0x0073;
 const ZC_NOTIFY_MOVE: u16 = 0x0086;
+const ZC_SKILLINFO_LIST: u16 = 0x010F;
+#[allow(dead_code)]
+const ZC_SHORTCUT_KEY_LIST: u16 = 0x02B9; // verifiziert: NICHT beim Spawn gesendet (nur auf CZ_SHORTCUT_KEY_CHANGE)
 
 // ─── Inter-server auth ───
 const INTER_AUTH_PACKET_ID: u16 = 0x2712;
@@ -155,7 +158,11 @@ fn build_ch_enter_body(account_id: u32, auth_code: u32) -> Vec<u8> {
 // ─── Build CH_MAKE_CHAR body ───
 fn build_ch_make_char_body() -> Vec<u8> {
     let mut body = BytesMut::new();
-    body.extend_from_slice(&[0u8; 22]); // name (22 bytes)
+    // Name darf nicht leer bleiben: `name_key` ist UNIQUE global auf `name`; ein
+    // paralleler Test (rathena-char integration_test) nutzt ebenfalls ''.
+    let mut name = [0u8; 22];
+    name[.."e2e_map_char".len()].copy_from_slice(b"e2e_map_char");
+    body.extend_from_slice(&name);
     body.put_u8(0); // slot
     body.put_u8(0); // hair_style
     body.put_u8(0); // hair_color
@@ -290,6 +297,19 @@ async fn test_full_stack_login_char_map_web_e2e() {
         .expect("Test-Account in DB finden fehlgeschlagen");
     let account_id: u32 = account_row.try_get("account_id").unwrap_or(0);
     let stored_pass: String = account_row.try_get("user_pass").unwrap_or_default();
+    // Vorherige (abgestürzte) Läufe können einen Test-Char dieses Accounts
+    // zurückgelassen haben (`name_key` ist global UNIQUE auf `name`). Bereinigen,
+    // damit CH_MAKE_CHAR nicht mit Duplicate-Key scheitert.
+    let _ = sqlx::query("DELETE FROM `char` WHERE `account_id` = ?")
+        .bind(account_id as u32)
+        .execute(&pool.inner)
+        .await;
+    // `name_key` ist global UNIQUE auf `name`: evtl. Char eines früheren Laufs
+    // (anderer account_id) mit gleichem Test-Namen entfernen.
+    let _ = sqlx::query("DELETE FROM `char` WHERE `name` = ?")
+        .bind("e2e_map_char")
+        .execute(&pool.inner)
+        .await;
     eprintln!(
         "DEBUG: Stored user_pass in DB = '{}' (len={})",
         stored_pass,
@@ -658,6 +678,22 @@ async fn test_full_stack_login_char_map_web_e2e() {
     );
     info!("Map Enter OK: ZC_ACCEPT_ENTER erhalten");
 
+    // ZC_SKILLINFO_LIST (0x010F) wird beim Map-Enter mitgesendet (FINAL-5,
+    // vor CZ_NOTIFY_ACTORINIT). Muss hier konsumiert werden, sonst liest
+    // STEP 7 es fälschlich als ZC_NOTIFY_MOVE (0x0086) und der Test fällt.
+    let skill_frame = read_next_s2c_packet(&mut map_stream, &mut map_decoder).await;
+    assert_eq!(
+        skill_frame.packet_id, ZC_SKILLINFO_LIST,
+        "Erwartetes ZC_SKILLINFO_LIST (0x010F), erhielt 0x{:04X}",
+        skill_frame.packet_id
+    );
+    info!("Map Enter OK: ZC_SKILLINFO_LIST erhalten");
+
+    // Hinweis: ZC_SHORTCUT_KEY_LIST (0x02B9) wird NICHT beim Spawn gesendet,
+    // sondern erst als Antwort auf CZ_SHORTCUT_KEY_CHANGE (0x02BA). Es ist
+    // deshalb nicht Teil des Spawn-Stream und wird hier nicht mitgelesen
+    // (ein blockierendes read_exact hier würde auf Timeout laufen).
+
     // ── 6. MAP: CZ_NOTIFY_ACTORINIT ──
     info!("=== STEP 6: MAP ACTOR INIT ===");
     let init_wire = build_cz_notify_actorinit_body();
@@ -666,6 +702,12 @@ async fn test_full_stack_login_char_map_web_e2e() {
         .expect("Timeout: CZ_NOTIFY_ACTORINIT senden fehlgeschlagen")
         .expect("CZ_NOTIFY_ACTORINIT senden fehlgeschlagen");
     info!("Map Actor Init OK");
+
+    // CZ_NOTIFY_ACTORINIT ist eine reine Benachrichtigung ohne eigenes S2C-
+    // Paket. Der Client-Handler antwortet mit Ok(None) als rohes Empty-Ack
+    // [0x00, 0x00] (kein framendes S2C-Paket). Diesen vom Stream lesen, damit
+    // der framed PacketDecoder fuer STEP 7 (ZC_NOTIFY_MOVE) nicht desynct.
+    let _ = timeout_read_exact(&mut map_stream, 2).await;
 
     // ── 7. MAP: CZ_REQUEST_MOVE -> ZC_NOTIFY_MOVE ──
     info!("=== STEP 7: MAP MOVE ===");
