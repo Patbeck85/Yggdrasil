@@ -214,7 +214,7 @@ const ID_CZ_REQ_TRADE_BUYING_STORE: u16 = 0x0819;
 
 // === Memo (pc_memo) — Paket-IDs (Standard rathena) ===
 const ID_CZ_MEMO: u16 = 0x011D; // CZ_REQ_MEMO (C2S, laut PacketId.h)
-const ID_ZC_ACK_MEMO: u16 = 0x011E; // laut PacketId.h (ID_ZC_ACK_REMEMBER_WARPPOINT = 0x11e), nicht 0x0122
+const ID_ZC_ACK_MEMO: u16 = 0x0122; // ZC_ACK_MEMO laut vendor/rodecomp-ref PacketId.h
 
 // Hinweis: CZ_CLOSE_VENDING existiert als eigene Paket-ID nicht in PacketId.h (20260219).
 // Der Vending-Shop wird serverseitig geschlossen (z. B. bei Logout / Map-Wechsel) über
@@ -621,19 +621,15 @@ async fn client_handler(state: Arc<MapState>, stream: TcpStream) -> Result<(), M
                                                     .map_err(MapError::Io)?;
                                             }
                                             Ok(None) => {
-                                                debug!("Handler returned Ok(None) for packet 0x{:04X}, sending empty ACK", packet_id);
-                                                let empty = vec![0u8; 2];
-                                                write_half
-                                                    .write_all(&empty)
-                                                    .await
-                                                    .map_err(MapError::Io)?;
-                                                write_half.flush().await.map_err(MapError::Io)?;
+                                                // Kein S2C-Antwortpaket fuer diesen Handler: 0 Bytes senden.
+                                                // Niemals rohes [0x00, 0x00] (RODecomp crasht mit Unknown Packet 0x0000!).
+                                                debug!("Handler returned Ok(None) for packet 0x{:04X}, sende 0 Bytes", packet_id);
                                             }
                                             Err(e) => {
                                                 error!("Packet handling error for {}: {}", peer_addr, e);
-                                                let empty = vec![0u8; 2];
-                                                let _ = write_half.write_all(&empty).await;
-                                                let _ = write_half.flush().await;
+                                                // Fehlerhafter Paket-Handler: keine Antwort senden, weitere Pakete
+                                                // dieser Verbindung verwerfen (0 Bytes senden).
+                                                break;
                                             }
                                         }
                                     }

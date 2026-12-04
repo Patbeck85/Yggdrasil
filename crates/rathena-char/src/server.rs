@@ -3,13 +3,13 @@
 use bytes::BufMut;
 use parking_lot::RwLock;
 use rathena_common::graceful_shutdown::ShutdownCoordinator;
-use rathena_db::repositories::{CharacterRepository, NewCharacter};
+use rathena_db::repositories::{CharacterRepository, LogRepository, NewCharLog, NewCharacter};
 use rathena_db::{PoolConfig, ResilientPool, RetryConfig};
 use rathena_login::account::{AccountRepository, SqlAccountRepository};
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder};
 use rathena_protocol::login_char_packets::{
     CharacterInfo, HcAcceptDeletecharPacket, HcAcceptEnterPacket, HcAcceptMakecharPacket, HcNotifyZonesvrPacket,
-    HcRefuseDeletecharPacket, HcRefuseEnterPacket,
+    HcRefuseDeletecharPacket, HcRefuseEnterPacket, HcRefuseMakecharPacket,
 };
 use rathena_protocol::rate_limit::RateLimiter;
 use serde::Deserialize;
@@ -122,6 +122,8 @@ pub struct CharState {
     pub rate_limiter: Arc<RateLimiter>,
     /// Pincode-Status pro Account (im Speicher, gegen vendor/rodecomp-ref/ verdrahtet).
     pub pincodes: Arc<tokio::sync::RwLock<HashMap<u32, [u8; 4]>>>,
+    /// Datenbank-Pool für Repositories und Logging (z. B. charlog).
+    pub db_pool: Arc<ResilientPool>,
 }
 
 /// Baut den CharState aus einer YAML-Konfiguration.
@@ -187,6 +189,7 @@ pub async fn build_char_state(
         server_name: yaml.char_server_name.unwrap_or("test-char".to_string()),
         rate_limiter,
         pincodes,
+        db_pool: Arc::clone(&pool),
     }))
 }
 
@@ -689,6 +692,14 @@ async fn handle_char_make(
         .unwrap_or_default()
         .copy_from_slice(body.get(..name_len).unwrap_or_default());
     let name = String::from_utf8_lossy(&name_bytes).trim_end_matches('\0').to_string();
+
+    // Leere Char-Namen sauber ablehnen: kein Silent-Insert in `char`
+    // (vermeidet Duplicate entry '' for key 'name_key'), kein unframeierter
+    // Antwort-Muell, stattdessen sauberer HC_REFUSE_MAKECHAR-Refuse.
+    if name.is_empty() {
+        return Ok(encode_hc_deletechar_response(HcRefuseMakecharPacket::PACKET_ID, 1));
+    }
+
     let slot = body.get(22).copied().unwrap_or(0);
     let hair_style = body.get(23).copied().unwrap_or(0) as u16;
     let hair_color = body.get(24).copied().unwrap_or(0) as u16;
@@ -785,6 +796,24 @@ async fn handle_char_make(
 
     let char_id = state.character_repo.insert(&new_char).await?;
 
+    // charlog: Charakter-Erstellung protokollieren
+    let _ = LogRepository::new((*state.db_pool).clone())
+        .insert_charlog(&NewCharLog {
+            char_msg: "CREATE".to_string(),
+            account_id,
+            char_num: slot.cast_signed(),
+            name: name.clone(),
+            str: u32::from(str_val),
+            agi: u32::from(agi),
+            vit: u32::from(vit),
+            int: u32::from(int_val),
+            dex: u32::from(dex),
+            luk: u32::from(luk),
+            hair: u8::try_from(hair_style).unwrap_or(0),
+            hair_color: u32::from(hair_color),
+        })
+        .await;
+
     let char_info = CharacterInfo {
         char_id: u32::try_from(char_id).unwrap_or(0),
         name: {
@@ -869,8 +898,26 @@ pub async fn handle_char_delete_char(
 
     let deleted = state.character_repo.delete(character.char_id as u64).await?;
     if deleted {
+        // charlog: Charakter-Löschung protokollieren
+        let _ = LogRepository::new((*state.db_pool).clone())
+            .insert_charlog(&NewCharLog {
+                char_msg: "DELETE".to_string(),
+                account_id,
+                char_num: character.char_num.cast_signed(),
+                name: character.name.clone(),
+                str: u32::from(character.str),
+                agi: u32::from(character.agi),
+                vit: u32::from(character.vit),
+                int: u32::from(character.int),
+                dex: u32::from(character.dex),
+                luk: u32::from(character.luk),
+                hair: u8::try_from(character.hair).unwrap_or(0),
+                hair_color: u32::from(character.hair_color),
+            })
+            .await;
+
         info!(
-            "CH_DELETE_CHAR: Char {} (slot {}) von account {} geloescht",
+            "CH_DELETE_CHAR: Char {} (slot {}) von account {} gelöscht",
             character.char_id, slot, account_id
         );
         Ok(encode_hc_deletechar_response(HcAcceptDeletecharPacket::PACKET_ID, 1))

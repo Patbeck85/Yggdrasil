@@ -12,6 +12,7 @@ use rathena_login::server::{build_login_state, start_login_listeners, LoginConfi
 use sha2::Sha256;
 use sqlx::Row;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -21,6 +22,16 @@ use tokio_util::sync::CancellationToken;
 use tracing::info;
 
 type HmacSha256 = Hmac<Sha256>;
+
+static NEXT_CHAR_NAME: AtomicU32 = AtomicU32::new(0);
+
+/// Eindeutiger, nicht-leerer Char-Name pro Testlauf (AtomicU32 + Prozess-ID +
+/// Test-Tag), damit parallele Test-Binaeren niemals auf Duplicate entry
+/// '' for key 'name_key' laufen.
+fn unique_char_name(tag: &str) -> String {
+    let n = NEXT_CHAR_NAME.fetch_add(1, Ordering::Relaxed);
+    format!("{}_{}_{}", tag, std::process::id(), n)
+}
 
 const CA_LOGIN: u16 = 0x0064;
 const AC_ACCEPT_LOGIN: u16 = 0x0069;
@@ -150,9 +161,16 @@ async fn send_ch_enter(addr: SocketAddr, account_id: u32, auth_code: u32) -> (To
     (stream, result)
 }
 
-async fn send_ch_make_char(stream: &mut TokioTcpStream) -> Vec<u8> {
+async fn send_ch_make_char(stream: &mut TokioTcpStream, char_name: &str) -> Vec<u8> {
+    let mut name_bytes = [0u8; 22];
+    let nb = char_name.as_bytes();
+    let n = nb.len().min(22);
+    name_bytes
+        .get_mut(..n)
+        .unwrap_or_default()
+        .copy_from_slice(nb.get(..n).unwrap_or_default());
     let mut body = BytesMut::new();
-    body.extend_from_slice(&[0u8; 22]);
+    body.extend_from_slice(&name_bytes);
     body.put_u8(0);
     body.put_u8(0);
     body.put_u8(0);
@@ -348,6 +366,14 @@ async fn test_login_char_tcp_mariadb_integration() {
         nodes.insert(account_id, auth_node);
     }
 
+    // Eindeutiger, nicht-leerer Char-Name + Pre-Cleanup, damit parallele
+    // Test-Laufe nicht auf Duplicate entry '' for key 'name_key' laufen.
+    let char_name = unique_char_name("CharInt");
+    let _ = sqlx::query("DELETE FROM `char` WHERE `account_id` = ?")
+        .bind(account_id as i64)
+        .execute(&pool.inner)
+        .await;
+
     // Char-Enter auf einer authentifizierten Verbindung; danach Make + Select
     // auf DERSelben Verbindung (wie im full-stack-e2e-Test).
     let (mut char_stream, response) = send_ch_enter(c_c_addr, account_id, auth_code).await;
@@ -358,7 +384,7 @@ async fn test_login_char_tcp_mariadb_integration() {
         response_id
     );
 
-    let response = send_ch_make_char(&mut char_stream).await;
+    let response = send_ch_make_char(&mut char_stream, &char_name).await;
     let response_id = u16::from_le_bytes([response[0], response[1]]);
     assert_eq!(
         response_id, HC_ACCEPT_MAKECHAR,
@@ -537,6 +563,13 @@ async fn test_char_delete_char_and_pincode() {
         let mut nodes = char_state.auth_nodes.write();
         nodes.insert(account_id, auth_node);
     }
+
+    // Eindeutiger, nicht-leerer Char-Name + Pre-Cleanup.
+    let char_name = unique_char_name("CharDel");
+    let _ = sqlx::query("DELETE FROM `char` WHERE `account_id` = ?")
+        .bind(account_id as i64)
+        .execute(&pool.inner)
+        .await;
     eprintln!(
         "[char-delete-debug] account_id={account_id} auth_code={auth_code} nodes_in_char_state={}",
         char_state.auth_nodes.read().len()
@@ -548,10 +581,11 @@ async fn test_char_delete_char_and_pincode() {
            `base_exp`, `job_exp`, `zeny`, `str`, `agi`, `vit`, `int`, `dex`, `luk`, `pow`, `sta`, `wis`, `spl`, `con`, `crt`,
            `max_hp`, `hp`, `max_sp`, `sp`, `max_ap`, `ap`, `status_point`, `skill_point`, `trait_point`,
            `last_map`, `last_x`, `last_y`, `save_map`, `save_x`, `save_y`, `online`, `sex`)
-           VALUES (?, 0, 'DeleteHero', 1, 1, 1, 1000, 500, 5000, 10, 10, 10, 10, 10, 10, 5, 5, 5, 5, 10, 10, 1000, 1000, 500, 500, 100, 100, 0, 0, 0,
+           VALUES (?, 0, ?, 1, 1, 1, 1000, 500, 5000, 10, 10, 10, 10, 10, 10, 5, 5, 5, 5, 10, 10, 1000, 1000, 500, 500, 100, 100, 0, 0, 0,
            'prontera', 150, 100, 'prontera', 150, 100, 0, 'M')"#,
     )
     .bind(account_id as i64)
+    .bind(&char_name)
     .execute(&pool.inner)
     .await
     .expect("Test-Charakter in DB anlegen fehlgeschlagen")

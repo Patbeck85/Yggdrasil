@@ -51,8 +51,6 @@ const ZC_AID: u16 = 0x0283;
 const ZC_ACCEPT_ENTER: u16 = 0x0073;
 const ZC_NOTIFY_MOVE: u16 = 0x0086;
 const ZC_SKILLINFO_LIST: u16 = 0x010F;
-#[allow(dead_code)]
-const ZC_SHORTCUT_KEY_LIST: u16 = 0x02B9; // verifiziert: NICHT beim Spawn gesendet (nur auf CZ_SHORTCUT_KEY_CHANGE)
 
 // ─── Inter-server auth ───
 const INTER_AUTH_PACKET_ID: u16 = 0x2712;
@@ -689,7 +687,7 @@ async fn test_full_stack_login_char_map_web_e2e() {
     );
     info!("Map Enter OK: ZC_SKILLINFO_LIST erhalten");
 
-    // Hinweis: ZC_SHORTCUT_KEY_LIST (0x02B9) wird NICHT beim Spawn gesendet,
+    // Hinweis: Paket 0x02B9 (ZC_SHORTCUT_KEY_LIST) wird NICHT beim Spawn gesendet,
     // sondern erst als Antwort auf CZ_SHORTCUT_KEY_CHANGE (0x02BA). Es ist
     // deshalb nicht Teil des Spawn-Stream und wird hier nicht mitgelesen
     // (ein blockierendes read_exact hier würde auf Timeout laufen).
@@ -703,11 +701,9 @@ async fn test_full_stack_login_char_map_web_e2e() {
         .expect("CZ_NOTIFY_ACTORINIT senden fehlgeschlagen");
     info!("Map Actor Init OK");
 
-    // CZ_NOTIFY_ACTORINIT ist eine reine Benachrichtigung ohne eigenes S2C-
-    // Paket. Der Client-Handler antwortet mit Ok(None) als rohes Empty-Ack
-    // [0x00, 0x00] (kein framendes S2C-Paket). Diesen vom Stream lesen, damit
-    // der framed PacketDecoder fuer STEP 7 (ZC_NOTIFY_MOVE) nicht desynct.
-    let _ = timeout_read_exact(&mut map_stream, 2).await;
+    // CZ_NOTIFY_ACTORINIT ist eine reine Benachrichtigung ohne eigenes S2C-Paket.
+    // Der Map-Server antwortet mit Ok(None) und sendet 0 Bytes (kein rohes
+    // [0x00, 0x00]-Empty-Ack mehr), der Stream bleibt also synchron.
 
     // ── 7. MAP: CZ_REQUEST_MOVE -> ZC_NOTIFY_MOVE ──
     info!("=== STEP 7: MAP MOVE ===");
