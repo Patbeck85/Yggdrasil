@@ -132,10 +132,42 @@ pub use zones::{Zone, ZoneManager, ZoneType};
 
 // Re-export packet handlers for E2E tests
 pub use server::{
-    handle_cz_ack_exchange_item, handle_cz_add_exchange_item, handle_cz_cancel_exchange_item,
-    handle_cz_conclude_exchange_item, handle_cz_exec_exchange_item, handle_cz_open_all_rodex,
-    handle_cz_pc_purchase_itemlist_frommc, handle_cz_req_delete_rodex, handle_cz_req_exchange_item,
-    handle_cz_req_item_from_rodex, handle_cz_req_open_buying_store, handle_cz_req_open_store2,
-    handle_cz_req_read_rodex, handle_cz_req_send_rodex2, handle_cz_req_trade_buying_store,
+    handle_cz_ack_exchange_item,
+    handle_cz_add_exchange_item,
+    // Barter
+    handle_cz_barter,
+    handle_cz_cancel_exchange_item,
+    handle_cz_conclude_exchange_item,
+    handle_cz_exec_exchange_item,
+    handle_cz_homunculus_food,
+    handle_cz_homunculus_menu,
+    handle_cz_mercenary_create,
+    handle_cz_mercenary_delete,
+    handle_cz_open_all_rodex,
+    handle_cz_pc_purchase_itemlist_frommc,
+    handle_cz_pet_egg_select,
+    handle_cz_pet_food,
+    // Pet / Mercenary / Homunculus
+    handle_cz_pet_menu,
+    handle_cz_pet_return_egg,
+    handle_cz_req_delete_rodex,
+    handle_cz_req_exchange_item,
+    handle_cz_req_item_from_rodex,
+    handle_cz_req_open_buying_store,
+    handle_cz_req_open_store2,
+    handle_cz_req_random_enchant,
+    handle_cz_req_read_rodex,
+    // Refine / Enchant
+    handle_cz_req_refine,
+    handle_cz_req_refine_try,
+    handle_cz_req_send_rodex2,
+    handle_cz_req_trade_buying_store,
     handle_cz_req_zeny_from_rodex,
+    // CashShop
+    handle_cz_se_pc_buy_cashitem_list,
+    handle_cz_se_pc_close_cashshop,
+    handle_cz_search_store_click,
+    // SearchStore
+    handle_cz_search_store_info,
+    handle_cz_search_store_info_next,
 };

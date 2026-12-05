@@ -230,6 +230,68 @@ const ID_ZC_BUYING_STORE_ENTRY: u16 = 0x0814;
 
 const ID_ZC_ACK_ITEMLIST_BUYING_STORE: u16 = 0x0818;
 
+/// === Refine / Enchant UI (RODecomp V2) — Paket-IDs wortgleich aus vendor/rodecomp-ref/PacketId.h ===
+/// CZ_REQ_REFINE: Client -> Server, Item zum Schmieden auswählen (0x0AA1)
+const ID_CZ_REQ_REFINE: u16 = 0x0AA1;
+/// ZC_ACK_REFINE: Server -> Client, Schmiede-Ergebnis (0x0AA2)
+#[expect(dead_code)]
+const ID_ZC_ACK_REFINE: u16 = 0x0AA2;
+/// CZ_REQ_REFINE_TRY: Client -> Server, Schmiede-Versuch starten (0x0AA3)
+const ID_CZ_REQ_REFINE_TRY: u16 = 0x0AA3;
+/// ZC_ACK_REFINE_TRY: Server -> Client, Schmiede-Versuch-Ergebnis (0x0AA4)
+#[expect(dead_code)]
+const ID_ZC_ACK_REFINE_TRY: u16 = 0x0AA4;
+/// CZ_REQ_RANDOM_ENCHANT: Client -> Server, Random Enchant anfordern (0x0B9B)
+const ID_CZ_REQ_RANDOM_ENCHANT: u16 = 0x0B9B;
+/// ZC_ACK_RANDOM_ENCHANT: Server -> Client, Random Enchant Ergebnis (0x0B9C)
+#[expect(dead_code)]
+const ID_ZC_ACK_RANDOM_ENCHANT: u16 = 0x0B9C;
+
+/// === CashShop (RODecomp V2) — Paket-IDs wortgleich aus vendor/rodecomp-ref/PacketId.h ===
+/// CZ_SE_PC_BUY_CASHITEM_LIST: Client -> Server, CashShop Items kaufen (0x0844)
+const ID_CZ_SE_PC_BUY_CASHITEM_LIST: u16 = 0x0844;
+/// ZC_SE_PC_BUY_CASHITEM_RESULT: Server -> Client, CashShop Kauf Ergebnis (0x0845)
+#[expect(dead_code)]
+const ID_ZC_SE_PC_BUY_CASHITEM_RESULT: u16 = 0x0845;
+/// CZ_SE_PC_CLOSE_CASHSHOP: Client -> Server, CashShop schließen (0x0846)
+const ID_CZ_SE_PC_CLOSE_CASHSHOP: u16 = 0x0846;
+
+/// === SearchStore (RODecomp V2) — Paket-IDs wortgleich aus vendor/rodecomp-ref/PacketId.h ===
+/// CZ_SEARCH_STORE_INFO: Client -> Server, Shop-Suche (0x0835)
+const ID_CZ_SEARCH_STORE_INFO: u16 = 0x0835;
+/// ZC_SEARCH_STORE_INFO_ACK: Server -> Client, Suchergebnisse (0x0836)
+#[expect(dead_code)]
+const ID_ZC_SEARCH_STORE_INFO_ACK: u16 = 0x0836;
+/// CZ_SEARCH_STORE_INFO_NEXT: Client -> Server, Nächste Suchseite (0x0837)
+const ID_CZ_SEARCH_STORE_INFO_NEXT: u16 = 0x0837;
+/// CZ_SEARCH_STORE_CLICK: Client -> Server, Shop aus Ergebnissen öffnen (0x0838)
+const ID_CZ_SEARCH_STORE_CLICK: u16 = 0x0838;
+
+/// === Barter (RODecomp V2) — Paket-IDs wortgleich aus vendor/rodecomp-ref/PacketId.h ===
+/// CZ_BARTER: Client -> Server, Barter UI öffnen/Item tauschen (0x0B0F)
+const ID_CZ_BARTER: u16 = 0x0B0F;
+/// ZC_BARTER_RESULT: Server -> Client, Barter Ergebnis (0x0B10)
+#[expect(dead_code)]
+const ID_ZC_BARTER_RESULT: u16 = 0x0B10;
+
+/// === Pet / Mercenary / Homunculus (RODecomp V2) — Paket-IDs wortgleich aus vendor/rodecomp-ref/PacketId.h ===
+/// CZ_PET_MENU: Client -> Server, Pet Menu (0x01A1)
+const ID_CZ_PET_MENU: u16 = 0x01A1;
+/// CZ_PET_FOOD: Client -> Server, Pet füttern (0x022D)
+const ID_CZ_PET_FOOD: u16 = 0x022D;
+/// CZ_PET_RETURN_EGG: Client -> Server, Pet in Ei zurück (0x02A0)
+const ID_CZ_PET_RETURN_EGG: u16 = 0x02A0;
+/// CZ_PET_EGG_SELECT: Client -> Server, Pet-Ei auswählen (0x0388)
+const ID_CZ_PET_EGG_SELECT: u16 = 0x0388;
+/// CZ_MERCENARY_CREATE: Client -> Server, Mercenary erstellen (0x07FA)
+const ID_CZ_MERCENARY_CREATE: u16 = 0x07FA;
+/// CZ_MERCENARY_DELETE: Client -> Server, Mercenary löschen (0x07FB)
+const ID_CZ_MERCENARY_DELETE: u16 = 0x07FB;
+/// CZ_HOMUNCULUS_MENU: Client -> Server, Homunculus Menu (0x09A1)
+const ID_CZ_HOMUNCULUS_MENU: u16 = 0x09A1;
+/// CZ_HOMUNCULUS_FOOD: Client -> Server, Homunculus füttern (0x09A2)
+const ID_CZ_HOMUNCULUS_FOOD: u16 = 0x09A2;
+
 /// Lokale FromRow-Struct für RODEX-Attachments (MailAttachment ist nicht öffentlich re-exportiert).
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct RodexAttachment {
@@ -770,6 +832,38 @@ async fn handle_packet(
         }
         // === Memo (pc_memo) ===
         ID_CZ_MEMO => handle_cz_memo(Arc::clone(&state), session, &frame.body, encoder).await,
+        // === Refine / Enchant UI (RODecomp V2) ===
+        ID_CZ_REQ_REFINE => handle_cz_req_refine(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_REQ_REFINE_TRY => handle_cz_req_refine_try(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_REQ_RANDOM_ENCHANT => {
+            handle_cz_req_random_enchant(Arc::clone(&state), session, &frame.body, encoder).await
+        }
+        // === CashShop (RODecomp V2) ===
+        ID_CZ_SE_PC_BUY_CASHITEM_LIST => {
+            handle_cz_se_pc_buy_cashitem_list(Arc::clone(&state), session, &frame.body, encoder).await
+        }
+        ID_CZ_SE_PC_CLOSE_CASHSHOP => {
+            handle_cz_se_pc_close_cashshop(Arc::clone(&state), session, &frame.body, encoder).await
+        }
+        // === SearchStore (RODecomp V2) ===
+        ID_CZ_SEARCH_STORE_INFO => handle_cz_search_store_info(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_SEARCH_STORE_INFO_NEXT => {
+            handle_cz_search_store_info_next(Arc::clone(&state), session, &frame.body, encoder).await
+        }
+        ID_CZ_SEARCH_STORE_CLICK => {
+            handle_cz_search_store_click(Arc::clone(&state), session, &frame.body, encoder).await
+        }
+        // === Barter (RODecomp V2) ===
+        ID_CZ_BARTER => handle_cz_barter(Arc::clone(&state), session, &frame.body, encoder).await,
+        // === Pet / Mercenary / Homunculus (RODecomp V2) ===
+        ID_CZ_PET_MENU => handle_cz_pet_menu(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_PET_FOOD => handle_cz_pet_food(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_PET_RETURN_EGG => handle_cz_pet_return_egg(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_PET_EGG_SELECT => handle_cz_pet_egg_select(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_MERCENARY_CREATE => handle_cz_mercenary_create(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_MERCENARY_DELETE => handle_cz_mercenary_delete(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_HOMUNCULUS_MENU => handle_cz_homunculus_menu(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_HOMUNCULUS_FOOD => handle_cz_homunculus_food(Arc::clone(&state), session, &frame.body, encoder).await,
         // === Party (P100-4a) ===
         ID_CZ_MAKE_GROUP => handle_cz_make_group(Arc::clone(&state), session, &frame.body, encoder).await,
         ID_CZ_REQ_JOIN_GROUP => handle_cz_party_invite(Arc::clone(&state), session, &frame.body, encoder).await,
@@ -9123,6 +9217,181 @@ pub async fn update_achievement_kill_counter(
     }
 
     Ok(())
+}
+
+/// === Refine / Enchant UI (RODecomp V2) ===
+/// CZ_REQ_REFINE (0x0AA1): Client wählt Item zum Schmieden aus.
+pub async fn handle_cz_req_refine(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    Err(MapError::Packet("Refine UI not implemented".into()))
+}
+
+/// CZ_REQ_REFINE_TRY (0x0AA3): Client startet Schmiede-Versuch.
+pub async fn handle_cz_req_refine_try(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    Err(MapError::Packet("Refine try not implemented".into()))
+}
+
+/// CZ_REQ_RANDOM_ENCHANT (0x0B9B): Client fordert Random Enchant an.
+pub async fn handle_cz_req_random_enchant(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    Err(MapError::Packet("Random enchant not implemented".into()))
+}
+
+/// === CashShop (RODecomp V2) ===
+/// CZ_SE_PC_BUY_CASHITEM_LIST (0x0844): Client kauft CashShop Items.
+pub async fn handle_cz_se_pc_buy_cashitem_list(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    Err(MapError::Packet("CashShop buy not implemented".into()))
+}
+
+/// CZ_SE_PC_CLOSE_CASHSHOP (0x0846): Client schließt CashShop.
+pub async fn handle_cz_se_pc_close_cashshop(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    Err(MapError::Packet("CashShop close not implemented".into()))
+}
+
+/// === SearchStore (RODecomp V2) ===
+/// CZ_SEARCH_STORE_INFO (0x0835): Client sucht Shops.
+pub async fn handle_cz_search_store_info(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    Err(MapError::Packet("SearchStore not implemented".into()))
+}
+
+/// CZ_SEARCH_STORE_INFO_NEXT (0x0837): Client fordert nächste Suchseite an.
+pub async fn handle_cz_search_store_info_next(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    Err(MapError::Packet("SearchStore next not implemented".into()))
+}
+
+/// CZ_SEARCH_STORE_CLICK (0x0838): Client öffnet Shop aus Suchergebnis.
+pub async fn handle_cz_search_store_click(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    Err(MapError::Packet("SearchStore click not implemented".into()))
+}
+
+/// === Barter (RODecomp V2) ===
+/// CZ_BARTER (0x0B0F): Client öffnet Barter UI / tauscht Items.
+pub async fn handle_cz_barter(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    Err(MapError::Packet("Barter not implemented".into()))
+}
+
+/// === Pet / Mercenary / Homunculus (RODecomp V2) ===
+/// CZ_PET_MENU (0x01A1): Client öffnet Pet Menu.
+pub async fn handle_cz_pet_menu(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    Err(MapError::Packet("Pet menu not implemented".into()))
+}
+
+/// CZ_PET_FOOD (0x022D): Client füttert Pet.
+pub async fn handle_cz_pet_food(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    Err(MapError::Packet("Pet food not implemented".into()))
+}
+
+/// CZ_PET_RETURN_EGG (0x02A0): Client gibt Pet in Ei zurück.
+pub async fn handle_cz_pet_return_egg(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    Err(MapError::Packet("Pet return egg not implemented".into()))
+}
+
+/// CZ_PET_EGG_SELECT (0x0388): Client wählt Pet-Ei zum Schlüpfen.
+pub async fn handle_cz_pet_egg_select(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    Err(MapError::Packet("Pet egg select not implemented".into()))
+}
+
+/// CZ_MERCENARY_CREATE (0x07FA): Client erstellt Mercenary.
+pub async fn handle_cz_mercenary_create(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    Err(MapError::Packet("Mercenary create not implemented".into()))
+}
+
+/// CZ_MERCENARY_DELETE (0x07FB): Client löscht Mercenary.
+pub async fn handle_cz_mercenary_delete(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    Err(MapError::Packet("Mercenary delete not implemented".into()))
+}
+
+/// CZ_HOMUNCULUS_MENU (0x09A1): Client öffnet Homunculus Menu.
+pub async fn handle_cz_homunculus_menu(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    Err(MapError::Packet("Homunculus menu not implemented".into()))
+}
+
+/// CZ_HOMUNCULUS_FOOD (0x09A2): Client füttert Homunculus.
+pub async fn handle_cz_homunculus_food(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    _body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    Err(MapError::Packet("Homunculus food not implemented".into()))
 }
 
 /// Quest-Row aus der `quest`-Tabelle.
