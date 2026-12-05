@@ -59,7 +59,7 @@ use rathena_script::{
 use serde::Deserialize;
 use sha2::Sha256;
 use sqlx::Row;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -792,7 +792,7 @@ async fn handle_packet(
 ) -> Result<Option<Vec<u8>>, MapError> {
     match frame.packet_id {
         0x0436 => handle_cz_enter2(Arc::clone(&state), session, &frame.body, encoder).await,
-        0x007D => handle_cz_notify_actor_init(session),
+        0x007D => handle_cz_notify_actor_init(Arc::clone(&state), session, encoder).await,
         0x0085 => handle_cz_request_move(Arc::clone(&state), session, &frame.body, encoder).await,
         // === Gameplay packets (P100-2) ===
         0x00BB => handle_cz_status_change(Arc::clone(&state), session, &frame.body, encoder).await,
@@ -1121,12 +1121,175 @@ async fn handle_cz_enter2(
     Ok(Some(combined))
 }
 
-/// CZ_NOTIFY_ACTORINIT (0x007D, Fixed 2): mark player as active.
-fn handle_cz_notify_actor_init(session: &mut Option<ClientSession>) -> Result<Option<Vec<u8>>, MapError> {
-    if let Some(s) = session {
-        debug!("Actor init for entity {}", s.entity_id.0);
+/// CZ_NOTIFY_ACTORINIT (0x007D, Fixed 2): mark player as active and send
+/// actor entry packets (NEWENTRY/STANDENTRY) for all entities within view_area_size.
+async fn handle_cz_notify_actor_init(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    debug!("Actor init for entity {}", sess.entity_id.0);
+
+    // --- Widescreen AOI: view_area_size getrennt von gameplay_area_size ---
+    let rates = state.battle_conf_rates.read().await;
+    let view_area_size = rates.view_area_size as i32;
+    drop(rates);
+
+    let map = state
+        .world
+        .get_map(sess.map_id)
+        .await
+        .ok_or_else(|| MapError::Packet("Map not found".into()))?;
+
+    let self_actor = match map.get_actor(sess.entity_id).await {
+        Some(a) => a,
+        None => return Ok(None),
+    };
+
+    // Sammle alle Entities innerhalb von view_area_size (ausser self)
+    let nearby = map
+        .get_actors_in_radius(sess_actor_pos(&self_actor), view_area_size as u16)
+        .await;
+
+    let mut combined = Vec::new();
+
+    for other in nearby {
+        if other.entity_id == sess.entity_id {
+            continue;
+        }
+        // NEWENTRY (0x0079, ActorTypedEntryPacket, 55 bytes Fixed)
+        let newentry_body = build_actor_typed_entry_body(&other);
+        if let Ok(pkt) = encoder.encode_s2c(0x0079, &newentry_body) {
+            combined.extend_from_slice(&pkt);
+        }
+        // STANDENTRY (0x0078, ActorStandEntryPacket, 84 bytes Fixed-with-header)
+        let standentry_body = build_actor_stand_entry_body(&other);
+        if let Ok(pkt) = encoder.encode_s2c(0x0078, &standentry_body) {
+            combined.extend_from_slice(&pkt);
+        }
     }
-    Ok(None)
+
+    if combined.is_empty() {
+        Ok(None)
+    } else {
+        Ok(Some(combined))
+    }
+}
+
+/// Position eines MapActor als GridCoord extrahieren.
+fn sess_actor_pos(actor: &crate::map_actor::MapActor) -> GridCoord {
+    actor.position
+}
+
+/// Baut den Body für ZC_NOTIFY_NEWENTRY (0x0079, ActorTypedEntryPacket, 53 bytes body).
+/// Body: object_type(1) + aid(4) + speed(2) + body_state(2) + health_state(2) + effect_state(2) + job(2) + head(2) + weapon(2) + accessory(2) + shield(2) + accessory2(2) + accessory3(2) + head_palette(2) + body_palette(2) + head_dir(2) + guild_id(4) + guild_version(2) + honor(2) + virtue(2) + pk_mode(1) + sex(1) + pos_dir[3](3) + x_size(1) + y_size(1) + state(1) + level(2)
+fn build_actor_typed_entry_body(actor: &crate::map_actor::MapActor) -> Vec<u8> {
+    let mut body = Vec::with_capacity(53);
+    // object_type: 1=Player, 2=NPC, 3=Mob
+    let object_type = match actor.actor_type {
+        crate::map_actor::ActorType::Player => 1u8,
+        crate::map_actor::ActorType::Npc => 2u8,
+        crate::map_actor::ActorType::Mob => 3u8,
+        _ => 0u8,
+    };
+    body.push(object_type);
+    // aid (4) - verwende entity_id als aid
+    body.extend_from_slice(&actor.entity_id.0.to_le_bytes());
+    // speed(2) + body_state(2) + health_state(2) + effect_state(2)
+    body.extend_from_slice(&0i16.to_le_bytes()); // speed
+    body.extend_from_slice(&0i16.to_le_bytes()); // body_state
+    body.extend_from_slice(&0i16.to_le_bytes()); // health_state
+    body.extend_from_slice(&0i16.to_le_bytes()); // effect_state
+                                                 // job(2) + head(2) + weapon(2) + accessory(2) + shield(2) + accessory2(2) + accessory3(2) + head_palette(2) + body_palette(2) + head_dir(2)
+    body.extend_from_slice(&0i16.to_le_bytes()); // job
+    body.extend_from_slice(&0i16.to_le_bytes()); // head
+    body.extend_from_slice(&0i16.to_le_bytes()); // weapon
+    body.extend_from_slice(&0i16.to_le_bytes()); // accessory
+    body.extend_from_slice(&0i16.to_le_bytes()); // shield
+    body.extend_from_slice(&0i16.to_le_bytes()); // accessory2
+    body.extend_from_slice(&0i16.to_le_bytes()); // accessory3
+    body.extend_from_slice(&0i16.to_le_bytes()); // head_palette
+    body.extend_from_slice(&0i16.to_le_bytes()); // body_palette
+    body.extend_from_slice(&0i16.to_le_bytes()); // head_dir
+                                                 // guild_id(4) + guild_version(2) + honor(2) + virtue(2)
+    body.extend_from_slice(&0u32.to_le_bytes()); // guild_id
+    body.extend_from_slice(&0i16.to_le_bytes()); // guild_version
+    body.extend_from_slice(&0i16.to_le_bytes()); // honor
+    body.extend_from_slice(&0i16.to_le_bytes()); // virtue
+                                                 // pk_mode(1) + sex(1)
+    body.push(0u8); // pk_mode
+    body.push(0u8); // sex
+                    // pos_dir[3](3) + x_size(1) + y_size(1) + state(1) + level(2)
+    body.extend_from_slice(&[0u8; 3]); // pos_dir
+    body.push(0u8); // x_size
+    body.push(0u8); // y_size
+    body.push(0u8); // state
+    body.extend_from_slice(&1u16.to_le_bytes()); // level
+
+    debug_assert_eq!(body.len(), 53, "NEWENTRY body must be 53 bytes");
+    body
+}
+
+/// Baut den Body für ZC_NOTIFY_STANDENTRY (0x0078, ActorStandEntryPacket, 80 bytes body).
+/// Body: object_type(1) + account_id(4) + character_id(4) + speed(2) + body_state(2) + health_state(2) + effect_state(4) + job(2) + head(2) + weapon(8) + accessory(2) + accessory2(2) + accessory3(2) + head_palette(2) + body_palette(2) + head_direction(2) + robe(2) + guild_id(4) + emblem_version(2) + honor(2) + virtue(4) + is_pk_mode_on(1) + sex(1) + pos_dir[3](3) + x_size(1) + y_size(1) + state(1) + level(2) + font(2) + max_hp(4) + hp(4) + is_boss(1) + body(2)
+fn build_actor_stand_entry_body(actor: &crate::map_actor::MapActor) -> Vec<u8> {
+    let mut body = Vec::with_capacity(80);
+    // object_type (1)
+    let object_type = match actor.actor_type {
+        crate::map_actor::ActorType::Player => 1u8,
+        crate::map_actor::ActorType::Npc => 2u8,
+        crate::map_actor::ActorType::Mob => 3u8,
+        _ => 0u8,
+    };
+    body.push(object_type);
+    // account_id(4) + character_id(4)
+    body.extend_from_slice(&actor.entity_id.0.to_le_bytes()); // account_id = entity_id
+    body.extend_from_slice(&actor.char_id.unwrap_or(rathena_common::CharId(0)).0.to_le_bytes()); // character_id
+                                                                                                 // speed(2) + body_state(2) + health_state(2) + effect_state(4)
+    body.extend_from_slice(&0u16.to_le_bytes()); // speed
+    body.extend_from_slice(&0u16.to_le_bytes()); // body_state
+    body.extend_from_slice(&0u16.to_le_bytes()); // health_state
+    body.extend_from_slice(&0u32.to_le_bytes()); // effect_state
+                                                 // job(2) + head(2)
+    body.extend_from_slice(&0u16.to_le_bytes()); // job
+    body.extend_from_slice(&0u16.to_le_bytes()); // head
+                                                 // weapon(8) - i64
+    body.extend_from_slice(&0i64.to_le_bytes()); // weapon
+                                                 // accessory(2) + accessory2(2) + accessory3(2) + head_palette(2) + body_palette(2) + head_direction(2) + robe(2)
+    body.extend_from_slice(&0u16.to_le_bytes()); // accessory
+    body.extend_from_slice(&0u16.to_le_bytes()); // accessory2
+    body.extend_from_slice(&0u16.to_le_bytes()); // accessory3
+    body.extend_from_slice(&0u16.to_le_bytes()); // head_palette
+    body.extend_from_slice(&0u16.to_le_bytes()); // body_palette
+    body.extend_from_slice(&0u16.to_le_bytes()); // head_direction
+    body.extend_from_slice(&0u16.to_le_bytes()); // robe
+                                                 // guild_id(4) + emblem_version(2) + honor(2) + virtue(4)
+    body.extend_from_slice(&0u32.to_le_bytes()); // guild_id
+    body.extend_from_slice(&0u16.to_le_bytes()); // emblem_version
+    body.extend_from_slice(&0u16.to_le_bytes()); // honor
+    body.extend_from_slice(&0u32.to_le_bytes()); // virtue
+                                                 // is_pk_mode_on(1) + sex(1)
+    body.push(0u8); // is_pk_mode_on
+    body.push(0u8); // sex
+                    // pos_dir[3](3) + x_size(1) + y_size(1) + state(1) + level(2) + font(2)
+    body.extend_from_slice(&[0u8; 3]); // pos_dir
+    body.push(0u8); // x_size
+    body.push(0u8); // y_size
+    body.push(0u8); // state
+    body.extend_from_slice(&1u16.to_le_bytes()); // level
+    body.extend_from_slice(&0u16.to_le_bytes()); // font
+                                                 // max_hp(4) + hp(4) + is_boss(1) + body(2)
+    body.extend_from_slice(&0i32.to_le_bytes()); // max_hp
+    body.extend_from_slice(&0i32.to_le_bytes()); // hp
+    body.push(0u8); // is_boss
+    body.extend_from_slice(&0u16.to_le_bytes()); // body
+
+    debug_assert_eq!(body.len(), 80, "STANDENTRY body must be 80 bytes");
+    body
 }
 
 /// CZ_REQUEST_MOVE (0x0085, Fixed 10): update position, send ZC_NOTIFY_MOVE.
@@ -1192,17 +1355,76 @@ async fn handle_cz_request_move(
     }
     drop(warp_entries);
 
-    // Update actor position in slotmap/world.
+    // --- Widescreen AOI: alte sichtbare Entities vor dem Move berechnen ---
+    let rates = state.battle_conf_rates.read().await;
+    let view_area_size = rates.view_area_size as i32;
+    drop(rates);
+
     let map = state
         .world
         .get_map(sess.map_id)
         .await
         .ok_or_else(|| MapError::Packet("Map not found".into()))?;
 
+    let old_pos = map.get_actor(sess.entity_id).await.map(|a| a.position);
+
+    let old_visible: HashSet<EntityId> = if let Some(pos) = old_pos {
+        map.get_actors_in_radius(pos, view_area_size as u16)
+            .await
+            .into_iter()
+            .map(|a| a.entity_id)
+            .collect()
+    } else {
+        HashSet::new()
+    };
+
+    // Update actor position in slotmap/world.
     if let Some(mut actor) = map.get_actor(sess.entity_id).await {
         map.remove_actor(sess.entity_id).await;
         actor.set_position(new_pos);
         map.add_actor(actor).await;
+    }
+
+    // --- Widescreen AOI: neue sichtbare Entities nach dem Move berechnen ---
+    let new_visible: HashSet<EntityId> = map
+        .get_actors_in_radius(new_pos, view_area_size as u16)
+        .await
+        .into_iter()
+        .map(|a| a.entity_id)
+        .collect();
+
+    let mut combined = Vec::new();
+
+    // VANISH (0x0080, vanish_type=CLR_OUTSIGHT=0) fuer Entities die die Sichtweite verlassen haben
+    let left: Vec<_> = old_visible
+        .difference(&new_visible)
+        .filter(|&&eid| eid != sess.entity_id)
+        .collect();
+    for &eid in left {
+        let mut vanish_body = Vec::with_capacity(5);
+        vanish_body.extend_from_slice(&eid.0.to_le_bytes());
+        vanish_body.push(0u8); // vanish_type = CLR_OUTSIGHT
+        if let Ok(pkt) = encoder.encode_s2c(0x0080, &vanish_body) {
+            combined.extend_from_slice(&pkt);
+        }
+    }
+
+    // NEWENTRY (0x0079) + STANDENTRY (0x0078) fuer neu eingetretene Entities
+    let entered: Vec<_> = new_visible
+        .difference(&old_visible)
+        .filter(|&&eid| eid != sess.entity_id)
+        .collect();
+    for &eid in &entered {
+        if let Some(other) = map.get_actor(*eid).await {
+            let newentry_body = build_actor_typed_entry_body(&other);
+            if let Ok(pkt) = encoder.encode_s2c(0x0079, &newentry_body) {
+                combined.extend_from_slice(&pkt);
+            }
+            let standentry_body = build_actor_stand_entry_body(&other);
+            if let Ok(pkt) = encoder.encode_s2c(0x0078, &standentry_body) {
+                combined.extend_from_slice(&pkt);
+            }
+        }
     }
 
     // Charakter-Snapshot fuer Vollsave mit aktueller Position halten
@@ -1223,7 +1445,14 @@ async fn handle_cz_request_move(
         .encode_s2c(ZcNotifyMovePacket::PACKET_ID, &move_body.freeze())
         .map_err(|e| MapError::Codec(e.to_string()))?;
 
-    Ok(Some(move_packet))
+    let mut final_buf = move_packet;
+    final_buf.extend_from_slice(&combined);
+
+    if final_buf.is_empty() {
+        Ok(None)
+    } else {
+        Ok(Some(final_buf))
+    }
 }
 
 /// CZ_REQUEST_CHAT (0x008C, Fixed 14): Chat-Nachricht verarbeiten.

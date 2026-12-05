@@ -1,4 +1,4 @@
-//! Battle-Konfiguration (conf/import/battle_conf.txt).
+// === Battle-Konfiguration (conf/import/battle_conf.txt).
 //! Liest und schreibt die EXP/Drop-Raten atomar (Tempfile + Rename + .bak).
 //! Keine unsafe, kein unwrap/expect/panic im Produktionscode.
 
@@ -10,7 +10,7 @@ use std::path::Path;
 /// Pfad zur battle_conf.txt (relativ zum Arbeitsverzeichnis des Web-Panels).
 pub const BATTLE_CONF_PATH: &str = "conf/import/battle_conf.txt";
 
-/// Alle bearbeitbaren EXP/Drop-Raten aus battle_conf.txt.
+/// Alle bearbeitbaren EXP/Drop-Raten und Sichtbarkeits-Bereiche aus battle_conf.txt.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct BattleRates {
     pub base_exp_rate: u32,
@@ -22,6 +22,10 @@ pub struct BattleRates {
     pub item_rate_card: u32,
     pub item_rate_mvp: u32,
     pub max_lv: u32,
+    /// Widescreen Area of Interest — Sichtbarkeit für NEWENTRY/STANDENTRY/VANISH (Default 18).
+    pub view_area_size: u32,
+    /// Gameplay-Area — Mob-Aggro ACTIVE_AI_RANGE, Pet-Distanz, Skill-Caps (Default 14).
+    pub gameplay_area_size: u32,
 }
 
 impl BattleRates {
@@ -37,6 +41,8 @@ impl BattleRates {
             item_rate_card: 100,
             item_rate_mvp: 100,
             max_lv: 255,
+            view_area_size: 18,
+            gameplay_area_size: 14,
         }
     }
 
@@ -76,13 +82,19 @@ impl BattleRates {
         if let Some(v) = parsed.get("max_lv") {
             rates.max_lv = *v;
         }
+        if let Some(v) = parsed.get("view_area_size") {
+            rates.view_area_size = *v;
+        }
+        if let Some(v) = parsed.get("gameplay_area_size") {
+            rates.gameplay_area_size = *v;
+        }
         rates
     }
 
     /// Schreibt die Raten als battle_conf.txt-Format (key: value pro Zeile).
     pub fn to_conf_text(&self) -> String {
         format!(
-            "base_exp_rate: {}\njob_exp_rate: {}\nitem_rate_common: {}\nitem_rate_heal: {}\nitem_rate_use: {}\nitem_rate_equip: {}\nitem_rate_card: {}\nitem_rate_mvp: {}\nmax_lv: {}\n",
+            "base_exp_rate: {}\njob_exp_rate: {}\nitem_rate_common: {}\nitem_rate_heal: {}\nitem_rate_use: {}\nitem_rate_equip: {}\nitem_rate_card: {}\nitem_rate_mvp: {}\nmax_lv: {}\nview_area_size: {}\ngameplay_area_size: {}\n",
             self.base_exp_rate,
             self.job_exp_rate,
             self.item_rate_common,
@@ -91,7 +103,9 @@ impl BattleRates {
             self.item_rate_equip,
             self.item_rate_card,
             self.item_rate_mvp,
-            self.max_lv
+            self.max_lv,
+            self.view_area_size,
+            self.gameplay_area_size
         )
     }
 }
@@ -148,17 +162,21 @@ mod tests {
         let rates = BattleRates::defaults();
         assert_eq!(rates.base_exp_rate, 100);
         assert_eq!(rates.max_lv, 255);
+        assert_eq!(rates.view_area_size, 18);
+        assert_eq!(rates.gameplay_area_size, 14);
     }
 
     #[test]
     fn test_parse_battle_conf() {
-        let content = "// Kommentar\nbase_exp_rate: 200\njob_exp_rate: 150\n   item_rate_card: 50   \ninvalid: notanumber\nmax_lv: 255\n";
+        let content = "// Kommentar\nbase_exp_rate: 200\njob_exp_rate: 150\n   item_rate_card: 50   \ninvalid: notanumber\nmax_lv: 255\nview_area_size: 14\ngameplay_area_size: 10\n";
         let map = parse_battle_conf(content);
         assert_eq!(map.get("base_exp_rate"), Some(&200));
         assert_eq!(map.get("job_exp_rate"), Some(&150));
         assert_eq!(map.get("item_rate_card"), Some(&50));
         assert!(!map.contains_key("invalid"));
         assert_eq!(map.get("max_lv"), Some(&255));
+        assert_eq!(map.get("view_area_size"), Some(&14));
+        assert_eq!(map.get("gameplay_area_size"), Some(&10));
     }
 
     #[test]
@@ -173,6 +191,8 @@ mod tests {
             item_rate_card: 10,
             item_rate_mvp: 100,
             max_lv: 255,
+            view_area_size: 20,
+            gameplay_area_size: 12,
         };
         let text = rates.to_conf_text();
         let map = parse_battle_conf(&text);
@@ -180,6 +200,8 @@ mod tests {
         assert_eq!(map.get("job_exp_rate"), Some(&200));
         assert_eq!(map.get("item_rate_card"), Some(&10));
         assert_eq!(map.get("max_lv"), Some(&255));
+        assert_eq!(map.get("view_area_size"), Some(&20));
+        assert_eq!(map.get("gameplay_area_size"), Some(&12));
     }
 
     #[test]

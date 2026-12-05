@@ -32,3 +32,9 @@ item_rate_mvp: 100
 
 // Maximaler Level
 max_lv: 255
+
+// Widescreen Area of Interest — Sichtbarkeit für NEWENTRY/STANDENTRY/VANISH
+view_area_size: 18
+
+// Gameplay-Area — Mob-Aggro ACTIVE_AI_RANGE, Pet-Distanz, Skill-Caps
+gameplay_area_size: 14
