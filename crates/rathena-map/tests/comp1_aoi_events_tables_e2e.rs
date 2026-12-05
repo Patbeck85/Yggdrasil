@@ -43,6 +43,26 @@ async fn test_comp1_aoi_events_tables() {
             .unwrap_or_else(|e| panic!("Tabelle {} existiert nicht: {}", table, e));
         info!("Tabelle {} vorhanden, COUNT = {}", table, row.0);
     }
+
+    // --- Cleanup für wiederholte Testläufe (idempotent) ---
+    sqlx::query("DELETE FROM `skillcooldown` WHERE `char_id` = 1 AND `skill` = 1002")
+        .execute(&pool.inner)
+        .await
+        .expect("skillcooldown Cleanup fehlgeschlagen");
+    sqlx::query("DELETE FROM `bonus_script` WHERE `char_id` = 1")
+        .execute(&pool.inner)
+        .await
+        .expect("bonus_script Cleanup fehlgeschlagen");
+    sqlx::query("DELETE FROM `guild_storage_log` WHERE `guild_id` = 1 AND `char_id` = 1")
+        .execute(&pool.inner)
+        .await
+        .expect("guild_storage_log Cleanup fehlgeschlagen");
+    sqlx::query("DELETE FROM `guild_expulsion` WHERE `guild_id` = 1 AND `char_id` = 1")
+        .execute(&pool.inner)
+        .await
+        .expect("guild_expulsion Cleanup fehlgeschlagen");
+    info!("Testdaten-Cleanup durchgeführt");
+
     let world = WorldDirectory::new();
     let map_config = MapConfig {
         map_id: MapId(1),
