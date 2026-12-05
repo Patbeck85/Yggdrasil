@@ -225,6 +225,7 @@ All suites require live MariaDB (`DATABASE_URL`), use real TCP connections, and 
 * `docs/OPERATIONS_AND_RUNBOOK.md` — Production/Windows operation: release build, `scripts/start_servers.ps1` & `stop_servers.ps1`, observability (`/healthz`, `/readyz`, `/metrics`), backup & disaster recovery, troubleshooting playbook.
 * `docs/SECURITY_AND_COMPLIANCE.md` — Enterprise security model (`#![forbid(unsafe_code)]`, Zero-Panic, SQLi protection, `AdminSessionStore`, rate limiting, `cargo deny check`) and eliminated legacy rAthena vulnerabilities B-01 … B-12 (incl. 0x0BF7).
 * `docs/DEVELOPER_AND_TESTING_GUIDE.md` — Build & test setup, quality gates `scripts/check_gates.ps1` (Gate 0–4), E2E test suite, CLI tool reference (`adduser`, `yaml2sql`, `csv2yaml`, `mapcache`, `map-server-generator`).
+* `.agents/skills/` + `docs/AGENT_SKILLS.md` — Reusable agent skills for contributors and AI agents (protocol parity, gameplay verification, DB resilience, quality gates, admin ops, micro-step workflow).
 
 ---
 
