@@ -191,11 +191,108 @@ fn verify_2a_packet_registrations_parity() {
         mismatches.join("\n")
     );
 
+    // RICHTUNG-CHECK: Jedes Paket muss in der richtigen Registry (C2S vs S2C) liegen,
+    // basierend auf dem PacketId.h Präfix (CA_/CH_/CZ_ = C2S, AC_/HC_/ZC_ = S2C)
+    let pid_path = root.join("vendor/rodecomp-ref/Source/Network/Packets/PacketId.h");
+    let pid_content = fs::read_to_string(&pid_path).expect("PacketId.h muss lesbar sein");
+    let mut id_to_name: HashMap<u16, String> = HashMap::new();
+    // C++ Enum Format: "  ID_ZC_SOMETHING = 0xHHHH,"
+    for line in pid_content.lines() {
+        let line = line.trim();
+        if let Some(eq_idx) = line.find(" = ") {
+            let name = line[..eq_idx].trim();
+            let hex_str = line[eq_idx + 3..].trim().trim_end_matches(',').trim_end_matches(';');
+            if name.starts_with("ID_") {
+                if let Ok(id) = u16::from_str_radix(hex_str.trim_start_matches("0x"), 16) {
+                    id_to_name.insert(id, name.to_string());
+                }
+            }
+        }
+    }
+
+    // Baue Lookup: id -> Registry ("C2S" oder "S2C")
+    let mut id_to_registry: HashMap<u16, &'static str> = HashMap::new();
+    for entry in c2s_registry.entries() {
+        id_to_registry.insert(entry.packet_id, "C2S");
+    }
+    for entry in s2c_registry.entries() {
+        id_to_registry.insert(entry.packet_id, "S2C");
+    }
+
+    let mut direction_mismatches = Vec::new();
+    let mut direction_checked = 0u64;
+
+    for entry in c2s_registry.entries() {
+        if !entry.recorded {
+            continue;
+        }
+        let id = entry.packet_id;
+        let Some(name) = id_to_name.get(&id) else {
+            continue;
+        };
+        direction_checked += 1;
+        let expected = if name.starts_with("ID_CA_") || name.starts_with("ID_CH_") || name.starts_with("ID_CZ_") {
+            "C2S"
+        } else if name.starts_with("ID_AC_")
+            || name.starts_with("ID_HC_")
+            || name.starts_with("ID_ZC_")
+            || name.starts_with("ID_SC_")
+            || name.starts_with("ID_CS_")
+            || name.starts_with("ID_TC_")
+        {
+            "S2C"
+        } else {
+            continue;
+        };
+        if id_to_registry.get(&id).copied() != Some(expected) {
+            direction_mismatches.push(format!(
+                "0x{:04X} ({}): in C2S Registry aber PacketId.h sagt {}",
+                id, name, expected
+            ));
+        }
+    }
+    for entry in s2c_registry.entries() {
+        if !entry.recorded {
+            continue;
+        }
+        let id = entry.packet_id;
+        let Some(name) = id_to_name.get(&id) else {
+            continue;
+        };
+        direction_checked += 1;
+        let expected = if name.starts_with("ID_CA_") || name.starts_with("ID_CH_") || name.starts_with("ID_CZ_") {
+            "C2S"
+        } else if name.starts_with("ID_AC_")
+            || name.starts_with("ID_HC_")
+            || name.starts_with("ID_ZC_")
+            || name.starts_with("ID_SC_")
+            || name.starts_with("ID_CS_")
+            || name.starts_with("ID_TC_")
+        {
+            "S2C"
+        } else {
+            continue;
+        };
+        if id_to_registry.get(&id).copied() != Some(expected) {
+            direction_mismatches.push(format!(
+                "0x{:04X} ({}): in S2C Registry aber PacketId.h sagt {}",
+                id, name, expected
+            ));
+        }
+    }
+
+    assert!(
+        direction_mismatches.is_empty(),
+        "DIRECTION MISMATCHES vs PacketId.h prefixes:\n{}",
+        direction_mismatches.join("\n")
+    );
+
     eprintln!(
-        "[VERIFY-2a] packet_registrations_parity: C2S={} S2C={} geprüft, 0 Mismatches, inc_map={}",
+        "[VERIFY-2a] packet_registrations_parity: C2S={} S2C={} geprüft, 0 Mismatches, inc_map={}, Richtung geprüft: {} Einträge",
         checked_c2s,
         checked_s2c,
-        inc_map.len()
+        inc_map.len(),
+        direction_checked
     );
 }
 
@@ -209,17 +306,15 @@ fn load_packet_id_map(root: &Path) -> HashMap<String, u16> {
         Err(_) => return map,
     };
 
+    // C++ Enum Format: "  ID_CZ_SOMETHING = 0xHHHH,"
     for line in content.lines() {
         let line = line.trim();
-        if let Some(rest) = line.strip_prefix("#define ") {
-            let parts: Vec<&str> = rest.split_whitespace().collect();
-            if parts.len() >= 2 {
-                let name = parts[0];
-                let hex_str = parts[1].trim_end_matches(',').trim_end_matches(';');
+        if let Some(eq_idx) = line.find(" = ") {
+            let name = line[..eq_idx].trim();
+            let hex_str = line[eq_idx + 3..].trim().trim_end_matches(',').trim_end_matches(';');
+            if name.starts_with("ID_CZ_") || name.starts_with("ID_CA_") || name.starts_with("ID_CH_") {
                 if let Ok(id) = u16::from_str_radix(hex_str.trim_start_matches("0x"), 16) {
-                    if name.starts_with("ID_CZ_") || name.starts_with("ID_CA_") || name.starts_with("ID_CH_") {
-                        map.insert(name.to_string(), id);
-                    }
+                    map.insert(name.to_string(), id);
                 }
             }
         }
@@ -521,27 +616,42 @@ fn verify_2c_client_only_opcodes_documented() {
 
 // 4. SIMULIERTER S2C-DECODE-DURCHLAUF über PacketDecoder::decode_next_s2c()
 /// Baut ein Test-Frame mit genug Dummy-Bytes für beliebige Paket-Längen
+/// Fixed: [2B ID] + [Body (total_len-2)] — kein Längenfeld auf der Wire
+/// Variable: [2B ID] + [2B TotalLen] + [Body (total_len-4)]
 fn make_test_frame(packet_id: u16, total_len: usize) -> Vec<u8> {
-    let mut frame = Vec::new();
+    let mut frame = Vec::with_capacity(total_len);
     frame.extend_from_slice(&packet_id.to_le_bytes()); // 2-byte ID (little-endian)
-                                                       // Erste 2 Body-Bytes als TotalLen für Variable-Length Pakete
+                                                       // Für Variable-Length Pakete: 2 Byte TotalLen im Header
+                                                       // Für Fixed-Pakete: diese Bytes sind einfach Teil des Body (wird ignoriert)
     frame.extend_from_slice(&(total_len as u16).to_le_bytes());
-    frame.extend_from_slice(&[0u8; 48]); // genug Dummy-Bytes
+    // Fülle mit Dummy-Bytes auf mind. total_len auf
+    let remaining = total_len.saturating_sub(frame.len());
+    let dummy: Vec<u8> = [0u8; 64].iter().cycle().take(remaining).copied().collect();
+    frame.extend_from_slice(&dummy);
+    debug_assert!(
+        frame.len() >= total_len,
+        "Frame zu kurz: {} < {}",
+        frame.len(),
+        total_len
+    );
     frame.truncate(total_len);
     frame
 }
 
 #[test]
 fn verify_2d_s2c_decode_login_sequence() {
-    // C2S Login-Pakete: 0x0065 (Fixed 17), 0x0069 (Variable)
-    let login_packets: Vec<(u16, usize)> = vec![
-        (0x0065, 17), // AC_ACCEPT_LOGIN: Fixed 17 bytes
-        (0x0069, 7),  // AC_REFUSE_LOGIN: Variable, TotalLen=7 (2 ID + 2 Len + 3 Body)
+    // C2S Login-Paket: 0x0064 (CA_LOGIN, Fixed 55 bytes) — Client → Server
+    // S2C Login-Antwort: 0x0069 (AC_ACCEPT_LOGIN, Variable) — Server → Client
+    let c2s_login_packets: Vec<(u16, usize)> = vec![
+        (0x0064, 55), // CA_LOGIN: Fixed 55 bytes
+    ];
+    let s2c_login_packets: Vec<(u16, usize)> = vec![
+        (0x0069, 47), // AC_ACCEPT_LOGIN: Variable, TotalLen=47
     ];
 
-    // Prüfe direkt die C2S-Registry
+    // Prüfe C2S-Registry für C2S-Pakete
     let c2s_registry = C2SPacketLengthRegistry::new();
-    for (pid, expected_len) in &login_packets {
+    for (pid, expected_len) in &c2s_login_packets {
         let info = c2s_registry.lookup(*pid);
         match info.kind {
             PacketLengthKind::Fixed(actual_len) => {
@@ -564,14 +674,42 @@ fn verify_2d_s2c_decode_login_sequence() {
         }
     }
 
+    // Prüfe S2C-Registry für S2C-Pakete
+    let s2c_registry = S2CPacketLengthRegistry::new();
+    for (pid, expected_len) in &s2c_login_packets {
+        let info = s2c_registry.lookup(*pid);
+        match info.kind {
+            PacketLengthKind::Fixed(actual_len) => {
+                assert_eq!(
+                    actual_len, *expected_len as u16,
+                    "S2C 0x{:04X}: erwartete Fixed({}), got Fixed({})",
+                    pid, expected_len, actual_len
+                );
+            }
+            PacketLengthKind::Variable => {
+                assert!(
+                    *expected_len > 0,
+                    "S2C 0x{:04X}: Variable-Length erwartet TotalLen > 0",
+                    pid
+                );
+            }
+            PacketLengthKind::Unknown => {
+                panic!("S2C 0x{:04X}: Unknown im Registry!", pid);
+            }
+        }
+    }
+
     // Zusätzlich: Paket-Decoder-Test mit genug Dummy-Bytes
-    let mut decoder = PacketDecoder::new();
+    // Separate Decoder für C2S und S2C, um Buffer-Kontamination zu vermeiden
+    let mut c2s_decoder = PacketDecoder::new();
+    let mut s2c_decoder = PacketDecoder::new();
     let mut decoded_count = 0u32;
 
-    for (pid, total_len) in &login_packets {
+    // C2S Pakete über decode_next_c2s()
+    for (pid, total_len) in &c2s_login_packets {
         let frame_bytes = make_test_frame(*pid, *total_len);
-        decoder.feed(&frame_bytes).expect("feed muss erfolgreich sein");
-        match decoder.decode_next_c2s() {
+        c2s_decoder.feed(&frame_bytes).expect("feed muss erfolgreich sein");
+        match c2s_decoder.decode_next_c2s() {
             Ok(Some(frame)) => {
                 assert_eq!(frame.packet_id, *pid);
                 decoded_count += 1;
@@ -586,24 +724,46 @@ fn verify_2d_s2c_decode_login_sequence() {
         }
     }
 
+    // S2C Pakete über decode_next_s2c()
+    for (pid, total_len) in &s2c_login_packets {
+        let frame_bytes = make_test_frame(*pid, *total_len);
+        s2c_decoder.feed(&frame_bytes).expect("feed muss erfolgreich sein");
+        match s2c_decoder.decode_next_s2c() {
+            Ok(Some(frame)) => {
+                assert_eq!(frame.packet_id, *pid);
+                decoded_count += 1;
+            }
+            Ok(None) => {
+                eprintln!(
+                    "[VERIFY-2d] 0x{:04X} nicht decodierbar (zu wenige Bytes im Buffer)",
+                    pid
+                );
+            }
+            Err(e) => panic!("S2C Decode-Fehler für 0x{:04X}: {}", pid, e),
+        }
+    }
+
     eprintln!(
         "[VERIFY-2d] Login-Sequenz: {} Pakete dekodiert, Registry-Check bestanden",
         decoded_count
     );
-    assert_eq!(decoded_count, 2, "Beide C2S-Login-Pakete müssen dekodiert werden");
+    assert_eq!(decoded_count, 2, "Beide Login-Pakete müssen dekodiert werden");
 }
 
 #[test]
 fn verify_2e_s2c_decode_char_sequence() {
-    // C2S Char-Pakete: 0x0065 (Fixed 17), 0x006B (Variable)
-    let char_packets: Vec<(u16, usize)> = vec![
-        (0x0065, 17), // AC_ACCEPT_LOGIN: Fixed 17 bytes
-        (0x006B, 7),  // Char-Auswahl: Variable, TotalLen=7
+    // C2S Char-Paket: 0x0067 (CH_ENTER, Fixed 37 bytes) — Client → Server
+    // S2C Char-Antwort: 0x006B (HC_ACCEPT_ENTER, Variable) — Server → Client
+    let c2s_char_packets: Vec<(u16, usize)> = vec![
+        (0x0067, 37), // CH_ENTER: Fixed 37 bytes
+    ];
+    let s2c_char_packets: Vec<(u16, usize)> = vec![
+        (0x006B, 47), // HC_ACCEPT_ENTER: Variable, TotalLen=47
     ];
 
-    // Prüfe direkt die C2S-Registry
+    // Prüfe C2S-Registry für C2S-Pakete
     let c2s_registry = C2SPacketLengthRegistry::new();
-    for (pid, expected_len) in &char_packets {
+    for (pid, expected_len) in &c2s_char_packets {
         let info = c2s_registry.lookup(*pid);
         match info.kind {
             PacketLengthKind::Fixed(actual_len) => {
@@ -626,13 +786,40 @@ fn verify_2e_s2c_decode_char_sequence() {
         }
     }
 
-    let mut decoder = PacketDecoder::new();
+    // Prüfe S2C-Registry für S2C-Pakete
+    let s2c_registry = S2CPacketLengthRegistry::new();
+    for (pid, expected_len) in &s2c_char_packets {
+        let info = s2c_registry.lookup(*pid);
+        match info.kind {
+            PacketLengthKind::Fixed(actual_len) => {
+                assert_eq!(
+                    actual_len, *expected_len as u16,
+                    "S2C 0x{:04X}: erwartete Fixed({}), got Fixed({})",
+                    pid, expected_len, actual_len
+                );
+            }
+            PacketLengthKind::Variable => {
+                assert!(
+                    *expected_len > 0,
+                    "S2C 0x{:04X}: Variable-Length erwartet TotalLen > 0",
+                    pid
+                );
+            }
+            PacketLengthKind::Unknown => {
+                panic!("S2C 0x{:04X}: Unknown im Registry!", pid);
+            }
+        }
+    }
+
+    let mut c2s_decoder = PacketDecoder::new();
+    let mut s2c_decoder = PacketDecoder::new();
     let mut decoded_count = 0u32;
 
-    for (pid, total_len) in &char_packets {
+    // C2S Pakete über decode_next_c2s()
+    for (pid, total_len) in &c2s_char_packets {
         let frame_bytes = make_test_frame(*pid, *total_len);
-        decoder.feed(&frame_bytes).expect("feed muss erfolgreich sein");
-        match decoder.decode_next_c2s() {
+        c2s_decoder.feed(&frame_bytes).expect("feed muss erfolgreich sein");
+        match c2s_decoder.decode_next_c2s() {
             Ok(Some(frame)) => {
                 assert_eq!(frame.packet_id, *pid);
                 decoded_count += 1;
@@ -647,11 +834,30 @@ fn verify_2e_s2c_decode_char_sequence() {
         }
     }
 
+    // S2C Pakete über decode_next_s2c()
+    for (pid, total_len) in &s2c_char_packets {
+        let frame_bytes = make_test_frame(*pid, *total_len);
+        s2c_decoder.feed(&frame_bytes).expect("feed muss erfolgreich sein");
+        match s2c_decoder.decode_next_s2c() {
+            Ok(Some(frame)) => {
+                assert_eq!(frame.packet_id, *pid);
+                decoded_count += 1;
+            }
+            Ok(None) => {
+                eprintln!(
+                    "[VERIFY-2e] 0x{:04X} nicht decodierbar (zu wenige Bytes im Buffer)",
+                    pid
+                );
+            }
+            Err(e) => panic!("S2C Decode-Fehler für 0x{:04X}: {}", pid, e),
+        }
+    }
+
     eprintln!(
         "[VERIFY-2e] Char-Sequenz: {} Pakete dekodiert, Registry-Check bestanden",
         decoded_count
     );
-    assert_eq!(decoded_count, 2, "Beide C2S-Char-Pakete müssen dekodiert werden");
+    assert_eq!(decoded_count, 2, "Beide Char-Pakete müssen dekodiert werden");
 }
 
 #[test]
