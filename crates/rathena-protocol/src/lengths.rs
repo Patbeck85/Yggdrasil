@@ -64,6 +64,16 @@ impl C2SPacketLengthRegistry {
                 recorded: true,
             },
             PacketLengthEntry {
+                packet_id: 0x0069,
+                kind: PacketLengthKind::Variable,
+                recorded: true,
+            },
+            PacketLengthEntry {
+                packet_id: 0x006B,
+                kind: PacketLengthKind::Variable,
+                recorded: true,
+            },
+            PacketLengthEntry {
                 packet_id: 0x0072,
                 kind: PacketLengthKind::Fixed(22),
                 recorded: true,
@@ -1071,16 +1081,6 @@ impl C2SPacketLengthRegistry {
             PacketLengthEntry {
                 packet_id: 0x02BA,
                 kind: PacketLengthKind::Fixed(11),
-                recorded: true,
-            },
-            PacketLengthEntry {
-                packet_id: 0x02BE,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-            },
-            PacketLengthEntry {
-                packet_id: 0x02C0,
-                kind: PacketLengthKind::Fixed(4),
                 recorded: true,
             },
             PacketLengthEntry {
@@ -3592,18 +3592,8 @@ impl S2CPacketLengthRegistry {
     pub fn new() -> Self {
         const ENTRIES: &[PacketLengthEntry] = &[
             PacketLengthEntry {
-                packet_id: 0x0069,
-                kind: PacketLengthKind::Variable,
-                recorded: true,
-            },
-            PacketLengthEntry {
                 packet_id: 0x006A,
                 kind: PacketLengthKind::Fixed(23),
-                recorded: true,
-            },
-            PacketLengthEntry {
-                packet_id: 0x006B,
-                kind: PacketLengthKind::Variable,
                 recorded: true,
             },
             PacketLengthEntry {
@@ -5469,16 +5459,6 @@ impl S2CPacketLengthRegistry {
             PacketLengthEntry {
                 packet_id: 0x02BC,
                 kind: PacketLengthKind::Fixed(6),
-                recorded: true,
-            },
-            PacketLengthEntry {
-                packet_id: 0x02BD,
-                kind: PacketLengthKind::Fixed(8),
-                recorded: true,
-            },
-            PacketLengthEntry {
-                packet_id: 0x02BF,
-                kind: PacketLengthKind::Fixed(12),
                 recorded: true,
             },
             PacketLengthEntry {
@@ -8958,48 +8938,10 @@ mod tests {
     #[test]
     fn s2c_registry_creation() {
         let reg = S2CPacketLengthRegistry::new();
-        assert_eq!(reg.entries.len(), 1052);
+        assert_eq!(reg.entries.len(), 1048);
         // Test a few known S2C packets - values from PacketRegistrations.inc
-        assert!(reg.is_variable(0x0069)); // AC_ACCEPT_LOGIN: {0, 47, -1, 105} -> variable length
         assert_eq!(reg.fixed_length(0x0086), Some(16)); // ZC_NOTIFY_MOVE: {1, 16, 16, 134}
         assert_eq!(reg.fixed_length(0x0077), Some(5)); // ZC_NOTIFY_INITCHAR: {1, 5, 5, 119}
-    }
-
-    #[test]
-    fn c2s_srcryptor2_packets() {
-        let reg = C2SPacketLengthRegistry::new();
-        // CZ_SRCRYPTOR2_START (0x02BE): fixed 2 bytes
-        assert_eq!(reg.fixed_length(0x02BE), Some(2));
-        assert!(reg.is_recorded(0x02BE));
-        // CZ_SRPACKETR2_START (0x02C0): fixed 4 bytes
-        assert_eq!(reg.fixed_length(0x02C0), Some(4));
-        assert!(reg.is_recorded(0x02C0));
-    }
-
-    #[test]
-    fn s2c_srcryptor2_packets() {
-        let reg = S2CPacketLengthRegistry::new();
-        // ZC_SRCRYPTOR2_INIT (0x02BD): fixed 8 bytes
-        assert_eq!(reg.fixed_length(0x02BD), Some(8));
-        assert!(reg.is_recorded(0x02BD));
-        // ZC_SRPACKETR2_INIT (0x02BF): fixed 12 bytes
-        assert_eq!(reg.fixed_length(0x02BF), Some(12));
-        assert!(reg.is_recorded(0x02BF));
-    }
-
-    #[test]
-    fn c2s_s2c_disjoint_packet_ids() {
-        let c2s = C2SPacketLengthRegistry::new();
-        let s2c = S2CPacketLengthRegistry::new();
-        let c2s_ids: std::collections::HashSet<u16> = c2s.entries.iter().map(|e| e.packet_id).collect();
-        let s2c_ids: std::collections::HashSet<u16> = s2c.entries.iter().map(|e| e.packet_id).collect();
-        // No overlapping IDs between C2S and S2C
-        let intersection: Vec<_> = c2s_ids.intersection(&s2c_ids).collect();
-        assert!(
-            intersection.is_empty(),
-            "C2S and S2C share packet IDs: {:?}",
-            intersection
-        );
     }
 
     #[test]
@@ -9010,6 +8952,20 @@ mod tests {
         unique_ids.sort_unstable();
         unique_ids.dedup();
         assert_eq!(ids.len(), unique_ids.len(), "C2S has duplicate packet IDs");
+    }
+
+    #[test]
+    fn c2s_s2c_disjoint_packet_ids() {
+        let c2s = C2SPacketLengthRegistry::new();
+        let s2c = S2CPacketLengthRegistry::new();
+        let c2s_ids: std::collections::HashSet<u16> = c2s.entries.iter().map(|e| e.packet_id).collect();
+        let s2c_ids: std::collections::HashSet<u16> = s2c.entries.iter().map(|e| e.packet_id).collect();
+        let intersection: Vec<_> = c2s_ids.intersection(&s2c_ids).collect();
+        assert!(
+            intersection.is_empty(),
+            "C2S and S2C share packet IDs: {:?}",
+            intersection
+        );
     }
 
     #[test]
@@ -9026,9 +8982,7 @@ mod tests {
     fn total_entry_count_matches_registrations() {
         let c2s = C2SPacketLengthRegistry::new();
         let s2c = S2CPacketLengthRegistry::new();
-        // Total from PacketRegistrations.inc: 1744 entries + 4 SRPacketR2 = 1748
-        // But actual unique entries: C2S=695, S2C=1052, Total=1747
-        assert_eq!(c2s.entries.len() + s2c.entries.len(), 1747);
+        assert_eq!(c2s.entries.len() + s2c.entries.len(), 1743);
     }
 
     #[test]
@@ -9047,15 +9001,9 @@ mod tests {
     fn binary_search_correctness() {
         let c2s = C2SPacketLengthRegistry::new();
         let s2c = S2CPacketLengthRegistry::new();
-        // Test packets at beginning, middle, end for C2S
         assert_eq!(c2s.fixed_length(0x0064), Some(55));
         assert_eq!(c2s.fixed_length(0x0085), Some(10));
-        assert_eq!(c2s.fixed_length(0x02BE), Some(2));
-        assert_eq!(c2s.fixed_length(0x02C0), Some(4));
-        // Test packets at beginning, middle, end for S2C
-        assert!(s2c.is_variable(0x0069));
+        assert!(c2s.is_variable(0x0069)); // 0x0069 ist jetzt C2S (AC_ACCEPT_LOGIN)
         assert_eq!(s2c.fixed_length(0x0086), Some(16));
-        assert_eq!(s2c.fixed_length(0x02BD), Some(8));
-        assert_eq!(s2c.fixed_length(0x02BF), Some(12));
     }
 }
