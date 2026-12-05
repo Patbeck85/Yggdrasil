@@ -168,6 +168,66 @@ impl Default for CzRequestMove2Packet {
     }
 }
 
+/// CZ_ITEM_PICKUP2 (0x0362) - Client -> Map Server: Pickup item v2
+/// Registry: Fixed 6 bytes total. Struct size = 6.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzItemPickup2Packet {
+    pub packet_id: u16,
+    pub item_id: u32,
+}
+
+impl CzItemPickup2Packet {
+    pub const PACKET_ID: u16 = 0x0362;
+    pub const PACKET_LEN: u16 = 6;
+
+    pub fn new(item_id: u32) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            item_id,
+        }
+    }
+}
+
+impl Default for CzItemPickup2Packet {
+    fn default() -> Self {
+        Self::new(0)
+    }
+}
+
+/// CZ_SHORTCUT_KEY_CHANGE (0x02BA) - Client -> Map Server: Change shortcut key
+/// Registry: Fixed 11 bytes total. Struct size = 11.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzShortcutKeyChangePacket {
+    pub packet_id: u16,
+    pub type_: u8,
+    pub id: u32,
+    pub shortcut: u16,
+    pub _padding: [u8; 2],
+}
+
+impl CzShortcutKeyChangePacket {
+    pub const PACKET_ID: u16 = 0x02BA;
+    pub const PACKET_LEN: u16 = 11;
+
+    pub fn new(type_: u8, id: u32, shortcut: u16) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            type_,
+            id,
+            shortcut,
+            _padding: [0; 2],
+        }
+    }
+}
+
+impl Default for CzShortcutKeyChangePacket {
+    fn default() -> Self {
+        Self::new(0, 0, 0)
+    }
+}
+
 /// ZC_NOTIFY_MOVE (0x0086) - Map Server -> Client: Notify actor move
 /// Registry: Fixed 16 bytes total. Struct size = 16.
 /// C++ PACKET_ZC_NOTIFY_MOVE: packetType(2) + aid(4) + moveStartTime(4) + moveData[6] = 16

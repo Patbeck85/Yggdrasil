@@ -662,6 +662,70 @@ impl CzUseSkillToGroundWithTalkbox2Packet {
     pub const FIXED_BODY_LEN: usize = 28;
 }
 
+/// CZ_USE_SKILL2 (0x0438) - Client -> Map Server: Use skill v2
+/// Registry: Fixed 10 bytes total. Struct size = 10.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzUseSkill2V2Packet {
+    pub packet_id: u16,
+    pub level: u16,
+    pub skill_id: u16,
+    pub target_id: u32,
+}
+
+impl CzUseSkill2V2Packet {
+    pub const PACKET_ID: u16 = 0x0438;
+    pub const PACKET_LEN: u16 = 10;
+
+    pub fn new(skill_id: u16, level: u16, target_id: u32) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            level,
+            skill_id,
+            target_id,
+        }
+    }
+}
+
+impl Default for CzUseSkill2V2Packet {
+    fn default() -> Self {
+        Self::new(0, 0, 0)
+    }
+}
+
+/// CZ_USE_SKILL_TOGROUND (0x0439) - Client -> Map Server: Use skill on ground v2
+/// Registry: Fixed 8 bytes total. Struct size = 8.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzUseSkillToGroundV2Packet {
+    pub packet_id: u16,
+    pub skill_id: u16,
+    pub level: u16,
+    pub x: u16,
+    pub y: u16,
+}
+
+impl CzUseSkillToGroundV2Packet {
+    pub const PACKET_ID: u16 = 0x0439;
+    pub const PACKET_LEN: u16 = 8;
+
+    pub fn new(skill_id: u16, level: u16, x: u16, y: u16) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            skill_id,
+            level,
+            x,
+            y,
+        }
+    }
+}
+
+impl Default for CzUseSkillToGroundV2Packet {
+    fn default() -> Self {
+        Self::new(0, 0, 0, 0)
+    }
+}
+
 /// ZC_USE_SKILL (0x011A) - Map Server -> Client: Skill used (broadcast)
 /// Registry: Fixed 15 bytes total? C++ PACKET_ZC_USE_SKILL: packetType(2) + skillId(2) + level(2) + targetId(4) + sourceId(4) + result(1) = 15 bytes.
 /// Wire Fixed: [2B ID][Body(13)] = 15.
