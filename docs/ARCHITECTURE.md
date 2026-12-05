@@ -110,7 +110,7 @@ There is no lock ordering across actors, so no lock cycles can form — the comm
 
 `db/` ships two YAML database layers:
 * `db/pre-re/` — Pre-Renewal (1.228 skills, 1.004 mobs)
-* `db/re/` — Renewal (1.635 skills, 2.675 mobs)
+* `db/re/` — Renewal (1.636 skills, 2.676 mobs)
 
 The Map Server loads the layer order at boot based on `server_config.is_renewal()` (`crates/rathena-map/src/main.rs:78-96`):
 

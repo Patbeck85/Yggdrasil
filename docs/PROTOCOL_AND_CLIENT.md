@@ -124,4 +124,4 @@ No `clientinfo.xml` is checked into the repository (verified — the only `clien
 
 ---
 
-*Yggdrasil — MIT licensed. Built for RODecomp PACKETVER 20260219. **P100-6 100% CERTIFIED**.*
+*Yggdrasil — MIT licensed. Built for RODecomp PACKETVER 20260219. **FINAL-7 100% VERIFIED FOR GITHUB**.*

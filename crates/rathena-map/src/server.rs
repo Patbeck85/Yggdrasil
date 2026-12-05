@@ -243,18 +243,26 @@ const ID_CZ_REQ_REFINE_TRY: u16 = 0x0AA3;
 const ID_ZC_ACK_REFINE_TRY: u16 = 0x0AA4;
 /// CZ_REQ_RANDOM_ENCHANT: Client -> Server, Random Enchant anfordern (0x0B9B)
 const ID_CZ_REQ_RANDOM_ENCHANT: u16 = 0x0B9B;
-/// ZC_ACK_RANDOM_ENCHANT: Server -> Client, Random Enchant Ergebnis (0x0B9C)
+/// CZ_REQUEST_PERFECT_ENCHANT: Client -> Server, Perfect Enchant anfordern (0x0B9C)
+/// Vendor/rodecomp-ref PacketId.h: 0x0B9C = CZ_REQUEST_PERFECT_ENCHANT (C2S), NICHT ZC_ACK_RANDOM_ENCHANT.
+/// Nicht im Dispatch wired, da noch kein Handler implementiert (FINAL-7a Dokumentation).
 #[expect(dead_code)]
-const ID_ZC_ACK_RANDOM_ENCHANT: u16 = 0x0B9C;
+const ID_CZ_REQUEST_PERFECT_ENCHANT: u16 = 0x0B9C;
+/// ZC_RESPONSE_ENCHANT: Server -> Client, Enchant-Antwort (0x0B9F)
+#[expect(dead_code)]
+const ID_ZC_RESPONSE_ENCHANT: u16 = 0x0B9F;
 
 /// === CashShop (RODecomp V2) — Paket-IDs wortgleich aus vendor/rodecomp-ref/PacketId.h ===
-/// CZ_SE_PC_BUY_CASHITEM_LIST: Client -> Server, CashShop Items kaufen (0x0844)
-const ID_CZ_SE_PC_BUY_CASHITEM_LIST: u16 = 0x0844;
-/// ZC_SE_PC_BUY_CASHITEM_RESULT: Server -> Client, CashShop Kauf Ergebnis (0x0845)
+/// CZ_SE_PC_BUY_CASHITEM_LIST: Client -> Server, CashShop Items kaufen (0x0848)
+const ID_CZ_SE_PC_BUY_CASHITEM_LIST: u16 = 0x0848;
+/// ZC_SE_PC_BUY_CASHITEM_RESULT: Server -> Client, CashShop Kauf Ergebnis (0x0849)
 #[expect(dead_code)]
-const ID_ZC_SE_PC_BUY_CASHITEM_RESULT: u16 = 0x0845;
-/// CZ_SE_PC_CLOSE_CASHSHOP: Client -> Server, CashShop schließen (0x0846)
-const ID_CZ_SE_PC_CLOSE_CASHSHOP: u16 = 0x0846;
+const ID_ZC_SE_PC_BUY_CASHITEM_RESULT: u16 = 0x0849;
+/// CZ_SE_CASHSHOP_CLOSE: Client -> Server, CashShop schließen (0x084a)
+const ID_CZ_SE_PC_CLOSE_CASHSHOP: u16 = 0x084a;
+/// ZC_SE_CASHSHOP_OPEN: Server -> Client, CashShop öffnen (0x0844)
+#[expect(dead_code)]
+const ID_ZC_SE_CASHSHOP_OPEN: u16 = 0x0844;
 
 /// === SearchStore (RODecomp V2) — Paket-IDs wortgleich aus vendor/rodecomp-ref/PacketId.h ===
 /// CZ_SEARCH_STORE_INFO: Client -> Server, Shop-Suche (0x0835)
@@ -9251,7 +9259,7 @@ pub async fn handle_cz_req_random_enchant(
 }
 
 /// === CashShop (RODecomp V2) ===
-/// CZ_SE_PC_BUY_CASHITEM_LIST (0x0844): Client kauft CashShop Items.
+/// CZ_SE_PC_BUY_CASHITEM_LIST (0x0848): Client kauft CashShop Items.
 pub async fn handle_cz_se_pc_buy_cashitem_list(
     _state: Arc<MapState>,
     _session: &mut Option<ClientSession>,
@@ -9261,7 +9269,7 @@ pub async fn handle_cz_se_pc_buy_cashitem_list(
     Err(MapError::Packet("CashShop buy not implemented".into()))
 }
 
-/// CZ_SE_PC_CLOSE_CASHSHOP (0x0846): Client schließt CashShop.
+/// CZ_SE_CASHSHOP_CLOSE (0x084a): Client schließt CashShop.
 pub async fn handle_cz_se_pc_close_cashshop(
     _state: Arc<MapState>,
     _session: &mut Option<ClientSession>,

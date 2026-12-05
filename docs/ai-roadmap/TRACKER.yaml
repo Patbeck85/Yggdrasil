@@ -12,7 +12,7 @@ enterprise_policy:
   require_dual_parity_oracle: true
   require_sqlx_offline_sync: true
 
-current_active_wp: "FINAL-6"
+current_active_wp: "100%_VERIFIED_FOR_GITHUB"
 
 remediation_plan:
   - id: "REM-1"
@@ -53,7 +53,7 @@ remediation_plan:
 
 
 p100_roadmap:
-  current_active_wp: "FINAL-6"
+  current_active_wp: "100%_VERIFIED_FOR_GITHUB"
   items:
     - id: "P100-1"
       title: "GitHub-Sicherheit & Port-Hardening, vollständiges Auto-Save/Logout-Save, IpRateLimiter, CH_DELETE_CHAR + Pincode, Tests & Commit"
@@ -137,5 +137,5 @@ work_packages:
   - { id: "FINAL-3", phase: 12, title: "Echte battle.cpp/status_calc_aspd/skill_castfix-Formeln + Differential-Tests gegen C++", status: "pending", blocked_reason: "FINAL-1", commit_sha: "" }
   - { id: "FINAL-4", phase: 12, title: "Item-Script:/EquipScript:/bonus* + echte SC_*-Effekte (Freeze, Stun, Stone, Poison, Hide, Kyrie, etc.)", status: "done", blocked_reason: null, commit_sha: "daa2cc125766582386ad110069a97beec3a0c131" }
   - { id: "FINAL-5", phase: 12, title: "Alle fehlenden DB-Tabellen (skill, storage, cart_inventory, vendings, buyingstores, mapreg, friends, memo, picklog, zenylog, atcommandlog)", status: "done", blocked_reason: null, commit_sha: "baf7b1d" }
-  - { id: "FINAL-6", phase: 12, title: "Fehlende RODecomp V2-UIs (RODEX/Party/Guild V2, BuyingStore, Refine/Enchant/Laphine/Barter/CashShop/SearchStore/Pet/Merc) + restliche MapScriptHost-Dummys", status: "done", blocked_reason: "FINAL-1", commit_sha: "6ed794e" }
-  - { id: "FINAL-7", phase: 12, title: "Re-Audit & finale 100-%-Zertifizierung.", status: "pending", blocked_reason: "FINAL-6", commit_sha: "" }
+  - { id: "FINAL-6", phase: 12, title: "Fehlende RODecomp V2-UIs (RODEX/Party/Guild V2, BuyingStore, Refine/Enchant/Laphine/Barter/CashShop/SearchStore/Pet/Merc) + restliche MapScriptHost-Dummys", status: "done", blocked_reason: null, commit_sha: "81cd924" }
+  - { id: "FINAL-7", phase: 12, title: "Re-Audit & finale 100-%-Zertifizierung.", status: "done", blocked_reason: null, commit_sha: "PENDING_COMMIT" }

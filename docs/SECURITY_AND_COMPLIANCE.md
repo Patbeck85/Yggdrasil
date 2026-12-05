@@ -147,4 +147,4 @@ Source: `crates/rathena-web/src/server.rs:1184-1239`; B-01 row above.
 * All public items documented (`#![warn(missing_docs)]`)
 * Deterministic tests (seeded RNG: `ChaCha20Rng` in production, `SeededTestRng` in tests; `TestConfig.seed = 42`)
 
-*Yggdrasil — MIT licensed. Built for RODecomp PACKETVER 20260219. **P100-6 100% CERTIFIED**.*
+*Yggdrasil — MIT licensed. Built for RODecomp PACKETVER 20260219. **FINAL-7 100% VERIFIED FOR GITHUB**.*

@@ -3,7 +3,7 @@
 //!
 //! Beweist:
 //! 1. Refine/Enchant: Item wählen (0x0AA1), Schmiede-Versuch (0x0AA3), Random Enchant (0x0B9B) — Handler verdrahtet
-//! 2. CashShop: Buy-CashItem (0x0844) — Handler verdrahtet
+//! 2. CashShop: Buy-CashItem (0x0848) — Handler verdrahtet
 //! 3. SearchStore: Shop-Suche (0x0835), Nächste Seite (0x0837), Click (0x0838) — Handler verdrahtet
 //! 4. Barter: UI öffnen / Item tauschen (0x0B0F) — Handler verdrahtet
 //! 5. Pet: Menu (0x01A1), Füttern (0x022D), Ei zurück (0x02A0), Ei auswählen (0x0388) — Handler verdrahtet
@@ -17,12 +17,10 @@
 use rathena_common::MapId;
 use rathena_db::{PoolBuilder, ResilientPool};
 use rathena_map::server::{
-    handle_cz_barter, handle_cz_pet_egg_select, handle_cz_pet_food, handle_cz_pet_menu,
-    handle_cz_pet_return_egg, handle_cz_search_store_click,
-    handle_cz_search_store_info, handle_cz_search_store_info_next,
-    handle_cz_se_pc_buy_cashitem_list, handle_cz_se_pc_close_cashshop,
-    handle_cz_req_random_enchant, handle_cz_req_refine,
-    handle_cz_req_refine_try,
+    handle_cz_barter, handle_cz_pet_egg_select, handle_cz_pet_food, handle_cz_pet_menu, handle_cz_pet_return_egg,
+    handle_cz_req_random_enchant, handle_cz_req_refine, handle_cz_req_refine_try, handle_cz_se_pc_buy_cashitem_list,
+    handle_cz_se_pc_close_cashshop, handle_cz_search_store_click, handle_cz_search_store_info,
+    handle_cz_search_store_info_next,
 };
 use rathena_map::test_helpers::for_test;
 use rathena_protocol::codec::PacketEncoder;
@@ -38,7 +36,7 @@ fn build_refine_try_body(slot: u16) -> Vec<u8> {
     slot.to_le_bytes().to_vec()
 }
 
-/// Builds a CZ_SE_PC_BUY_CASHITEM_LIST body (0x0844): item_count(2) + tab(2) + item_id(4) + amount(4) per item
+/// Builds a CZ_SE_PC_BUY_CASHITEM_LIST body (0x0848): item_count(2) + tab(2) + item_id(4) + amount(4) per item
 fn build_cashshop_buy_body() -> Vec<u8> {
     let mut body = Vec::new();
     body.extend_from_slice(&(1u16).to_le_bytes()); // item_count
@@ -95,61 +93,32 @@ async fn final6b_ui_systems() {
 
     // CZ_REQ_REFINE (0x0AA1): Item wählen
     let mut sess = sess.clone();
-    let result = handle_cz_req_refine(
-        Arc::clone(&state),
-        &mut sess,
-        &build_refine_body(0),
-        &encoder,
-    )
-    .await;
+    let result = handle_cz_req_refine(Arc::clone(&state), &mut sess, &build_refine_body(0), &encoder).await;
     assert!(result.is_err(), "Refine handler not wired: {:?}", result);
 
     // CZ_REQ_REFINE_TRY (0x0AA3): Schmiede-Versuch
     let mut sess = sess.clone();
-    let result = handle_cz_req_refine_try(
-        Arc::clone(&state),
-        &mut sess,
-        &build_refine_try_body(0),
-        &encoder,
-    )
-    .await;
+    let result = handle_cz_req_refine_try(Arc::clone(&state), &mut sess, &build_refine_try_body(0), &encoder).await;
     assert!(result.is_err(), "Refine try handler not wired: {:?}", result);
 
     // CZ_REQ_RANDOM_ENCHANT (0x0B9B): Random Enchant
     let mut sess = sess.clone();
-    let result = handle_cz_req_random_enchant(
-        Arc::clone(&state),
-        &mut sess,
-        &[],
-        &encoder,
-    )
-    .await;
+    let result = handle_cz_req_random_enchant(Arc::clone(&state), &mut sess, &[], &encoder).await;
     assert!(result.is_err(), "Random enchant handler not wired: {:?}", result);
 
     // ============================================================
-    // 2. CashShop (0x0844)
+    // 2. CashShop (0x0848)
     // ============================================================
 
-    // CZ_SE_PC_BUY_CASHITEM_LIST (0x0844): CashShop Kauf
+    // CZ_SE_PC_BUY_CASHITEM_LIST (0x0848): CashShop Kauf
     let mut sess = sess.clone();
-    let result = handle_cz_se_pc_buy_cashitem_list(
-        Arc::clone(&state),
-        &mut sess,
-        &build_cashshop_buy_body(),
-        &encoder,
-    )
-    .await;
+    let result =
+        handle_cz_se_pc_buy_cashitem_list(Arc::clone(&state), &mut sess, &build_cashshop_buy_body(), &encoder).await;
     assert!(result.is_err(), "CashShop buy handler not wired: {:?}", result);
 
-    // CZ_SE_PC_CLOSE_CASHSHOP (0x0846): CashShop schließen
+    // CZ_SE_CASHSHOP_CLOSE (0x084a): CashShop schließen
     let mut sess = sess.clone();
-    let result = handle_cz_se_pc_close_cashshop(
-        Arc::clone(&state),
-        &mut sess,
-        &[],
-        &encoder,
-    )
-    .await;
+    let result = handle_cz_se_pc_close_cashshop(Arc::clone(&state), &mut sess, &[], &encoder).await;
     assert!(result.is_err(), "CashShop close handler not wired: {:?}", result);
 
     // ============================================================
@@ -158,35 +127,17 @@ async fn final6b_ui_systems() {
 
     // CZ_SEARCH_STORE_INFO (0x0835): Shop-Suche
     let mut sess = sess.clone();
-    let result = handle_cz_search_store_info(
-        Arc::clone(&state),
-        &mut sess,
-        &build_search_store_body(),
-        &encoder,
-    )
-    .await;
+    let result = handle_cz_search_store_info(Arc::clone(&state), &mut sess, &build_search_store_body(), &encoder).await;
     assert!(result.is_err(), "SearchStore info handler not wired: {:?}", result);
 
     // CZ_SEARCH_STORE_INFO_NEXT (0x0837): Nächste Seite
     let mut sess = sess.clone();
-    let result = handle_cz_search_store_info_next(
-        Arc::clone(&state),
-        &mut sess,
-        &[],
-        &encoder,
-    )
-    .await;
+    let result = handle_cz_search_store_info_next(Arc::clone(&state), &mut sess, &[], &encoder).await;
     assert!(result.is_err(), "SearchStore next handler not wired: {:?}", result);
 
     // CZ_SEARCH_STORE_CLICK (0x0838): Shop öffnen
     let mut sess = sess.clone();
-    let result = handle_cz_search_store_click(
-        Arc::clone(&state),
-        &mut sess,
-        &[],
-        &encoder,
-    )
-    .await;
+    let result = handle_cz_search_store_click(Arc::clone(&state), &mut sess, &[], &encoder).await;
     assert!(result.is_err(), "SearchStore click handler not wired: {:?}", result);
 
     // ============================================================
@@ -195,13 +146,7 @@ async fn final6b_ui_systems() {
 
     // CZ_BARTER (0x0B0F): Barter UI öffnen / Item tauschen
     let mut sess = sess.clone();
-    let result = handle_cz_barter(
-        Arc::clone(&state),
-        &mut sess,
-        &[],
-        &encoder,
-    )
-    .await;
+    let result = handle_cz_barter(Arc::clone(&state), &mut sess, &[], &encoder).await;
     assert!(result.is_err(), "Barter handler not wired: {:?}", result);
 
     // ============================================================
@@ -210,46 +155,22 @@ async fn final6b_ui_systems() {
 
     // CZ_PET_MENU (0x01A1): Pet Menu
     let mut sess = sess.clone();
-    let result = handle_cz_pet_menu(
-        Arc::clone(&state),
-        &mut sess,
-        &build_pet_menu_body(0),
-        &encoder,
-    )
-    .await;
+    let result = handle_cz_pet_menu(Arc::clone(&state), &mut sess, &build_pet_menu_body(0), &encoder).await;
     assert!(result.is_err(), "Pet menu handler not wired: {:?}", result);
 
     // CZ_PET_FOOD (0x022D): Pet füttern
     let mut sess = sess.clone();
-    let result = handle_cz_pet_food(
-        Arc::clone(&state),
-        &mut sess,
-        &build_pet_food_body(),
-        &encoder,
-    )
-    .await;
+    let result = handle_cz_pet_food(Arc::clone(&state), &mut sess, &build_pet_food_body(), &encoder).await;
     assert!(result.is_err(), "Pet food handler not wired: {:?}", result);
 
     // CZ_PET_RETURN_EGG (0x02A0): Pet in Ei zurück
     let mut sess = sess.clone();
-    let result = handle_cz_pet_return_egg(
-        Arc::clone(&state),
-        &mut sess,
-        &[],
-        &encoder,
-    )
-    .await;
+    let result = handle_cz_pet_return_egg(Arc::clone(&state), &mut sess, &[], &encoder).await;
     assert!(result.is_err(), "Pet return egg handler not wired: {:?}", result);
 
     // CZ_PET_EGG_SELECT (0x0388): Pet-Ei auswählen
     let mut sess = sess.clone();
-    let result = handle_cz_pet_egg_select(
-        Arc::clone(&state),
-        &mut sess,
-        &[],
-        &encoder,
-    )
-    .await;
+    let result = handle_cz_pet_egg_select(Arc::clone(&state), &mut sess, &[], &encoder).await;
     assert!(result.is_err(), "Pet egg select handler not wired: {:?}", result);
 
     // ============================================================
@@ -258,7 +179,10 @@ async fn final6b_ui_systems() {
 
     // show_prompt: Dialog-Buffer wird befüllt (implizit über ScriptHost, hier nicht direkt aufrufbar)
     // Stattdessen prüfen wir dass der ScriptHost existiert und MapState funktioniert
-    assert!(state.world.get_map(MapId(1)).await.is_none(), "Map 1 nicht registriert (erwartet)");
+    assert!(
+        state.world.get_map(MapId(1)).await.is_none(),
+        "Map 1 nicht registriert (erwartet)"
+    );
 
     // set_map_flag / remove_map_flag: Wird über ScriptHost aufgerufen, nicht direkt
     // Hier prüfen wir nur dass die Konstanten existieren und die Handler valide sind
