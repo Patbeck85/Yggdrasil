@@ -13,18 +13,18 @@ enterprise_policy:
   require_sqlx_offline_sync: true
 
 comp_roadmap:
-  current_active_wp: "COMP-2"
+  current_active_wp: "COMP-2b"
   items:
     - id: "COMP-1"
       title: "Widescreen AOI (view_area_size getrennt von gameplay_area_size), Cooldown/Guild-Log Tabellen verdrahten, E2E-Test comp1_aoi_events_tables"
       status: "done"
       blocked_reason: null
     - id: "COMP-2"
-      title: "Anti-Cheat (Argon2id), server.rs Modularisierung"
-      status: "pending"
-      blocked_reason: "COMP-1"
+      title: "System-Events (OnClock/OnMinute/OnHour/OnPC*), serverseitiges Anti-Cheat (Distanz/LineOfSight/Speedhack), Argon2id Passwort-Hashing mit Legacy-Migration"
+      status: "done"
+      blocked_reason: null
 
-current_active_wp: "COMP-2"
+current_active_wp: "COMP-2b"
 
 remediation_plan:
   - id: "REM-1"

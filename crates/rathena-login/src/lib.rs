@@ -12,6 +12,7 @@ pub mod ipban;
 pub mod loginchrif;
 pub mod loginclif;
 pub mod loginlog;
+pub mod password;
 pub mod server;
 pub mod shared;
 pub mod subnet;

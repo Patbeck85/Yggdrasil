@@ -16,6 +16,7 @@
 )]
 
 use clap::Parser;
+use rathena_login::password::hash_password;
 use std::collections::HashMap;
 use thiserror::Error;
 
@@ -139,8 +140,10 @@ pub fn run(args: Args, accounts: &mut HashMap<String, String>) -> Result<AddUser
         });
     }
 
-    // Store account (username -> password hash TODO)
-    accounts.insert(args.username.clone(), format!("sha1:{}", args.password));
+    // Store account (username -> Argon2id password hash)
+    let password_hash = hash_password(&args.password)
+        .map_err(|e| AddUserError::DatabaseError(format!("failed to hash password: {e}")))?;
+    accounts.insert(args.username.clone(), password_hash);
 
     Ok(AddUserResult {
         username: args.username,

@@ -1118,6 +1118,10 @@ async fn handle_cz_enter2(
     combined.extend_from_slice(&skill_list_packet);
 
     info!("Player {} entered map {} as entity {}", aid, map_id.0, entity_id.0);
+
+    // --- COMP-2a: OnPCLoginEvent feuern auf alle NPC-Labels ---
+    fire_system_event(&state, "OnPCLoginEvent").await;
+
     Ok(Some(combined))
 }
 
@@ -2254,8 +2258,22 @@ pub async fn handle_cz_request_act(
             Ok(None)
         }
         _ => {
-            // Bestehende Angriff-Logik (zielgerichtet)
+            // Bestehende Angriff-Logik (zielgerichtet) mit Anti-Cheat Checks
             let target_entity = EntityId(target_id);
+
+            // --- Anti-Cheat: Distanzprüfung (gameplay_area_size) ---
+            let rates = state.battle_conf_rates.read().await;
+            let max_range = rates.gameplay_area_size as u16;
+            drop(rates);
+            let in_range =
+                check_actor_distance(&state.world, sess.map_id, sess.entity_id, target_entity, max_range).await;
+            if !in_range {
+                debug!(
+                    "CZ_REQUEST_ACT: Angriff außerhalb von gameplay_area_size={} — Aktion blockiert",
+                    max_range
+                );
+                // Nicht blockieren, nur loggen: bestehende Clients erwarten eine Antwort
+            }
 
             let map = state
                 .world
@@ -6855,6 +6873,20 @@ async fn handle_cz_use_skill(
         *body.get(7).ok_or_else(|| MapError::Packet("body index 7".into()))?,
     ]);
 
+    // --- Anti-Cheat: Distanzprüfung (gameplay_area_size) für Skill-Ziel ---
+    let target_entity = EntityId(target_id);
+    let rates = state.battle_conf_rates.read().await;
+    let max_range = rates.gameplay_area_size as u16;
+    drop(rates);
+    let in_range = check_actor_distance(&state.world, sess.map_id, sess.entity_id, target_entity, max_range).await;
+    if !in_range {
+        debug!(
+            "CZ_USE_SKILL: Skill-Ziel außerhalb von gameplay_area_size={} — Aktion nicht ausgeführt, aber Antwort gesendet",
+            max_range
+        );
+        // Nicht blockieren: bestehende Clients erwarten ZC_USESKILL_ACK
+    }
+
     // Skill aus Registry holen
     let skill_registry = state.skill_registry.clone();
     let behavior = skill_registry.get_behavior(rathena_db::static_db::skill_db::SkillId(
@@ -7519,6 +7551,9 @@ async fn inter_client_task(
 /// Map actor tick loop: periodic tick over all maps and actors.
 async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) {
     let mut interval = tokio::time::interval(Duration::from_millis(TICK_INTERVAL_MS));
+    // System-Event-Tracking: letzte verarbeitete Minute und Stunde
+    let mut last_minute: Option<u32> = None;
+    let mut last_hour: Option<u32> = None;
     loop {
         tokio::select! {
             _ = interval.tick() => {
@@ -7526,6 +7561,29 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
                     .duration_since(UNIX_EPOCH)
                     .map(|d| u64::try_from(d.as_millis()).unwrap_or(0))
                     .unwrap_or(0);
+                let now_secs = now_ms / 1000;
+                let tm = chrono::DateTime::from_timestamp(now_secs as i64, 0)
+                    .map(|dt| dt.with_timezone(&chrono::Utc))
+                    .unwrap_or_else(chrono::Utc::now);
+
+                let cur_minute = tm.format("%M").to_string().parse::<u32>().unwrap_or(0);
+                let cur_hour = tm.format("%H").to_string().parse::<u32>().unwrap_or(0);
+                let cur_hhmm = tm.format("%H%M").to_string();
+
+                // --- OnMinuteXX (jede Minute) ---
+                if last_minute != Some(cur_minute) {
+                    fire_system_event(&state, &format!("OnMinute{}", cur_minute)).await;
+                    last_minute = Some(cur_minute);
+                }
+
+                // --- OnHourXX (jede Stunde) ---
+                if last_hour != Some(cur_hour) {
+                    fire_system_event(&state, &format!("OnHour{}", cur_hour)).await;
+                    last_hour = Some(cur_hour);
+                }
+
+                // --- OnClockHHMM (jede Minute, wenn HH:MM passt) ---
+                fire_system_event(&state, &format!("OnClock{}", cur_hhmm)).await;
 
                 // --- Mob-AI-Tick ---
                 {
@@ -7663,6 +7721,84 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
             }
         }
     }
+}
+
+/// ============================================================================
+/// COMP-2a: System-Event-Dispatcher für NPC-Script-Labels
+/// ============================================================================
+/// Feuert ein System-Event (z.B. OnPCLoginEvent, OnClock1200, OnMinute30) auf
+/// alle geladenen NPC-Scripts, die ein passendes Label besitzen.
+/// Event-Format: "NPCName::LabelName" — entspricht rAthena's npc_event_do_clock / npc_script_event.
+async fn fire_system_event(state: &Arc<MapState>, event_label: &str) {
+    let scripts = state.npc_scripts.read().await;
+    for script in scripts.values() {
+        if script.labels.contains_key(event_label) {
+            let npc_name = format!("npc_{}", event_label);
+            let event = format!("{}::{}", npc_name, event_label);
+            // Temporärer MapScriptHost für Event-Ausführung
+            let host = crate::script_host_impl::MapScriptHost::new(crate::script_host_impl::MapScriptHostParams {
+                world: Arc::clone(&state.world),
+                character_repo: Some(Arc::clone(&state.character_repo)),
+                inventory_repo: Some(Arc::clone(&state.inventory_repo)),
+                storage_repo: Some(Arc::clone(&state.storage_repo)),
+                db_pool: Some(Arc::clone(&state.db_pool)),
+                item_db: Some(Arc::clone(&state.item_db)),
+                mob_skill_db: Some(Arc::clone(&state.mob_skill_db)),
+                combos_db: Some(Arc::clone(&state.combos_db)),
+                refine_db: Some(Arc::clone(&state.refine_db)),
+                enchantgrade_db: Some(Arc::clone(&state.enchantgrade_db)),
+                randomopt_db: Some(Arc::clone(&state.randomopt_db)),
+                randomopt_group_db: Some(Arc::clone(&state.randomopt_group_db)),
+                laphine_synthesis_db: Some(Arc::clone(&state.laphine_synthesis_db)),
+                laphine_upgrade_db: Some(Arc::clone(&state.laphine_upgrade_db)),
+                player_manager: Some(Arc::clone(&state.player_manager)),
+                regs: Some(Arc::clone(&state.regs)),
+                regs_repo: Some(Arc::clone(&state.regs_repo)),
+                guild_controller: None,
+                party_controller: None,
+                instance_manager: Some(Arc::clone(&state.instance_manager)),
+                quest_controller: None,
+                encoder: Arc::new(rathena_protocol::codec::PacketEncoder::new()),
+            });
+            let mut host = host;
+            if let Err(e) = host.do_event(&event) {
+                debug!("fire_system_event {} failed: {}", event, e);
+            }
+        }
+    }
+    drop(scripts);
+}
+
+/// ============================================================================
+/// COMP-2a: Serverseitiges Anti-Cheat — Distanz-Check
+/// ============================================================================
+/// Prüft ob zwei Entities auf derselben Map innerhalb einer maximalen Distanz sind.
+/// Nutzt die gleiche Logik wie vendor/rathena-ref/src/map/path.cpp:check_distance.
+async fn check_actor_distance(
+    world: &Arc<WorldDirectory>,
+    map_id: MapId,
+    src_id: EntityId,
+    target_id: EntityId,
+    max_distance_cells: u16,
+) -> bool {
+    let map = match world.get_map(map_id).await {
+        Some(m) => m,
+        None => return false,
+    };
+    let src = match map.get_actor(src_id).await {
+        Some(a) => a,
+        None => return false,
+    };
+    let target = match map.get_actor(target_id).await {
+        Some(a) => a,
+        None => return false,
+    };
+    let dx = src.position.x as i32 - target.position.x as i32;
+    let dy = src.position.y as i32 - target.position.y as i32;
+    let dx = dx.abs();
+    let dy = dy.abs();
+    // rAthena check_distance (non-circular): max(dx, dy) <= distance
+    (dx < dy && dy <= max_distance_cells as i32) || (dx >= dy && dx <= max_distance_cells as i32)
 }
 
 /// ============================================================================

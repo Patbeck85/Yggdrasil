@@ -4,16 +4,17 @@
 //! Equivalent to rAthena's `loginclif.cpp`.
 
 use crate::{
+    password::{hash_password, verify_password},
     shared::{AuthNode, CharServerInfo, OnlineLoginData, SharedLoginState},
     AccountRepository, IpBanService, LoginLogService, LoginServerConfig, SqlAccountRepository,
 };
 use bytes::{BufMut, BytesMut};
-use rathena_common::crypto::auth_hash::{md5_digest, verify_md5_hex};
+use rathena_common::crypto::auth_hash::md5_digest;
 use rathena_protocol::obfuscation::SRPacketR2Engine;
 use std::net::Ipv4Addr;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
-use tracing::warn;
+use tracing::{debug, warn};
 
 /// Client session data
 #[derive(Debug, Clone)]
@@ -354,7 +355,7 @@ impl LoginClifHandler {
         }
 
         // Load account
-        let account = match self.account_repo.load_str(&session.userid).await {
+        let mut account = match self.account_repo.load_str(&session.userid).await {
             Ok(acc) => acc,
             Err(_) => {
                 self.log_failed_login(session, AuthResult::UnregisteredId).await?;
@@ -362,16 +363,21 @@ impl LoginClifHandler {
             }
         };
 
-        // Check password
-        let password_ok = if session.passwdenc == 1 {
-            // Already MD5
-            verify_md5_hex(&account.user_pass, &session.passwd)
+        // Check password (Argon2id with Legacy MD5/Plaintext migration)
+        let password_result = if session.passwdenc == 1 {
+            // Already MD5 from client - treat as legacy MD5 hash
+            verify_password(&account.user_pass, &session.passwd)
         } else {
-            // Raw password - compare with stored (which is MD5 if use_md5_passwords)
-            if self.config.use_md5_passwords {
-                verify_md5_hex(&account.user_pass, &hex::encode(md5_digest(session.passwd.as_bytes())))
-            } else {
-                account.user_pass == session.passwd
+            // Raw password from client
+            verify_password(&account.user_pass, &session.passwd)
+        };
+
+        let (password_ok, needs_rehash) = match password_result {
+            Some(needs_rehash) => (true, needs_rehash),
+            None => {
+                // Stored password is empty/unverifiable
+                debug!("Account {} has unverifiable password", account.account_id);
+                (false, false)
             }
         };
 
@@ -383,6 +389,29 @@ impl LoginClifHandler {
                 self.ip_ban.log_failure(client_ip_addr).await.ok();
             }
             return self.send_auth_failed(session, AuthResult::IncorrectPassword).await;
+        }
+
+        // Legacy password migration: re-hash to Argon2id on first successful login
+        if needs_rehash {
+            match hash_password(&session.passwd) {
+                Ok(new_hash) => {
+                    account.user_pass = new_hash;
+                    if let Err(e) = self.account_repo.save(&account, false).await {
+                        warn!(
+                            "Failed to re-hash password for account {} to Argon2id: {}",
+                            account.account_id, e
+                        );
+                    } else {
+                        debug!("Account {} password migrated to Argon2id", account.account_id);
+                    }
+                }
+                Err(e) => {
+                    warn!(
+                        "Failed to Argon2id-hash password for account {}: {}",
+                        account.account_id, e
+                    );
+                }
+            }
         }
 
         // Check account state

@@ -30,6 +30,7 @@ dotenvy = "0.15"
 uuid = { version = "1", features = ["v4"] }
 # Security: constant-time token comparison for admin sessions (ADMIN-3)
 subtle = "2.6"
+argon2 = "0.5"
 
 [dev-dependencies]
 proptest = "1"
