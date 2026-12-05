@@ -19,6 +19,9 @@ use tracing::info;
 
 #[tokio::test]
 async fn test_comp1_aoi_events_tables() {
+    // Lade .env für DATABASE_URL
+    dotenvy::dotenv().ok();
+
     // --- DATABASE_URL ist Pflicht ---
     let database_url = env::var("DATABASE_URL").expect("DATABASE_URL Umgebungsvariable ist erforderlich");
 
@@ -44,8 +47,8 @@ async fn test_comp1_aoi_events_tables() {
     let map_config = MapConfig {
         map_id: MapId(1),
         name: "prontera".to_string(),
-        width: 200,
-        height: 200,
+        width: 500,
+        height: 500,
         cell_size: 16,
         pvp: false,
         save_point: false,
@@ -59,7 +62,7 @@ async fn test_comp1_aoi_events_tables() {
     let player = MapActor::new_player(player_entity, MapId(1), CharId(1), "TestPlayer".to_string());
     map_arc.add_actor(player).await;
 
-    // Mob bei GridCoord (0, 100) -> innerhalb von radius=14 (224) UND radius=18 (288)
+    // Mob bei GridCoord (0, 100) -> Zelle (0, 6), sichtbar bei radius=14 (max_cell=14) UND 18 (max_cell=18)
     let mut mob = MapActor::new_mob(mob_entity, MapId(1), "TestMob".to_string());
     mob.set_position(GridCoord { x: 0, y: 100 });
     map_arc.add_actor(mob.clone()).await;
@@ -74,8 +77,8 @@ async fn test_comp1_aoi_events_tables() {
     );
 
     // --- AOI-Test 2: gameplay_area_size=14, Mob bei GridCoord(0,250) ist NICHT sichtbar (kein Aggro) ---
-    // GridCoord(0,250) ist außerhalb der bounding box von radius=14 (0..224),
-    // aber innerhalb von radius=18 (0..288).
+    // GridCoord(0,250) -> Zelle (0, 15). Bei radius=14: max_cell=14, Zelle 15 ist außerhalb.
+    // Bei radius=18: max_cell=18, Zelle 15 ist innerhalb.
     let mut mob_far = mob.clone();
     mob_far.set_position(GridCoord { x: 0, y: 250 });
     map_arc.remove_actor(mob_entity).await;
@@ -98,18 +101,19 @@ async fn test_comp1_aoi_events_tables() {
         "Mob bei GridCoord(0,250) muss mit view_area_size=18 sichtbar sein"
     );
 
-    // --- AOI-Test 4: Mob bewegt sich auf GridCoord(0,300) -> außerhalb view_area_size=18 (VANISH) ---
+    // --- AOI-Test 4: Mob bewegt sich auf GridCoord(0,304) -> außerhalb view_area_size=18 (VANISH) ---
+    // GridCoord(0,304) -> Zelle (0, 19). Bei radius=18: max_cell=18, Zelle 19 ist außerhalb.
     let mut mob_vanish = mob.clone();
-    mob_vanish.set_position(GridCoord { x: 0, y: 300 });
+    mob_vanish.set_position(GridCoord { x: 0, y: 304 });
     map_arc.remove_actor(mob_entity).await;
     map_arc.add_actor(mob_vanish).await;
 
     let visible_after_move = map_arc.get_actors_in_radius(GridCoord { x: 0, y: 0 }, 18).await;
     let visible_ids_after: Vec<_> = visible_after_move.iter().map(|a| a.entity_id).collect();
-    info!("Sichtbar nach Move auf GridCoord(0,300): {:?}", visible_ids_after);
+    info!("Sichtbar nach Move auf GridCoord(0,304): {:?}", visible_ids_after);
     assert!(
         !visible_ids_after.contains(&mob_entity),
-        "Mob bei GridCoord(0,300) muss außerhalb von view_area_size=18 sein (VANISH)"
+        "Mob bei GridCoord(0,304) muss außerhalb von view_area_size=18 sein (VANISH)"
     );
 
     // --- skillcooldown Tabellen-Prüfung (Insert + Select) ---
