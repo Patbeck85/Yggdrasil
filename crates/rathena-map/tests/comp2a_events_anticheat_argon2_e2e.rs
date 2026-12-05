@@ -112,13 +112,13 @@ async fn test_comp2a_events_anticheat_argon2() {
     // 2. Verifizierung funktioniert
     assert_eq!(
         verify_password(&hash, "testpassword123"),
-        Some(false),
+        Some(true),
         "Argon2id-Verifizierung muss erfolgreich sein"
     );
     assert_eq!(
         verify_password(&hash, "wrongpassword"),
         Some(false),
-        "Falsches Passwort muss fehlschlagen"
+        "Falsches Passwort muss fehlschlagen (Some(false))"
     );
 
     // 3. Legacy-MD5 Passwort wird erkannt und muss migriert werden (needs_rehash=true)
@@ -198,7 +198,7 @@ async fn test_comp2a_events_anticheat_argon2() {
     );
     assert_eq!(
         verify_password(&migrated_pass, test_pass_plain),
-        Some(false),
+        Some(true),
         "Argon2id nach Migration muss verifizierbar sein (kein Re-Hashing nötig)"
     );
     assert_eq!(

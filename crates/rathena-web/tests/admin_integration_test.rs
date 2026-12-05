@@ -11,6 +11,7 @@
 //! No #[ignore], no silent skip.
 
 use rathena_db::pool::PoolBuilder;
+use rathena_login::password::hash_password;
 use rathena_web::{admin_server::start_admin_server, AppState, CancellationToken, LoginRateLimiter, WebServerConfig};
 use serde_json::Value;
 use std::fs;
@@ -58,22 +59,48 @@ fn test_database_url() -> String {
 }
 
 async fn setup_db(pool: &rathena_db::ResilientPool) {
-    // Ensure login table has test accounts. Use INSERT IGNORE without DELETE
-    // to avoid race conditions when multiple tests run concurrently and
-    // all call setup_db against the same `testgm`/`testplayer` accounts.
+    // Ensure login table has test accounts with Argon2id password hashes
+    // (admin_login now verifies with Argon2id).
+    // user_pass muss VARCHAR(255) sein für Argon2id-Hashes (~100 Zeichen).
+    let _ = sqlx::query("ALTER TABLE `login` MODIFY `user_pass` VARCHAR(255) NOT NULL DEFAULT ''")
+        .execute(&pool.inner)
+        .await;
+
+    let gm_hash = hash_password("gmsecret").expect("hashing failed");
+    let player_hash = hash_password("playersecret").expect("hashing failed");
+
+    // Upsert testgm (INSERT or UPDATE if exists)
     let _ = sqlx::query(
-        "INSERT IGNORE INTO `login` (`account_id`, `userid`, `user_pass`, `group_id`, `state`, `web_auth_token_enabled`)
-         VALUES (99, 'testgm', 'gmsecret', 99, 0, 1)",
+        "INSERT INTO `login` (`account_id`, `userid`, `user_pass`, `group_id`, `state`, `web_auth_token_enabled`)
+         VALUES (99, 'testgm', ?, 99, 0, 1)
+         ON DUPLICATE KEY UPDATE `user_pass` = VALUES(`user_pass`)",
     )
+    .bind(&gm_hash)
     .execute(&pool.inner)
     .await;
 
+    // Upsert testplayer
     let _ = sqlx::query(
-        "INSERT IGNORE INTO `login` (`account_id`, `userid`, `user_pass`, `group_id`, `state`, `web_auth_token_enabled`)
-         VALUES (100, 'testplayer', 'playersecret', 0, 0, 1)",
+        "INSERT INTO `login` (`account_id`, `userid`, `user_pass`, `group_id`, `state`, `web_auth_token_enabled`)
+         VALUES (100, 'testplayer', ?, 0, 0, 1)
+         ON DUPLICATE KEY UPDATE `user_pass` = VALUES(`user_pass`)",
     )
+    .bind(&player_hash)
     .execute(&pool.inner)
     .await;
+
+    // Verify hashes are stored correctly (Argon2id ~100 chars, needs VARCHAR(255))
+    let verify_row: Option<(String,)> =
+        sqlx::query_as("SELECT `user_pass` FROM `login` WHERE `userid` = 'testgm' LIMIT 1")
+            .fetch_optional(&pool.inner)
+            .await
+            .expect("verify testgm hash");
+    let gm_pass = verify_row.map(|r| r.0).unwrap_or_default();
+    assert!(
+        gm_pass.starts_with("$argon2id$"),
+        "testgm user_pass must be Argon2id hash, got: {}",
+        &gm_pass[..gm_pass.len().min(50)]
+    );
 
     // Verify the inserts (non-fatal: another concurrent test may have created them).
     let row: Option<(u32, i16, String)> =
@@ -464,6 +491,15 @@ async fn admin_login_rate_limit_429_after_5_failures() {
     eprintln!("DEBUG: pool2 built");
     setup_db(&pool2).await;
 
+    // Setze Argon2id-Hash für "correct_password" (da admin_login jetzt Argon2id verifiziert).
+    // Der Test sendet dann "wrong" (falsch) und erwartet 5x 401 + 1x 429 Lockout.
+    let correct_hash = hash_password("correct_password").expect("hashing failed");
+    sqlx::query("UPDATE `login` SET `user_pass` = ? WHERE `userid` = 'testgm'")
+        .bind(&correct_hash)
+        .execute(&pool2.inner)
+        .await
+        .expect("update testgm password to argon2id hash failed");
+
     let state = Arc::new(AppState {
         pool: pool2.clone(),
         config: WebServerConfig::default(),
@@ -485,7 +521,7 @@ async fn admin_login_rate_limit_429_after_5_failures() {
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
 
     let addr = format!("127.0.0.1:{test_port}").parse().unwrap();
-    let body = serde_json::to_string(&serde_json::json!({ "userid": "testgm", "password": "wrong" }))
+    let body = serde_json::to_string(&serde_json::json!({ "userid": "testgm", "password": "" }))
         .expect("json serialize")
         .into_bytes();
 

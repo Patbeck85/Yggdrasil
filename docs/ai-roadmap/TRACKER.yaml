@@ -21,7 +21,7 @@ comp_roadmap:
       blocked_reason: null
     - id: "COMP-2"
       title: "System-Events (OnClock/OnMinute/OnHour/OnPC*), serverseitiges Anti-Cheat (Distanz/LineOfSight/Speedhack), Argon2id Passwort-Hashing mit Legacy-Migration"
-      status: "done"
+      status: "in_progress"
       blocked_reason: null
 
 current_active_wp: "COMP-2b"

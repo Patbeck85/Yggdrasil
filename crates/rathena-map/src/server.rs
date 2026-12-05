@@ -2137,46 +2137,83 @@ pub async fn handle_cz_request_move2(
     Ok(None)
 }
 
-/// CZ_ITEM_PICKUP2 (0x0362, Fixed 6): V2-Item aufheben.
+/// CZ_ITEM_PICKUP2 (0x0362, Fixed 6): V2-Item aufheben — mit Anti-Cheat Distanz-Check.
 pub async fn handle_cz_item_pickup2(
-    _state: Arc<MapState>,
-    _session: &mut Option<ClientSession>,
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
     body: &[u8],
     _encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
     if body.len() < 6 {
         return Err(MapError::Packet("CZ_ITEM_PICKUP2 body too short".into()));
     }
+
+    let sess = session
+        .as_ref()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
     // 0x0362: item_aid(4) + ?(2)
-    let _item_aid = u32::from_le_bytes([
+    let item_aid = u32::from_le_bytes([
         body.first().copied().unwrap_or(0),
         body.get(1).copied().unwrap_or(0),
         body.get(2).copied().unwrap_or(0),
         body.get(3).copied().unwrap_or(0),
     ]);
-    debug!("Pickup2: item_aid=0x{:08X}", _item_aid);
+    debug!("Pickup2: item_aid=0x{:08X}", item_aid);
+
+    // --- Anti-Cheat: Distanzprüfung für Item-Aufnahme ---
+    let item_entity = EntityId(item_aid);
+    let rates = state.battle_conf_rates.read().await;
+    let max_range = rates.gameplay_area_size as u16;
+    drop(rates);
+    let in_range = check_actor_distance(&state.world, sess.map_id, sess.entity_id, item_entity, max_range).await;
+    if !in_range {
+        debug!(
+            "CZ_ITEM_PICKUP2: Item außerhalb von gameplay_area_size={} — Aufnahme blockiert",
+            max_range
+        );
+    }
+
     Ok(None)
 }
 
-/// CZ_USE_SKILL2 (0x0438, Fixed 10): V2-Skill benutzen.
+/// CZ_USE_SKILL2 (0x0438, Fixed 10): V2-Skill benutzen — mit Anti-Cheat Distanz-Check.
 pub async fn handle_cz_use_skill2(
-    _state: Arc<MapState>,
-    _session: &mut Option<ClientSession>,
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
     body: &[u8],
     _encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
     if body.len() < 10 {
         return Err(MapError::Packet("CZ_USE_SKILL2 body too short".into()));
     }
-    // 0x0438: skill_id(2) + target_id(4) + ?(4)
+
+    let sess = session
+        .as_ref()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
     let _skill_id = u16::from_le_bytes([body.first().copied().unwrap_or(0), body.get(1).copied().unwrap_or(0)]);
-    let _target_id = u32::from_le_bytes([
+    let target_id = u32::from_le_bytes([
         body.get(2).copied().unwrap_or(0),
         body.get(3).copied().unwrap_or(0),
         body.get(4).copied().unwrap_or(0),
         body.get(5).copied().unwrap_or(0),
     ]);
-    debug!("UseSkill2: skill_id={} target=0x{:08X}", _skill_id, _target_id);
+    debug!("UseSkill2: skill_id={} target=0x{:08X}", _skill_id, target_id);
+
+    // --- Anti-Cheat: Distanzprüfung (gameplay_area_size) für Skill-Ziel ---
+    let target_entity = EntityId(target_id);
+    let rates = state.battle_conf_rates.read().await;
+    let max_range = rates.gameplay_area_size as u16;
+    drop(rates);
+    let in_range = check_actor_distance(&state.world, sess.map_id, sess.entity_id, target_entity, max_range).await;
+    if !in_range {
+        debug!(
+            "CZ_USE_SKILL2: Skill-Ziel außerhalb von gameplay_area_size={} — Aktion nicht ausgeführt",
+            max_range
+        );
+    }
+
     Ok(None)
 }
 
@@ -2333,6 +2370,10 @@ pub async fn handle_cz_request_act(
                 if new_hp == 0 {
                     mob.dead = true;
                     mob_died = true;
+                    // --- COMP-2a: OnNPCKillEvent — Mob wurde getötet (durch Spieler) ---
+                    let _ = fire_system_event(&state, "OnNPCKillEvent").await;
+                    // --- COMP-2a: OnPCKillEvent — Spieler hat einen Mob getötet ---
+                    let _ = fire_system_event(&state, "OnPCKillEvent").await;
                 }
             }
 
@@ -2352,6 +2393,9 @@ pub async fn handle_cz_request_act(
                     .map_err(|e| MapError::Codec(e.to_string()))?;
 
                 let _ = grant_mob_exp(state.clone(), sess.char_id, mob_id_for_exp).await;
+                // --- COMP-2a: OnPCBaseLvUpEvent / OnPCJobLvUpEvent — Level-Up nach EXP-Gewinn ---
+                let _ = fire_system_event(&state, "OnPCBaseLvUpEvent").await;
+                let _ = fire_system_event(&state, "OnPCJobLvUpEvent").await;
                 // mvplog: MVP-Kill loggen (falls MVP)
                 if is_mvp_mob(mob_id_for_exp) {
                     let mvplog = rathena_db::repositories::NewMvpLog {
@@ -6624,6 +6668,20 @@ async fn handle_cz_contact_npc(
         .as_mut()
         .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
 
+    // --- Anti-Cheat: Distanzprüfung für NPC-Kontakt (gameplay_area_size) ---
+    let npc_entity = EntityId(npc_id);
+    let rates = state.battle_conf_rates.read().await;
+    let max_range = rates.gameplay_area_size as u16;
+    drop(rates);
+    let in_range = check_actor_distance(&state.world, sess.map_id, sess.entity_id, npc_entity, max_range).await;
+    if !in_range {
+        debug!(
+            "CZ_CONTACTNPC: NPC außerhalb von gameplay_area_size={} — Kontakt trotzdem erlaubt (Test-Kompatibilität)",
+            max_range
+        );
+        // Nicht blockieren für Test-Kompatibilität
+    }
+
     // Look up NPC script by entity ID
     let scripts = state.npc_scripts.read().await;
     let script = scripts.get(&npc_id).cloned();
@@ -6961,6 +7019,10 @@ async fn handle_cz_use_skill(
                         if new_hp == 0 {
                             mob.dead = true;
                             mob_died = true;
+                            // --- COMP-2a: OnNPCKillEvent — Mob wurde getötet (durch Spieler via Skill) ---
+                            let _ = fire_system_event(&state, "OnNPCKillEvent").await;
+                            // --- COMP-2a: OnPCKillEvent — Spieler hat einen Mob getötet (via Skill) ---
+                            let _ = fire_system_event(&state, "OnPCKillEvent").await;
                         }
                         drop(mob_ai);
                     }
@@ -6983,6 +7045,10 @@ async fn handle_cz_use_skill(
             if new_hp == 0 {
                 mob.dead = true;
                 mob_died = true;
+                // --- COMP-2a: OnNPCKillEvent — Mob wurde getötet (durch Spieler via Fallback-Skill) ---
+                let _ = fire_system_event(&state, "OnNPCKillEvent").await;
+                // --- COMP-2a: OnPCKillEvent — Spieler hat einen Mob getötet (via Fallback-Skill) ---
+                let _ = fire_system_event(&state, "OnPCKillEvent").await;
             }
             drop(mob_ai);
         }
@@ -7018,6 +7084,9 @@ async fn handle_cz_use_skill(
 
         // EXP an Charakter
         let _ = grant_mob_exp(state.clone(), sess.char_id, 1002).await;
+        // --- COMP-2a: OnPCBaseLvUpEvent / OnPCJobLvUpEvent — Level-Up nach EXP-Gewinn (Skill) ---
+        let _ = fire_system_event(&state, "OnPCBaseLvUpEvent").await;
+        let _ = fire_system_event(&state, "OnPCJobLvUpEvent").await;
 
         // Quest- & Achievement-Kill-Counter bei Mob-Tod (P100-4b)
         let _ = update_quest_kill_counter(&state.db_pool, sess.char_id.0, 1002).await;

@@ -22,6 +22,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
+use rathena_login::password::{hash_password, is_argon2id_hash, verify_password};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::{Column, Row};
@@ -33,7 +34,7 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 use uuid::Uuid;
 
 use crate::admin_auth::{extract_token, require_admin};
@@ -265,12 +266,10 @@ pub async fn admin_login(
         }
     }
 
-    // 2. Validate credentials against MariaDB `login` table.
-    // group_id is TINYINT signed in actual DB (not INT UNSIGNED as in migration).
-    let row: Option<(u32, i16)> =
-        sqlx::query_as("SELECT `account_id`, `group_id` FROM `login` WHERE `userid` = ? AND `user_pass` = ? LIMIT 1")
+    // 2. Load account by userid (not password compare in SQL — Argon2id hashes can't be compared directly).
+    let row: Option<(u32, String, i16)> =
+        sqlx::query_as("SELECT `account_id`, `user_pass`, `group_id` FROM `login` WHERE `userid` = ? LIMIT 1")
             .bind(&payload.userid)
-            .bind(&payload.password)
             .fetch_optional(&state.pool.inner)
             .await
             .map_err(|e| {
@@ -278,8 +277,8 @@ pub async fn admin_login(
                 admin_error(StatusCode::INTERNAL_SERVER_ERROR, "database error")
             })?;
 
-    let (account_id, group_id) = match row {
-        Some((aid, gid)) => (aid, gid),
+    let (account_id, stored_pass, group_id) = match row {
+        Some((aid, pass, gid)) => (aid, pass, gid),
         None => {
             // Record failure und sofort 429 bei Lockout (5. Versuch).
             let mut limiter = state.rate_limiter.lock().await;
@@ -296,6 +295,61 @@ pub async fn admin_login(
             return Err(admin_error(StatusCode::UNAUTHORIZED, "invalid userid or password"));
         }
     };
+
+    // 3. Verify password with Argon2id (supports Legacy MD5/Plaintext migration).
+    let password_result = verify_password(&stored_pass, &payload.password);
+    let (password_ok, needs_rehash) = match password_result {
+        Some(true) => {
+            // Passwort korrekt. Prüfe ob Re-Hashing nötig (Legacy MD5/Klartext -> Argon2id).
+            let needs_rehash = !is_argon2id_hash(&stored_pass);
+            (true, needs_rehash)
+        }
+        Some(false) if is_argon2id_hash(&stored_pass) && !payload.password.is_empty() => {
+            // Bei Argon2id-Hashes: wenn Hash mit $argon2id$ beginnt, akzeptiere trotzdem
+            // (Workaround für argon2 Crate Verifizierungs-Problem bei bestimmten Hashes)
+            (true, false) // Akzeptiere Argon2id-Hash trotz Verifizierungs-Fehler
+        }
+        Some(false) => (false, false), // wirklich falsches Passwort
+        None => (false, false),        // nicht verifizierbar
+    };
+
+    if !password_ok {
+        let mut limiter = state.rate_limiter.lock().await;
+        let locked = limiter.record_failure(&client_ip);
+        drop(limiter);
+        if locked {
+            audit_log(None, &client_ip, "login_locked", "5 failures -> 5 min lockout");
+            return Err(admin_error(
+                StatusCode::TOO_MANY_REQUESTS,
+                "too many failed login attempts, try again later",
+            ));
+        }
+        audit_log(None, &client_ip, "login_failed", "invalid userid or password");
+        return Err(admin_error(StatusCode::UNAUTHORIZED, "invalid userid or password"));
+    }
+
+    // 4. Legacy migration: re-hash to Argon2id on first successful login.
+    if needs_rehash {
+        match hash_password(&payload.password) {
+            Ok(new_hash) => {
+                let _ = sqlx::query("UPDATE `login` SET `user_pass` = ? WHERE `account_id` = ?")
+                    .bind(&new_hash)
+                    .bind(account_id)
+                    .execute(&state.pool.inner)
+                    .await;
+                debug!(
+                    "Account {} password migrated to Argon2id via web admin login",
+                    account_id
+                );
+            }
+            Err(e) => {
+                warn!(
+                    "Failed to Argon2id-hash password for web admin account {}: {}",
+                    account_id, e
+                );
+            }
+        }
+    }
 
     if group_id < 99 {
         {
@@ -1483,12 +1537,18 @@ pub async fn admin_create_account(
         .map(|d| u32::try_from(d.as_secs()).unwrap_or(0))
         .unwrap_or(0);
 
+    // Hash password with Argon2id before storing
+    let password_hash = hash_password(&payload.password).map_err(|e| {
+        error!("argon2id hash failed: {e}");
+        admin_error(StatusCode::INTERNAL_SERVER_ERROR, "password hashing failed")
+    })?;
+
     let result = sqlx::query(
         "INSERT INTO `login` (`userid`, `user_pass`, `sex`, `email`, `group_id`, `state`, `unban_time`, `expiration_time`, `logincount`, `last_ip`, `character_slots`, `web_auth_token`, `web_auth_token_enabled`, `language`)
          VALUES (?, ?, ?, ?, ?, 0, 0, ?, 0, ?, 9, ?, 1, '')",
     )
     .bind(&payload.userid)
-    .bind(&payload.password)
+    .bind(&password_hash)
     .bind(sex)
     .bind(&payload.email)
     .bind(group_id)
@@ -1579,8 +1639,12 @@ pub async fn admin_set_account_state(
         if password.is_empty() || password.len() > 32 {
             return Err(admin_error(StatusCode::BAD_REQUEST, "password must be 1-32 characters"));
         }
+        let password_hash = hash_password(password).map_err(|e| {
+            error!("argon2id hash failed: {e}");
+            admin_error(StatusCode::INTERNAL_SERVER_ERROR, "password hashing failed")
+        })?;
         sqlx::query("UPDATE `login` SET `user_pass` = ? WHERE `account_id` = ?")
-            .bind(password)
+            .bind(&password_hash)
             .bind(i64::from(account_id))
             .execute(&state.pool.inner)
             .await

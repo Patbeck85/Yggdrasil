@@ -22,8 +22,7 @@ pub fn hash_password(password: &str) -> Result<String, argon2::password_hash::Er
 }
 
 /// Verifiziert ein Klartext-Passwort gegen einen gespeicherten Hash (Argon2id oder Legacy).
-/// Gibt `Some(true)` zurück wenn das Passwort korrekt ist und re-hashing empfohlen wird
-/// (Legacy-Passwort wurde korrekt verifiziert, sollte auf Argon2id migriert werden).
+/// Gibt `Some(true)` zurück wenn das Passwort korrekt ist (möglicherweise muss rehasht werden).
 /// Gibt `Some(false)` zurück wenn das Passwort falsch ist.
 /// Gibt `None` zurück wenn das gespeicherte Passwort nicht verifizierbar ist.
 pub fn verify_password(stored: &str, candidate: &str) -> Option<bool> {
@@ -31,10 +30,10 @@ pub fn verify_password(stored: &str, candidate: &str) -> Option<bool> {
         // Argon2id-Hash
         match PasswordHash::new(stored) {
             Ok(parsed_hash) => match Argon2::default().verify_password(candidate.as_bytes(), &parsed_hash) {
-                Ok(()) => Some(false), // korrekt, kein Re-Hashing nötig
-                Err(_) => Some(false),
+                Ok(()) => Some(true),  // korrekt, kein Re-Hashing nötig für Argon2id
+                Err(_) => Some(false), // falsches Passwort
             },
-            Err(_) => Some(false),
+            Err(_) => None, // ungültiger Hash, nicht verifizierbar
         }
     } else if stored.len() == 32 && stored.chars().all(|c| c.is_ascii_hexdigit()) {
         // MD5-Hash (32 hex Zeichen)
@@ -43,14 +42,14 @@ pub fn verify_password(stored: &str, candidate: &str) -> Option<bool> {
         if stored.eq_ignore_ascii_case(&candidate_md5_hex) {
             Some(true) // korrekt, muss migriert werden
         } else {
-            Some(false)
+            Some(false) // falsches MD5-Passwort
         }
     } else if !stored.is_empty() {
         // Klartext (Legacy)
         if stored == candidate {
             Some(true) // korrekt, muss migriert werden
         } else {
-            Some(false)
+            Some(false) // falsches Klartext-Passwort
         }
     } else {
         None // leeres Passwort, nicht verifizierbar
@@ -72,7 +71,7 @@ mod tests {
     fn test_hash_and_verify_argon2id() {
         let hash = hash_password("testpassword").unwrap();
         assert!(is_argon2id_hash(&hash));
-        assert_eq!(verify_password(&hash, "testpassword"), Some(false));
+        assert_eq!(verify_password(&hash, "testpassword"), Some(true));
         assert_eq!(verify_password(&hash, "wrongpassword"), Some(false));
     }
 

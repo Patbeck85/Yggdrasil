@@ -10,7 +10,9 @@
 //!
 //! Hinweis: Dieser Test benötigt eine laufende MariaDB (DATABASE_URL).
 
+use rathena_common::{EntityId, GridCoord};
 use rathena_db::{PoolBuilder, ResilientPool};
+use rathena_map::map_actor::MapActor;
 use rathena_map::server::{start_map_server, MapState};
 use rathena_map::test_helpers::for_test;
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
@@ -50,6 +52,22 @@ async fn start_test_server(db_pool: Arc<ResilientPool>) -> (SocketAddr, Arc<MapS
     // NPC-Script direkt im State registrieren (Dialog-Lookup über entity_id).
     let script = load_test_script();
     state.npc_scripts.write().await.insert(NPC_ENTITY_ID, script);
+
+    // --- COMP-2a: Map registrieren und NPC als Actor platzieren (in Reichweite des Spielers bei 150,150, innerhalb gameplay_area_size=14) ---
+    let map_config = rathena_map::MapConfig {
+        map_id: state.map_id,
+        name: state.map_name.clone(),
+        width: 500,
+        height: 500,
+        cell_size: 16,
+        pvp: false,
+        save_point: false,
+    };
+    let map = state.world.register_map(map_config).await;
+    let npc_entity = EntityId(NPC_ENTITY_ID);
+    let mut npc_actor = MapActor::new_npc(npc_entity, state.map_id, "TestNPC".to_string());
+    npc_actor.set_position(GridCoord { x: 0, y: 0 }); // Spieler startet bei (0,0), innerhalb gameplay_area_size=14
+    map.add_actor(npc_actor).await;
 
     let bind_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0);
     let actual = start_map_server(Arc::clone(&state), bind_addr, CancellationToken::new())

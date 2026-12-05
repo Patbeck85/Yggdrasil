@@ -2197,6 +2197,7 @@ dependencies = [
  "proptest",
  "rathena-common",
  "rathena-db",
+ "rathena-login",
  "rustls",
  "rustls-pemfile",
  "serde",
