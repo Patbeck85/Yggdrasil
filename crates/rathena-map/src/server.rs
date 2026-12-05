@@ -2,18 +2,26 @@
 //! Verdrahtet WorldDirectory, SlotMap, MapActor und Char-Inter-Link.
 //! Zero unsafe_code, strict clippy, kein unwrap/expect/panic in Produktion.
 
-use crate::battle_formula::{BattleConfig, BattleFormula, DamageCalcParams};
-use crate::script_host_impl::MapScriptHostParams;
-use crate::skills::behavior::{
-    CasterResources, ExecuteContext, ExecuteResult, RequirementContext, RequirementResult, SkillEffect,
-};
-use crate::skills::registry::SkillRegistry;
-use crate::unit_controller::CastTarget;
 use crate::{
-    item_bonus_engine::ItemBonusEngine, status_change_engine::StatusChangeEngine, DamageLogEntry, DamageLogFlag,
-    GuildController, InstanceManager, MapActor, MapConfig, MapScriptHost, MarketplaceController, MobAiController,
-    MobSkillState, PartyController, PlayerManager, QuestController, RegsManager, SocialSystemsController, TradeSession,
-    WarpEntry, WorldDirectory,
+    anticheat::check_actor_distance,
+    battle_formula::{BattleConfig, BattleFormula, DamageCalcParams},
+    item_bonus_engine::ItemBonusEngine,
+    map_actor::MapActor,
+    packet_encoding::{
+        build_actor_stand_entry_body, build_actor_typed_entry_body, build_guild_storage_equip_body,
+        build_guild_storage_normal_body, encode_fixed_packet, sess_actor_pos,
+    },
+    script_host_impl::MapScriptHostParams,
+    skills::behavior::{
+        CasterResources, ExecuteContext, ExecuteResult, RequirementContext, RequirementResult, SkillEffect,
+    },
+    skills::registry::SkillRegistry,
+    status_change_engine::StatusChangeEngine,
+    system_events::fire_system_event,
+    unit_controller::CastTarget,
+    DamageLogEntry, DamageLogFlag, GuildController, InstanceManager, MapConfig, MapScriptHost, MarketplaceController,
+    MobAiController, MobSkillState, PartyController, PlayerManager, QuestController, RegsManager,
+    SocialSystemsController, TradeSession, WarpEntry, WorldDirectory,
 };
 use bytes::{BufMut, BytesMut};
 use futures;
@@ -38,9 +46,8 @@ use rathena_protocol::gameplay_packets::{
     ZcWaitDialogPacketFixed,
 };
 use rathena_protocol::item_trade_packets::{
-    FlaggedEquipRecord, FlaggedItemRecord, ZcCloseStorePacket, ZcItemFallEntryPacket, ZcItemThrowAckPacket,
-    ZcPcPurchaseResultPacket, ZcPcSellResultPacket, ZcReqTakeoffEquipAckPacket, ZcReqWearEquipAckPacket,
-    ZcStoreItemListEquipPacket, ZcStoreItemListNormalPacket,
+    ZcCloseStorePacket, ZcItemFallEntryPacket, ZcItemThrowAckPacket, ZcPcPurchaseResultPacket, ZcPcSellResultPacket,
+    ZcReqTakeoffEquipAckPacket, ZcReqWearEquipAckPacket, ZcStoreItemListEquipPacket, ZcStoreItemListNormalPacket,
 };
 
 use rathena_protocol::stylist_packets::{ZcAckBuyStylingShopPacket, ZcNotifySpriteChangePacket};
@@ -1182,118 +1189,6 @@ async fn handle_cz_notify_actor_init(
     } else {
         Ok(Some(combined))
     }
-}
-
-/// Position eines MapActor als GridCoord extrahieren.
-fn sess_actor_pos(actor: &crate::map_actor::MapActor) -> GridCoord {
-    actor.position
-}
-
-/// Baut den Body für ZC_NOTIFY_NEWENTRY (0x0079, ActorTypedEntryPacket, 53 bytes body).
-/// Body: object_type(1) + aid(4) + speed(2) + body_state(2) + health_state(2) + effect_state(2) + job(2) + head(2) + weapon(2) + accessory(2) + shield(2) + accessory2(2) + accessory3(2) + head_palette(2) + body_palette(2) + head_dir(2) + guild_id(4) + guild_version(2) + honor(2) + virtue(2) + pk_mode(1) + sex(1) + pos_dir[3](3) + x_size(1) + y_size(1) + state(1) + level(2)
-fn build_actor_typed_entry_body(actor: &crate::map_actor::MapActor) -> Vec<u8> {
-    let mut body = Vec::with_capacity(53);
-    // object_type: 1=Player, 2=NPC, 3=Mob
-    let object_type = match actor.actor_type {
-        crate::map_actor::ActorType::Player => 1u8,
-        crate::map_actor::ActorType::Npc => 2u8,
-        crate::map_actor::ActorType::Mob => 3u8,
-        _ => 0u8,
-    };
-    body.push(object_type);
-    // aid (4) - verwende entity_id als aid
-    body.extend_from_slice(&actor.entity_id.0.to_le_bytes());
-    // speed(2) + body_state(2) + health_state(2) + effect_state(2)
-    body.extend_from_slice(&0i16.to_le_bytes()); // speed
-    body.extend_from_slice(&0i16.to_le_bytes()); // body_state
-    body.extend_from_slice(&0i16.to_le_bytes()); // health_state
-    body.extend_from_slice(&0i16.to_le_bytes()); // effect_state
-                                                 // job(2) + head(2) + weapon(2) + accessory(2) + shield(2) + accessory2(2) + accessory3(2) + head_palette(2) + body_palette(2) + head_dir(2)
-    body.extend_from_slice(&0i16.to_le_bytes()); // job
-    body.extend_from_slice(&0i16.to_le_bytes()); // head
-    body.extend_from_slice(&0i16.to_le_bytes()); // weapon
-    body.extend_from_slice(&0i16.to_le_bytes()); // accessory
-    body.extend_from_slice(&0i16.to_le_bytes()); // shield
-    body.extend_from_slice(&0i16.to_le_bytes()); // accessory2
-    body.extend_from_slice(&0i16.to_le_bytes()); // accessory3
-    body.extend_from_slice(&0i16.to_le_bytes()); // head_palette
-    body.extend_from_slice(&0i16.to_le_bytes()); // body_palette
-    body.extend_from_slice(&0i16.to_le_bytes()); // head_dir
-                                                 // guild_id(4) + guild_version(2) + honor(2) + virtue(2)
-    body.extend_from_slice(&0u32.to_le_bytes()); // guild_id
-    body.extend_from_slice(&0i16.to_le_bytes()); // guild_version
-    body.extend_from_slice(&0i16.to_le_bytes()); // honor
-    body.extend_from_slice(&0i16.to_le_bytes()); // virtue
-                                                 // pk_mode(1) + sex(1)
-    body.push(0u8); // pk_mode
-    body.push(0u8); // sex
-                    // pos_dir[3](3) + x_size(1) + y_size(1) + state(1) + level(2)
-    body.extend_from_slice(&[0u8; 3]); // pos_dir
-    body.push(0u8); // x_size
-    body.push(0u8); // y_size
-    body.push(0u8); // state
-    body.extend_from_slice(&1u16.to_le_bytes()); // level
-
-    debug_assert_eq!(body.len(), 53, "NEWENTRY body must be 53 bytes");
-    body
-}
-
-/// Baut den Body für ZC_NOTIFY_STANDENTRY (0x0078, ActorStandEntryPacket, 80 bytes body).
-/// Body: object_type(1) + account_id(4) + character_id(4) + speed(2) + body_state(2) + health_state(2) + effect_state(4) + job(2) + head(2) + weapon(8) + accessory(2) + accessory2(2) + accessory3(2) + head_palette(2) + body_palette(2) + head_direction(2) + robe(2) + guild_id(4) + emblem_version(2) + honor(2) + virtue(4) + is_pk_mode_on(1) + sex(1) + pos_dir[3](3) + x_size(1) + y_size(1) + state(1) + level(2) + font(2) + max_hp(4) + hp(4) + is_boss(1) + body(2)
-fn build_actor_stand_entry_body(actor: &crate::map_actor::MapActor) -> Vec<u8> {
-    let mut body = Vec::with_capacity(80);
-    // object_type (1)
-    let object_type = match actor.actor_type {
-        crate::map_actor::ActorType::Player => 1u8,
-        crate::map_actor::ActorType::Npc => 2u8,
-        crate::map_actor::ActorType::Mob => 3u8,
-        _ => 0u8,
-    };
-    body.push(object_type);
-    // account_id(4) + character_id(4)
-    body.extend_from_slice(&actor.entity_id.0.to_le_bytes()); // account_id = entity_id
-    body.extend_from_slice(&actor.char_id.unwrap_or(rathena_common::CharId(0)).0.to_le_bytes()); // character_id
-                                                                                                 // speed(2) + body_state(2) + health_state(2) + effect_state(4)
-    body.extend_from_slice(&0u16.to_le_bytes()); // speed
-    body.extend_from_slice(&0u16.to_le_bytes()); // body_state
-    body.extend_from_slice(&0u16.to_le_bytes()); // health_state
-    body.extend_from_slice(&0u32.to_le_bytes()); // effect_state
-                                                 // job(2) + head(2)
-    body.extend_from_slice(&0u16.to_le_bytes()); // job
-    body.extend_from_slice(&0u16.to_le_bytes()); // head
-                                                 // weapon(8) - i64
-    body.extend_from_slice(&0i64.to_le_bytes()); // weapon
-                                                 // accessory(2) + accessory2(2) + accessory3(2) + head_palette(2) + body_palette(2) + head_direction(2) + robe(2)
-    body.extend_from_slice(&0u16.to_le_bytes()); // accessory
-    body.extend_from_slice(&0u16.to_le_bytes()); // accessory2
-    body.extend_from_slice(&0u16.to_le_bytes()); // accessory3
-    body.extend_from_slice(&0u16.to_le_bytes()); // head_palette
-    body.extend_from_slice(&0u16.to_le_bytes()); // body_palette
-    body.extend_from_slice(&0u16.to_le_bytes()); // head_direction
-    body.extend_from_slice(&0u16.to_le_bytes()); // robe
-                                                 // guild_id(4) + emblem_version(2) + honor(2) + virtue(4)
-    body.extend_from_slice(&0u32.to_le_bytes()); // guild_id
-    body.extend_from_slice(&0u16.to_le_bytes()); // emblem_version
-    body.extend_from_slice(&0u16.to_le_bytes()); // honor
-    body.extend_from_slice(&0u32.to_le_bytes()); // virtue
-                                                 // is_pk_mode_on(1) + sex(1)
-    body.push(0u8); // is_pk_mode_on
-    body.push(0u8); // sex
-                    // pos_dir[3](3) + x_size(1) + y_size(1) + state(1) + level(2) + font(2)
-    body.extend_from_slice(&[0u8; 3]); // pos_dir
-    body.push(0u8); // x_size
-    body.push(0u8); // y_size
-    body.push(0u8); // state
-    body.extend_from_slice(&1u16.to_le_bytes()); // level
-    body.extend_from_slice(&0u16.to_le_bytes()); // font
-                                                 // max_hp(4) + hp(4) + is_boss(1) + body(2)
-    body.extend_from_slice(&0i32.to_le_bytes()); // max_hp
-    body.extend_from_slice(&0i32.to_le_bytes()); // hp
-    body.push(0u8); // is_boss
-    body.extend_from_slice(&0u16.to_le_bytes()); // body
-
-    debug_assert_eq!(body.len(), 80, "STANDENTRY body must be 80 bytes");
-    body
 }
 
 /// CZ_REQUEST_MOVE (0x0085, Fixed 10): update position, send ZC_NOTIFY_MOVE.
@@ -2619,84 +2514,6 @@ pub async fn handle_cz_delete_friends(
 // ============================================================================
 // Gameplay Packet Handlers (P100-2)
 // ============================================================================
-
-/// Encodes a Fixed S2C packet manually (no bytemuck dependency).
-fn encode_fixed_packet(packet_id: u16, body: &[u8]) -> Vec<u8> {
-    let mut wire = Vec::with_capacity(2usize.saturating_add(body.len()));
-    wire.extend_from_slice(&packet_id.to_le_bytes());
-    wire.extend_from_slice(body);
-    wire
-}
-
-/// Builds the guild storage normal item list body from guild storage items.
-fn build_guild_storage_normal_body(items: &[&rathena_db::repositories::GuildStorageItem]) -> Vec<u8> {
-    let capacity = items.len().saturating_mul(FlaggedItemRecord::SIZE);
-    let mut buf = Vec::with_capacity(capacity);
-    let mut slot_index: u16 = 0;
-    for item in items.iter() {
-        let record = FlaggedItemRecord {
-            type_: 0, // Normal item type
-            index: slot_index,
-            amount: u16::try_from(item.amount).unwrap_or(u16::MAX),
-            location: 0,
-            item_id: i32::try_from(item.nameid).unwrap_or(i32::MAX),
-            cards: [item.card0, item.card1, item.card2, item.card3],
-            expire_time: item.expire_time,
-            flags: item.bound,
-        };
-        // Serialize the record manually (since it's #[repr(C, packed)])
-        buf.extend_from_slice(&record.type_.to_le_bytes());
-        buf.extend_from_slice(&record.index.to_le_bytes());
-        buf.extend_from_slice(&record.amount.to_le_bytes());
-        buf.extend_from_slice(&record.location.to_le_bytes());
-        buf.extend_from_slice(&record.item_id.to_le_bytes());
-        for card in record.cards {
-            buf.extend_from_slice(&card.to_le_bytes());
-        }
-        buf.extend_from_slice(&record.expire_time.to_le_bytes());
-        buf.extend_from_slice(&record.flags.to_le_bytes());
-        slot_index = slot_index.saturating_add(1);
-    }
-    buf
-}
-
-/// Builds the guild storage equip item list body from guild storage items.
-fn build_guild_storage_equip_body(items: &[&rathena_db::repositories::GuildStorageItem]) -> Vec<u8> {
-    let capacity = items.len().saturating_mul(FlaggedEquipRecord::SIZE);
-    let mut buf = Vec::with_capacity(capacity);
-    let mut slot_index: u16 = 0;
-    for item in items.iter() {
-        let record = FlaggedEquipRecord {
-            type_: 0,
-            index: slot_index,
-            location: item.equip,
-            wear_state: 0,
-            item_id: i32::try_from(item.nameid).unwrap_or(i32::MAX),
-            cards: [item.card0, item.card1, item.card2, item.card3],
-            expire_time: item.expire_time,
-            refine: item.refine,
-            bind_on_equip: 0,
-            look: 0,
-            flags: item.bound,
-        };
-        // Serialize the record manually (since it's #[repr(C, packed)])
-        buf.extend_from_slice(&record.type_.to_le_bytes());
-        buf.extend_from_slice(&record.index.to_le_bytes());
-        buf.extend_from_slice(&record.location.to_le_bytes());
-        buf.extend_from_slice(&record.wear_state.to_le_bytes());
-        buf.extend_from_slice(&record.item_id.to_le_bytes());
-        for card in record.cards {
-            buf.extend_from_slice(&card.to_le_bytes());
-        }
-        buf.extend_from_slice(&record.expire_time.to_le_bytes());
-        buf.extend_from_slice(&record.refine.to_le_bytes());
-        buf.extend_from_slice(&record.bind_on_equip.to_le_bytes());
-        buf.extend_from_slice(&record.look.to_le_bytes());
-        buf.extend_from_slice(&record.flags.to_le_bytes());
-        slot_index = slot_index.saturating_add(1);
-    }
-    buf
-}
 
 /// CZ_STATUS_CHANGE (0x00BB, Fixed 5): Stat-Up request.
 /// Body: status_id(2) + amount(1). status_id: 1=STR, 2=AGI, 3=VIT, 4=INT, 5=DEX, 6=LUK.
@@ -7790,84 +7607,6 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
             }
         }
     }
-}
-
-/// ============================================================================
-/// COMP-2a: System-Event-Dispatcher für NPC-Script-Labels
-/// ============================================================================
-/// Feuert ein System-Event (z.B. OnPCLoginEvent, OnClock1200, OnMinute30) auf
-/// alle geladenen NPC-Scripts, die ein passendes Label besitzen.
-/// Event-Format: "NPCName::LabelName" — entspricht rAthena's npc_event_do_clock / npc_script_event.
-async fn fire_system_event(state: &Arc<MapState>, event_label: &str) {
-    let scripts = state.npc_scripts.read().await;
-    for script in scripts.values() {
-        if script.labels.contains_key(event_label) {
-            let npc_name = format!("npc_{}", event_label);
-            let event = format!("{}::{}", npc_name, event_label);
-            // Temporärer MapScriptHost für Event-Ausführung
-            let host = crate::script_host_impl::MapScriptHost::new(crate::script_host_impl::MapScriptHostParams {
-                world: Arc::clone(&state.world),
-                character_repo: Some(Arc::clone(&state.character_repo)),
-                inventory_repo: Some(Arc::clone(&state.inventory_repo)),
-                storage_repo: Some(Arc::clone(&state.storage_repo)),
-                db_pool: Some(Arc::clone(&state.db_pool)),
-                item_db: Some(Arc::clone(&state.item_db)),
-                mob_skill_db: Some(Arc::clone(&state.mob_skill_db)),
-                combos_db: Some(Arc::clone(&state.combos_db)),
-                refine_db: Some(Arc::clone(&state.refine_db)),
-                enchantgrade_db: Some(Arc::clone(&state.enchantgrade_db)),
-                randomopt_db: Some(Arc::clone(&state.randomopt_db)),
-                randomopt_group_db: Some(Arc::clone(&state.randomopt_group_db)),
-                laphine_synthesis_db: Some(Arc::clone(&state.laphine_synthesis_db)),
-                laphine_upgrade_db: Some(Arc::clone(&state.laphine_upgrade_db)),
-                player_manager: Some(Arc::clone(&state.player_manager)),
-                regs: Some(Arc::clone(&state.regs)),
-                regs_repo: Some(Arc::clone(&state.regs_repo)),
-                guild_controller: None,
-                party_controller: None,
-                instance_manager: Some(Arc::clone(&state.instance_manager)),
-                quest_controller: None,
-                encoder: Arc::new(rathena_protocol::codec::PacketEncoder::new()),
-            });
-            let mut host = host;
-            if let Err(e) = host.do_event(&event) {
-                debug!("fire_system_event {} failed: {}", event, e);
-            }
-        }
-    }
-    drop(scripts);
-}
-
-/// ============================================================================
-/// COMP-2a: Serverseitiges Anti-Cheat — Distanz-Check
-/// ============================================================================
-/// Prüft ob zwei Entities auf derselben Map innerhalb einer maximalen Distanz sind.
-/// Nutzt die gleiche Logik wie vendor/rathena-ref/src/map/path.cpp:check_distance.
-async fn check_actor_distance(
-    world: &Arc<WorldDirectory>,
-    map_id: MapId,
-    src_id: EntityId,
-    target_id: EntityId,
-    max_distance_cells: u16,
-) -> bool {
-    let map = match world.get_map(map_id).await {
-        Some(m) => m,
-        None => return false,
-    };
-    let src = match map.get_actor(src_id).await {
-        Some(a) => a,
-        None => return false,
-    };
-    let target = match map.get_actor(target_id).await {
-        Some(a) => a,
-        None => return false,
-    };
-    let dx = src.position.x as i32 - target.position.x as i32;
-    let dy = src.position.y as i32 - target.position.y as i32;
-    let dx = dx.abs();
-    let dy = dy.abs();
-    // rAthena check_distance (non-circular): max(dx, dy) <= distance
-    (dx < dy && dy <= max_distance_cells as i32) || (dx >= dy && dx <= max_distance_cells as i32)
 }
 
 /// ============================================================================

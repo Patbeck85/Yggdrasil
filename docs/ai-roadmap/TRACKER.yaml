@@ -20,7 +20,11 @@ comp_roadmap:
       status: "done"
       blocked_reason: null
     - id: "COMP-2"
-      title: "System-Events (OnClock/OnMinute/OnHour/OnPC*), serverseitiges Anti-Cheat (Distanz/LineOfSight/Speedhack), Argon2id Passwort-Hashing mit Legacy-Migration"
+      title: "System-Events, Anti-Cheat, Argon2id Passwort-Hashing"
+      status: "done"
+      blocked_reason: null
+    - id: "COMP-2b"
+      title: "server.rs Modularisierung in separate Module (packet_handler, anticheat, system_events, mob_ai)"
       status: "done"
       blocked_reason: null
 
