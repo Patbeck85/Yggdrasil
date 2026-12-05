@@ -14,7 +14,6 @@
     test,
     allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::expect_fun_call)
 )]
-pub mod anticheat;
 pub mod battle_formula;
 pub mod channels;
 pub mod delayed_damage_queue;
@@ -32,10 +31,7 @@ pub mod mercenary_ai;
 pub mod mob_ai;
 pub mod mob_spawn_loader;
 pub mod navigation;
-pub mod npc_handler;
 pub mod npc_loader;
-pub mod packet_encoding;
-pub mod packet_handler;
 pub mod pathfinding;
 pub mod pet_ai;
 pub mod player_entity;
@@ -51,7 +47,6 @@ pub mod slot_map;
 pub mod social_systems;
 pub mod spatial_grid;
 pub mod status_change_engine;
-pub mod system_events;
 pub mod test_helpers;
 pub mod unit_controller;
 pub mod world_directory;
