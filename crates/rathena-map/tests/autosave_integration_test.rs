@@ -16,6 +16,7 @@ use rathena_map::MapConfig;
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
 use sha2::Sha256;
 use sqlx::Row;
+use std::env;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
@@ -23,6 +24,10 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream as TokioTcpStream;
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
+
+fn test_password() -> String {
+    env::var("TEST_DB_PASSWORD").unwrap_or_else(|_| "test_password_456".to_string())
+}
 use tracing::info;
 
 type HmacSha256 = Hmac<Sha256>;
@@ -111,7 +116,7 @@ async fn test_full_save_persists_exp_hp_zeny() {
     manager.initialize().await.expect("Migration fehlgeschlagen");
 
     let test_userid = "map_autosave_user";
-    let test_password = "map_test_password_456";
+    let test_password = test_password();
 
     sqlx::query(r#"INSERT INTO `accounts` (`userid`, `user_pass`, `sex`, `email`, `group_id`, `state`) VALUES (?, ?, 'M', 'map@test.com', 0, 0) ON DUPLICATE KEY UPDATE `user_pass` = VALUES(`user_pass`)"#)
             .bind(test_userid)

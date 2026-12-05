@@ -15,6 +15,7 @@ use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
 use rathena_web::{start_web_server, CancellationToken, WebServerConfig, WebState};
 use sha2::Sha256;
 use sqlx::Row;
+use std::env;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
@@ -23,6 +24,10 @@ use tokio::net::TcpStream as TokioTcpStream;
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken as TokioCancellationToken;
 use tracing::info;
+
+fn test_password() -> String {
+    env::var("TEST_DB_PASSWORD").unwrap_or_else(|_| "test_password_456".to_string())
+}
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -254,7 +259,7 @@ async fn test_full_stack_login_char_map_web_e2e() {
 
     // ─── Test user ───
     let test_userid = "e2e_test_user";
-    let test_password = "e2e_test_password_123";
+    let test_password = test_password();
     // Einmaliges Web-Auth-Token pro Lauf, damit INSERT ... ON DUPLICATE KEY
     // auf dem UNIQUE Key `web_auth_token` keine fremde (verschmutzte) Zeile
     // aus einem früheren Lauf aktualisiert.
@@ -282,7 +287,7 @@ async fn test_full_stack_login_char_map_web_e2e() {
            ON DUPLICATE KEY UPDATE `user_pass` = VALUES(`user_pass`), `web_auth_token` = VALUES(`web_auth_token`), `web_auth_token_enabled` = VALUES(`web_auth_token_enabled`)"#,
     )
     .bind(test_userid)
-    .bind(test_password)
+    .bind(&test_password)
     .bind(&test_web_token)
     .execute(&pool.inner)
     .await
@@ -465,7 +470,7 @@ async fn test_full_stack_login_char_map_web_e2e() {
     .expect("Timeout: Verbindung zu Login-Server")
     .expect("Verbindung zu Login-Server fehlgeschlagen");
 
-    let login_body = build_ca_login_body(test_userid, test_password);
+    let login_body = build_ca_login_body(test_userid, &test_password);
     send_c2s_packet(&mut login_stream, &encoder, CA_LOGIN, &login_body).await;
 
     let mut login_decoder = PacketDecoder::new();

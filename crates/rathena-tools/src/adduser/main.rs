@@ -222,7 +222,7 @@ mod tests {
         let mut accounts: HashMap<String, String> = HashMap::new();
         let args = Args {
             username: "newplayer".to_string(),
-            password: "secret123".to_string(),
+            password: std::env::var("TEST_ADDUSER_PASSWORD").unwrap_or_else(|_| "test_password_456".to_string()),
             email: "newplayer@example.com".to_string(),
             group: "Player".to_string(),
             dry_run: false,
@@ -242,7 +242,7 @@ mod tests {
         let mut accounts: HashMap<String, String> = HashMap::new();
         let args = Args {
             username: "dryuser".to_string(),
-            password: "secret123".to_string(),
+            password: std::env::var("TEST_ADDUSER_PASSWORD").unwrap_or_else(|_| "test_password_456".to_string()),
             email: "dry@example.com".to_string(),
             group: "Player".to_string(),
             dry_run: true,
@@ -261,7 +261,7 @@ mod tests {
         accounts.insert("existing".to_string(), "hash".to_string());
         let args = Args {
             username: "existing".to_string(),
-            password: "secret123".to_string(),
+            password: std::env::var("TEST_ADDUSER_PASSWORD").unwrap_or_else(|_| "test_password_456".to_string()),
             email: "existing@example.com".to_string(),
             group: "Player".to_string(),
             dry_run: false,

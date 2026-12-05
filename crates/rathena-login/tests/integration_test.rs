@@ -13,16 +13,26 @@
 //! Scheitert hart, wenn keine DB verfügbar ist (kein #[ignore], kein stiller Return!).
 
 use bytes::{BufMut, BytesMut};
+use dotenvy::dotenv;
 use hmac::{Hmac, Mac};
 use rathena_db::PoolBuilder;
 use rathena_login::server::{build_login_state, start_login_listeners, LoginConfigYaml};
 use sha2::Sha256;
+use std::env;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream as TokioTcpStream;
 use tokio::time::timeout;
+
+fn load_test_env() {
+    dotenv().ok();
+}
+
+fn test_password() -> String {
+    env::var("TEST_DB_PASSWORD").unwrap_or_else(|_| "test_password_456".to_string())
+}
 use tokio_util::sync::CancellationToken;
 
 type HmacSha256 = Hmac<Sha256>;
@@ -142,6 +152,8 @@ async fn register_char_server_via_hmac(addr: SocketAddr, hmac_key: &[u8]) {
 
 #[tokio::test]
 async fn test_login_tcp_mariadb_integration() {
+    load_test_env();
+
     // --- A: DATABASE_URL ist Pflicht (kein stiller Skip!) ---
     let database_url =
         std::env::var("DATABASE_URL").expect("DATABASE_URL Umgebungsvariable ist erforderlich für Integrationstest");
@@ -159,7 +171,7 @@ async fn test_login_tcp_mariadb_integration() {
 
     // --- B: Test-Account in MariaDB anlegen (sex="M", state=0, bekanntes Passwort) ---
     let test_userid = "tcp_integration_user";
-    let test_password = "tcp_test_password_456";
+    let test_password = test_password();
     // Einmaliges Web-Auth-Token pro Lauf: der UNIQUE Key `web_auth_token`
     // darf keine Restzeile eines vorherigen (abgestuerten) Laufs treffen,
     // sonst aktualisiert ON DUPLICATE KEY eine fremde Zeile und der Account
@@ -190,7 +202,7 @@ async fn test_login_tcp_mariadb_integration() {
            ON DUPLICATE KEY UPDATE `user_pass` = VALUES(`user_pass`), `web_auth_token` = VALUES(`web_auth_token`), `web_auth_token_enabled` = VALUES(`web_auth_token_enabled`)"#,
     )
     .bind(test_userid)
-    .bind(test_password) // Klartext, da use_md5_passwords = false
+    .bind(&test_password) // Klartext, da use_md5_passwords = false
     .bind(&test_web_token)
     .execute(&pool.inner)
     .await
@@ -242,7 +254,7 @@ async fn test_login_tcp_mariadb_integration() {
     register_char_server_via_hmac(inter_connect_addr, &hmac_key).await;
 
     // --- E: Korrektes Passwort -> AC_ACCEPT_LOGIN (0x0069) ---
-    let response = send_ca_login(c_addr, test_userid, test_password).await;
+    let response = send_ca_login(c_addr, test_userid, &test_password).await;
     let response_id = u16::from_le_bytes([response[0], response[1]]);
     assert_eq!(
         response_id, AC_ACCEPT_LOGIN,

@@ -6,10 +6,11 @@ bind_ip: "0.0.0.0"
 bind_port: 6900
 
 # Database settings
+# WICHTIG: db_password vor Gebrauch ändern! Nie "ragnarok" in Produktion verwenden.
 db_hostname: "db"
 db_port: 3306
 db_username: "ragnarok"
-db_password: "ragnarok"
+db_password: "changeme"
 db_database: "ragnarok"
 
 # Encryption settings

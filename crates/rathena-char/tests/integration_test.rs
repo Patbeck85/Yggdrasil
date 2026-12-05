@@ -11,6 +11,7 @@ use rathena_db::PoolBuilder;
 use rathena_login::server::{build_login_state, start_login_listeners, LoginConfigYaml};
 use sha2::Sha256;
 use sqlx::Row;
+use std::env;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
@@ -22,6 +23,11 @@ use tokio_util::sync::CancellationToken;
 use tracing::info;
 
 type HmacSha256 = Hmac<Sha256>;
+
+// Lädt .env automatisch, falls vorhanden (lokaler Entwickler mit eigener .env-Datei)
+fn test_password() -> String {
+    env::var("TEST_DB_PASSWORD").unwrap_or_else(|_| "test_password_456".to_string())
+}
 
 static NEXT_CHAR_NAME: AtomicU32 = AtomicU32::new(0);
 
@@ -235,7 +241,7 @@ async fn test_login_char_tcp_mariadb_integration() {
         .expect("Failed to create test pool");
 
     let test_userid = "char_integration_user";
-    let test_password = "char_test_password_456";
+    let test_password = test_password();
 
     sqlx::query(
         r#"INSERT INTO `login` (`userid`, `user_pass`, `sex`, `email`, `group_id`, `state`, `web_auth_token`, `web_auth_token_enabled`)
@@ -243,7 +249,7 @@ async fn test_login_char_tcp_mariadb_integration() {
            ON DUPLICATE KEY UPDATE `user_pass` = VALUES(`user_pass`), `web_auth_token` = VALUES(`web_auth_token`), `web_auth_token_enabled` = VALUES(`web_auth_token_enabled`)"#,
     )
     .bind(test_userid)
-    .bind(test_password)
+    .bind(&test_password)
     .execute(&pool.inner)
     .await
     .expect("Test-Account in DB anlegen fehlgeschlagen");
@@ -329,7 +335,7 @@ async fn test_login_char_tcp_mariadb_integration() {
     let map_connect_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), c_i_addr.port());
     register_via_hmac(map_connect_addr, &char_hmac_key).await;
 
-    let response = send_ca_login(l_c_addr, test_userid, test_password).await;
+    let response = send_ca_login(l_c_addr, test_userid, &test_password).await;
     let response_id = u16::from_le_bytes([response[0], response[1]]);
     assert_eq!(
         response_id, AC_ACCEPT_LOGIN,
@@ -435,7 +441,7 @@ async fn test_char_delete_char_and_pincode() {
         .expect("Failed to create test pool");
 
     let test_userid = "char_delete_user";
-    let test_password = "del_pw_456";
+    let test_password = test_password();
 
     // Idempotenz: etwaige Zeile aus einem vorherigen Lauf entfernen, dann einfuegen.
     let _ = sqlx::query("DELETE FROM `login` WHERE `userid` = ?")
@@ -445,7 +451,7 @@ async fn test_char_delete_char_and_pincode() {
 
     sqlx::query(r#"INSERT INTO `login` (`userid`, `user_pass`, `sex`, `email`, `group_id`, `state`, `web_auth_token`, `web_auth_token_enabled`) VALUES (?, ?, 'M', 'delete@test.com', 0, 0, 'e2e_web_token_delete', 1)"#)
         .bind(test_userid)
-        .bind(test_password)
+        .bind(&test_password)
         .execute(&pool.inner)
         .await
         .expect("Test-Account in DB anlegen fehlgeschlagen");
@@ -527,7 +533,7 @@ async fn test_char_delete_char_and_pincode() {
         .await
         .expect("Login-Registrierung fehlgeschlagen");
 
-    let response = send_ca_login(l_c_addr, test_userid, test_password).await;
+    let response = send_ca_login(l_c_addr, test_userid, &test_password).await;
     let response_id = u16::from_le_bytes([response[0], response[1]]);
     assert_eq!(
         response_id, AC_ACCEPT_LOGIN,

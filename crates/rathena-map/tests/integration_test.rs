@@ -14,6 +14,7 @@ use rathena_map::MapConfig;
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
 use sha2::Sha256;
 use sqlx::Row;
+use std::env;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
@@ -22,6 +23,10 @@ use tokio::net::TcpStream as TokioTcpStream;
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 use tracing::info;
+
+fn test_password() -> String {
+    env::var("TEST_DB_PASSWORD").unwrap_or_else(|_| "test_password_456".to_string())
+}
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -182,7 +187,7 @@ async fn test_map_tcp_mariadb_integration() {
     .expect("char-Tabelle erstellen fehlgeschlagen");
 
     let test_userid = "map_integration_user";
-    let test_password = "map_test_password_456";
+    let test_password = test_password();
 
     sqlx::query(
         r#"INSERT INTO `accounts` (`userid`, `user_pass`, `sex`, `email`, `group_id`, `state`)
