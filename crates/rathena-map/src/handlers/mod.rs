@@ -3,12 +3,12 @@
 //! Dieses Modul entsteht durch die schrittweise Modularisierung von
 //! `crates/rathena-map/src/server.rs` (MOD-0 … MOD-10, jeweils 0
 //! Verhaltensänderung pro Schritt). Die einzelnen Handler-Dateien
-//! (`connection.rs`, `movement.rs`, `combat.rs`, …) werden hier
+//! (`connection.rs`, `movement.rs`, `combat.rs`, `items.rs`, …) werden hier
 //! schrittweise eingezogen.
 //!
-//! Stand MOD-0: Nur das Modul-Grundgerüst. Es werden noch keine Handler
-//! verschoben. `server.rs` bleibt der einzelne Router (`handle_packet`,
-//! Tick, Accept). Die gemeinsam genutzten Server-Typen
+//! Stand MOD-4: connection, movement, combat, items Module sind aktiv.
+//! `server.rs` bleibt der einzelne Router (`handle_packet`, Tick, Accept).
+//! Die gemeinsam genutzten Server-Typen
 //! (`MapState`, `ClientSession`) sowie packet-encoder-Helper stehen den
 //! Handler-Modulen über `pub(crate)` zur Verfügung.
 
@@ -20,4 +20,5 @@ pub(crate) use crate::server::{ClientSession, MapState};
 
 pub mod combat;
 pub mod connection;
+pub mod items;
 pub mod movement;
