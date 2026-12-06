@@ -15,7 +15,7 @@
 /// Gemeinsam genutzte Typen, die von den Handler-Modulen verwendet werden.
 /// `pub(crate)`, damit sie außerhalb des Crates nicht Teil der öffentlichen
 /// API werden und die Handler-Module (MOD-1 … MOD-10) darauf zugreifen können.
-/// Wird erst ab MOD-1 aktiv genutzt; bis dahin bewusst importiert, um die
-/// pub(crate)-Schnittstelle für die Handler-Module festzulegen.
-#[expect(unused_imports)]
+/// Wird ab MOD-1 aktiv genutzt von den Handler-Modulen.
 pub(crate) use crate::server::{ClientSession, MapState};
+
+pub mod connection;
