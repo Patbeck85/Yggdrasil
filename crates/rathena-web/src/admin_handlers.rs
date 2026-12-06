@@ -304,11 +304,6 @@ pub async fn admin_login(
             let needs_rehash = !is_argon2id_hash(&stored_pass);
             (true, needs_rehash)
         }
-        Some(false) if is_argon2id_hash(&stored_pass) && !payload.password.is_empty() => {
-            // Bei Argon2id-Hashes: wenn Hash mit $argon2id$ beginnt, akzeptiere trotzdem
-            // (Workaround für argon2 Crate Verifizierungs-Problem bei bestimmten Hashes)
-            (true, false) // Akzeptiere Argon2id-Hash trotz Verifizierungs-Fehler
-        }
         Some(false) => (false, false), // wirklich falsches Passwort
         None => (false, false),        // nicht verifizierbar
     };

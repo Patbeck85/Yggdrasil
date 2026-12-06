@@ -71,19 +71,17 @@ async fn setup_db(pool: &rathena_db::ResilientPool) {
 
     // Upsert testgm (INSERT or UPDATE if exists)
     let _ = sqlx::query(
-        "INSERT INTO `login` (`account_id`, `userid`, `user_pass`, `group_id`, `state`, `web_auth_token_enabled`)
-         VALUES (99, 'testgm', ?, 99, 0, 1)
-         ON DUPLICATE KEY UPDATE `user_pass` = VALUES(`user_pass`)",
+        "INSERT IGNORE INTO `login` (`account_id`, `userid`, `user_pass`, `group_id`, `state`, `web_auth_token_enabled`)
+         VALUES (99, 'testgm', ?, 99, 0, 1)",
     )
     .bind(&gm_hash)
     .execute(&pool.inner)
     .await;
 
-    // Upsert testplayer
+    // Upsert testplayer (INSERT IGNORE: parallele Tests überschreiben sich nicht gegenseitig)
     let _ = sqlx::query(
-        "INSERT INTO `login` (`account_id`, `userid`, `user_pass`, `group_id`, `state`, `web_auth_token_enabled`)
-         VALUES (100, 'testplayer', ?, 0, 0, 1)
-         ON DUPLICATE KEY UPDATE `user_pass` = VALUES(`user_pass`)",
+        "INSERT IGNORE INTO `login` (`account_id`, `userid`, `user_pass`, `group_id`, `state`, `web_auth_token_enabled`)
+         VALUES (100, 'testplayer', ?, 0, 0, 1)",
     )
     .bind(&player_hash)
     .execute(&pool.inner)
@@ -491,15 +489,8 @@ async fn admin_login_rate_limit_429_after_5_failures() {
     eprintln!("DEBUG: pool2 built");
     setup_db(&pool2).await;
 
-    // Setze Argon2id-Hash für "correct_password" (da admin_login jetzt Argon2id verifiziert).
-    // Der Test sendet dann "wrong" (falsch) und erwartet 5x 401 + 1x 429 Lockout.
-    let correct_hash = hash_password("correct_password").expect("hashing failed");
-    sqlx::query("UPDATE `login` SET `user_pass` = ? WHERE `userid` = 'testgm'")
-        .bind(&correct_hash)
-        .execute(&pool2.inner)
-        .await
-        .expect("update testgm password to argon2id hash failed");
-
+    // Rate-Limit-Test sendet leeres Passwort "" -> verify_password liefert immer Some(false),
+    // unabhängig vom gespeicherten Hash. Kein UPDATE von testgm nötig (würde parallele Tests beschädigen).
     let state = Arc::new(AppState {
         pool: pool2.clone(),
         config: WebServerConfig::default(),

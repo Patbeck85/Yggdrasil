@@ -36,7 +36,7 @@ async fn setup_db(pool: &rathena_db::ResilientPool) {
     let manager = SchemaManager::new(pool.clone());
     manager.initialize().await.expect("Migration fehlgeschlagen");
 
-    sqlx::query("DELETE FROM `login` WHERE `userid` = 'webtest'")
+    sqlx::query("DELETE FROM `login` WHERE `account_id` = 1 OR `userid` = 'webtest'")
         .execute(&pool.inner)
         .await
         .ok();
