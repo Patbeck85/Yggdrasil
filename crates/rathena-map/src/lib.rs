@@ -18,6 +18,7 @@ pub mod battle_formula;
 pub mod channels;
 pub mod delayed_damage_queue;
 pub mod elemental_ai;
+pub mod handlers;
 pub mod homunculus_ai;
 pub mod instances;
 pub mod item_bonus_engine;
