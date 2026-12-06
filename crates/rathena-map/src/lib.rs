@@ -135,8 +135,6 @@ pub use zones::{Zone, ZoneManager, ZoneType};
 pub use server::{
     handle_cz_ack_exchange_item,
     handle_cz_add_exchange_item,
-    // Barter
-    handle_cz_barter,
     handle_cz_cancel_exchange_item,
     handle_cz_conclude_exchange_item,
     handle_cz_exec_exchange_item,
@@ -164,11 +162,4 @@ pub use server::{
     handle_cz_req_send_rodex2,
     handle_cz_req_trade_buying_store,
     handle_cz_req_zeny_from_rodex,
-    // CashShop
-    handle_cz_se_pc_buy_cashitem_list,
-    handle_cz_se_pc_close_cashshop,
-    handle_cz_search_store_click,
-    // SearchStore
-    handle_cz_search_store_info,
-    handle_cz_search_store_info_next,
 };
