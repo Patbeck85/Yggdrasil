@@ -172,6 +172,7 @@ mod_roadmap:
       title: "handlers/movement.rs (CZ_REQUEST_MOVE/2, Walk-Speed, Warps, Widescreen-AOI, Direction, Emotes, CZ_REQ_MEMO)"
       status: "done"
       blocked_reason: null
+      commit_sha: "49157ce"
     - id: "MOD-3"
       title: "handlers/combat.rs (CZ_REQUEST_ACT/Sit/Stand, CZ_USE_SKILL/2/TOGROUND, CZ_RESTART, Anti-Cheat Distance/LoS/Delay, Mob-Death/Drops/EXP)"
       status: "todo"
