@@ -339,12 +339,24 @@ async fn final2_v2_opcodes_and_timesync() {
         .expect("Pickup2 handler should not error");
     assert!(result.is_none());
 
-    // 0x0438 UseSkill2 (10 bytes: skill_id(2) + target_id(4) + ?(4))
-    let body = vec![0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
+    // 0x0438 UseSkill2 (10 bytes: skill_id(2) + level(2) + target_id(4))
+    // Erwartet ZC_USESKILL_ACK (0x013E) + ZC_NOTIFY_SKILL (0x0114) = 24+31=55 bytes combined
+    let body = vec![0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
     let result = handle_cz_use_skill2(Arc::clone(&state), &mut session, &body, &encoder)
         .await
         .expect("UseSkill2 handler should not error");
-    assert!(result.is_none());
+    let response = result.expect("ZC_USESKILL_ACK + ZC_NOTIFY_SKILL expected");
+    // Mindestens ACK (24) + NOTIFY (31) = 55 bytes
+    assert!(
+        response.len() >= 55,
+        "UseSkill2 sollte ACK+NOTIFY senden, bekam {} bytes",
+        response.len()
+    );
+    assert_eq!(
+        &response[0..2],
+        &0x013Eu16.to_le_bytes(),
+        "Erstes Paket sollte ZC_USESKILL_ACK sein"
+    );
 
     // 0x0439 UseItem2
     let body = vec![0x01, 0x00, 0x00, 0x00];

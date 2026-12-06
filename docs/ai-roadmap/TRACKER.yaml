@@ -157,7 +157,7 @@ work_packages:
   - { id: "FINAL-7", phase: 12, title: "Re-Audit & finale 100-%-Zertifizierung.", status: "done", blocked_reason: null, commit_sha: "22e8c72887eefbec743c11795cfb9bcf87404404" }
 
 mod_roadmap:
-  current_active_wp: "MOD-3"
+  current_active_wp: "MOD-4"
   items:
     - id: "MOD-0"
       title: "handlers/mod.rs Grundgerüst & pub(crate)-Sichtbarkeit für MapState/ClientSession/PacketEncoder-Helper"
@@ -175,8 +175,9 @@ mod_roadmap:
       commit_sha: "49157ce"
     - id: "MOD-3"
       title: "handlers/combat.rs (CZ_REQUEST_ACT/Sit/Stand, CZ_USE_SKILL/2/TOGROUND, CZ_RESTART, Anti-Cheat Distance/LoS/Delay, Mob-Death/Drops/EXP)"
-      status: "todo"
+      status: "done"
       blocked_reason: null
+      commit_sha: "3095a69"
     - id: "MOD-4"
       title: "handlers/items.rs (CZ_USE_ITEM/2, Equip/Takeoff, Pickup/2, Throw, Cart In/Out, Stat/Skill-Up, Hotkeys)"
       status: "todo"

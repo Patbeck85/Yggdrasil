@@ -345,11 +345,19 @@ async fn combat_skill_e2e() {
         stream.flush().await.expect("Failed to flush");
         eprintln!("[combat-e2e] MG_FIREBOLT Versuch {} gesendet", attempt);
 
-        // Antwort-Pakete lesen (kann mehrere sein: ZC_USESKILL_ACK, ZC_NOTIFY_SKILL, evtl. ZC_NOTIFY_VANISH + ZC_ITEM_FALL_ENTRY)
+        // Antwort-Pakete lesen bis kurzer Timeout (100 ms) statt fixer Anzahl.
+        // Server sendet bei Mob-Tod 4 Pakete (ACK, NOTIFY, VANISH, DROP) — fester Zähler
+        // würde das 4. Paket im Puffer lassen und den nächsten Versuch desyncen.
         let mut got_vanish = false;
+        let read_deadline = tokio::time::Instant::now() + Duration::from_millis(100);
 
-        for _ in 0..3 {
-            let Some((pid, body)) = read_s2c_packet(&mut stream).await else {
+        while tokio::time::Instant::now() < read_deadline {
+            let remaining = read_deadline - tokio::time::Instant::now();
+            let Some((pid, body)) = tokio::time::timeout(remaining, read_s2c_packet(&mut stream))
+                .await
+                .ok()
+                .flatten()
+            else {
                 break;
             };
             match pid {
