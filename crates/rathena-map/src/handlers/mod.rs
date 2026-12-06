@@ -6,7 +6,7 @@
 //! (`connection.rs`, `movement.rs`, `combat.rs`, `items.rs`, …) werden hier
 //! schrittweise eingezogen.
 //!
-//! Stand MOD-4: connection, movement, combat, items Module sind aktiv.
+//! Stand MOD-5: connection, movement, combat, items, npc Module sind aktiv.
 //! `server.rs` bleibt der einzelne Router (`handle_packet`, Tick, Accept).
 //! Die gemeinsam genutzten Server-Typen
 //! (`MapState`, `ClientSession`) sowie packet-encoder-Helper stehen den
@@ -22,3 +22,4 @@ pub mod combat;
 pub mod connection;
 pub mod items;
 pub mod movement;
+pub mod npc;
