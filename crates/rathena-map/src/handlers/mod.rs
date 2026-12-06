@@ -19,3 +19,4 @@
 pub(crate) use crate::server::{ClientSession, MapState};
 
 pub mod connection;
+pub mod movement;
