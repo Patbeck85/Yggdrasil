@@ -157,7 +157,7 @@ work_packages:
   - { id: "FINAL-7", phase: 12, title: "Re-Audit & finale 100-%-Zertifizierung.", status: "done", blocked_reason: null, commit_sha: "22e8c72887eefbec743c11795cfb9bcf87404404" }
 
 mod_roadmap:
-  current_active_wp: "MOD-1"
+  current_active_wp: "MOD-2"
   items:
     - id: "MOD-0"
       title: "handlers/mod.rs Grundgerüst & pub(crate)-Sichtbarkeit für MapState/ClientSession/PacketEncoder-Helper"
@@ -165,8 +165,9 @@ mod_roadmap:
       blocked_reason: null
     - id: "MOD-1"
       title: "handlers/connection.rs (CZ_ENTER2, CZ_NOTIFY_ACTORINIT, CZ_REQUEST_TIME, Disconnect/FullSave)"
-      status: "todo"
+      status: "done"
       blocked_reason: null
+      commit_sha: "a4477da"
     - id: "MOD-2"
       title: "handlers/movement.rs (CZ_REQUEST_MOVE/2, Walk-Speed, Warps, Widescreen-AOI, Direction, Emotes, CZ_REQ_MEMO)"
       status: "todo"
