@@ -157,7 +157,7 @@ work_packages:
   - { id: "FINAL-7", phase: 12, title: "Re-Audit & finale 100-%-Zertifizierung.", status: "done", blocked_reason: null, commit_sha: "22e8c72887eefbec743c11795cfb9bcf87404404" }
 
 mod_roadmap:
-  current_active_wp: "MOD-7"
+  current_active_wp: "MOD-8"
   items:
     - id: "MOD-0"
       title: "handlers/mod.rs Grundgerüst & pub(crate)-Sichtbarkeit für MapState/ClientSession/PacketEncoder-Helper"
@@ -195,7 +195,7 @@ mod_roadmap:
       commit_sha: "b13b3d2"
     - id: "MOD-7"
       title: "handlers/economy_trade_vending_rodex.rs (Player Trade, Vending, BuyingStore, RODEX V2, atomare DB-Transaktionen)"
-      status: "todo"
+      status: "done"
       blocked_reason: null
     - id: "MOD-8"
       title: "handlers/social.rs (Whisper, Friends, Party, Guild, Battleground, Quest/Achievement/Attendance)"
