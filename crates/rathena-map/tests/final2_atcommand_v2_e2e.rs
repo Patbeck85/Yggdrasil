@@ -160,6 +160,7 @@ async fn final2_atcommand_item_and_log() {
         character: test_gm_character(),
         script_coroutine: None,
         npc_entity_id: None,
+        spirit_balls: 0,
     });
 
     // Stelle sicher, dass atcommandlog-Tabelle existiert
@@ -321,6 +322,7 @@ async fn final2_v2_opcodes_and_timesync() {
         character: test_gm_character(),
         script_coroutine: None,
         npc_entity_id: None,
+        spirit_balls: 0,
     });
 
     let encoder = Arc::new(PacketEncoder::new());
@@ -394,6 +396,7 @@ async fn final2_hotkey_and_friends_persistenz() {
         character: test_gm_character(),
         script_coroutine: None,
         npc_entity_id: None,
+        spirit_balls: 0,
     });
 
     let encoder = Arc::new(PacketEncoder::new());
@@ -464,6 +467,7 @@ async fn final2_direction_and_emotes() {
         character: test_gm_character(),
         script_coroutine: None,
         npc_entity_id: None,
+        spirit_balls: 0,
     });
 
     let encoder = Arc::new(PacketEncoder::new());

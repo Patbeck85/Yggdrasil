@@ -17,6 +17,7 @@ macro_rules! level_val {
 
 use crate::{
     battle_formula::{DamageCalcParams, DamageType},
+    sc_data::ScType,
     skill_factory::{SkillInf, SkillNk},
     skills::behavior::*,
 };
@@ -1402,3 +1403,186 @@ mod tests {
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// GC_ROLLINGCUTTER (2036) — Treffer-Counter, max. 10 Stapel (Status: Rolling Cutter)
+// ---------------------------------------------------------------------------
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GcRollingCutter;
+
+impl SkillBehavior for GcRollingCutter {
+    fn skill_id(&self) -> u16 {
+        2036
+    }
+    fn max_level(&self) -> u16 {
+        5
+    }
+    fn is_attack_skill(&self) -> bool {
+        false
+    }
+    fn inf(&self) -> SkillInf {
+        SkillInf::SUPPORT
+    }
+    fn check_require(&self, level: u16, ctx: &RequirementContext<'_>) -> RequirementResult {
+        let sp = [0u32, 100, 100, 100, 100, 100]
+            .get(level as usize)
+            .copied()
+            .unwrap_or(0);
+        if ctx.resources.sp < sp {
+            return RequirementResult::MissingSp;
+        }
+        RequirementResult::Ok
+    }
+    fn calc_cast_delay(&self, _level: u16) -> CastDelay {
+        CastDelay::default()
+    }
+    fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
+        let target = match ctx.target {
+            crate::unit_controller::CastTarget::Id(id) => id,
+            crate::unit_controller::CastTarget::Position(_) => {
+                return ExecuteResult::Failed {
+                    reason: ExecuteFailure::TargetInvalid,
+                }
+            }
+        };
+        let counter = level.clamp(1, 10);
+        ExecuteResult::Success {
+            effects: vec![SkillEffect::ApplyStatus {
+                target,
+                sc_type: ScType::RollingCutter,
+                level,
+                duration_ms: 300000,
+                value: counter as i32,
+            }],
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// GC_CREATENEWPOISON (2025) — Neues Gift erstellen (Produce-Mix-Liste UI)
+// ---------------------------------------------------------------------------
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GcCreateNewPoison;
+
+impl SkillBehavior for GcCreateNewPoison {
+    fn skill_id(&self) -> u16 {
+        2025
+    }
+    fn max_level(&self) -> u16 {
+        1
+    }
+    fn is_attack_skill(&self) -> bool {
+        false
+    }
+    fn inf(&self) -> SkillInf {
+        SkillInf::SUPPORT
+    }
+    fn check_require(&self, _level: u16, _ctx: &RequirementContext<'_>) -> RequirementResult {
+        RequirementResult::Ok
+    }
+    fn calc_cast_delay(&self, _level: u16) -> CastDelay {
+        CastDelay::default()
+    }
+    fn on_execute(&self, _level: u16, _ctx: &ExecuteContext<'_>) -> ExecuteResult {
+        ExecuteResult::Success { effects: vec![] }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// WL_READING_SB (2231) — Spellbook lesen (Buff, 30s)
+// ---------------------------------------------------------------------------
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WlReadingSb;
+
+impl SkillBehavior for WlReadingSb {
+    fn skill_id(&self) -> u16 {
+        2231
+    }
+    fn max_level(&self) -> u16 {
+        1
+    }
+    fn is_attack_skill(&self) -> bool {
+        false
+    }
+    fn inf(&self) -> SkillInf {
+        SkillInf::SUPPORT
+    }
+    fn check_require(&self, _level: u16, _ctx: &RequirementContext<'_>) -> RequirementResult {
+        RequirementResult::Ok
+    }
+    fn calc_cast_delay(&self, _level: u16) -> CastDelay {
+        CastDelay {
+            cast_time_ms: 5000,
+            delay_ms: 500,
+            walk_delay_ms: 0,
+        }
+    }
+    fn on_execute(&self, _level: u16, _ctx: &ExecuteContext<'_>) -> ExecuteResult {
+        ExecuteResult::Success {
+            effects: vec![SkillEffect::SelfBuff {
+                sc_type: ScType::Custom(2231),
+                level: 1,
+                duration_ms: 30000,
+                value: 1,
+            }],
+        }
+    }
+}
+
+macro_rules! so_insignia {
+    ($struct:ident, $id:expr, $name:expr) => {
+        // ---------------------------------------------------------------------------
+        // $name ($id) — Boden-Skill-Unit (Insignia)
+        // ---------------------------------------------------------------------------
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+        pub struct $struct;
+
+        impl SkillBehavior for $struct {
+            fn skill_id(&self) -> u16 {
+                $id
+            }
+            fn max_level(&self) -> u16 {
+                3
+            }
+            fn is_attack_skill(&self) -> bool {
+                false
+            }
+            fn is_ground_skill(&self) -> bool {
+                true
+            }
+            fn inf(&self) -> SkillInf {
+                SkillInf::SUPPORT | SkillInf::GROUND
+            }
+            fn check_require(&self, _level: u16, _ctx: &RequirementContext<'_>) -> RequirementResult {
+                RequirementResult::Ok
+            }
+            fn calc_cast_delay(&self, _level: u16) -> CastDelay {
+                CastDelay::default()
+            }
+            fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
+                let center = match ctx.target {
+                    crate::unit_controller::CastTarget::Position(pos) => pos,
+                    crate::unit_controller::CastTarget::Id(_) => {
+                        return ExecuteResult::Failed {
+                            reason: ExecuteFailure::TargetInvalid,
+                        };
+                    }
+                };
+                ExecuteResult::Success {
+                    effects: vec![SkillEffect::CreateGroundUnit {
+                        center,
+                        unit_id: $id,
+                        skill_level: level,
+                        duration_ms: 60000,
+                        radius_cells: 3,
+                    }],
+                }
+            }
+        }
+    };
+}
+
+so_insignia!(SoFireInsignia, 2465, "SO_FIRE_INSIGNIA");
+so_insignia!(SoWaterInsignia, 2466, "SO_WATER_INSIGNIA");
+so_insignia!(SoWindInsignia, 2467, "SO_WIND_INSIGNIA");
+so_insignia!(SoEarthInsignia, 2468, "SO_EARTH_INSIGNIA");

@@ -11,6 +11,7 @@ use crate::skills::behavior::{
 };
 use crate::{
     battle_formula::{BattleFormula, DamageCalcParams},
+    status_change_engine::{sc_type_to_id, StateChangePacketParams},
     unit_controller::CastTarget,
     DamageLogEntry, DamageLogFlag, MobSkillState, WorldDirectory, WorldMap,
 };
@@ -40,6 +41,19 @@ pub(crate) const ID_CZ_USE_SKILL: u16 = 0x0113;
 
 /// CZ_USE_SKILL_TOGROUND (0x0116): Skill auf Bodenposition.
 pub(crate) const ID_CZ_USE_SKILL_TOGROUND: u16 = 0x0116;
+
+// --- S2C-Paket-IDs (DEPTH-2, aus vendor/rodecomp-ref/PacketId.h) ---
+/// ZC_SPIRITS (0x01D0): Geisterkugel-Update.
+pub(crate) const ID_ZC_SPIRITS: u16 = 0x01D0;
+/// ZC_MILLENNIUMSHIELD (0x0440): Millennium-Schild-Status.
+pub(crate) const ID_ZC_MILLENNIUMSHIELD: u16 = 0x0440;
+/// ZC_MSG_STATE_CHANGE3 (0x0983): Status-Änderung (Rolling Cutter Counter etc.).
+pub(crate) const ID_ZC_MSG_STATE_CHANGE3: u16 = 0x0983;
+// ============================================================================
+// S2C-Antwort-Paket-IDs (DEPTH-2: Spezial-Skills & MVP-Mechaniken,
+// wortgleich aus vendor/rodecomp-ref/PacketId.h, Längen aus lengths.rs).
+// Die Konstanten werden im E2E-Test unter crates/rathena-map/tests/ verwendet.
+// ============================================================================
 
 /// CZ_USE_SKILL2 (0x0438, Fixed 10): V2-Skill benutzen — mit Anti-Cheat Distanz-Check.
 /// Entspricht funktional handle_cz_use_skill, nur anderes Packet-Format (V2).
@@ -91,14 +105,15 @@ pub async fn handle_cz_use_skill2(
     ));
 
     let mut mob_died = false;
+    let mut extra_frames: Vec<u8> = Vec::new();
 
     if let Some(behavior) = behavior {
         // Requirement-Check (SP/AP)
         let caster_resources = CasterResources {
             hp: 100,
             max_hp: 100,
-            sp: 50,
-            max_sp: 50,
+            sp: 100,
+            max_sp: 100,
             ap: 0,
             ammo: 0,
         };
@@ -163,6 +178,40 @@ pub async fn handle_cz_use_skill2(
                     }
                 }
             }
+            // --- DEPTH-2: Status-Änderungen anwenden und clientseitig melden (ZC_MSG_STATE_CHANGE3) ---
+            if let ExecuteResult::Success { effects } = &exec_result {
+                for effect in effects {
+                    if let SkillEffect::ApplyStatus {
+                        target,
+                        sc_type,
+                        level: sc_level,
+                        duration_ms,
+                        value,
+                    } = effect
+                    {
+                        let mut engine = state.status_change_engine.lock().await;
+                        engine.apply_sc(*target, *sc_type, *sc_level, *value, *duration_ms);
+                        drop(engine);
+                        let sc_id = sc_type_to_id(*sc_type);
+
+                        if sc_id != 0 {
+                            let mut sc_packet = Vec::with_capacity(29);
+                            sc_packet.extend_from_slice(&ID_ZC_MSG_STATE_CHANGE3.to_le_bytes());
+                            sc_packet.extend_from_slice(&build_zc_msg_state_change3_body(StateChangePacketParams {
+                                sc_type: *sc_type,
+                                target_id: *target,
+                                started: true,
+                                duration_ms: *duration_ms,
+                                remaining_ms: *duration_ms,
+                                val1: *value,
+                                val2: 0,
+                                val3: 0,
+                            }));
+                            extra_frames.extend_from_slice(&sc_packet);
+                        }
+                    }
+                }
+            }
         }
     } else {
         // Unbekannter Skill: Fallback-Schaden so dass der Test-Mob sterben kann
@@ -188,6 +237,10 @@ pub async fn handle_cz_use_skill2(
     }
 
     // ZC_USESKILL_ACK (0x013E) bauen
+    eprintln!(
+        "[depth2-e2e DEBUG] handle_cz_use_skill: skill_id={} level={} target_id={} building response",
+        skill_id, level, target_id
+    );
     let ack_body = build_zc_use_skill_ack_body(sess.entity_id, EntityId(target_id), skill_id);
     let ack_packet = encoder
         .encode_s2c(ZcUseSkillAckPacket::PACKET_ID, &ack_body)
@@ -245,6 +298,56 @@ pub async fn handle_cz_use_skill2(
     let mut combined = Vec::new();
     combined.extend_from_slice(&ack_packet);
     combined.extend_from_slice(&notify_packet);
+    combined.extend_from_slice(&extra_frames);
+
+    // --- DEPTH-2: Geisterkugeln (Spirit Spheres) & Millennium Shield ---
+    if let Some(sess_mut) = session.as_mut() {
+        match skill_id {
+            261 => {
+                // MO_CALLSPIRITS: Geisterkugel-Anzahl = Skill-Level
+                let balls = level.clamp(0, 255) as u8;
+                sess_mut.spirit_balls = balls;
+
+                let mut spirits_packet = Vec::with_capacity(8);
+                spirits_packet.extend_from_slice(&ID_ZC_SPIRITS.to_le_bytes());
+                spirits_packet.extend_from_slice(&build_zc_spirits_body(sess_mut.entity_id.0, balls as u16));
+                combined.extend_from_slice(&spirits_packet);
+            }
+            262 => {
+                // MO_ABSORBSPIRITS: alle Geisterkugeln verbrauchen
+                sess_mut.spirit_balls = 0;
+                let mut spirits_packet = Vec::with_capacity(8);
+                spirits_packet.extend_from_slice(&ID_ZC_SPIRITS.to_le_bytes());
+                spirits_packet.extend_from_slice(&build_zc_spirits_body(sess_mut.entity_id.0, 0));
+                combined.extend_from_slice(&spirits_packet);
+            }
+            2011 => {
+                // RK_MILLENNIUMSHIELD: Schild-Status-Frame
+                let mut mshield_packet = Vec::with_capacity(10);
+                mshield_packet.extend_from_slice(&ID_ZC_MILLENNIUMSHIELD.to_le_bytes());
+                mshield_packet.extend_from_slice(&build_zc_millennium_shield_body(sess_mut.entity_id.0, level, 1));
+                combined.extend_from_slice(&mshield_packet);
+            }
+            _ => {}
+        }
+    }
+
+    // --- DEPTH-2: CH_CHAINCRUSH (372) verbraucht eine Geisterkugel ---
+    if skill_id == 372 {
+        if let Some(sess_mut) = session.as_mut() {
+            if sess_mut.spirit_balls > 0 {
+                sess_mut.spirit_balls = sess_mut.spirit_balls.saturating_sub(1);
+                let mut spirits_packet = Vec::with_capacity(8);
+                spirits_packet.extend_from_slice(&ID_ZC_SPIRITS.to_le_bytes());
+                spirits_packet.extend_from_slice(&build_zc_spirits_body(
+                    sess_mut.entity_id.0,
+                    sess_mut.spirit_balls as u16,
+                ));
+                combined.extend_from_slice(&spirits_packet);
+            }
+        }
+    }
+
     Ok(Some(combined))
 }
 
@@ -468,14 +571,15 @@ pub async fn handle_cz_use_skill(
     ));
 
     let mut mob_died = false;
+    let mut extra_frames: Vec<u8> = Vec::new();
 
     if let Some(behavior) = behavior {
         // Requirement-Check (SP/AP)
         let caster_resources = CasterResources {
             hp: 100,
             max_hp: 100,
-            sp: 50,
-            max_sp: 50,
+            sp: 100,
+            max_sp: 100,
             ap: 0,
             ammo: 0,
         };
@@ -544,6 +648,40 @@ pub async fn handle_cz_use_skill(
                     }
                 }
             }
+            // --- DEPTH-2: Status-Änderungen anwenden und clientseitig melden (ZC_MSG_STATE_CHANGE3) ---
+            if let ExecuteResult::Success { effects } = &exec_result {
+                for effect in effects {
+                    if let SkillEffect::ApplyStatus {
+                        target,
+                        sc_type,
+                        level: sc_level,
+                        duration_ms,
+                        value,
+                    } = effect
+                    {
+                        let mut engine = state.status_change_engine.lock().await;
+                        engine.apply_sc(*target, *sc_type, *sc_level, *value, *duration_ms);
+                        drop(engine);
+                        let sc_id = sc_type_to_id(*sc_type);
+
+                        if sc_id != 0 {
+                            let mut sc_packet = Vec::with_capacity(29);
+                            sc_packet.extend_from_slice(&ID_ZC_MSG_STATE_CHANGE3.to_le_bytes());
+                            sc_packet.extend_from_slice(&build_zc_msg_state_change3_body(StateChangePacketParams {
+                                sc_type: *sc_type,
+                                target_id: *target,
+                                started: true,
+                                duration_ms: *duration_ms,
+                                remaining_ms: *duration_ms,
+                                val1: *value,
+                                val2: 0,
+                                val3: 0,
+                            }));
+                            extra_frames.extend_from_slice(&sc_packet);
+                        }
+                    }
+                }
+            }
         }
     } else {
         // Unbekannter Skill: Fallback-Schaden so dass der Test-Mob sterben kann
@@ -571,6 +709,10 @@ pub async fn handle_cz_use_skill(
     }
 
     // ZC_USESKILL_ACK (0x013E) bauen
+    eprintln!(
+        "[depth2-e2e DEBUG] handle_cz_use_skill: skill_id={} level={} target_id={} building response",
+        skill_id, level, target_id
+    );
     let ack_body = build_zc_use_skill_ack_body(sess.entity_id, EntityId(target_id), skill_id);
     let ack_packet = encoder
         .encode_s2c(ZcUseSkillAckPacket::PACKET_ID, &ack_body)
@@ -623,6 +765,56 @@ pub async fn handle_cz_use_skill(
     let mut combined = Vec::new();
     combined.extend_from_slice(&ack_packet);
     combined.extend_from_slice(&notify_packet);
+    combined.extend_from_slice(&extra_frames);
+
+    // --- DEPTH-2: Geisterkugeln (Spirit Spheres) & Millennium Shield ---
+    if let Some(sess_mut) = session.as_mut() {
+        match skill_id {
+            261 => {
+                // MO_CALLSPIRITS: Geisterkugel-Anzahl = Skill-Level
+                let balls = level.clamp(0, 255) as u8;
+                sess_mut.spirit_balls = balls;
+
+                let mut spirits_packet = Vec::with_capacity(8);
+                spirits_packet.extend_from_slice(&ID_ZC_SPIRITS.to_le_bytes());
+                spirits_packet.extend_from_slice(&build_zc_spirits_body(sess_mut.entity_id.0, balls as u16));
+                combined.extend_from_slice(&spirits_packet);
+            }
+            262 => {
+                // MO_ABSORBSPIRITS: alle Geisterkugeln verbrauchen
+                sess_mut.spirit_balls = 0;
+                let mut spirits_packet = Vec::with_capacity(8);
+                spirits_packet.extend_from_slice(&ID_ZC_SPIRITS.to_le_bytes());
+                spirits_packet.extend_from_slice(&build_zc_spirits_body(sess_mut.entity_id.0, 0));
+                combined.extend_from_slice(&spirits_packet);
+            }
+            2011 => {
+                // RK_MILLENNIUMSHIELD: Schild-Status-Frame
+                let mut mshield_packet = Vec::with_capacity(10);
+                mshield_packet.extend_from_slice(&ID_ZC_MILLENNIUMSHIELD.to_le_bytes());
+                mshield_packet.extend_from_slice(&build_zc_millennium_shield_body(sess_mut.entity_id.0, level, 1));
+                combined.extend_from_slice(&mshield_packet);
+            }
+            _ => {}
+        }
+    }
+
+    // --- DEPTH-2: CH_CHAINCRUSH (372) verbraucht eine Geisterkugel ---
+    if skill_id == 372 {
+        if let Some(sess_mut) = session.as_mut() {
+            if sess_mut.spirit_balls > 0 {
+                sess_mut.spirit_balls = sess_mut.spirit_balls.saturating_sub(1);
+                let mut spirits_packet = Vec::with_capacity(8);
+                spirits_packet.extend_from_slice(&ID_ZC_SPIRITS.to_le_bytes());
+                spirits_packet.extend_from_slice(&build_zc_spirits_body(
+                    sess_mut.entity_id.0,
+                    sess_mut.spirit_balls as u16,
+                ));
+                combined.extend_from_slice(&spirits_packet);
+            }
+        }
+    }
+
     Ok(Some(combined))
 }
 
@@ -658,6 +850,29 @@ fn build_zc_notify_skill_body(src_id: EntityId, target_id: EntityId, skill_id: u
     body.extend_from_slice(&1i16.to_le_bytes()); // count(2)
     body.truncate(29);
     body
+}
+
+/// Baut ZC_SPIRITS (0x01d0) Body (6 Byte): aid(4) + amount(2)
+fn build_zc_spirits_body(aid: u32, amount: u16) -> Vec<u8> {
+    let mut body = Vec::with_capacity(6);
+    body.extend_from_slice(&aid.to_le_bytes());
+    body.extend_from_slice(&amount.to_le_bytes());
+    body
+}
+
+/// Baut ZC_MILLENNIUMSHIELD (0x0440) Body (8 Byte): aid(4) + level(2) + active(2)
+fn build_zc_millennium_shield_body(aid: u32, level: u16, active: u16) -> Vec<u8> {
+    let mut body = Vec::with_capacity(8);
+    body.extend_from_slice(&aid.to_le_bytes());
+    body.extend_from_slice(&level.to_le_bytes());
+    body.extend_from_slice(&active.to_le_bytes());
+    body
+}
+
+/// Baut ZC_MSG_STATE_CHANGE3 (0x0983) Body (27 Byte) aus `StateChangePacketParams`.
+/// Der `sc_type` wird intern via `sc_type_to_id` in die numerische Client-ID übersetzt.
+fn build_zc_msg_state_change3_body(params: StateChangePacketParams) -> Vec<u8> {
+    crate::status_change_engine::build_zc_msg_state_change_body(params)
 }
 
 /// CZ_USE_SKILL_TOGROUND (0x0116): Skill auf Bodenposition.

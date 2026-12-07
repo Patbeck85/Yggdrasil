@@ -141,6 +141,7 @@ pub(crate) async fn handle_cz_enter2(
         character: character.clone(),
         script_coroutine: None,
         npc_entity_id: None,
+        spirit_balls: 0,
     };
     *session = Some(client_session.clone());
     state.sessions.write().await.insert(entity_id, client_session);

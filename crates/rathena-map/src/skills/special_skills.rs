@@ -736,3 +736,484 @@ mod tests {
         }
     }
 }
+
+// ============================================================================
+// NPC-PULSESTRIKE (661) — Pulsender Nahkampf-Splash-Schaden
+// ============================================================================
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NpcPulseStrike;
+
+impl SkillBehavior for NpcPulseStrike {
+    fn skill_id(&self) -> u16 {
+        661
+    }
+    fn max_level(&self) -> u16 {
+        5
+    }
+    fn is_attack_skill(&self) -> bool {
+        true
+    }
+    fn nk(&self) -> SkillNk {
+        SkillNk::Splash
+    }
+    fn inf(&self) -> SkillInf {
+        SkillInf::ATTACK
+    }
+    fn check_require(&self, _level: u16, _ctx: &RequirementContext<'_>) -> RequirementResult {
+        RequirementResult::Ok
+    }
+    fn calc_cast_delay(&self, _level: u16) -> CastDelay {
+        CastDelay::default()
+    }
+    fn on_execute(&self, _level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
+        let mut effects = Vec::new();
+        for &(target, def, _mdef) in ctx.targets {
+            let dmg = ctx
+                .battle
+                .calc_physical_damage(DamageCalcParams {
+                    attacker_atk: ctx.caster_atk,
+                    attacker_hit: 95,
+                    target_def: def,
+                    target_flee: 80,
+                    attacker_level: 1,
+                    target_level: 1,
+                    weapon_size_mod: 1.0,
+                    target_size_mod: 1.0,
+                    is_critical: false,
+                })
+                .damage;
+            effects.push(SkillEffect::Damage {
+                target,
+                amount: dmg,
+                critical: false,
+                damage_type: DamageType::Physical,
+            });
+        }
+        ExecuteResult::Success { effects }
+    }
+}
+
+// ============================================================================
+// NPC-PULSESTRIKE2 (712) — Pulsender Schlag 2 (Kein Schaden)
+// ============================================================================
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NpcPulseStrike2;
+
+impl SkillBehavior for NpcPulseStrike2 {
+    fn skill_id(&self) -> u16 {
+        712
+    }
+    fn max_level(&self) -> u16 {
+        1
+    }
+    fn is_attack_skill(&self) -> bool {
+        false
+    }
+    fn nk(&self) -> SkillNk {
+        SkillNk::Nodamage
+    }
+    fn inf(&self) -> SkillInf {
+        SkillInf::SUPPORT
+    }
+    fn check_require(&self, _level: u16, _ctx: &RequirementContext<'_>) -> RequirementResult {
+        RequirementResult::Ok
+    }
+    fn calc_cast_delay(&self, _level: u16) -> CastDelay {
+        CastDelay::default()
+    }
+    fn on_execute(&self, _level: u16, _ctx: &ExecuteContext<'_>) -> ExecuteResult {
+        ExecuteResult::Success { effects: vec![] }
+    }
+}
+
+// ============================================================================
+// NPC-STONESKIN (675) — Stein-Haut (physische Schadensreduktion, Selbst-Buff)
+// ============================================================================
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NpcStoneskin;
+
+impl SkillBehavior for NpcStoneskin {
+    fn skill_id(&self) -> u16 {
+        675
+    }
+    fn max_level(&self) -> u16 {
+        5
+    }
+    fn is_attack_skill(&self) -> bool {
+        false
+    }
+    fn inf(&self) -> SkillInf {
+        SkillInf::SUPPORT
+    }
+    fn check_require(&self, _level: u16, _ctx: &RequirementContext<'_>) -> RequirementResult {
+        RequirementResult::Ok
+    }
+    fn calc_cast_delay(&self, _level: u16) -> CastDelay {
+        CastDelay::default()
+    }
+    fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
+        ExecuteResult::Success {
+            effects: vec![SkillEffect::ApplyStatus {
+                target: ctx.caster,
+                sc_type: ScType::Stoneskin,
+                level,
+                duration_ms: 30000,
+                value: 0,
+            }],
+        }
+    }
+}
+
+// ============================================================================
+// NPC-ANTIMAGIC (676) — Anti-Magie (magische Schadensreduktion, Selbst-Buff)
+// ============================================================================
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NpcAntimagic;
+
+impl SkillBehavior for NpcAntimagic {
+    fn skill_id(&self) -> u16 {
+        676
+    }
+    fn max_level(&self) -> u16 {
+        5
+    }
+    fn is_attack_skill(&self) -> bool {
+        false
+    }
+    fn inf(&self) -> SkillInf {
+        SkillInf::SUPPORT
+    }
+    fn check_require(&self, _level: u16, _ctx: &RequirementContext<'_>) -> RequirementResult {
+        RequirementResult::Ok
+    }
+    fn calc_cast_delay(&self, _level: u16) -> CastDelay {
+        CastDelay::default()
+    }
+    fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
+        ExecuteResult::Success {
+            effects: vec![SkillEffect::ApplyStatus {
+                target: ctx.caster,
+                sc_type: ScType::Antimagic,
+                level,
+                duration_ms: 30000,
+                value: 0,
+            }],
+        }
+    }
+}
+
+// ============================================================================
+// NPC-INVINCIBLE (685) — Unverwundbarkeit (vollständiger Schadensschutz)
+// ============================================================================
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NpcInvincible;
+
+impl SkillBehavior for NpcInvincible {
+    fn skill_id(&self) -> u16 {
+        685
+    }
+    fn max_level(&self) -> u16 {
+        1
+    }
+    fn is_attack_skill(&self) -> bool {
+        false
+    }
+    fn inf(&self) -> SkillInf {
+        SkillInf::SUPPORT
+    }
+    fn check_require(&self, _level: u16, _ctx: &RequirementContext<'_>) -> RequirementResult {
+        RequirementResult::Ok
+    }
+    fn calc_cast_delay(&self, _level: u16) -> CastDelay {
+        CastDelay::default()
+    }
+    fn on_execute(&self, _level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
+        ExecuteResult::Success {
+            effects: vec![SkillEffect::ApplyStatus {
+                target: ctx.caster,
+                sc_type: ScType::Invincible,
+                level: 1,
+                duration_ms: 300000,
+                value: 1,
+            }],
+        }
+    }
+}
+
+// ============================================================================
+// NPC-MAXPAIN (716) — Max Pain (magischer Schaden wird reflektiert)
+// ============================================================================
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NpcMaxPain;
+
+impl SkillBehavior for NpcMaxPain {
+    fn skill_id(&self) -> u16 {
+        716
+    }
+    fn max_level(&self) -> u16 {
+        10
+    }
+    fn is_attack_skill(&self) -> bool {
+        false
+    }
+    fn inf(&self) -> SkillInf {
+        SkillInf::SUPPORT
+    }
+    fn check_require(&self, _level: u16, _ctx: &RequirementContext<'_>) -> RequirementResult {
+        RequirementResult::Ok
+    }
+    fn calc_cast_delay(&self, _level: u16) -> CastDelay {
+        CastDelay::default()
+    }
+    fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
+        ExecuteResult::Success {
+            effects: vec![SkillEffect::ApplyStatus {
+                target: ctx.caster,
+                sc_type: ScType::MaxPain,
+                level,
+                duration_ms: 10000,
+                value: level as i32,
+            }],
+        }
+    }
+}
+
+// ============================================================================
+// NPC-MAXPAIN_ATK (717) — Max Pain Attack (Reflektions-Schaden)
+// ============================================================================
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NpcMaxPainAtk;
+
+impl SkillBehavior for NpcMaxPainAtk {
+    fn skill_id(&self) -> u16 {
+        717
+    }
+    fn max_level(&self) -> u16 {
+        10
+    }
+    fn is_attack_skill(&self) -> bool {
+        true
+    }
+    fn nk(&self) -> SkillNk {
+        SkillNk::Nodamage
+    }
+    fn inf(&self) -> SkillInf {
+        SkillInf::ATTACK
+    }
+    fn check_require(&self, _level: u16, _ctx: &RequirementContext<'_>) -> RequirementResult {
+        RequirementResult::Ok
+    }
+    fn calc_cast_delay(&self, _level: u16) -> CastDelay {
+        CastDelay::default()
+    }
+    fn on_execute(&self, _level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
+        let mut effects = Vec::new();
+        for &(target, def, _mdef) in ctx.targets {
+            let dmg = ctx
+                .battle
+                .calc_physical_damage(DamageCalcParams {
+                    attacker_atk: ctx.caster_atk,
+                    attacker_hit: 95,
+                    target_def: def,
+                    target_flee: 80,
+                    attacker_level: 1,
+                    target_level: 1,
+                    weapon_size_mod: 1.0,
+                    target_size_mod: 1.0,
+                    is_critical: false,
+                })
+                .damage;
+            effects.push(SkillEffect::Damage {
+                target,
+                amount: dmg,
+                critical: false,
+                damage_type: DamageType::Physical,
+            });
+        }
+        ExecuteResult::Success { effects }
+    }
+}
+
+// ============================================================================
+// SURA-COMBOS (3. / 4. Job)
+// ============================================================================
+
+// --- CH_CHAINCRUSH (372) — Chain Crush Combo (verbraucht 1 Geisterkugel) ---
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChChainCrush;
+
+impl SkillBehavior for ChChainCrush {
+    fn skill_id(&self) -> u16 {
+        372
+    }
+    fn max_level(&self) -> u16 {
+        10
+    }
+    fn is_attack_skill(&self) -> bool {
+        true
+    }
+    fn nk(&self) -> SkillNk {
+        SkillNk::Nodamage
+    }
+    fn inf(&self) -> SkillInf {
+        SkillInf::ATTACK
+    }
+    fn check_require(&self, level: u16, ctx: &RequirementContext<'_>) -> RequirementResult {
+        let sp = [0u32, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40]
+            .get(level as usize)
+            .copied()
+            .unwrap_or(0);
+        if ctx.resources.sp < sp {
+            return RequirementResult::MissingSp;
+        }
+        RequirementResult::Ok
+    }
+    fn calc_cast_delay(&self, _level: u16) -> CastDelay {
+        CastDelay {
+            cast_time_ms: 0,
+            delay_ms: 600,
+            walk_delay_ms: 0,
+        }
+    }
+    fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
+        let power = [0u32, 130, 150, 170, 190, 210, 230, 250, 270, 290, 310, 330]
+            .get(level as usize)
+            .copied()
+            .unwrap_or(130);
+        let mut effects = Vec::new();
+        for &(target, def, _mdef) in ctx.targets {
+            let dmg = ctx
+                .battle
+                .calc_physical_damage(DamageCalcParams {
+                    attacker_atk: ctx.caster_atk,
+                    attacker_hit: 95,
+                    target_def: def,
+                    target_flee: 80,
+                    attacker_level: 1,
+                    target_level: 1,
+                    weapon_size_mod: 1.0,
+                    target_size_mod: 1.0,
+                    is_critical: false,
+                })
+                .damage
+                .saturating_mul(power)
+                .saturating_div(100);
+            effects.push(SkillEffect::Damage {
+                target,
+                amount: dmg,
+                critical: false,
+                damage_type: DamageType::Physical,
+            });
+        }
+        ExecuteResult::Success { effects }
+    }
+}
+
+// --- SR_DRAGONCOMBO (2326) — Dragon Combo (Multi-Hit) ---
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SrDragonCombo;
+
+impl SkillBehavior for SrDragonCombo {
+    fn skill_id(&self) -> u16 {
+        2326
+    }
+    fn max_level(&self) -> u16 {
+        10
+    }
+    fn is_attack_skill(&self) -> bool {
+        true
+    }
+    fn nk(&self) -> SkillNk {
+        SkillNk::Nodamage
+    }
+    fn inf(&self) -> SkillInf {
+        SkillInf::ATTACK
+    }
+    fn check_require(&self, level: u16, ctx: &RequirementContext<'_>) -> RequirementResult {
+        let sp = [0u32, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33]
+            .get(level as usize)
+            .copied()
+            .unwrap_or(0);
+        if ctx.resources.sp < sp {
+            return RequirementResult::MissingSp;
+        }
+        RequirementResult::Ok
+    }
+    fn calc_cast_delay(&self, _level: u16) -> CastDelay {
+        CastDelay {
+            cast_time_ms: 0,
+            delay_ms: 800,
+            walk_delay_ms: 0,
+        }
+    }
+    fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
+        let power = [0u32, 140, 160, 180, 200, 220, 240, 260, 280, 300, 320]
+            .get(level as usize)
+            .copied()
+            .unwrap_or(140);
+        let mut effects = Vec::new();
+        for &(target, def, _mdef) in ctx.targets {
+            let dmg = ctx
+                .battle
+                .calc_physical_damage(DamageCalcParams {
+                    attacker_atk: ctx.caster_atk,
+                    attacker_hit: 95,
+                    target_def: def,
+                    target_flee: 80,
+                    attacker_level: 1,
+                    target_level: 1,
+                    weapon_size_mod: 1.0,
+                    target_size_mod: 1.0,
+                    is_critical: false,
+                })
+                .damage
+                .saturating_mul(power)
+                .saturating_div(100);
+            effects.push(SkillEffect::Damage {
+                target,
+                amount: dmg,
+                critical: false,
+                damage_type: DamageType::Physical,
+            });
+        }
+        ExecuteResult::Success { effects }
+    }
+}
+
+// --- SR_FLASHCOMBO (5009) — Flash Combo (kein direkter Schaden, Combo-Enabler) ---
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SrFlashCombo;
+
+impl SkillBehavior for SrFlashCombo {
+    fn skill_id(&self) -> u16 {
+        5009
+    }
+    fn max_level(&self) -> u16 {
+        5
+    }
+    fn is_attack_skill(&self) -> bool {
+        false
+    }
+    fn nk(&self) -> SkillNk {
+        SkillNk::Nodamage
+    }
+    fn inf(&self) -> SkillInf {
+        SkillInf::SUPPORT
+    }
+    fn check_require(&self, level: u16, ctx: &RequirementContext<'_>) -> RequirementResult {
+        let sp = [0u32, 120, 120, 120, 120, 120]
+            .get(level as usize)
+            .copied()
+            .unwrap_or(0);
+        if ctx.resources.sp < sp {
+            return RequirementResult::MissingSp;
+        }
+        RequirementResult::Ok
+    }
+    fn calc_cast_delay(&self, _level: u16) -> CastDelay {
+        CastDelay::default()
+    }
+    fn on_execute(&self, _level: u16, _ctx: &ExecuteContext<'_>) -> ExecuteResult {
+        ExecuteResult::Success { effects: vec![] }
+    }
+}

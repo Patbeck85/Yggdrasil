@@ -406,6 +406,8 @@ pub struct ClientSession {
     pub script_coroutine: Option<ScriptCoroutine<MapScriptHost>>,
     /// NPC entity ID the player is currently talking to.
     pub npc_entity_id: Option<u32>,
+    /// Aktuelle Anzahl der Geisterkugeln (Spirit Spheres, MO_CALLSPIRITS / MO_ABSORBSPIRITS).
+    pub spirit_balls: u8,
 }
 
 /// Graceful shutdown coordinator for the map server.
@@ -612,6 +614,7 @@ async fn client_handler(state: Arc<MapState>, stream: TcpStream) -> Result<(), M
                                         .await;
                                         match response {
                                             Ok(Some(bytes)) => {
+
                                                 write_half
                                                     .write_all(&bytes)
                                                     .await

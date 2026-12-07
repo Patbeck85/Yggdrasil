@@ -66,6 +66,20 @@ pub enum ScType {
     Edp,
     /// Steel Body — reduziert eingehenden Schaden massiv
     SteelBody,
+    /// Millennium Shield — Schadensbarriere (Rune Knight, RK_MILLENNIUMSHIELD)
+    MillenniumShield,
+    /// Rolling Cutter — Treffer-Counter, maximal 10 Stapel (GC_ROLLINGCUTTER)
+    RollingCutter,
+    /// Max Pain — reflektiert magischen Schaden zurück auf den Angreifer (NPC_MAXPAIN)
+    MaxPain,
+    /// Stone Skin — physische Schadensreduktion (NPC_STONESKIN)
+    Stoneskin,
+    /// Anti Magic — magische Schadensreduktion (NPC_ANTIMAGIC)
+    Antimagic,
+    /// Invincible — vollständige Schadensimmunität für eine Zeit (NPC_INVINCIBLE)
+    Invincible,
+    /// Hallucination Walk — Verwirrung, die bei Treffern ausgelöst werden kann (NPC_HALLUCINATIONWALK)
+    HallucinationWalk,
     /// Assumptio — erhöht DEF (Pre-RE) / erhält Schaden (RE)
     Assumptio,
     /// Twohand Quicken — ASPD-Bonus für Zweihand-Waffen

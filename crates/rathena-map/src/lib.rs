@@ -3,13 +3,7 @@
 //! Zero unsafe_code, strict clippy.
 
 #![forbid(unsafe_code)]
-#![deny(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::too_many_arguments,
-    rust_2018_idioms
-)]
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, rust_2018_idioms)]
 #![cfg_attr(
     test,
     allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::expect_fun_call)

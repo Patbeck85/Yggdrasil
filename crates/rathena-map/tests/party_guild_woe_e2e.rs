@@ -230,6 +230,7 @@ async fn test_party_and_guild_create() {
         character: test_character_a(),
         script_coroutine: None,
         npc_entity_id: None,
+        spirit_balls: 0,
     });
     let mut body = [0u8; 24];
     body[..10].copy_from_slice(b"TestParty\0");
@@ -254,6 +255,7 @@ async fn test_party_and_guild_create() {
         character: test_character_a(),
         script_coroutine: None,
         npc_entity_id: None,
+        spirit_balls: 0,
     });
     let body2 = b"TestGuild\0\0\0\0\0\0\0\0\0\0\0\0";
 
@@ -346,6 +348,7 @@ async fn test_woe_castle_ownership() {
         character: test_character_a(),
         script_coroutine: None,
         npc_entity_id: None,
+        spirit_balls: 0,
     });
     let body = b"WoEGuild\0\0\0\0\0\0\0\0\0\0\0\0";
 

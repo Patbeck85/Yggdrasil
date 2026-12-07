@@ -116,6 +116,19 @@ def generate_lengths_rs(entries, id_to_name, output_path: Path):
     if 0x02C0 not in c2s_map:
         c2s_map[0x02C0] = (4, 4, False)  # Fixed 4 bytes — manual addition, not in .inc
 
+    # ZC_SPIRITS (0x01d0) - Fixed 8 bytes: packetType(2) + aid(4) + amount(2)
+    # vendor/rodecomp-ref PACKET_ZC_SPIRITS, ID_ZC_SPIRITS = 0x1d0 (PacketId.h)
+    if 0x01D0 not in s2c_map:
+        s2c_map[0x01D0] = (0, 8, False)  # Fixed 8 bytes — manual addition, not in .inc
+    # ZC_SPIRITS2 (0x01e1) - Fixed 12 bytes: packetType(2) + aid(4) + targetId(4) + amount(2)
+    # vendor/rodecomp-ref PACKET_ZC_TARGET_SPIRITS, ID_ZC_SPIRITS2 = 0x1e1 (PacketId.h)
+    if 0x01E1 not in s2c_map:
+        s2c_map[0x01E1] = (0, 12, False)  # Fixed 12 bytes — manual addition, not in .inc
+    # ZC_SPIRITS_ATTRIBUTE (0x08cf) - Fixed 10 bytes: packetType(2) + aid(4) + spiritsType(2) + num(2)
+    # vendor/rodecomp-ref PACKET_ZC_SPIRITS_ATTRIBUTE, ID_ZC_SPIRITS_ATTRIBUTE = 0x8cf (PacketId.h)
+    if 0x08CF not in s2c_map:
+        s2c_map[0x08CF] = (0, 10, False)  # Fixed 10 bytes — manual addition, not in .inc
+
     # Sort by packet_id
     c2s_entries = [(pid, c2s_map[pid]) for pid in sorted(c2s_map.keys())]
     s2c_entries = [(pid, s2c_map[pid]) for pid in sorted(s2c_map.keys())]

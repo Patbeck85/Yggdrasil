@@ -606,6 +606,163 @@ pub const LK_BERSERK: StatusBuffSkill = StatusBuffSkill {
     value: 1,
     self_only: true,
 };
+
+// ---------------------------------------------------------------------------
+// RK_ENCHANTBLADE (2001) — Waffe mit Element verzaubern (Buff)
+// ---------------------------------------------------------------------------
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RkEnchantBlade;
+
+impl SkillBehavior for RkEnchantBlade {
+    fn skill_id(&self) -> u16 {
+        2001
+    }
+    fn max_level(&self) -> u16 {
+        10
+    }
+    fn is_attack_skill(&self) -> bool {
+        false
+    }
+    fn inf(&self) -> SkillInf {
+        SkillInf::SUPPORT
+    }
+    fn check_require(&self, _level: u16, _ctx: &RequirementContext<'_>) -> RequirementResult {
+        RequirementResult::Ok
+    }
+    fn calc_cast_delay(&self, _level: u16) -> CastDelay {
+        CastDelay {
+            cast_time_ms: 0,
+            delay_ms: 0,
+            walk_delay_ms: 0,
+        }
+    }
+    fn on_execute(&self, level: u16, _ctx: &ExecuteContext<'_>) -> ExecuteResult {
+        ExecuteResult::Success {
+            effects: vec![SkillEffect::SelfBuff {
+                sc_type: ScType::Custom(2001),
+                level,
+                duration_ms: 300000,
+                value: level as i32,
+            }],
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// RK_RUNEMASTERY (2010) — Runen-Meisterschaft (Passiv, Voraussetzung für Millennium Shield)
+// ---------------------------------------------------------------------------
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RkRuneMastery;
+
+impl SkillBehavior for RkRuneMastery {
+    fn skill_id(&self) -> u16 {
+        2010
+    }
+    fn max_level(&self) -> u16 {
+        10
+    }
+    fn is_attack_skill(&self) -> bool {
+        false
+    }
+    fn nk(&self) -> SkillNk {
+        SkillNk::Nodamage
+    }
+    fn inf(&self) -> SkillInf {
+        SkillInf::empty()
+    }
+    fn check_require(&self, _level: u16, _ctx: &RequirementContext<'_>) -> RequirementResult {
+        RequirementResult::Ok
+    }
+    fn calc_cast_delay(&self, _level: u16) -> CastDelay {
+        CastDelay::default()
+    }
+    fn on_execute(&self, _level: u16, _ctx: &ExecuteContext<'_>) -> ExecuteResult {
+        ExecuteResult::Success { effects: vec![] }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// RK_MILLENNIUMSHIELD (2011) — Millennium Shield (Buff, Schadensbarriere)
+// ---------------------------------------------------------------------------
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RkMillenniumShield;
+
+impl SkillBehavior for RkMillenniumShield {
+    fn skill_id(&self) -> u16 {
+        2011
+    }
+    fn max_level(&self) -> u16 {
+        1
+    }
+    fn is_attack_skill(&self) -> bool {
+        false
+    }
+    fn inf(&self) -> SkillInf {
+        SkillInf::SUPPORT
+    }
+    fn check_require(&self, _level: u16, _ctx: &RequirementContext<'_>) -> RequirementResult {
+        RequirementResult::Ok
+    }
+    fn calc_cast_delay(&self, _level: u16) -> CastDelay {
+        CastDelay {
+            cast_time_ms: 0,
+            delay_ms: 1000,
+            walk_delay_ms: 0,
+        }
+    }
+    fn on_execute(&self, level: u16, _ctx: &ExecuteContext<'_>) -> ExecuteResult {
+        ExecuteResult::Success {
+            effects: vec![SkillEffect::SelfBuff {
+                sc_type: ScType::MillenniumShield,
+                level,
+                duration_ms: 300000,
+                value: level as i32,
+            }],
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// RK_FIGHTINGSPIRIT (2018) — Fighting Spirit (Buff)
+// ---------------------------------------------------------------------------
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RkFightingSpirit;
+
+impl SkillBehavior for RkFightingSpirit {
+    fn skill_id(&self) -> u16 {
+        2018
+    }
+    fn max_level(&self) -> u16 {
+        1
+    }
+    fn is_attack_skill(&self) -> bool {
+        false
+    }
+    fn inf(&self) -> SkillInf {
+        SkillInf::SUPPORT
+    }
+    fn check_require(&self, _level: u16, _ctx: &RequirementContext<'_>) -> RequirementResult {
+        RequirementResult::Ok
+    }
+    fn calc_cast_delay(&self, _level: u16) -> CastDelay {
+        CastDelay {
+            cast_time_ms: 0,
+            delay_ms: 1000,
+            walk_delay_ms: 0,
+        }
+    }
+    fn on_execute(&self, _level: u16, _ctx: &ExecuteContext<'_>) -> ExecuteResult {
+        ExecuteResult::Success {
+            effects: vec![SkillEffect::SelfBuff {
+                sc_type: ScType::Custom(2018),
+                level: 1,
+                duration_ms: 300000,
+                value: 1,
+            }],
+        }
+    }
+}
+
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,

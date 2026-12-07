@@ -379,6 +379,7 @@ async fn final6a_gm_atcommands_and_v2_opcodes() {
                 character: gm_char.clone(),
                 script_coroutine: None,
                 npc_entity_id: None,
+                spirit_balls: 0,
             },
         );
         sessions.insert(
@@ -391,6 +392,7 @@ async fn final6a_gm_atcommands_and_v2_opcodes() {
                 character: normal_char.clone(),
                 script_coroutine: None,
                 npc_entity_id: None,
+                spirit_balls: 0,
             },
         );
     }

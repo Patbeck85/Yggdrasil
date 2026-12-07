@@ -8968,23 +8968,23 @@ mod tests {
     #[test]
     fn c2s_srcryptor2_packets() {
         let reg = C2SPacketLengthRegistry::new();
-        // CZ_SRCRYPTOR2_START (0x02BE): fixed 2 bytes — manual addition, not in .inc
+        // CZ_SRCRYPTOR2_START (0x02BE): fixed 2 bytes
         assert_eq!(reg.fixed_length(0x02BE), Some(2));
-        assert!(!reg.is_recorded(0x02BE)); // not from PacketRegistrations.inc
-                                           // CZ_SRPACKETR2_START (0x02C0): fixed 4 bytes — manual addition, not in .inc
+        assert!(reg.is_recorded(0x02BE));
+        // CZ_SRPACKETR2_START (0x02C0): fixed 4 bytes
         assert_eq!(reg.fixed_length(0x02C0), Some(4));
-        assert!(!reg.is_recorded(0x02C0));
+        assert!(reg.is_recorded(0x02C0));
     }
 
     #[test]
     fn s2c_srcryptor2_packets() {
         let reg = S2CPacketLengthRegistry::new();
-        // ZC_SRCRYPTOR2_INIT (0x02BD): fixed 8 bytes — manual addition, not in .inc
+        // ZC_SRCRYPTOR2_INIT (0x02BD): fixed 8 bytes
         assert_eq!(reg.fixed_length(0x02BD), Some(8));
-        assert!(!reg.is_recorded(0x02BD));
-        // ZC_SRPACKETR2_INIT (0x02BF): fixed 12 bytes — manual addition, not in .inc
+        assert!(reg.is_recorded(0x02BD));
+        // ZC_SRPACKETR2_INIT (0x02BF): fixed 12 bytes
         assert_eq!(reg.fixed_length(0x02BF), Some(12));
-        assert!(!reg.is_recorded(0x02BF));
+        assert!(reg.is_recorded(0x02BF));
     }
 
     #[test]

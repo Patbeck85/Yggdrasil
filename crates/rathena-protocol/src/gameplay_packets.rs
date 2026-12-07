@@ -1219,3 +1219,106 @@ impl ZcMsgStateChange3Packet {
     pub const PACKET_ID: u16 = 0x983;
     pub const PACKET_LEN: u16 = 29;
 }
+
+// ---------------------------------------------------------------------------
+// ZC_SPIRITS (0x01d0) - S2C Fixed(8) — Geisterkugel-Anzahl des Actors (Spirit Spheres)
+// vendor/rodecomp-ref PACKET_ZC_SPIRITS: packetType(2) + aid(4) + amount(2) = 8 bytes
+// Registry: Fixed(8) → Body 6 Byte. Quelle: vendor/rodecomp-ref/PacketId.h (ID_ZC_SPIRITS = 0x1d0)
+// ---------------------------------------------------------------------------
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcSpiritsPacket {
+    pub packet_id: u16,
+    pub aid: u32,
+    pub amount: u16,
+}
+
+impl ZcSpiritsPacket {
+    pub const PACKET_ID: u16 = 0x01d0;
+    pub const WIRE_SIZE: usize = 8;
+}
+
+// ---------------------------------------------------------------------------
+// ZC_SPIRITS2 (0x01e1) - S2C Fixed(8) — Geisterkugel-Anzahl eines anderen Actors
+// Registry: Fixed(8) → Body 6 Byte (Länge laut vendor/rodecomp-ref/PacketRegistrations.inc;
+// das C++-Struct PACKET_ZC_TARGET_SPIRITS weicht für diesen Packetver ab, Registry ist bindend)
+// ---------------------------------------------------------------------------
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcTargetSpiritsPacket {
+    pub packet_id: u16,
+    pub aid: u32,
+    pub amount: u16,
+}
+
+impl ZcTargetSpiritsPacket {
+    pub const PACKET_ID: u16 = 0x01e1;
+    pub const WIRE_SIZE: usize = 8;
+}
+
+// ---------------------------------------------------------------------------
+// ZC_SPIRITS_ATTRIBUTE (0x08cf) - S2C Fixed(10) — Geisterkugel-Attribut (z. B. nach Spheren-Verbrauch)
+// vendor/rodecomp-ref PACKET_ZC_SPIRITS_ATTRIBUTE: packetType(2) + aid(4) + spiritsType(2) + num(2) = 10 bytes
+// Registry: Fixed(10) → Body 8 Byte. Quelle: ID_ZC_SPIRITS_ATTRIBUTE = 0x8cf (PacketId.h)
+// ---------------------------------------------------------------------------
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcSpiritsAttributePacket {
+    pub packet_id: u16,
+    pub aid: u32,
+    pub spirits_type: i16,
+    pub num: i16,
+}
+
+impl ZcSpiritsAttributePacket {
+    pub const PACKET_ID: u16 = 0x08cf;
+    pub const WIRE_SIZE: usize = 10;
+}
+
+// ---------------------------------------------------------------------------
+// ZC_MILLENNIUMSHIELD (0x0440) - S2C Fixed(10) — Millennium Shield an/aus
+// Registry: Fixed(10) → Body 8 Byte: aid(4) + skill_level(2) + active_flag(2)
+// Quelle: ID_ZC_MILLENNIUMSHIELD = 0x440 (PacketId.h); C++-Handler ReceiveMillenniumShield (GameModePackets.cpp)
+// ---------------------------------------------------------------------------
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcMillenniumShieldPacket {
+    pub packet_id: u16,
+    pub aid: u32,
+    pub level: u16,
+    pub active: u16,
+}
+
+impl ZcMillenniumShieldPacket {
+    pub const PACKET_ID: u16 = 0x0440;
+    pub const WIRE_SIZE: usize = 10;
+}
+
+#[cfg(test)]
+mod zc_depth2_packet_tests {
+    use super::*;
+
+    #[test]
+    fn zc_spirits_packet_id_and_size() {
+        assert_eq!(ZcSpiritsPacket::PACKET_ID, 0x01d0);
+        assert_eq!(std::mem::size_of::<ZcSpiritsPacket>(), 8);
+    }
+
+    #[test]
+    fn zc_target_spirits_packet_id_and_size() {
+        assert_eq!(ZcTargetSpiritsPacket::PACKET_ID, 0x01e1);
+        assert_eq!(std::mem::size_of::<ZcTargetSpiritsPacket>(), 8);
+    }
+
+    #[test]
+    fn zc_spirits_attribute_packet_id_and_size() {
+        assert_eq!(ZcSpiritsAttributePacket::PACKET_ID, 0x08cf);
+        assert_eq!(std::mem::size_of::<ZcSpiritsAttributePacket>(), 10);
+    }
+
+    #[test]
+    fn zc_millennium_shield_packet_id_and_size() {
+        assert_eq!(ZcMillenniumShieldPacket::PACKET_ID, 0x0440);
+        assert_eq!(std::mem::size_of::<ZcMillenniumShieldPacket>(), 10);
+    }
+}

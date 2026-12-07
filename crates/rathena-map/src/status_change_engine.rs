@@ -448,6 +448,15 @@ impl StatusChangeEngine {
             .map(|s| s.combat_flags)
     }
 
+    /// Get the raw effect `value` of an active SC on an entity, if any.
+    /// Wird z. B. für den Rolling-Cutter-Counter (val1) benötigt.
+    pub fn sc_value(&self, entity_id: EntityId, sc_type: ScType) -> Option<i32> {
+        self.scs
+            .get(&entity_id)
+            .and_then(|entry| entry.iter().find(|s| s.sc_type == sc_type))
+            .map(|s| s.value)
+    }
+
     /// Check if an entity can move (no blocking SC active).
     /// Mirrors C++ `unit_can_move` (status_change `cant.move` flag).
     pub fn can_move(&self, entity_id: EntityId) -> bool {
@@ -801,18 +810,11 @@ pub struct StateChangePacketParams {
     pub val3: i32,
 }
 
-pub fn build_zc_msg_state_change_body(params: StateChangePacketParams) -> Vec<u8> {
-    let StateChangePacketParams {
-        sc_type,
-        target_id,
-        started,
-        duration_ms,
-        remaining_ms,
-        val1,
-        val2,
-        val3,
-    } = params;
-    let sc_id: u16 = match sc_type {
+/// Wandelt einen `ScType` in die numerische clientseitige Status-ID um
+/// (wie vom Client über `ZC_MSG_STATE_CHANGE3` erwartet).
+/// Interne DEPTH-2-IDs liegen im Bereich 500..; nicht zugeordnete Typen liefern 0.
+pub fn sc_type_to_id(sc_type: ScType) -> u16 {
+    match sc_type {
         ScType::Stone => 0,
         ScType::Freeze => 1,
         ScType::Stun => 2,
@@ -836,8 +838,31 @@ pub fn build_zc_msg_state_change_body(params: StateChangePacketParams) -> Vec<u8
         ScType::Edp => 122,
         ScType::SteelBody => 139,
         ScType::Burning => 310,
+        // Interne IDs für DEPTH-2-Status-Änderungen (keine offiziellen rAthena sc_type-Zahlen,
+        // dienen der clientseitigen Anzeige über ZC_MSG_STATE_CHANGE3)
+        ScType::MillenniumShield => 500,
+        ScType::RollingCutter => 501,
+        ScType::MaxPain => 502,
+        ScType::Stoneskin => 503,
+        ScType::Antimagic => 504,
+        ScType::Invincible => 505,
+        ScType::HallucinationWalk => 506,
         _ => 0,
-    };
+    }
+}
+
+pub fn build_zc_msg_state_change_body(params: StateChangePacketParams) -> Vec<u8> {
+    let StateChangePacketParams {
+        sc_type,
+        target_id,
+        started,
+        duration_ms,
+        remaining_ms,
+        val1,
+        val2,
+        val3,
+    } = params;
+    let sc_id = sc_type_to_id(sc_type);
     let state_byte: u8 = if started { 1 } else { 0 };
     let mut body = Vec::with_capacity(27);
     body.extend_from_slice(&sc_id.to_le_bytes()); // type(2)
