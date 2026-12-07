@@ -9,6 +9,9 @@
 //! No #[ignore] — all vectors must pass.
 
 use rathena_map::battle_formula::*;
+use rathena_map::ground_units::{GroundUnitController, GroundUnitEffect};
+use rathena_map::sc_data::ScType;
+use rathena_map::status_change_engine::{status_get_sc_def, StatusDefInputs};
 use serde::Deserialize;
 use std::fs::File;
 use std::io::BufReader;
@@ -37,6 +40,12 @@ struct GoldenVector {
     expected_delay: Option<u32>,
     #[allow(dead_code)]
     expected_misc: Option<u32>,
+    #[allow(dead_code)]
+    expected_cc_rate: Option<u32>,
+    #[allow(dead_code)]
+    expected_cc_tick: Option<u32>,
+    #[allow(dead_code)]
+    expected_cc_immune: Option<bool>,
     #[allow(dead_code)]
     expected_type: String,
 }
@@ -105,9 +114,9 @@ fn final3_differential_golden_vectors() {
                     atk_ele: Element::Neutral,
                     def_ele: Element::Neutral,
                     target_race: Race::None,
-                    card_race_bonus: 0,
-                    card_size_bonus: 0,
-                    card_ele_bonus: 0,
+                    card_race_bonus: 1000,
+                    card_size_bonus: 1000,
+                    card_ele_bonus: 1000,
                     left_hand_atk: 0,
                     right_hand_atk: 0,
                     refine_level: 0,
@@ -163,7 +172,9 @@ fn final3_differential_golden_vectors() {
             | "aspd_pre_re_shield"
             | "aspd_renewal"
             | "aspd_renewal_high_stats"
-            | "aspd_dual_wield" => {
+            | "aspd_dual_wield"
+            | "aspd" => {
+                let renewal = input["renewal"].as_bool().unwrap();
                 let params = AspdParams {
                     base_delay: input["base_delay"].as_u64().unwrap() as u32,
                     has_shield: input["has_shield"].as_bool().unwrap(),
@@ -189,7 +200,13 @@ fn final3_differential_golden_vectors() {
             }
 
             // --- Cast time vectors ---
-            "cast_pre_re" | "cast_pre_re_instant" | "cast_pre_re_nodex" | "cast_renewal" | "cast_renewal_reduced" => {
+            "cast_pre_re"
+            | "cast_pre_re_instant"
+            | "cast_pre_re_nodex"
+            | "cast_renewal"
+            | "cast_renewal_reduced"
+            | "cast" => {
+                let renewal = input["renewal"].as_bool().unwrap();
                 let params = CastTimeParams {
                     base_cast: input["base_cast"].as_i64().unwrap() as i32,
                     dex: input["dex"].as_u64().unwrap() as u32,
@@ -214,7 +231,8 @@ fn final3_differential_golden_vectors() {
             }
 
             // --- Skill delay vectors ---
-            "skill_delay_dex" | "skill_delay_agi" | "skill_delay_pct" => {
+            "skill_delay_dex" | "skill_delay_agi" | "skill_delay_pct" | "skill_delay" => {
+                let renewal = input["renewal"].as_bool().unwrap();
                 let params = SkillDelayParams {
                     base_delay: input["base_delay"].as_i64().unwrap() as i32,
                     delay_nodex: input["delay_nodex"].as_u64().unwrap() as u8,
@@ -239,7 +257,7 @@ fn final3_differential_golden_vectors() {
             }
 
             // --- Misc damage vectors ---
-            "misc_pre_re" | "misc_renewal" | "misc_pre_re_landmine" => {
+            "misc_pre_re" | "misc_renewal" | "misc_pre_re_landmine" | "misc" => {
                 let skill_lv = input["skill_lv"].as_i64().unwrap();
                 let dex = input["dex"].as_i64().unwrap();
                 let int_val = input["int"].as_i64().unwrap();
@@ -254,6 +272,119 @@ fn final3_differential_golden_vectors() {
                     "category={} renewal={}: misc damage mismatch",
                     category, renewal
                 );
+            }
+
+            // --- CC Resistance vectors (status_get_sc_def) ---
+            "cc_resist" => {
+                let inputs = StatusDefInputs {
+                    src_level: input["src_level"].as_u64().unwrap() as u32,
+                    bl_level: input["bl_level"].as_u64().unwrap() as u32,
+                    bl_vit: input["bl_vit"].as_u64().unwrap() as u32,
+                    bl_luk: input["bl_luk"].as_u64().unwrap() as u32,
+                    bl_int: input["bl_int"].as_u64().unwrap() as u32,
+                    bl_mdef: input["bl_mdef"].as_u64().unwrap() as u32,
+                    bl_agi: input["bl_agi"].as_u64().unwrap() as u32,
+                    is_boss: input["is_boss"].as_bool().unwrap(),
+                    is_immune: input.get("is_immune").and_then(|v| v.as_bool()).unwrap_or(false),
+                    renewal,
+                };
+                let sc_type: ScType = match input["sc_type"].as_str().unwrap() {
+                    "Poison" => ScType::Poison,
+                    "Stun" => ScType::Stun,
+                    "Silence" => ScType::Silence,
+                    "Sleep" => ScType::Sleep,
+                    "Freeze" => ScType::Freeze,
+                    "Stone" => ScType::Stone,
+                    "Curse" => ScType::Curse,
+                    "Bleeding" => ScType::Bleeding,
+                    other => panic!("Unknown sc_type: {}", other),
+                };
+                let rate = input["rate"].as_u64().unwrap() as u32;
+                let tick = input["tick"].as_u64().unwrap() as u32;
+                let result = status_get_sc_def(&inputs, sc_type, rate, tick);
+                if let Some(expected_rate) = vec.expected_cc_rate {
+                    assert_eq!(
+                        result.adjusted_rate_permille, expected_rate,
+                        "category={} renewal={}: cc rate mismatch",
+                        category, renewal
+                    );
+                }
+                if let Some(expected_tick) = vec.expected_cc_tick {
+                    assert_eq!(
+                        result.adjusted_tick_ms, expected_tick,
+                        "category={} renewal={}: cc tick mismatch",
+                        category, renewal
+                    );
+                }
+                if let Some(expected_immune) = vec.expected_cc_immune {
+                    assert_eq!(
+                        result.immune, expected_immune,
+                        "category={} renewal={}: cc immune mismatch",
+                        category, renewal
+                    );
+                }
+            }
+
+            // --- Ground Unit vectors ---
+            "ground_safety_wall_hits" => {
+                let sw_lv = input["safety_wall_lv"].as_u64().unwrap() as u16;
+                let expected_hits = input["expected_hits"].as_u64().unwrap() as u16;
+                let mut controller = GroundUnitController::new();
+                let entry = rathena_map::ground_units::GroundUnitEntry {
+                    effect: GroundUnitEffect::SafetyWall,
+                    caster_id: rathena_common::EntityId(1),
+                    skill_id: 12,
+                    skill_lv: sw_lv,
+                    pos: rathena_common::GridCoord { x: 10, y: 10 },
+                    map_id: rathena_common::MapId(1),
+                    created_tick: 1000,
+                    duration_ms: 0,
+                    hits_remaining: sw_lv + 1,
+                    affected_entities: std::collections::HashMap::new(),
+                };
+                let _key = controller.add_unit(entry);
+                let result = controller.check_safety_wall(10, 10);
+                assert!(result.is_some(), "Safety Wall should block");
+                let (blocked, hits, removed) = result.unwrap();
+                assert!(blocked, "Safety Wall should block melee");
+                assert_eq!(hits, sw_lv + 1, "Safety Wall hits should be skill_lv + 1");
+                assert_eq!(removed, expected_hits == 1, "Wall removed when hits exhausted");
+                if expected_hits > 1 {
+                    // Second hit should reduce hits
+                    let result2 = controller.check_safety_wall(10, 10);
+                    assert!(result2.is_some());
+                    let (_, hits2, _) = result2.unwrap();
+                    assert_eq!(hits2, sw_lv, "Second hit consumes one more hit");
+                }
+            }
+
+            "ground_storm_gust_freeze" => {
+                let sg_hit = input["sg_hit"].as_u64().unwrap() as u32;
+                let expected_frozen = input["expected_frozen"].as_bool().unwrap();
+                let mut controller = GroundUnitController::new();
+                let entry = rathena_map::ground_units::GroundUnitEntry {
+                    effect: GroundUnitEffect::StormGust,
+                    caster_id: rathena_common::EntityId(1),
+                    skill_id: 89,
+                    skill_lv: 10,
+                    pos: rathena_common::GridCoord { x: 10, y: 10 },
+                    map_id: rathena_common::MapId(1),
+                    created_tick: 1000,
+                    duration_ms: 0,
+                    hits_remaining: 0,
+                    affected_entities: std::collections::HashMap::new(),
+                };
+                let _key = controller.add_unit(entry);
+                let target = rathena_common::EntityId(42);
+                let mut frozen = false;
+                let mut counter = 0u32;
+                for _ in 0..sg_hit {
+                    let (f, c) = controller.storm_gust_hit(target);
+                    frozen = f;
+                    counter = c;
+                }
+                assert_eq!(frozen, expected_frozen, "Storm Gust freeze on {} hit", sg_hit);
+                assert_eq!(counter, sg_hit, "Storm Gust counter should be {}", sg_hit);
             }
 
             other => panic!("Unknown vector category: {}", other),

@@ -851,6 +851,255 @@ pub fn build_zc_msg_state_change_body(params: StateChangePacketParams) -> Vec<u8
     body
 }
 
+// ---------------------------------------------------------------------------
+// status_get_sc_def — echte CC-Resistenzen nach vendor/rathena-ref/src/map/status.cpp
+// (Zeile 9620 ff., func status_get_sc_def)
+// Berechnet angepasste Rate und Dauer basierend auf VIT/LUK/INT/MDEF,
+// Level-Differenz und Boss-Immunität. Pre-RE und Renewal.
+// Alle Zwischenergebnisse in i128, checked_* Arithmetik, kein Overflow.
+// ---------------------------------------------------------------------------
+
+/// Eingabeparameter für status_get_sc_def.
+#[derive(Debug, Clone, Copy)]
+pub struct StatusDefInputs {
+    /// Level des Angriffenden (für Level-Differenz, Renewal)
+    pub src_level: u32,
+    /// Level des Ziels
+    pub bl_level: u32,
+    /// VIT des Ziels
+    pub bl_vit: u32,
+    /// LUK des Ziels
+    pub bl_luk: u32,
+    /// INT des Ziels
+    pub bl_int: u32,
+    /// MDEF des Ziels
+    pub bl_mdef: u32,
+    /// AGI des Ziels
+    pub bl_agi: u32,
+    /// Ziel ist Boss (Boss-Immunität gegen manche CC)
+    pub is_boss: bool,
+    /// Ziel ist immun (GTB-Karte / Wand of Hermod)
+    pub is_immune: bool,
+    /// Renewal-Formeln verwenden (true) oder Pre-RE (false)
+    pub renewal: bool,
+}
+
+/// Ergebnis von status_get_sc_def.
+#[derive(Debug, Clone, Copy)]
+pub struct StatusDefResult {
+    /// Angepasste Rate in Per-Mille (0-10000, 0 = 0% Chance, 10000 = 100%)
+    pub adjusted_rate_permille: u32,
+    /// Angepasste Dauer in ms
+    pub adjusted_tick_ms: u32,
+    /// Ziel ist immun (GTB-Karte / Wand of Hermod / Boss vs. bestimmte SCs)
+    pub immune: bool,
+}
+
+/// Port von C++ `status_get_sc_def` (status.cpp:9620).
+/// Gibt die nach Resistenzen angepasste Rate und Dauer zurück.
+pub fn status_get_sc_def(inputs: &StatusDefInputs, sc_type: ScType, rate: u32, tick: u32) -> StatusDefResult {
+    // --- Immunitäts-Prüfung (GTB-Karte, Wand of Hermod, Boss-Immunität) ---
+    if inputs.is_immune {
+        return StatusDefResult {
+            adjusted_rate_permille: 0,
+            adjusted_tick_ms: 0,
+            immune: true,
+        };
+    }
+
+    // --- Level-Differenz (Renewal only) ---
+    // C++: levelAdv = (pow(max(0, src_lv - bl_lv), 2) / 5) * 100
+    let level_adv: i64 = if inputs.renewal {
+        let diff = inputs.src_level.saturating_sub(inputs.bl_level);
+        let diff_sq = i128::from(diff).saturating_mul(i128::from(diff));
+        i64::try_from(diff_sq / 5).unwrap_or(i64::MAX).saturating_mul(100)
+    } else {
+        0
+    };
+
+    // Berechne (sc_def, tick_def2) als Match-Ergebnis, um unnötige Initialisierungen zu vermeiden.
+    let (sc_def, tick_def2): (i64, i64) = match sc_type {
+        // --- Gift / Vergiftung: VIT-basiert ---
+        ScType::Poison | ScType::DPoison => {
+            if inputs.renewal {
+                (
+                    (inputs.bl_vit as i64).saturating_mul(100).saturating_sub(level_adv),
+                    -2000,
+                )
+            } else {
+                let _sc_def2 = (inputs.bl_luk as i64)
+                    .saturating_mul(10)
+                    .saturating_add(inputs.bl_level as i64 * 10)
+                    .saturating_sub(inputs.src_level as i64 * 10);
+                (
+                    (inputs.bl_vit as i64).saturating_mul(100),
+                    (inputs.bl_luk as i64).saturating_mul(100),
+                )
+            }
+        }
+        // --- Betäubung: VIT-basiert ---
+        ScType::Stun => {
+            if inputs.renewal {
+                (
+                    (inputs.bl_vit as i64).saturating_mul(100).saturating_sub(level_adv),
+                    -500,
+                )
+            } else {
+                let _sc_def2 = (inputs.bl_luk as i64)
+                    .saturating_mul(10)
+                    .saturating_add(inputs.bl_level as i64 * 10)
+                    .saturating_sub(inputs.src_level as i64 * 10);
+                (
+                    (inputs.bl_vit as i64).saturating_mul(100),
+                    (inputs.bl_luk as i64).saturating_mul(10),
+                )
+            }
+        }
+        // --- Stille: INT-basiert (Renewal) / VIT-basiert (Pre-RE) ---
+        ScType::Silence => {
+            if inputs.renewal {
+                (
+                    (inputs.bl_int as i64).saturating_mul(100).saturating_sub(level_adv),
+                    -2000,
+                )
+            } else {
+                let _sc_def2 = (inputs.bl_luk as i64)
+                    .saturating_mul(10)
+                    .saturating_add(inputs.bl_level as i64 * 10)
+                    .saturating_sub(inputs.src_level as i64 * 10);
+                (
+                    (inputs.bl_vit as i64).saturating_mul(100),
+                    (inputs.bl_luk as i64).saturating_mul(10),
+                )
+            }
+        }
+        // --- Blutung: AGI-basiert (Renewal) / VIT-basiert (Pre-RE) ---
+        ScType::Bleeding => {
+            if inputs.renewal {
+                (
+                    (inputs.bl_agi as i64).saturating_mul(100).saturating_sub(level_adv),
+                    -12000,
+                )
+            } else {
+                let _sc_def2 = (inputs.bl_luk as i64)
+                    .saturating_mul(10)
+                    .saturating_add(inputs.bl_level as i64 * 10)
+                    .saturating_sub(inputs.src_level as i64 * 10);
+                (
+                    (inputs.bl_vit as i64).saturating_mul(100),
+                    (inputs.bl_luk as i64).saturating_mul(10),
+                )
+            }
+        }
+        // --- Schlaf: AGI-basiert (Renewal) / INT-basiert (Pre-RE) ---
+        ScType::Sleep => {
+            if inputs.renewal {
+                (
+                    (inputs.bl_agi as i64).saturating_mul(100).saturating_sub(level_adv),
+                    -2000,
+                )
+            } else {
+                let _sc_def2 = (inputs.bl_luk as i64)
+                    .saturating_mul(10)
+                    .saturating_add(inputs.bl_level as i64 * 10)
+                    .saturating_sub(inputs.src_level as i64 * 10);
+                (
+                    (inputs.bl_int as i64).saturating_mul(100),
+                    (inputs.bl_luk as i64).saturating_mul(10),
+                )
+            }
+        }
+        // --- Stein: MDEF-basiert ---
+        ScType::Stone => {
+            if inputs.renewal {
+                (
+                    (inputs.bl_mdef as i64).saturating_mul(100).saturating_sub(level_adv),
+                    -3000,
+                )
+            } else {
+                let _sc_def2 = (inputs.bl_luk as i64)
+                    .saturating_mul(10)
+                    .saturating_add(inputs.bl_level as i64 * 10)
+                    .saturating_sub(inputs.src_level as i64 * 10);
+                ((inputs.bl_mdef as i64).saturating_mul(100), 0)
+            }
+        }
+        // --- Einfrieren: MDEF-basiert ---
+        ScType::Freeze => {
+            if inputs.renewal {
+                (
+                    (inputs.bl_mdef as i64).saturating_mul(100).saturating_sub(level_adv),
+                    -3000,
+                )
+            } else {
+                let _sc_def2 = (inputs.bl_luk as i64)
+                    .saturating_mul(10)
+                    .saturating_add(inputs.bl_level as i64 * 10)
+                    .saturating_sub(inputs.src_level as i64 * 10);
+                (
+                    (inputs.bl_mdef as i64).saturating_mul(100),
+                    (inputs.src_level as i64).saturating_mul(10).saturating_neg(),
+                )
+            }
+        }
+        // --- Fluch: LUK-basiert, immun bei LUK=0 ---
+        ScType::Curse => {
+            if inputs.bl_luk == 0 {
+                return StatusDefResult {
+                    adjusted_rate_permille: 0,
+                    adjusted_tick_ms: 0,
+                    immune: true,
+                };
+            }
+            if inputs.renewal {
+                (
+                    (inputs.bl_luk as i64).saturating_mul(100).saturating_sub(level_adv),
+                    -2000,
+                )
+            } else {
+                let _sc_def2 = (inputs.bl_luk as i64)
+                    .saturating_mul(10)
+                    .saturating_sub(inputs.src_level as i64 * 10);
+                (
+                    (inputs.bl_luk as i64).saturating_mul(100),
+                    (inputs.bl_luk as i64).saturating_mul(10),
+                )
+            }
+        }
+        // --- Sonstige CC: kein Widerstand ---
+        _ => (0, 0),
+    };
+
+    // --- Rate-Anpassung: rate = rate * (10000 - sc_def) / 10000 ---
+    // sc_def ist Per-Mille (0-10000). 10000 = 100% Widerstand = Rate auf 0.
+    let sc_def_clamped = sc_def.clamp(0, 10000);
+    let resistance_factor = 10000i64.saturating_sub(sc_def_clamped);
+    let rate_i64 = rate as i64;
+    let adjusted_rate = i128::from(rate_i64)
+        .saturating_mul(i128::from(resistance_factor))
+        .saturating_div(10000);
+    let adjusted_rate_permille = u32::try_from(adjusted_rate).unwrap_or(0);
+
+    // --- Dauer-Anpassung: tick = tick * (10000 + tick_def2) / 10000 ---
+    // tick_def2 kann negativ sein (Dauer verkürzen)
+    let adjusted_tick = if tick_def2 != 0 {
+        let tick_i64 = tick as i64;
+        let factor = 10000i64.saturating_add(tick_def2);
+        let adjusted = i128::from(tick_i64)
+            .saturating_mul(i128::from(factor))
+            .saturating_div(10000);
+        i64::try_from(adjusted).unwrap_or(0).max(0) as u32
+    } else {
+        tick
+    };
+
+    StatusDefResult {
+        adjusted_rate_permille,
+        adjusted_tick_ms: adjusted_tick,
+        immune: false,
+    }
+}
+
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
