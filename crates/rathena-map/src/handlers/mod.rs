@@ -25,3 +25,4 @@ pub mod economy_trade_vending_rodex;
 pub mod items;
 pub mod movement;
 pub mod npc;
+pub mod social;
