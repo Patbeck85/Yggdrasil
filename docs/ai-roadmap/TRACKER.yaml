@@ -197,6 +197,7 @@ mod_roadmap:
       title: "handlers/economy_trade_vending_rodex.rs (Player Trade, Vending, BuyingStore, RODEX V2, atomare DB-Transaktionen)"
       status: "done"
       blocked_reason: null
+      commit_sha: "57b3d76"
     - id: "MOD-8"
       title: "handlers/social.rs (Whisper, Friends, Party, Guild, Battleground, Quest/Achievement/Attendance)"
       status: "todo"
