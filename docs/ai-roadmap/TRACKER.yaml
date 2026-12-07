@@ -226,7 +226,7 @@ depth_roadmap:
       title: "Depth-2: 4th-Job-Full-Skill-Parität, erweiterte Mob-AI, WoE/Castle-Ground-Control, erweiterte Differential-Vektoren"
       status: "done"
       blocked_reason: null
-      commit_sha: "5b1790a"
+      commit_sha: "1dbea26"
     - id: "DEPTH-3"
       title: "Depth-3: Volle Dual-Vendor-Parität (Pre-RE + RE), finale 1000+-Vektor-Orakel, Release-Zertifizierung"
       status: "todo"
