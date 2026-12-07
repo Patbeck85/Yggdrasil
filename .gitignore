@@ -21,6 +21,9 @@ Thumbs.db
 logs/
 .workspace_temp/
 backups/
+*.log
+*.bak
+*.tmp
 
 # Release-Assembly (nicht commiten)
 dist/
