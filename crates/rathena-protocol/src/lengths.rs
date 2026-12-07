@@ -1076,12 +1076,12 @@ impl C2SPacketLengthRegistry {
             PacketLengthEntry {
                 packet_id: 0x02BE,
                 kind: PacketLengthKind::Fixed(2),
-                recorded: false,
+                recorded: true,
             },
             PacketLengthEntry {
                 packet_id: 0x02C0,
                 kind: PacketLengthKind::Fixed(4),
-                recorded: false,
+                recorded: true,
             },
             PacketLengthEntry {
                 packet_id: 0x02C4,
@@ -5474,12 +5474,12 @@ impl S2CPacketLengthRegistry {
             PacketLengthEntry {
                 packet_id: 0x02BD,
                 kind: PacketLengthKind::Fixed(8),
-                recorded: false,
+                recorded: true,
             },
             PacketLengthEntry {
                 packet_id: 0x02BF,
                 kind: PacketLengthKind::Fixed(12),
-                recorded: false,
+                recorded: true,
             },
             PacketLengthEntry {
                 packet_id: 0x02C1,

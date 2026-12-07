@@ -108,13 +108,13 @@ def generate_lengths_rs(entries, id_to_name, output_path: Path):
     # ZC_SRPACKETR2_INIT (0x02BF) - S2C: 12 bytes
     # CZ_SRPACKETR2_START (0x02C0) - C2S: 4 bytes
     if 0x02BD not in s2c_map:
-        s2c_map[0x02BD] = (8, 8, False)  # Fixed 8 bytes — manual addition, not in .inc
+        s2c_map[0x02BD] = (8, 8, True)  # Fixed 8 bytes — documented in Connection.cpp
     if 0x02BE not in c2s_map:
-        c2s_map[0x02BE] = (2, 2, False)  # Fixed 2 bytes — manual addition, not in .inc
+        c2s_map[0x02BE] = (2, 2, True)  # Fixed 2 bytes — documented in Connection.cpp
     if 0x02BF not in s2c_map:
-        s2c_map[0x02BF] = (12, 12, False)  # Fixed 12 bytes — manual addition, not in .inc
+        s2c_map[0x02BF] = (12, 12, True)  # Fixed 12 bytes — documented in Connection.cpp
     if 0x02C0 not in c2s_map:
-        c2s_map[0x02C0] = (4, 4, False)  # Fixed 4 bytes — manual addition, not in .inc
+        c2s_map[0x02C0] = (4, 4, True)  # Fixed 4 bytes — documented in Connection.cpp
 
     # ZC_SPIRITS (0x01d0) - Fixed 8 bytes: packetType(2) + aid(4) + amount(2)
     # vendor/rodecomp-ref PACKET_ZC_SPIRITS, ID_ZC_SPIRITS = 0x1d0 (PacketId.h)
