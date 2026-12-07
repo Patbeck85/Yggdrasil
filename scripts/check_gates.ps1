@@ -82,7 +82,7 @@ if ($IgnoreViolations.Count -gt 0) {
 #   - #![forbid(unsafe_code)] / #[forbid(unsafe_code)] werden fuer den unsafe-Check ignoriert
 #   - Echtes unsafe: \bunsafe\s*(\{|fn\b|impl\b|trait\b)
 #   - Echtes .expect( : self.expect( (Parser) wird ausgenommen
-#   - Strikt 0 Treffer: todo!(, unimplemented!(, .unwrap(, panic!(, #[allow(, #![allow(
+#   - Strikt 0 Treffer: todo!(, unimplemented!(, .unwrap(, panic!(, #[allow(, #![allow(, #[expect(, #![expect(
 # ============================================================
 Write-Host "`n[GATE 1B] Scanning for forbidden patterns in crates/*/src/ (rekursiv)..." -ForegroundColor Yellow
 
@@ -93,7 +93,8 @@ $StrictPatterns = @(
     'unimplemented!\(',
     '\.unwrap\(',
     'panic!\(',
-    '#!?\[allow\('
+    '#!?\[allow\(',
+    '#!?\[expect\('
 )
 $CommentLineRegex = '^\s*//'
 $ForbidUnsafeRegex = 'forbid\(unsafe_code\)'

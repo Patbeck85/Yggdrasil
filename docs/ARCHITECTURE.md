@@ -266,3 +266,43 @@ Implementations are provided by `rathena-map`; all SQL is parameterized through 
 | No resource leaks | Every `tokio` task / channel / DB pool cleaned via structured concurrency |
 | No panics in prod | `#![forbid(unsafe_code)]`, `#[deny(clippy::unwrap_used, expect_used, panic, …)]` |
 | UI thread protection | All servers are headless tokio services; any future UI uses dispatcher-marshalled updates |
+
+---
+
+## 6. Map Server Packet Handler (modular, `handlers/`)
+
+### 6.1 Extrahierte Handler-Module (`crates/rathena-map/src/handlers/`)
+
+Die Paket-Logik des Map Servers wurde schrittweise (MOD-0 … MOD-10, jeweils null Verhaltensänderung) aus dem monolithen `server.rs` in separate Module extrahiert. `handlers/mod.rs` ist die Modulwurzel und stellt den Handler-Modulen über `pub(crate)` die gemeinsamen Server-Typen zur Verfügung:
+
+```rust
+pub(crate) use crate::server::{ClientSession, MapState};
+```
+
+Module unter `crates/rathena-map/src/handlers/`:
+
+| Modul | Zuständigkeit |
+|---|---|
+| `connection.rs` | CZ_ENTER2, CZ_NOTIFY_ACTORINIT, CZ_REQUEST_TIME, Disconnect, FullSave |
+| `movement.rs` | CZ_REQUEST_MOVE/2, Walk-Speed, Warps, Widescreen-AOI, Direction, Emotes, CZ_REQ_MEMO |
+| `combat.rs` | CZ_REQUEST_ACT/Sit/Stand, CZ_USE_SKILL/2/TOGROUND, CZ_RESTART, Anti-Cheat (Distanz/LoS/Delay), Mob-Tod/Drops/EXP |
+| `items.rs` | CZ_USE_ITEM/2, Equip/Takeoff, Pickup/2, Throw, Cart In/Out, Stat/Skill-Up, Hotkeys |
+| `npc.rs` | CZ_CONTACTNPC, NEXT, MENU, CLOSE, INPUT, `run_npc_dialog`, `do_warp_player` |
+| `economy_shop_storage.rs` | NPC-Shops, Kafra & Guild Storage, CashShop, Barter, SearchStore |
+| `economy_trade_vending_rodex.rs` | Player Trade, Vending, BuyingStore, RODEX V2, atomare DB-Transaktionen |
+| `social.rs` | Whisper, Friends, Party, Guild, Battleground, Quest/Achievement/Attendance |
+| `ui_and_companions.rs` | Stylist (0x0BF7), Refine/Enchant, Pet/Mercenary/Homunculus |
+| `atcommands.rs` | Chat (0x008C) + alle `@atcommands` |
+
+### 6.2 Schlankes `server.rs`
+
+`crates/rathena-map/src/server.rs` ist nun ein schlanker Router (1251 Zeilen):
+
+* `handle_packet` — einzelner Dispatch-Router, der Client-Pakete an die Handler-Module weiterleitet
+* Tick-Loop (100 ms) für Mob-Skills, Regeneration und zeitgesteuerte Events
+* TCP-Acceptor auf Port 5121 (Map-Server-Client) sowie Inter-Server-Listener
+* `pub use`-Re-Exports aller Handler-Eintrittspunkte (`handle_cz_*`, `save_character_full`, …)
+* Gemeinsame Typen (`ClientSession`, `MapState`) sowie dokumentierte Paket-ID-Konstanten für RODecomp-V2-UIs, die noch nicht im Dispatch verkabelt sind (Refine/Enchant, CashShop, SearchStore, Barter, Pet/Merc/Homunculus — Quelle der Wahrheit bleibt `vendor/rodecomp-ref/PacketId.h`)
+* `RodezAttachment` (lokale `FromRow`-Struct für RODEX-Attachments)
+
+Zero `unsafe_code`, strict clippy, kein `unwrap`/`expect`/`panic` in Produktion (erzwungen durch `scripts/check_gates.ps1` GATE 1B, das nun auch `#[expect(` / `#![expect(` in `crates/*/src/` scannt).

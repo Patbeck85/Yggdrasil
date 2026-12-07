@@ -187,43 +187,24 @@ const ID_CZ_REQ_BATTLE_STATE_MONITOR: u16 = 0x07F0; // CZ_REQ_BATTLE_STATE_MONIT
 /// === Refine / Enchant UI (RODecomp V2) — Paket-IDs wortgleich aus vendor/rodecomp-ref/PacketId.h ===
 /// CZ_REQ_REFINE: Client -> Server, Item zum Schmieden auswählen (0x0AA1)
 const ID_CZ_REQ_REFINE: u16 = 0x0AA1;
-/// ZC_ACK_REFINE: Server -> Client, Schmiede-Ergebnis (0x0AA2)
-#[expect(dead_code)]
-const ID_ZC_ACK_REFINE: u16 = 0x0AA2;
 /// CZ_REQ_REFINE_TRY: Client -> Server, Schmiede-Versuch starten (0x0AA3)
 const ID_CZ_REQ_REFINE_TRY: u16 = 0x0AA3;
 /// ZC_ACK_REFINE_TRY: Server -> Client, Schmiede-Versuch-Ergebnis (0x0AA4)
-#[expect(dead_code)]
-const ID_ZC_ACK_REFINE_TRY: u16 = 0x0AA4;
 /// CZ_REQ_RANDOM_ENCHANT: Client -> Server, Random Enchant anfordern (0x0B9B)
 const ID_CZ_REQ_RANDOM_ENCHANT: u16 = 0x0B9B;
 /// CZ_REQUEST_PERFECT_ENCHANT: Client -> Server, Perfect Enchant anfordern (0x0B9C)
 /// Vendor/rodecomp-ref PacketId.h: 0x0B9C = CZ_REQUEST_PERFECT_ENCHANT (C2S), NICHT ZC_ACK_RANDOM_ENCHANT.
 /// Nicht im Dispatch wired, da noch kein Handler implementiert (FINAL-7a Dokumentation).
-#[expect(dead_code)]
-const ID_CZ_REQUEST_PERFECT_ENCHANT: u16 = 0x0B9C;
-/// ZC_RESPONSE_ENCHANT: Server -> Client, Enchant-Antwort (0x0B9F)
-#[expect(dead_code)]
-const ID_ZC_RESPONSE_ENCHANT: u16 = 0x0B9F;
-
 /// === CashShop (RODecomp V2) — Paket-IDs wortgleich aus vendor/rodecomp-ref/PacketId.h ===
 /// CZ_SE_PC_BUY_CASHITEM_LIST: Client -> Server, CashShop Items kaufen (0x0848)
 const ID_CZ_SE_PC_BUY_CASHITEM_LIST: u16 = 0x0848;
 /// ZC_SE_PC_BUY_CASHITEM_RESULT: Server -> Client, CashShop Kauf Ergebnis (0x0849)
-#[expect(dead_code)]
-const ID_ZC_SE_PC_BUY_CASHITEM_RESULT: u16 = 0x0849;
 /// CZ_SE_CASHSHOP_CLOSE: Client -> Server, CashShop schließen (0x084a)
 const ID_CZ_SE_PC_CLOSE_CASHSHOP: u16 = 0x084a;
-/// ZC_SE_CASHSHOP_OPEN: Server -> Client, CashShop öffnen (0x0844)
-#[expect(dead_code)]
-const ID_ZC_SE_CASHSHOP_OPEN: u16 = 0x0844;
-
 /// === SearchStore (RODecomp V2) — Paket-IDs wortgleich aus vendor/rodecomp-ref/PacketId.h ===
 /// CZ_SEARCH_STORE_INFO: Client -> Server, Shop-Suche (0x0835)
 const ID_CZ_SEARCH_STORE_INFO: u16 = 0x0835;
 /// ZC_SEARCH_STORE_INFO_ACK: Server -> Client, Suchergebnisse (0x0836)
-#[expect(dead_code)]
-const ID_ZC_SEARCH_STORE_INFO_ACK: u16 = 0x0836;
 /// CZ_SEARCH_STORE_INFO_NEXT: Client -> Server, Nächste Suchseite (0x0837)
 const ID_CZ_SEARCH_STORE_INFO_NEXT: u16 = 0x0837;
 /// CZ_SEARCH_STORE_CLICK: Client -> Server, Shop aus Ergebnissen öffnen (0x0838)
@@ -232,10 +213,6 @@ const ID_CZ_SEARCH_STORE_CLICK: u16 = 0x0838;
 /// === Barter (RODecomp V2) — Paket-IDs wortgleich aus vendor/rodecomp-ref/PacketId.h ===
 /// CZ_BARTER: Client -> Server, Barter UI öffnen/Item tauschen (0x0B0F)
 const ID_CZ_BARTER: u16 = 0x0B0F;
-/// ZC_BARTER_RESULT: Server -> Client, Barter Ergebnis (0x0B10)
-#[expect(dead_code)]
-const ID_ZC_BARTER_RESULT: u16 = 0x0B10;
-
 /// === Pet / Mercenary / Homunculus (RODecomp V2) — Paket-IDs wortgleich aus vendor/rodecomp-ref/PacketId.h ===
 /// CZ_PET_MENU: Client -> Server, Pet Menu (0x01A1)
 const ID_CZ_PET_MENU: u16 = 0x01A1;
