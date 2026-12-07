@@ -26,3 +26,4 @@ pub mod items;
 pub mod movement;
 pub mod npc;
 pub mod social;
+pub mod ui_and_companions;
