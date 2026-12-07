@@ -18,6 +18,7 @@
 /// Wird ab MOD-1 aktiv genutzt von den Handler-Modulen.
 pub(crate) use crate::server::{ClientSession, MapState};
 
+pub mod atcommands;
 pub mod combat;
 pub mod connection;
 pub mod economy_shop_storage;
