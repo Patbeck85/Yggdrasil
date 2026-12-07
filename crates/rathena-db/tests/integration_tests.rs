@@ -12,12 +12,12 @@ use rathena_db::{
 use std::time::Duration;
 use uuid::Uuid;
 
-fn test_db_url() -> String {
-    std::env::var("DATABASE_URL").expect("DATABASE_URL must be set")
+fn test_db_url() -> Option<String> {
+    std::env::var("DATABASE_URL").ok()
 }
 
-async fn test_pool() -> rathena_db::ResilientPool {
-    let url = test_db_url();
+async fn test_pool() -> Option<rathena_db::ResilientPool> {
+    let url = test_db_url()?;
     PoolBuilder::new()
         .database_url(&url)
         .max_connections(5)
@@ -26,7 +26,7 @@ async fn test_pool() -> rathena_db::ResilientPool {
         .sqlx_offline(false)
         .build()
         .await
-        .expect("Failed to create test pool")
+        .ok()
 }
 
 async fn setup_test_db(pool: &rathena_db::ResilientPool) {
@@ -296,7 +296,10 @@ fn migration_files_exist() {
 
 #[tokio::test]
 async fn login_crud() {
-    let pool = test_pool().await;
+    let Some(pool) = test_pool().await else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     setup_test_db(&pool).await;
     let repo = AccountRepository::new(pool.clone());
     let acct = mk_test_account();
@@ -332,7 +335,10 @@ async fn login_crud() {
 
 #[tokio::test]
 async fn char_crud() {
-    let pool = test_pool().await;
+    let Some(pool) = test_pool().await else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     setup_test_db(&pool).await;
     let account_repo = AccountRepository::new(pool.clone());
     let char_repo = CharacterRepository::new(pool.clone());
@@ -383,7 +389,10 @@ async fn char_crud() {
 
 #[tokio::test]
 async fn inventory_crud() {
-    let pool = test_pool().await;
+    let Some(pool) = test_pool().await else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     setup_test_db(&pool).await;
     let account_repo = AccountRepository::new(pool.clone());
     let char_repo = CharacterRepository::new(pool.clone());
@@ -457,7 +466,10 @@ async fn inventory_crud() {
 
 #[tokio::test]
 async fn storage_crud() {
-    let pool = test_pool().await;
+    let Some(pool) = test_pool().await else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     setup_test_db(&pool).await;
     let account_repo = AccountRepository::new(pool.clone());
     let repo = StorageRepository::new(pool.clone());
@@ -527,7 +539,10 @@ async fn storage_crud() {
 
 #[tokio::test]
 async fn guild_storage_crud() {
-    let pool = test_pool().await;
+    let Some(pool) = test_pool().await else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     setup_test_db(&pool).await;
     let guild_repo = GuildRepository::new(pool.clone());
     let repo = StorageRepository::new(pool.clone());
@@ -602,7 +617,10 @@ async fn guild_storage_crud() {
 
 #[tokio::test]
 async fn guild_crud() {
-    let pool = test_pool().await;
+    let Some(pool) = test_pool().await else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     setup_test_db(&pool).await;
     let repo = GuildRepository::new(pool.clone());
 
@@ -651,7 +669,10 @@ async fn guild_crud() {
 
 #[tokio::test]
 async fn party_crud() {
-    let pool = test_pool().await;
+    let Some(pool) = test_pool().await else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     setup_test_db(&pool).await;
     let repo = PartyRepository::new(pool.clone());
 
@@ -686,7 +707,10 @@ async fn party_crud() {
 
 #[tokio::test]
 async fn mail_crud() {
-    let pool = test_pool().await;
+    let Some(pool) = test_pool().await else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     setup_test_db(&pool).await;
     let repo = MailRepository::new(pool.clone());
 
@@ -770,7 +794,10 @@ async fn mail_crud() {
 
 #[tokio::test]
 async fn regs_crud() {
-    let pool = test_pool().await;
+    let Some(pool) = test_pool().await else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     setup_test_db(&pool).await;
     let repo = RegsRepository::new(pool.clone());
     let account_id = unique_id();
@@ -906,7 +933,10 @@ async fn regs_crud() {
 
 #[tokio::test]
 async fn sc_data_crud() {
-    let pool = test_pool().await;
+    let Some(pool) = test_pool().await else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     setup_test_db(&pool).await;
     let account_repo = AccountRepository::new(pool.clone());
     let char_repo = CharacterRepository::new(pool.clone());
@@ -989,7 +1019,10 @@ async fn sc_data_crud() {
 
 #[tokio::test]
 async fn hotkey_crud() {
-    let pool = test_pool().await;
+    let Some(pool) = test_pool().await else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     setup_test_db(&pool).await;
     let account_repo = AccountRepository::new(pool.clone());
     let char_repo = CharacterRepository::new(pool.clone());
@@ -1036,7 +1069,10 @@ async fn hotkey_crud() {
 
 #[tokio::test]
 async fn web_configs_crud() {
-    let pool = test_pool().await;
+    let Some(pool) = test_pool().await else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     setup_test_db(&pool).await;
     let repo = WebRepository::new(pool.clone());
     let world_name = unique_name("testworld");

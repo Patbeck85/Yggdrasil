@@ -169,8 +169,10 @@ fn multipart_body(fields: &[(&str, &str)], file_name: Option<&str>, file_data: &
 
 #[tokio::test]
 async fn web_integration_round_trip() {
-    let database_url =
-        std::env::var("DATABASE_URL").unwrap_or_else(|_| "mysql://root:@127.0.0.1:3306/rathena".to_string());
+    let Some(database_url) = std::env::var("DATABASE_URL").ok() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()

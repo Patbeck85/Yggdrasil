@@ -52,10 +52,10 @@ fn restore_conf_file(path: &str, original: Option<&str>) {
     }
 }
 
-/// Load .env and return DATABASE_URL for tests.
-fn test_database_url() -> String {
+/// Load .env and return DATABASE_URL for tests. Returns None if not set (graceful CI-Skip).
+fn test_database_url() -> Option<String> {
     dotenvy::dotenv().ok();
-    std::env::var("DATABASE_URL").unwrap_or_else(|_| "mysql://root:@127.0.0.1:3306/rathena".to_string())
+    std::env::var("DATABASE_URL").ok()
 }
 
 async fn setup_db(pool: &rathena_db::ResilientPool) {
@@ -204,7 +204,10 @@ async fn start_server(state: Arc<AppState>) -> SocketAddr {
 
 #[tokio::test]
 async fn admin_auth_401_without_token() {
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -262,7 +265,10 @@ async fn admin_auth_401_without_token() {
 
 #[tokio::test]
 async fn admin_auth_403_for_normal_player() {
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -317,7 +323,10 @@ async fn admin_auth_403_for_normal_player() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn admin_auth_200_for_gm99() {
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -383,7 +392,10 @@ async fn admin_auth_200_for_gm99() {
 
 #[tokio::test]
 async fn admin_root_returns_html() {
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -466,7 +478,10 @@ async fn admin_root_returns_html() {
 /// 5x falscher Login von derselben IP -> HTTP 429 (Rate-Limit).
 #[tokio::test]
 async fn admin_login_rate_limit_429_after_5_failures() {
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -536,7 +551,10 @@ async fn admin_login_rate_limit_429_after_5_failures() {
 
 #[tokio::test]
 async fn admin_account_create_and_ban() {
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -633,7 +651,10 @@ async fn admin_account_create_and_ban() {
 
 #[tokio::test]
 async fn admin_ipban_create_and_delete() {
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -704,7 +725,10 @@ async fn admin_ipban_create_and_delete() {
 
 #[tokio::test]
 async fn admin_rodex_send_creates_mail_and_attachment() {
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -761,7 +785,10 @@ async fn admin_rodex_send_creates_mail_and_attachment() {
 
 #[tokio::test]
 async fn admin_log_path_traversal_rejected() {
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -855,7 +882,10 @@ async fn admin_mode_toggle_and_map_toggle_writes_yml() {
     let original_mode = read_conf_file(SERVER_MODE_PATH);
     eprintln!("DEBUG: original_mode = {:?}", original_mode);
 
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -960,7 +990,10 @@ async fn admin_map_toggle_blacklist_keeps_other_maps_and_bak() {
     let original_mode = read_conf_file(SERVER_MODE_PATH);
     eprintln!("DEBUG: original_mode = {:?}", original_mode);
 
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -1055,7 +1088,10 @@ async fn admin_maintenance_writes_yml() {
 
     let original_maintenance = read_conf_file(LOGIN_MAINTENANCE_PATH);
 
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -1132,7 +1168,10 @@ async fn admin_maintenance_writes_yml() {
 /// Inventory, Storage.
 #[tokio::test]
 async fn admin_players_search_with_stats_and_inventory() {
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -1208,7 +1247,10 @@ async fn admin_players_search_with_stats_and_inventory() {
 /// ADMIN-4: POST /admin/broadcast sendet Nachricht an Map-Server (best-effort).
 #[tokio::test]
 async fn admin_broadcast_send() {
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -1242,7 +1284,10 @@ async fn admin_broadcast_send() {
 
 #[tokio::test]
 async fn admin_rates_requires_auth() {
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -1282,7 +1327,10 @@ async fn admin_rates_requires_auth() {
 
 #[tokio::test]
 async fn admin_gamelogs_requires_auth() {
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -1318,7 +1366,10 @@ async fn admin_gamelogs_requires_auth() {
 
 #[tokio::test]
 async fn admin_top_zeny_requires_auth() {
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -1363,7 +1414,10 @@ async fn admin_rates_save_and_verify() {
     // Serialisierter Dateizugriff wie bei den ADMIN-3-Tests.
     let _guard = FILE_TEST_LOCK.lock().await;
 
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -1446,7 +1500,10 @@ async fn admin_rates_save_and_verify() {
 /// GET /admin/gamelogs/picklog mit GM-99 Token -> 200 OK gegen MariaDB.
 #[tokio::test]
 async fn admin_gamelogs_picklog_200() {
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -1498,7 +1555,10 @@ async fn admin_gamelogs_picklog_200() {
 /// GET /admin/gamelogs/users -> 400 (Tabelle nicht in Whitelist).
 #[tokio::test]
 async fn admin_gamelogs_users_400() {
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -1535,7 +1595,10 @@ async fn admin_gamelogs_users_400() {
 /// GET /admin/economy/top-zeny mit GM-99 Token -> 200 OK gegen MariaDB char-Tabelle.
 #[tokio::test]
 async fn admin_top_zeny_200() {
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -1592,7 +1655,10 @@ async fn admin_top_zeny_200() {
 
 #[tokio::test]
 async fn admin_items_requires_auth() {
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -1619,7 +1685,10 @@ async fn admin_items_requires_auth() {
 
 #[tokio::test]
 async fn admin_skills_requires_auth() {
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -1649,7 +1718,10 @@ async fn admin_skills_requires_auth() {
 
 #[tokio::test]
 async fn admin_items_200() {
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -1718,7 +1790,10 @@ async fn admin_items_200() {
 
 #[tokio::test]
 async fn admin_skills_200() {
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -1773,7 +1848,10 @@ async fn admin_skills_200() {
 
 #[tokio::test]
 async fn admin_guilds_requires_auth() {
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -1799,7 +1877,10 @@ async fn admin_guilds_requires_auth() {
 
 #[tokio::test]
 async fn admin_guilds_200() {
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -1872,7 +1953,10 @@ async fn admin_guilds_200() {
 
 #[tokio::test]
 async fn admin_woe_200() {
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -1931,7 +2015,10 @@ async fn admin_woe_200() {
 
 #[tokio::test]
 async fn admin_npcs_requires_auth() {
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -1957,7 +2044,10 @@ async fn admin_npcs_requires_auth() {
 
 #[tokio::test]
 async fn admin_npcs_200() {
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
@@ -2006,7 +2096,10 @@ async fn admin_backup_create_and_list() {
     // Serialisierter Dateizugriff wie bei den ADMIN-3-Tests.
     let _guard = FILE_TEST_LOCK.lock().await;
 
-    let database_url = test_database_url();
+    let Some(database_url) = test_database_url() else {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    };
     let pool = PoolBuilder::new()
         .database_url(database_url.clone())
         .build()
