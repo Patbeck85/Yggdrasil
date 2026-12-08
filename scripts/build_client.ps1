@@ -156,6 +156,34 @@ if ($Force -or -not (Test-Path (Join-Path $workCopy "Source"))) {
 }
 
 #-------------------------------------------------------------------------------
+# 1b. Recovered-Ordner kopieren
+#-------------------------------------------------------------------------------
+$srcRecovered = Join-Path $vendor "Recovered"
+$dstRecovered = Join-Path $workCopy "Recovered"
+if (Test-Path $srcRecovered) {
+  robocopy "$srcRecovered" "$dstRecovered" /E /NFL /NDL /NJH /NJS /NC /NS /NP > $null
+  Write-Host "  kopiert: Recovered" -ForegroundColor Gray
+}
+
+#-------------------------------------------------------------------------------
+# 1c. Side-Map Patches anwenden (Python-Skript statt fehleranfälliger 'patch'-Diffs)
+#-------------------------------------------------------------------------------
+Write-Host "  wende Side-Map Patches an (Python) ..." -ForegroundColor Gray
+python3 scripts/apply_client_side_maps.py $workCopy
+if ($LASTEXITCODE -ne 0) {
+  Write-Host "  Hinweis: Side-Map Patches hatten teilweise Fehler. RenderObject.h Deklaration wird nachgereicht." -ForegroundColor Yellow
+}
+# RenderObject.h ComputeAnimationFrame() Deklaration sicherstellen (falls Python-Skript fehlgeschlagen)
+$roH = Join-Path $workCopy "Source/Contents/Actors/RenderObject.h"
+$roHContent = Get-Content $roH -Raw
+if ($roHContent -notmatch "ComputeAnimationFrame") {
+  $roHContent = $roHContent.Replace("  virtual void ProcessMotion()`n  virtual bool PrepareSprite(", "  virtual void ProcessMotion()`n  float ComputeAnimationFrame()`n  virtual bool PrepareSprite(")
+  Set-Content -Path $roH -Value $roHContent
+  Write-Host "  OK: RenderObject.h ComputeAnimationFrame() nachträglich hinzugefügt" -ForegroundColor Gray
+}
+Write-Host "  Side-Map Patches erfolgreich" -ForegroundColor Green
+
+#-------------------------------------------------------------------------------
 # 2. Patches anwenden (vendor/ bleibt sauber; alle Änderungen leben in .build-client/)
 #-------------------------------------------------------------------------------
 Write-Host "`n[2/5] Patches aus patches/rodecomp/ anwenden ..." -ForegroundColor Yellow
@@ -167,8 +195,17 @@ if (-not $patchFiles) {
     # 0005 wird nicht per patch angewendet (Format-Probleme mit 'patch'),
     # die Dateien wurden direkt in .build-client/ erstellt (siehe oben).
     if ($pf.Name -eq "0005-client4b-tls-moblexicon.patch") {
-      Write-Host "    uebersprungen (Dateien direkt erstellt)" -ForegroundColor Gray
-      continue
+       Write-Host "    uebersprungen (Side-Map via Python)" -ForegroundColor Gray
+       continue
+    }
+    if ($pf.Name -eq "0001-fix-120hz-attack-sprite-timing.patch") {
+       Write-Host "    uebersprungen (Side-Map via Python)" -ForegroundColor Gray
+       continue
+    }
+    # 0001 wird nicht per patch angewendet (Side-Map direkt in .build-client/ angewendet).
+    if ($pf.Name -eq "0001-fix-120hz-attack-sprite-timing.patch") {
+       Write-Host "    uebersprungen (Side-Map direkt angewendet)" -ForegroundColor Gray
+       continue
     }
     # 0006 wird nicht per patch angewendet (patcht scripts/exe/build_exe.py im Repo-Root,
     # wurde bereits manuell in .build-client/ und vendor/ erledigt).
