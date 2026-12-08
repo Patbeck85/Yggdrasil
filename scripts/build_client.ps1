@@ -175,7 +175,7 @@ $vc142Bat = $vc142.Replace("/", "\")
     "set LIB=$vc142Lib;$atlLib;$sdkLib;%%LIB%%",
     "python3 `"$buildExeBat`" --toolchain `"$vc142Bat`" > `"$buildLogBat`" 2>&1"
 ) | Set-Content -Path $batFile -Encoding UTF8
-cmd /c "$batFile"
+& "$batFile"
 $pyExit = $LASTEXITCODE
 Get-Content $buildLog | Write-Host
 if ($pyExit -ne 0) {
