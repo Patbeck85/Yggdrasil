@@ -49,10 +49,19 @@ if (-not (Test-Path $vendor)) {
 if (-not (Get-Command python3 -ErrorAction SilentlyContinue)) {
   Write-Error "python3 nicht auf PATH (benötigt für build_exe.py und pefile)."
 }
-# Visual Studio 2022 via vswhere finden
-$vsWhere = Join-Path $env:ProgramFiles "Microsoft Visual Studio\Installer\vswhere.exe"
-if (-not (Test-Path $vsWhere)) {
-  Write-Error "vswhere.exe nicht gefunden: $vsWhere"
+# Visual Studio 2022 via vswhere finden (pruefe sowohl Program Files als auch Program Files (x86))
+$pfx86 = "${env:ProgramFiles(x86)}"
+if (-not $pfx86) { $pfx86 = "C:\Program Files (x86)" }
+$vsWhereCandidates = @(
+  (Join-Path $env:ProgramFiles "Microsoft Visual Studio\Installer\vswhere.exe"),
+  (Join-Path $pfx86 "Microsoft Visual Studio\Installer\vswhere.exe")
+)
+$vsWhere = $null
+foreach ($cand in $vsWhereCandidates) {
+  if (Test-Path $cand) { $vsWhere = $cand; break }
+}
+if (-not $vsWhere) {
+  Write-Error "vswhere.exe nicht gefunden (pruefte: $($vsWhereCandidates -join ', '))"
 }
 $vsInstall = & $vsWhere -latest -version 18.0 -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if (-not $vsInstall) {
@@ -153,10 +162,20 @@ Write-Host "`n[3/4] MSVC-Umgebung laden und Release-Compile + Link ..." -Foregro
 $buildExe = Join-Path $workCopy "scripts/exe/build_exe.py"
 $buildLog = Join-Path $env:TEMP "build_client.log"
 
-# vcvarsall.bat x86 aufrufen, INCLUDE/LIB für MSVC 14.29 + ATL 14.52 + SDK 10.0.19041 setzen,
-# dann build_exe.py mit echtem MSVC-Pfad als --toolchain (keine Junctions).
-$cmd = "`"$vcvars`" x86 && set INCLUDE=$vc142Inc;$atlInc;$sdkInc;%%INCLUDE%% && set LIB=$vc142Lib;$atlLib;$sdkLib;%%LIB%% && python3 `"$buildExe`" --toolchain `"$vc142`" > `"$buildLog`" 2>&1"
-cmd /c "$cmd"
+# Temporäre Batch-Datei erstellen (vermeidet PowerShell-Parsing-Probleme)
+$batFile = Join-Path $env:TEMP "build_client_cmd.bat"
+# Pfade für cmd.exe auf Backslashes normalisieren
+$vcvarsBat = $vcvars.Replace("/", "\")
+$buildExeBat = $buildExe.Replace("/", "\")
+$buildLogBat = $buildLog.Replace("/", "\")
+$vc142Bat = $vc142.Replace("/", "\")
+@(
+    "`"$vcvarsBat`" x86",
+    "set INCLUDE=$vc142Inc;$atlInc;$sdkInc;%%INCLUDE%%",
+    "set LIB=$vc142Lib;$atlLib;$sdkLib;%%LIB%%",
+    "python3 `"$buildExeBat`" --toolchain `"$vc142Bat`" > `"$buildLogBat`" 2>&1"
+) | Set-Content -Path $batFile -Encoding UTF8
+cmd /c "$batFile"
 $pyExit = $LASTEXITCODE
 Get-Content $buildLog | Write-Host
 if ($pyExit -ne 0) {
