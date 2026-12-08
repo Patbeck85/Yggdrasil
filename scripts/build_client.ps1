@@ -62,6 +62,11 @@ if (-not $vsWhere) {
 }
 $vsInstall = & $vsWhere -latest -version 18.0 -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if (-not $vsInstall) {
+  # Fallback: vswhere liefert in dieser Umgebung keine Installation,
+  # obwohl MSVC direkt installiert ist (vgl. cl.exe / MSBuild.exe).
+  $vsInstall = "C:\Program Files\Microsoft Visual Studio\18\Community"
+}
+if (-not $vsInstall) {
   Write-Error "Visual Studio 2022 mit VC-Tools nicht gefunden."
 }
 Write-Host "  Visual Studio: $vsInstall" -ForegroundColor Gray
@@ -104,6 +109,14 @@ Write-Host "  MSVC Toolset : $vc142" -ForegroundColor Gray
 $vc142Bin = Join-Path $vc142 "bin\HostX64\x86"
 $vc142Inc = Join-Path $vc142 "include"
 $vc142Lib = Join-Path $vc142 "lib\x86"
+
+# Eigener, kompletter Toolchain-Root (MSVC v142 inkl. ATL), falls das
+# installierte VS die ATL-Libs fÃ¼r 14.29 nicht mitliefert.
+$customToolchain = Join-Path $root ".build-toolchain2"
+if (Test-Path $customToolchain) {
+  $env:RODECOMP_TOOLCHAIN = $customToolchain
+  Write-Host "  RODECOMP_TOOLCHAIN: $customToolchain" -ForegroundColor Gray
+}
 
 # ATL aus MSVC 14.52 (falls vorhanden, sonst aus 14.29)
 $vc1452 = Join-Path $vsInstall "VC\Tools\MSVC\14.52.37025"
@@ -173,14 +186,9 @@ python3 scripts/apply_client_side_maps.py $workCopy
 if ($LASTEXITCODE -ne 0) {
   Write-Host "  Hinweis: Side-Map Patches hatten teilweise Fehler. RenderObject.h Deklaration wird nachgereicht." -ForegroundColor Yellow
 }
-# RenderObject.h ComputeAnimationFrame() Deklaration sicherstellen (falls Python-Skript fehlgeschlagen)
-$roH = Join-Path $workCopy "Source/Contents/Actors/RenderObject.h"
-$roHContent = Get-Content $roH -Raw
-if ($roHContent -notmatch "ComputeAnimationFrame") {
-  $roHContent = $roHContent.Replace("  virtual void ProcessMotion()`n  virtual bool PrepareSprite(", "  virtual void ProcessMotion()`n  float ComputeAnimationFrame()`n  virtual bool PrepareSprite(")
-  Set-Content -Path $roH -Value $roHContent
-  Write-Host "  OK: RenderObject.h ComputeAnimationFrame() nachträglich hinzugefügt" -ForegroundColor Gray
-}
+# RenderObject.h ComputeAnimationFrame() Deklaration: NICHT nachträglich hinzufügen.
+# ComputeAnimationFrame() ist eine statische Free-Funktion direkt in RenderObject.cpp;
+# RenderObject.h bleibt unangetastet (Requirement 1).
 Write-Host "  Side-Map Patches erfolgreich" -ForegroundColor Green
 
 #-------------------------------------------------------------------------------
