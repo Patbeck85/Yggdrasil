@@ -24,6 +24,7 @@ pub mod connection;
 pub mod economy_shop_storage;
 pub mod economy_trade_vending_rodex;
 pub mod items;
+pub mod market_roulette;
 pub mod movement;
 pub mod npc;
 pub mod social;

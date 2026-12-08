@@ -22,6 +22,9 @@ use crate::skills::registry::SkillRegistry;
 use crate::social_systems::{GuildController, PartyController, SocialSystemsController};
 use crate::status_change_engine::StatusChangeEngine;
 use crate::world_directory::WorldDirectory;
+use crate::{ElementalController, HomunculusController, MercenaryController, PetController};
+use rand::SeedableRng;
+use rand_chacha::ChaCha20Rng;
 use rathena_common::server_mode::ServerMode;
 use rathena_common::{battle_conf::BattleRates, server_mode::ServerStatus, MapId};
 use rathena_db::{
@@ -117,10 +120,15 @@ pub fn for_test(pool: Arc<ResilientPool>) -> Arc<MapState> {
         party_controller: Arc::new(Mutex::new(PartyController::default())),
         instance_manager: Arc::new(InstanceManager::default()),
         marketplace_controller: Arc::new(Mutex::new(MarketplaceController::new())),
+        pet_controller: Arc::new(Mutex::new(PetController::new())),
+        homunculus_controller: Arc::new(Mutex::new(HomunculusController::new())),
+        mercenary_controller: Arc::new(Mutex::new(MercenaryController::new())),
+        elemental_controller: Arc::new(Mutex::new(ElementalController::new())),
         mail_repo,
         regs_repo,
         social_systems,
         status_change_engine: Arc::new(tokio::sync::Mutex::new(StatusChangeEngine::new())),
         item_bonus_engine: Arc::new(ItemBonusEngine::new()),
+        rng: Arc::new(Mutex::new(ChaCha20Rng::from_rng(&mut rand::rng()))),
     })
 }

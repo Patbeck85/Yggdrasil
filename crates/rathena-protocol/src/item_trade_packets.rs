@@ -567,16 +567,17 @@ impl ZcPcSellResultPacket {
 }
 
 /// CZ_NPC_MARKET_PURCHASE (0x0132) - Client -> Map Server: NPC market purchase
+/// CZ_MARKET_PURCHASE (0x0132) - Client -> Map Server: Market purchase (legacy/vending)
 /// Registry: Variable length.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(C, packed)]
-pub struct CzNpcMarketPurchasePacket {
+pub struct CzMarketPurchasePacket {
     pub header: PacketHeader,
     pub count: u16,
     pub items: [MarketPurchaseItem; 1], // Variable
 }
 
-impl CzNpcMarketPurchasePacket {
+impl CzMarketPurchasePacket {
     pub const PACKET_ID: u16 = 0x0132;
 }
 
@@ -1485,7 +1486,7 @@ mod tests {
         assert_eq!(ZcNpcTradeQuitPacket::PACKET_ID, 0x00F3);
         assert_eq!(ZcPcPurchaseItemListPacket::PACKET_ID, 0x00C6);
         assert_eq!(ZcPcSellItemListPacket::PACKET_ID, 0x00C7);
-        assert_eq!(CzNpcMarketPurchasePacket::PACKET_ID, 0x0132);
+        assert_eq!(CzMarketPurchasePacket::PACKET_ID, 0x0132);
         assert_eq!(CzNpcMarketSellPacket::PACKET_ID, 0x0133);
         assert_eq!(ZcPcPurchaseResultPacket::PACKET_ID, 0x00CA);
         assert_eq!(ZcPcSellResultPacket::PACKET_ID, 0x00CB);

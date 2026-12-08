@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "INSERT INTO `inventory` (`char_id`, `nameid`, `amount`, `equip`, `identify`, `refine`, `attribute`, `expire_time`, `bound`)\n           VALUES (?, ?, ?, 0, 1, 0, 0, 0, 0)\n           ON DUPLICATE KEY UPDATE `amount` = `amount` + VALUES(`amount`)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "b860a1dcd6436e3de618081688671107e3fee334cbc893006b29abdae039c790"
+}

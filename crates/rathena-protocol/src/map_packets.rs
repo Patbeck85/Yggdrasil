@@ -589,6 +589,713 @@ impl ActorStandEntryPacket {
     pub const FIXED_SIZE: usize = 84; // 0x54 from C++ static_assert
 }
 
+// ============================================================================
+// Pet / Mercenary / Homunculus / Elemental packets (DEPTH-3)
+// Wortgleich gegen vendor/rodecomp-ref/Source/Client/Mode/GameModePackets.cpp
+// und vendor/rathena-ref/src/map/{pet,homunculus,mercenary,elemental,clif}.cpp.
+// ============================================================================
+
+/// CZ_PET_MENU (0x01A1) - Client -> Server: Pet Menu waehlen.
+/// Registry: Fixed(3) total -> 1 Body-Byte.
+/// Body: menu_type(u8)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzPetMenuPacket {
+    pub packet_id: u16,
+    pub menu_type: u8,
+}
+
+impl CzPetMenuPacket {
+    pub const PACKET_ID: u16 = 0x01A1;
+    pub const PACKET_LEN: u16 = 3;
+
+    pub fn new(menu_type: u8) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            menu_type,
+        }
+    }
+}
+
+/// ZC_PROPERTY_PET (0x01A2) - Map Server -> Client: Pet Property.
+/// Registry: Fixed(37) total -> 35 Body-Bytes.
+/// Body: pet_id(u32) + class(u16) + name[24] + hunger(u8) + intimacy(u16) + equip(u16) = 35
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcPropertyPetPacket {
+    pub packet_id: u16,
+    pub pet_id: u32,
+    pub class_: u16,
+    pub name: [u8; 24],
+    pub hunger: u8,
+    pub intimacy: u16,
+    pub equip: u16,
+}
+
+impl ZcPropertyPetPacket {
+    pub const PACKET_ID: u16 = 0x01A2;
+    pub const PACKET_LEN: u16 = 37;
+}
+
+/// ZC_FEED_PET (0x01A3) - Map Server -> Client: Pet-Feed-Ack.
+/// Registry: Fixed(7) total -> 5 Body-Bytes.
+/// Body: result(u8) + food_item_id(i32)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcFeedPetAck {
+    pub packet_id: u16,
+    pub result: u8,
+    pub food_item_id: i32,
+}
+
+impl ZcFeedPetAck {
+    pub const PACKET_ID: u16 = 0x01A3;
+    pub const PACKET_LEN: u16 = 7;
+
+    pub fn new(result: u8, food_item_id: i32) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            result,
+            food_item_id,
+        }
+    }
+}
+
+/// ZC_CHANGESTATE_PET (0x01A4) - Map Server -> Client: Pet Status-Aenderung.
+/// Registry: Fixed(11) total -> 9 Body-Bytes.
+/// Spiegelt C++ `PetChangeStatePacket`: type(char) + aid(u32) + value(int) = 9.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcPetChangeStatePacket {
+    pub packet_id: u16,
+    pub pet_state_type: u8,
+    pub aid: u32,
+    pub value: i32,
+}
+
+impl ZcPetChangeStatePacket {
+    pub const PACKET_ID: u16 = 0x01A4;
+    pub const PACKET_LEN: u16 = 11;
+
+    pub fn new(pet_state_type: u8, aid: u32, value: i32) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            pet_state_type,
+            aid,
+            value,
+        }
+    }
+}
+
+/// ZC_PET_ACT (0x01AA) - Map Server -> Client: Pet-Aktion.
+/// Registry: Fixed(10) total -> 8 Body-Bytes.
+/// Body: aid(u32) + act(i32)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcPetActPacket {
+    pub packet_id: u16,
+    pub aid: u32,
+    pub act: i32,
+}
+
+impl ZcPetActPacket {
+    pub const PACKET_ID: u16 = 0x01AA;
+    pub const PACKET_LEN: u16 = 10;
+}
+
+/// CZ_PET_EGG_SELECT (0x0388) - Client -> Server: Pet-Ei zum Schluepfen waehlen.
+/// Registry: Fixed(4) total -> 2 Body-Bytes.
+/// Body: egg_index(i16)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzPetEggSelectPacket {
+    pub packet_id: u16,
+    pub egg_index: i16,
+}
+
+impl CzPetEggSelectPacket {
+    pub const PACKET_ID: u16 = 0x0388;
+    pub const PACKET_LEN: u16 = 4;
+
+    pub fn new(egg_index: i16) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            egg_index,
+        }
+    }
+}
+
+/// CZ_PET_ACT (0x01A9) - Client -> Server: Pet-Aktion ausfuehren.
+/// Registry: Fixed(6) total -> 4 Body-Bytes.
+/// Body: act_type(u16) + value(u16)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzPetActPacket {
+    pub packet_id: u16,
+    pub act_type: u16,
+    pub value: u16,
+}
+
+impl CzPetActPacket {
+    pub const PACKET_ID: u16 = 0x01A9;
+    pub const PACKET_LEN: u16 = 6;
+
+    pub fn new(act_type: u16, value: u16) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            act_type,
+            value,
+        }
+    }
+}
+
+/// CZ_PET_FOOD (0x022D) - Client -> Server: Pet füttern.
+/// Registry: Fixed(5) total -> 3 Body-Bytes.
+/// Body: food_item_index(u16) + slot(u8)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzPetFoodPacket {
+    pub packet_id: u16,
+    pub food_item_index: u16,
+    pub slot: u8,
+}
+
+impl CzPetFoodPacket {
+    pub const PACKET_ID: u16 = 0x022D;
+    pub const PACKET_LEN: u16 = 5;
+
+    pub fn new(food_item_index: u16, slot: u8) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            food_item_index,
+            slot,
+        }
+    }
+}
+
+/// CZ_RENAME_PET (0x01A5) - Client -> Server: Pet umbenennen.
+/// Registry: Fixed(26) total -> 24 Body-Bytes.
+/// Body: name[24]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzRenamePetPacket {
+    pub packet_id: u16,
+    pub name: [u8; 24],
+}
+
+impl CzRenamePetPacket {
+    pub const PACKET_ID: u16 = 0x01A5;
+    pub const PACKET_LEN: u16 = 26;
+}
+
+/// Ein Market-Item-Eintrag in ZC_NPC_MARKET_OPEN.
+/// Spiegelt C++ `PACKET_ZC_NPC_MARKET_OPEN_sub` (0x0F Byte):
+/// nameId(i32) + type(u8) + price(u32) + qty(i32) + weight(u16) = 15
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct MarketItemEntry {
+    pub name_id: i32,
+    pub item_type: u8,
+    pub price: u32,
+    pub qty: i32,
+    pub weight: u16,
+}
+
+/// ZC_NPC_MARKET_OPEN (0x09D5) - Map Server -> Client: Markt oeffnen (Variable).
+/// Wire: [2B ID][2B TotalLen][ Body: count(u16) + MarketItemEntry*count ]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[repr(C, packed)]
+#[non_exhaustive]
+pub struct ZcNpcMarketOpenPacket {
+    pub packet_id: u16,
+    pub packet_length: u16,
+    pub count: u16,
+    // Variable-length MarketItemEntry-Array folgt im Body (kein festes Feld).
+}
+
+impl ZcNpcMarketOpenPacket {
+    pub const PACKET_ID: u16 = 0x09D5;
+    pub const HEADER_SIZE: usize = 6; // packet_id(2) + packet_length(2) + count(2)
+
+    pub fn new(items: &[MarketItemEntry]) -> Self {
+        let item_count = items.len();
+        let total_items_size = item_count.saturating_mul(15);
+        let packet_length = u16::try_from(Self::HEADER_SIZE.saturating_add(total_items_size)).unwrap_or(u16::MAX);
+        let count = u16::try_from(item_count).unwrap_or(u16::MAX);
+        Self {
+            packet_id: Self::PACKET_ID,
+            packet_length,
+            count,
+        }
+    }
+
+    pub fn to_body_bytes(&self, items: &[MarketItemEntry]) -> Vec<u8> {
+        let item_count = items.len();
+        let total_items_size = item_count.saturating_mul(15);
+        let mut b = Vec::with_capacity(2usize.saturating_add(total_items_size));
+        b.extend_from_slice(&self.count.to_le_bytes());
+        for item in items {
+            b.extend_from_slice(&item.name_id.to_le_bytes());
+            b.push(item.item_type);
+            b.extend_from_slice(&item.price.to_le_bytes());
+            b.extend_from_slice(&item.qty.to_le_bytes());
+            b.extend_from_slice(&item.weight.to_le_bytes());
+        }
+        b
+    }
+}
+
+/// CZ_NPC_MARKET_PURCHASE (0x09D6) - Client -> Server: Markt-Kauf (Variable).
+/// Wire: [2B ID][2B TotalLen][ Body: item_index(i32) + amount(i32) ]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[repr(C, packed)]
+#[non_exhaustive]
+pub struct CzNpcMarketPurchasePacket {
+    pub packet_id: u16,
+    pub packet_length: u16,
+    pub item_index: i32,
+    pub amount: i32,
+}
+
+impl CzNpcMarketPurchasePacket {
+    pub const PACKET_ID: u16 = 0x09D6;
+    pub const HEADER_SIZE: usize = 12; // packet_id(2) + packet_length(2) + item_index(4) + amount(4)
+}
+
+/// ZC_NPC_MARKET_PURCHASE_RESULT (0x09D7) - Map Server -> Client: Kauf-Ergebnis (Variable).
+/// Wire: [2B ID][2B TotalLen][ Body: result(i16) + ParaResultRecord* ]
+/// ParaResultRecord: item_id(i32) + quantity(i16) + location(i32) = 10 (C++ ParaResultRecord 0x0A)
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[repr(C, packed)]
+#[non_exhaustive]
+pub struct ZcNpcMarketPurchaseResultPacket {
+    pub packet_id: u16,
+    pub packet_length: u16,
+    pub result: i16,
+}
+
+impl ZcNpcMarketPurchaseResultPacket {
+    pub const PACKET_ID: u16 = 0x09D7;
+    pub const HEADER_SIZE: usize = 6; // packet_id(2) + packet_length(2) + result(2)
+
+    pub fn new(result: MarketPurchaseResult) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            packet_length: u16::try_from(Self::HEADER_SIZE).unwrap_or(u16::MAX),
+            result: result as i16,
+        }
+    }
+
+    pub fn new_with_items(result: MarketPurchaseResult, items: Vec<(i32, i16, i32)>) -> Self {
+        let item_count = items.len();
+        let total_items_size = item_count.saturating_mul(10);
+        let total_len = u16::try_from(Self::HEADER_SIZE.saturating_add(total_items_size)).unwrap_or(u16::MAX);
+        Self {
+            packet_id: Self::PACKET_ID,
+            packet_length: total_len,
+            result: result as i16,
+        }
+    }
+
+    pub fn to_body_bytes(&self, items: &[(i32, i16, i32)]) -> Vec<u8> {
+        let item_count = items.len();
+        let total_items_size = item_count.saturating_mul(10);
+        let mut b = Vec::with_capacity(2usize.saturating_add(total_items_size));
+        b.extend_from_slice(&self.result.to_le_bytes());
+        for (item_id, qty, location) in items {
+            b.extend_from_slice(&item_id.to_le_bytes());
+            b.extend_from_slice(&qty.to_le_bytes());
+            b.extend_from_slice(&location.to_le_bytes());
+        }
+        b
+    }
+}
+
+/// Kauf-Ergebnis-Codes (spiegelt C++ PURCHASE_* Enum).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MarketPurchaseResult {
+    Succeed = 0,
+    FailMoney = 1,
+    FailWeight = 2,
+    FailCount = 3,
+    FailEachItemCount = 4,
+}
+
+/// CZ_NPC_MARKET_CLOSE (0x09D8) - Client -> Server: Markt schliessen.
+/// Registry: Fixed(2) total -> 0 Body-Bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzNpcMarketClosePacket {
+    pub packet_id: u16,
+}
+
+impl CzNpcMarketClosePacket {
+    pub const PACKET_ID: u16 = 0x09D8;
+    pub const PACKET_LEN: u16 = 2;
+}
+
+// ----------------------------------------------------------------------------
+// db_roulette Pakete (DEPTH-3)
+// ----------------------------------------------------------------------------
+
+/// CZ_REQ_OPEN_ROULETTE (0x0A19) - Client -> Server: Roulette oeffnen.
+/// Registry: Fixed(2) total -> 0 Body-Bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzReqOpenRoulettePacket {
+    pub packet_id: u16,
+}
+
+impl CzReqOpenRoulettePacket {
+    pub const PACKET_ID: u16 = 0x0A19;
+    pub const PACKET_LEN: u16 = 2;
+}
+
+/// CZ_REQ_ROULETTE_INFO (0x0A1B) - Client -> Server: Roulette-Info abfragen.
+/// Registry: Fixed(2) total -> 0 Body-Bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzReqRouletteInfoPacket {
+    pub packet_id: u16,
+}
+
+impl CzReqRouletteInfoPacket {
+    pub const PACKET_ID: u16 = 0x0A1B;
+    pub const PACKET_LEN: u16 = 2;
+}
+
+/// CZ_REQ_CLOSE_ROULETTE (0x0A1D) - Client -> Server: Roulette schliessen.
+/// Registry: Fixed(2) total -> 0 Body-Bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzReqCloseRoulettePacket {
+    pub packet_id: u16,
+}
+
+impl CzReqCloseRoulettePacket {
+    pub const PACKET_ID: u16 = 0x0A1D;
+    pub const PACKET_LEN: u16 = 2;
+}
+
+/// CZ_REQ_GENERATE_ROULETTE (0x0A1F) - Client -> Server: Roulette generieren/ziehen.
+/// Registry: Fixed(2) total -> 0 Body-Bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzReqGenerateRoulettePacket {
+    pub packet_id: u16,
+}
+
+impl CzReqGenerateRoulettePacket {
+    pub const PACKET_ID: u16 = 0x0A1F;
+    pub const PACKET_LEN: u16 = 2;
+}
+
+/// CZ_RECV_ROULETTE_ITEM (0x0A21) - Client -> Server: Roulette-Item empfangen.
+/// Registry: Fixed(3) total -> 1 Body-Byte (result).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzRecvRouletteItemPacket {
+    pub packet_id: u16,
+    pub result: u8,
+}
+
+impl CzRecvRouletteItemPacket {
+    pub const PACKET_ID: u16 = 0x0A21;
+    pub const PACKET_LEN: u16 = 3;
+
+    pub fn new(result: u8) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            result,
+        }
+    }
+}
+
+/// ZC_ACK_OPEN_ROULETTE (0x0A1A) - Map Server -> Client: Roulette oeffnen-Ack.
+/// Registry: Fixed(25) total -> 23 Body-Bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcAckOpenRoulettePacket {
+    pub packet_id: u16,
+    pub roulette_type: u8,
+    pub unk: [u8; 22],
+}
+
+impl ZcAckOpenRoulettePacket {
+    pub const PACKET_ID: u16 = 0x0A1A;
+    pub const PACKET_LEN: u16 = 25;
+
+    pub fn new(roulette_type: u8) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            roulette_type,
+            unk: [0u8; 22],
+        }
+    }
+}
+
+/// ZC_ACK_ROULEITTE_INFO (0x0A1C) - Map Server -> Client: Roulette-Info (Variable).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[repr(C, packed)]
+#[non_exhaustive]
+pub struct ZcAckRouletteInfoPacket {
+    pub packet_id: u16,
+    pub packet_length: u16,
+}
+
+impl ZcAckRouletteInfoPacket {
+    pub const PACKET_ID: u16 = 0x0A1C;
+    pub const HEADER_SIZE: usize = 4;
+
+    pub fn new(groups: &[RouletteGroupInfo]) -> Self {
+        let mut total_items = 0usize;
+        for g in groups {
+            total_items = total_items.saturating_add(g.items.len());
+        }
+        let body_len = groups
+            .len()
+            .saturating_mul(2)
+            .saturating_add(total_items.saturating_mul(12));
+        let packet_length = u16::try_from(Self::HEADER_SIZE.saturating_add(body_len)).unwrap_or(u16::MAX);
+        Self {
+            packet_id: Self::PACKET_ID,
+            packet_length,
+        }
+    }
+
+    pub fn to_body_bytes(&self, groups: &[RouletteGroupInfo]) -> Vec<u8> {
+        let mut b = Vec::new();
+        let group_count = u8::try_from(groups.len()).unwrap_or(u8::MAX);
+        b.push(group_count);
+        for g in groups {
+            b.push(g.group_id);
+            let item_count = u8::try_from(g.items.len()).unwrap_or(u8::MAX);
+            b.push(item_count);
+            for item in &g.items {
+                b.extend_from_slice(&item.item_id.to_le_bytes());
+                b.extend_from_slice(&item.rate.to_le_bytes());
+                b.extend_from_slice(&item.qty.to_le_bytes());
+            }
+        }
+        b
+    }
+}
+
+/// Roulette group info for ZC_ACK_ROULETTE_INFO
+#[derive(Debug, Clone)]
+pub struct RouletteGroupInfo {
+    pub group_id: u8,
+    pub items: Vec<RouletteItemInfo>,
+}
+
+/// Roulette item info for ZC_ACK_ROULETTE_INFO
+#[derive(Debug, Clone)]
+pub struct RouletteItemInfo {
+    pub item_id: i32,
+    pub rate: u32,
+    pub qty: u32,
+}
+
+/// ZC_ACK_CLOSE_ROULETTE (0x0A1E) - Map Server -> Client: Roulette schliessen-Ack.
+/// Registry: Fixed(3) total -> 1 Body-Byte (result).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcAckCloseRoulettePacket {
+    pub packet_id: u16,
+    pub result: u8,
+}
+
+impl ZcAckCloseRoulettePacket {
+    pub const PACKET_ID: u16 = 0x0A1E;
+    pub const PACKET_LEN: u16 = 3;
+
+    pub fn new(result: u8) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            result,
+        }
+    }
+}
+
+/// ZC_ACK_GENERATE_ROULETTE (0x0A20) - Map Server -> Client: Roulette-Generieren-Ack.
+/// Registry: Fixed(23) total -> 21 Body-Bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcAckGenerateRoulettePacket {
+    pub packet_id: u16,
+    pub result: u8,
+    pub addition_item_id: i32,
+    pub unk: [u8; 17],
+}
+
+impl ZcAckGenerateRoulettePacket {
+    pub const PACKET_ID: u16 = 0x0A20;
+    pub const PACKET_LEN: u16 = 23;
+
+    pub fn new(result: u8, addition_item_id: i32) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            result,
+            addition_item_id,
+            unk: [0u8; 17],
+        }
+    }
+}
+
+/// ZC_RECV_ROULETTE_ITEM (0x0A22) - Map Server -> Client: Roulette-Item empfangen-Ack.
+/// Registry: Fixed(7) total -> 5 Body-Bytes.
+/// Spiegelt C++ `packet_roulette_itemrecv_ack`: packetType(2) + result(u8) + additionItemId(int) = 7.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcRecvRouletteItemPacket {
+    pub packet_id: u16,
+    pub result: u8,
+    pub addition_item_id: i32,
+}
+
+impl ZcRecvRouletteItemPacket {
+    pub const PACKET_ID: u16 = 0x0A22;
+    pub const PACKET_LEN: u16 = 7;
+
+    pub fn new(result: u8, addition_item_id: i32) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            result,
+            addition_item_id,
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Serialization-Helfer (manuell, keine bytemuck-Abhaengigkeit)
+// ----------------------------------------------------------------------------
+
+impl CzPetMenuPacket {
+    pub fn to_body_bytes(&self) -> Vec<u8> {
+        vec![self.menu_type]
+    }
+}
+
+impl ZcPropertyPetPacket {
+    pub fn to_body_bytes(&self) -> Vec<u8> {
+        let mut b = Vec::with_capacity(35);
+        b.extend_from_slice(&self.pet_id.to_le_bytes());
+        b.extend_from_slice(&self.class_.to_le_bytes());
+        b.extend_from_slice(&self.name);
+        b.push(self.hunger);
+        b.extend_from_slice(&self.intimacy.to_le_bytes());
+        b.extend_from_slice(&self.equip.to_le_bytes());
+        b
+    }
+}
+
+impl ZcFeedPetAck {
+    pub fn to_body_bytes(&self) -> Vec<u8> {
+        let mut b = Vec::with_capacity(5);
+        b.push(self.result);
+        b.extend_from_slice(&self.food_item_id.to_le_bytes());
+        b
+    }
+}
+
+impl ZcPetChangeStatePacket {
+    pub fn to_body_bytes(&self) -> Vec<u8> {
+        let mut b = Vec::with_capacity(9);
+        b.push(self.pet_state_type);
+        b.extend_from_slice(&self.aid.to_le_bytes());
+        b.extend_from_slice(&self.value.to_le_bytes());
+        b
+    }
+}
+
+impl ZcPetActPacket {
+    pub fn to_body_bytes(&self) -> Vec<u8> {
+        let mut b = Vec::with_capacity(8);
+        b.extend_from_slice(&self.aid.to_le_bytes());
+        b.extend_from_slice(&self.act.to_le_bytes());
+        b
+    }
+}
+
+impl CzPetEggSelectPacket {
+    pub fn to_body_bytes(&self) -> Vec<u8> {
+        self.egg_index.to_le_bytes().to_vec()
+    }
+}
+
+impl CzPetActPacket {
+    pub fn to_body_bytes(&self) -> Vec<u8> {
+        let mut b = Vec::with_capacity(4);
+        b.extend_from_slice(&self.act_type.to_le_bytes());
+        b.extend_from_slice(&self.value.to_le_bytes());
+        b
+    }
+}
+
+impl CzPetFoodPacket {
+    pub fn to_body_bytes(&self) -> Vec<u8> {
+        let mut b = Vec::with_capacity(3);
+        b.extend_from_slice(&self.food_item_index.to_le_bytes());
+        b.push(self.slot);
+        b
+    }
+}
+
+impl CzRenamePetPacket {
+    pub fn to_body_bytes(&self) -> Vec<u8> {
+        self.name.to_vec()
+    }
+}
+
+impl CzNpcMarketPurchasePacket {
+    pub fn to_body_bytes(&self) -> Vec<u8> {
+        let mut b = Vec::with_capacity(8);
+        b.extend_from_slice(&self.item_index.to_le_bytes());
+        b.extend_from_slice(&self.amount.to_le_bytes());
+        b
+    }
+}
+
+impl CzRecvRouletteItemPacket {
+    pub fn to_body_bytes(&self) -> Vec<u8> {
+        vec![self.result]
+    }
+}
+
+impl ZcAckOpenRoulettePacket {
+    pub fn to_body_bytes(&self) -> Vec<u8> {
+        let mut b = Vec::with_capacity(23);
+        b.push(self.roulette_type);
+        b.extend_from_slice(&self.unk);
+        b
+    }
+}
+
+impl ZcAckCloseRoulettePacket {
+    pub fn to_body_bytes(&self) -> Vec<u8> {
+        vec![self.result]
+    }
+}
+
+impl ZcAckGenerateRoulettePacket {
+    pub fn to_body_bytes(&self) -> Vec<u8> {
+        let mut b = Vec::with_capacity(21);
+        b.push(self.result);
+        b.extend_from_slice(&self.addition_item_id.to_le_bytes());
+        b.extend_from_slice(&self.unk);
+        b
+    }
+}
+
+impl ZcRecvRouletteItemPacket {
+    pub fn to_body_bytes(&self) -> Vec<u8> {
+        let mut b = Vec::with_capacity(5);
+        b.push(self.result);
+        b.extend_from_slice(&self.addition_item_id.to_le_bytes());
+        b
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

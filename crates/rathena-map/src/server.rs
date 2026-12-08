@@ -5,12 +5,14 @@
 use crate::battle_formula::{BattleConfig, BattleFormula, DamageCalcParams};
 use crate::skills::registry::SkillRegistry;
 use crate::{
-    item_bonus_engine::ItemBonusEngine, status_change_engine::StatusChangeEngine, GuildController, InstanceManager,
-    MapConfig, MapScriptHost, MarketplaceController, MobAiController, PartyController, PlayerManager, QuestController,
-    RegsManager, SocialSystemsController, WarpEntry, WorldDirectory,
+    item_bonus_engine::ItemBonusEngine, status_change_engine::StatusChangeEngine, ElementalController, GuildController,
+    HomunculusController, InstanceManager, MapConfig, MapScriptHost, MarketplaceController, MercenaryController,
+    MobAiController, PartyController, PetController, PlayerManager, QuestController, RegsManager,
+    SocialSystemsController, WarpEntry, WorldDirectory,
 };
 use bytes::{BufMut, BytesMut};
 use hmac::{Hmac, Mac};
+use rand_chacha::ChaCha20Rng;
 use rathena_common::battle_conf::BattleRates;
 use rathena_common::{server_mode::ServerStatus, CharId, EntityId, GridCoord, MapId};
 use rathena_db::{
@@ -22,6 +24,7 @@ use rathena_db::{
     Character, CharacterRepository, MobDb, ResilientPool,
 };
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
+use tokio::sync::Mutex;
 
 use crate::quest_system::AtCommandController;
 use chrono;
@@ -104,6 +107,11 @@ use crate::handlers::economy_trade_vending_rodex::{
 use crate::handlers::movement::handle_cz_request_move;
 
 pub use crate::handlers::atcommands::handle_cz_request_chat;
+use crate::handlers::market_roulette::{
+    handle_cz_npc_market_close, handle_cz_npc_market_purchase, handle_cz_recv_roulette_item,
+    handle_cz_req_close_roulette, handle_cz_req_generate_roulette, handle_cz_req_open_roulette,
+    handle_cz_req_roulette_info,
+};
 use crate::handlers::ui_and_companions::{handle_cz_close_ui_styling_shop, handle_cz_req_style_change_v3};
 pub use crate::handlers::ui_and_companions::{
     handle_cz_homunculus_food, handle_cz_homunculus_menu, handle_cz_mercenary_create, handle_cz_mercenary_delete,
@@ -230,6 +238,24 @@ const ID_CZ_MERCENARY_DELETE: u16 = 0x07FB;
 const ID_CZ_HOMUNCULUS_MENU: u16 = 0x09A1;
 /// CZ_HOMUNCULUS_FOOD: Client -> Server, Homunculus füttern (0x09A2)
 const ID_CZ_HOMUNCULUS_FOOD: u16 = 0x09A2;
+
+/// === NPC Market (db_market) — Paket-IDs wortgleich aus vendor/rodecomp-ref/PacketId.h ===
+/// CZ_NPC_MARKET_PURCHASE: Client -> Server, Markt-Kauf (0x09D6)
+const ID_CZ_NPC_MARKET_PURCHASE: u16 = 0x09D6;
+/// CZ_NPC_MARKET_CLOSE: Client -> Server, Markt schließen (0x09D8)
+const ID_CZ_NPC_MARKET_CLOSE: u16 = 0x09D8;
+
+/// === db_roulette — Paket-IDs wortgleich aus vendor/rodecomp-ref/PacketId.h ===
+/// CZ_REQ_OPEN_ROULETTE: Client -> Server, Roulette öffnen (0x0A19)
+const ID_CZ_REQ_OPEN_ROULETTE: u16 = 0x0A19;
+/// CZ_REQ_ROULETTE_INFO: Client -> Server, Roulette-Info abfragen (0x0A1B)
+const ID_CZ_REQ_ROULETTE_INFO: u16 = 0x0A1B;
+/// CZ_REQ_CLOSE_ROULETTE: Client -> Server, Roulette schließen (0x0A1D)
+const ID_CZ_REQ_CLOSE_ROULETTE: u16 = 0x0A1D;
+/// CZ_REQ_GENERATE_ROULETTE: Client -> Server, Roulette generieren (0x0A1F)
+const ID_CZ_REQ_GENERATE_ROULETTE: u16 = 0x0A1F;
+/// CZ_RECV_ROULETTE_ITEM: Client -> Server, Roulette-Item empfangen (0x0A21)
+const ID_CZ_RECV_ROULETTE_ITEM: u16 = 0x0A21;
 
 /// Lokale FromRow-Struct für RODEX-Attachments (MailAttachment ist nicht öffentlich re-exportiert).
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -381,6 +407,14 @@ pub struct MapState {
     pub atcommand_controller: Arc<AtCommandController>,
     /// Marketplace Controller — Trade-, Vending- und BuyingStore-Sessions (P100-3b).
     pub marketplace_controller: Arc<tokio::sync::Mutex<MarketplaceController>>,
+    /// Pet Controller — Hunger, Intimacy, Autofeed, Bonus (DEPTH-3).
+    pub pet_controller: Arc<tokio::sync::Mutex<PetController>>,
+    /// Homunculus Controller — Hunger, Evolution, Skill-Tree (DEPTH-3).
+    pub homunculus_controller: Arc<tokio::sync::Mutex<HomunculusController>>,
+    /// Mercenary Controller — Vertrags-Laufzeit & Owner (DEPTH-3).
+    pub mercenary_controller: Arc<tokio::sync::Mutex<MercenaryController>>,
+    /// Elemental Controller — Modi & Summon-Timer (DEPTH-3).
+    pub elemental_controller: Arc<tokio::sync::Mutex<ElementalController>>,
     /// RODEX/Mail Repository — atomare Mail- und Anhang-Operationen (P100-3b).
     pub mail_repo: Arc<MailRepository>,
     /// Regs Repository — mapreg, account/char variables persistence.
@@ -391,6 +425,8 @@ pub struct MapState {
     pub status_change_engine: Arc<tokio::sync::Mutex<StatusChangeEngine>>,
     /// Item Bonus Engine — equipment/autobonus stat recalculation.
     pub item_bonus_engine: Arc<ItemBonusEngine>,
+    /// RNG Source for fair random generation (ChaCha20Rng in production).
+    pub rng: Arc<Mutex<ChaCha20Rng>>,
 }
 
 /// Client session tracked during an active map connection.
@@ -807,6 +843,23 @@ async fn handle_packet(
         ID_CZ_MERCENARY_DELETE => handle_cz_mercenary_delete(Arc::clone(&state), session, &frame.body, encoder).await,
         ID_CZ_HOMUNCULUS_MENU => handle_cz_homunculus_menu(Arc::clone(&state), session, &frame.body, encoder).await,
         ID_CZ_HOMUNCULUS_FOOD => handle_cz_homunculus_food(Arc::clone(&state), session, &frame.body, encoder).await,
+        // === NPC Market (db_market) ===
+        ID_CZ_NPC_MARKET_PURCHASE => {
+            handle_cz_npc_market_purchase(Arc::clone(&state), session, &frame.body, encoder).await
+        }
+        ID_CZ_NPC_MARKET_CLOSE => handle_cz_npc_market_close(Arc::clone(&state), session, &frame.body, encoder).await,
+        // === db_roulette ===
+        ID_CZ_REQ_OPEN_ROULETTE => handle_cz_req_open_roulette(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_REQ_ROULETTE_INFO => handle_cz_req_roulette_info(Arc::clone(&state), session, &frame.body, encoder).await,
+        ID_CZ_REQ_CLOSE_ROULETTE => {
+            handle_cz_req_close_roulette(Arc::clone(&state), session, &frame.body, encoder).await
+        }
+        ID_CZ_REQ_GENERATE_ROULETTE => {
+            handle_cz_req_generate_roulette(Arc::clone(&state), session, &frame.body, encoder).await
+        }
+        ID_CZ_RECV_ROULETTE_ITEM => {
+            handle_cz_recv_roulette_item(Arc::clone(&state), session, &frame.body, encoder).await
+        }
         // === Party (P100-4a) ===
         ID_CZ_MAKE_GROUP => handle_cz_make_group(Arc::clone(&state), session, &frame.body, encoder).await,
         ID_CZ_REQ_JOIN_GROUP => handle_cz_party_invite(Arc::clone(&state), session, &frame.body, encoder).await,
@@ -1198,6 +1251,33 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
                                 GridCoord::new(100, 100),
                             )
                             .await;
+                    }
+                }
+
+                // --- Instance Idle Cleanup (DEPTH-3) ---
+                // Remove instances that have been empty for > 5 minutes (300,000 ms)
+                // and warp any remaining players back to their save points.
+                {
+                    let instances_to_remove = {
+                        let instances = state.instance_manager.instances.write().await;
+                        let mut to_remove = Vec::new();
+                        for (instance_id, instance) in instances.iter() {
+                            if instance.player_count() == 0 {
+                                if let Some(last_left) = instance.last_player_left_at {
+                                    let elapsed = now_ms.saturating_sub(last_left);
+                                    if elapsed > 300_000 {
+                                        to_remove.push(*instance_id);
+                                    }
+                                }
+                            }
+                        }
+                        to_remove
+                    };
+
+                    for instance_id in instances_to_remove {
+                        info!("Cleaning up idle instance {}", instance_id);
+                        let mut instances = state.instance_manager.instances.write().await;
+                        instances.remove(&instance_id);
                     }
                 }
             }

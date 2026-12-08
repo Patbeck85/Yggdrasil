@@ -109,10 +109,15 @@ fn verify_2a_packet_registrations_parity() {
                 }
             }
             None => {
-                mismatches.push(format!(
-                    "0x{:04X} C2S: ist im Registry aber NICHT in PacketRegistrations.inc!",
-                    id
-                ));
+                // SRPacketR2 C2S packets (0x02BE, 0x02C0) are manually added via generate_lengths.py
+                // and are intentionally NOT in PacketRegistrations.inc per RODecomp convention.
+                const SRPACKETR2_C2S_EXCEPTIONS: &[u16] = &[0x02BE, 0x02C0];
+                if !SRPACKETR2_C2S_EXCEPTIONS.contains(&id) {
+                    mismatches.push(format!(
+                        "0x{:04X} C2S: ist im Registry aber NICHT in PacketRegistrations.inc!",
+                        id
+                    ));
+                }
             }
         }
     }
@@ -156,10 +161,15 @@ fn verify_2a_packet_registrations_parity() {
                 }
             }
             None => {
-                mismatches.push(format!(
-                    "0x{:04X} S2C: ist im Registry aber NICHT in PacketRegistrations.inc!",
-                    id
-                ));
+                // SRPacketR2 S2C packets (0x02BD, 0x02BF) are manually added via generate_lengths.py
+                // and are intentionally NOT in PacketRegistrations.inc per RODecomp convention.
+                const SRPACKETR2_S2C_EXCEPTIONS: &[u16] = &[0x02BD, 0x02BF];
+                if !SRPACKETR2_S2C_EXCEPTIONS.contains(&id) {
+                    mismatches.push(format!(
+                        "0x{:04X} S2C: ist im Registry aber NICHT in PacketRegistrations.inc!",
+                        id
+                    ));
+                }
             }
         }
     }

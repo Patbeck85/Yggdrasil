@@ -2,9 +2,13 @@
 //! Binds on 127.0.0.1 only. Zero unsafe_code, strict clippy.
 
 use axum::{extract::State, http::StatusCode, response::IntoResponse, routing::get, routing::post, Json, Router};
+use rand::SeedableRng;
+use rand_chacha::ChaCha20Rng;
 use rathena_common::battle_conf::BattleRates;
-use rathena_common::observability::{init_tracing, TracingConfig};
-use rathena_common::server_mode::{ServerConfig, ServerStatus};
+use rathena_common::{
+    observability::{init_tracing, TracingConfig},
+    server_mode::{ServerConfig, ServerStatus},
+};
 use rathena_db::yaml_loader::YamlDbConfig;
 use rathena_db::{
     repositories::{CharacterRepository, InventoryRepository, MailRepository, StorageRepository},
@@ -19,10 +23,11 @@ use rathena_map::npc_loader::NpcLoaderParams;
 use rathena_map::script_host_impl::MapScriptHostParams;
 use rathena_map::server::{start_map_server, MapConfigYaml, MapError, MapState, ShutdownCoordinator};
 use rathena_map::{
-    item_bonus_engine::ItemBonusEngine, status_change_engine::StatusChangeEngine, AtCommandController, GuildController,
-    InstanceManager, MapConfig, MapScriptHost, MarketplaceController, MobAiController, MobSpawnLoader,
-    MobSpawnLoaderConfig, NpcLoader, PartyController, PlayerManager, QuestController, RegsManager,
-    SocialSystemsController, WarpEntry, WorldDirectory,
+    item_bonus_engine::ItemBonusEngine, status_change_engine::StatusChangeEngine, AtCommandController,
+    ElementalController, GuildController, HomunculusController, InstanceManager, MapConfig, MapScriptHost,
+    MarketplaceController, MercenaryController, MobAiController, MobSpawnLoader, MobSpawnLoaderConfig, NpcLoader,
+    PartyController, PetController, PlayerManager, QuestController, RegsManager, SocialSystemsController, WarpEntry,
+    WorldDirectory,
 };
 use rathena_protocol::codec::PacketEncoder;
 use rathena_protocol::rate_limit::RateLimiter;
@@ -32,7 +37,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpListener;
-use tokio::sync::RwLock;
+use tokio::sync::{Mutex, RwLock};
 use tokio_util::sync::CancellationToken;
 use tracing::debug;
 use tracing::{error, info, warn};
@@ -464,6 +469,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let atcommand_controller = Arc::new(atcommand_controller);
 
     let marketplace_controller = Arc::new(tokio::sync::Mutex::new(MarketplaceController::default()));
+    let pet_controller = Arc::new(tokio::sync::Mutex::new(PetController::new()));
+    let homunculus_controller = Arc::new(tokio::sync::Mutex::new(HomunculusController::new()));
+    let mercenary_controller = Arc::new(tokio::sync::Mutex::new(MercenaryController::new()));
+    let elemental_controller = Arc::new(tokio::sync::Mutex::new(ElementalController::new()));
     let mail_repo = Arc::new(MailRepository::new((*pool).clone()));
     let party_repo = Arc::new(rathena_db::repositories::PartyRepository::new((*pool).clone()));
     let guild_repo = Arc::new(rathena_db::repositories::GuildRepository::new((*pool).clone()));
@@ -541,12 +550,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         quest_controller,
         atcommand_controller,
         marketplace_controller,
+        pet_controller,
+        homunculus_controller,
+        mercenary_controller,
+        elemental_controller,
         mail_repo,
         party_repo,
         guild_repo,
         social_systems: Arc::new(tokio::sync::Mutex::new(SocialSystemsController::default())),
         status_change_engine: Arc::new(tokio::sync::Mutex::new(StatusChangeEngine::new())),
         item_bonus_engine: Arc::new(ItemBonusEngine::new()),
+        rng: Arc::new(Mutex::new(ChaCha20Rng::from_os_rng())),
     });
 
     // --- NPC Loader: lädt NPC-Scripts beim Boot und registriert sie im MapState ---

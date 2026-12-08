@@ -91,6 +91,8 @@ pub struct MapInstance {
     pub created_at: u64,
     /// Timestamp when the instance expires (if duration limited)
     pub expires_at: Option<u64>,
+    /// Timestamp when the last player left the instance (for idle cleanup)
+    pub last_player_left_at: Option<u64>,
     /// Whether the instance is cleared/completed
     pub cleared: bool,
 }
@@ -136,9 +138,10 @@ impl MapInstance {
 /// Instance manager — manages all map instances
 #[derive(Debug, Clone, Default)]
 pub struct InstanceManager {
-    instances: Arc<RwLock<HashMap<u32, MapInstance>>>,
+    /// All active instances
+    pub instances: Arc<RwLock<HashMap<u32, MapInstance>>>,
     /// Next available instance ID
-    next_id: Arc<RwLock<u32>>,
+    pub next_id: Arc<RwLock<u32>>,
 }
 
 impl InstanceManager {
@@ -163,6 +166,7 @@ impl InstanceManager {
             npcs: Vec::new(),
             created_at: now,
             expires_at,
+            last_player_left_at: None,
             cleared: false,
         };
 
@@ -358,6 +362,7 @@ mod tests {
             npcs: vec![],
             created_at: 1000,
             expires_at: Some(1100),
+            last_player_left_at: None,
             cleared: false,
         };
 
@@ -384,6 +389,7 @@ mod tests {
             npcs: vec![],
             created_at: 1000,
             expires_at: None,
+            last_player_left_at: None,
             cleared: false,
         };
 
@@ -409,6 +415,7 @@ mod tests {
             npcs: vec![],
             created_at: 1000,
             expires_at: Some(4600),
+            last_player_left_at: None,
             cleared: false,
         };
 
@@ -436,6 +443,7 @@ mod tests {
             npcs: vec![],
             created_at: 1000,
             expires_at: Some(4600),
+            last_player_left_at: None,
             cleared: false,
         };
 

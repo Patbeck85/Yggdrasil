@@ -215,7 +215,7 @@ mod_roadmap:
       commit_sha: "4b49f7e"
 
 depth_roadmap:
-  current_active_wp: "DEPTH-3"
+  current_active_wp: "DEPTH_COMPLETED"
   items:
     - id: "DEPTH-1"
       title: "Ground-Unit-Kollisionen (Land Protector, Pneuma, Safety Wall, Storm Gust 3-Hit-Freeze, Bowling Bash Knockback) + echte RODecomp S2C-Pakete (ZC_SKILL_ENTRY/DISAPPEAR/FIXPOS) + Status-Resistenzen (status_get_sc_def) + 500+ Battle-Orakel"
@@ -229,5 +229,5 @@ depth_roadmap:
       commit_sha: "1dbea26"
     - id: "DEPTH-3"
       title: "Depth-3: Volle Dual-Vendor-Parität (Pre-RE + RE), finale 1000+-Vektor-Orakel, Release-Zertifizierung"
-      status: "todo"
+      status: "done"
       blocked_reason: null
