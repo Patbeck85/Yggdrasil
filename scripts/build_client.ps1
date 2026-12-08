@@ -33,13 +33,11 @@ $vendor    = Join-Path $root "vendor/rodecomp-ref"
 $workCopy  = Join-Path $root ".build-client"
 $patches   = Join-Path $root "patches/rodecomp"
 $distOut   = Join-Path $root "dist/Yggdrasil/client"
-$toolchain = if ($Toolchain) { Resolve-Path $Toolchain } else { Join-Path $root ".build-client/toolchain" }
 
 Write-Host "=== Yggdrasil Client Build (rodecomp Ragexe) ===" -ForegroundColor Cyan
 Write-Host "Root        : $root"
 Write-Host "Vendor      : $vendor"
 Write-Host "WorkCopy    : $workCopy"
-Write-Host "Toolchain   : $toolchain"
 Write-Host "Dist-Ausgabe: $distOut"
 
 #-------------------------------------------------------------------------------
@@ -51,70 +49,64 @@ if (-not (Test-Path $vendor)) {
 if (-not (Get-Command python3 -ErrorAction SilentlyContinue)) {
   Write-Error "python3 nicht auf PATH (benötigt für build_exe.py und pefile)."
 }
-$clExeCandidate = Join-Path $env:ProgramFiles "Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.29.30133\bin\HostX64\x86\cl.exe"
-if (-not (Test-Path $clExeCandidate)) {
-  Write-Error "MSVC v142 cl.exe nicht gefunden unter $clExeCandidate"
+# Visual Studio 2022 via vswhere finden
+$vsWhere = Join-Path $env:ProgramFiles "Microsoft Visual Studio\Installer\vswhere.exe"
+if (-not (Test-Path $vsWhere)) {
+  Write-Error "vswhere.exe nicht gefunden: $vsWhere"
 }
+$vsInstall = & $vsWhere -latest -version 18.0 -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+if (-not $vsInstall) {
+  Write-Error "Visual Studio 2022 mit VC-Tools nicht gefunden."
+}
+Write-Host "  Visual Studio: $vsInstall" -ForegroundColor Gray
 
-#-------------------------------------------------------------------------------
-# 1. Toolchain-Root aus Junctions aufbauen (MSVC v142 + SDK 10.0.19041 + ATL 14.52)
-#-------------------------------------------------------------------------------
-$realVc      = "${env:ProgramFiles}\Microsoft Visual Studio\18\Community\VC"
-$realKits    = "${env:ProgramFiles(x86)}\Windows Kits\10"
-$realVc142   = "$realVc\Tools\MSVC\14.29.30133"
-$realVc142Bin= "$realVc142\bin\HostX64\x86"
-$realVc142Inc= "$realVc142\include"
-$realVc142Lib= "$realVc142\lib\x86"
-$realAtl1452 = "${env:ProgramFiles}\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.52.37025\atlmfc"
+# vcvarsall.bat für direkte MSVC-Umgebung (ohne td-Junctions)
+$vcvars = Join-Path $vsInstall "VC\Auxiliary\Build\vcvarsall.bat"
+if (-not (Test-Path $vcvars)) {
+  Write-Error "vcvarsall.bat nicht gefunden: $vcvars"
+}
+Write-Host "  vcvarsall.bat: $vcvars" -ForegroundColor Gray
 
-function New-JunctionIfMissing($link, $target) {
-  if (-not (Test-Path $link)) {
-    $parent = Split-Path $link -Parent
-    if (-not (Test-Path $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
-    & cmd /c "mklink /J `"$link`" `"$target`"" 2>&1 | Out-Null
-    Write-Host "  Junction erstellt: $link -> $target" -ForegroundColor Gray
-  } else {
-    Write-Host "  Junction vorhanden : $link" -ForegroundColor Gray
+# MSVC Toolset-Pfade (erste passende Version nehmen, nicht hardcodiert)
+$msvcDirs = Get-ChildItem -Path (Join-Path $vsInstall "VC\Tools\MSVC") -Name 2>$null | Sort-Object -Descending
+$vc142 = $null
+foreach ($ver in $msvcDirs) {
+  $cand = Join-Path (Join-Path $vsInstall "VC\Tools\MSVC") $ver
+  if (Test-Path (Join-Path $cand "bin\HostX64\x86\cl.exe")) {
+    $vc142 = $cand
+    break
   }
 }
-
-Write-Host "`n[1/5] Toolchain-Root einrichten ..." -ForegroundColor Yellow
-New-Item -ItemType Directory -Path $toolchain -Force | Out-Null
-# root/VC als eigenes (beschreibbares) Verzeichnis mit selektiven Junctions auf das
-# installierte MSVC 14.29 + SDK + ATL 14.52. Nichts wird unter "C:\Program Files"
-# geschrieben.
-$tcVc    = Join-Path $toolchain "VC"
-$tcVc142 = Join-Path $tcVc "Tools\MSVC\14.29.30133"
-New-Item -ItemType Directory -Path $tcVc142 -Force | Out-Null
-New-JunctionIfMissing (Join-Path $tcVc142 "bin")         "$realVc142\bin"
-New-JunctionIfMissing (Join-Path $tcVc142 "include")     "$realVc142Inc"
-New-JunctionIfMissing (Join-Path $tcVc142 "lib")     "$realVc142\lib"
-# ATL fehlt im MSVC 14.29-Baum -> aus 14.52 beziehen (eigenes Verzeichnis im Toolchain-Root)
-$tcAtl = Join-Path $tcVc142 "atlmfc"
-New-Item -ItemType Directory -Path $tcAtl -Force | Out-Null
-New-JunctionIfMissing (Join-Path $tcAtl "include") "$realAtl1452\include"
-New-JunctionIfMissing (Join-Path $tcAtl "lib")     "$realAtl1452\lib"
-$linkKits = "$toolchain\Program Files\Windows Kits\10"
-New-JunctionIfMissing $linkKits $realKits
-
-# Prüfen, dass die wesentlichen Pfade auflösbar sind
-$checks = @(
-  "$toolchain\VC\Tools\MSVC\14.29.30133\bin\HostX64\x86\cl.exe",
-  "$toolchain\VC\Tools\MSVC\14.29.30133\include",
-  "$toolchain\VC\Tools\MSVC\14.29.30133\lib\x86\msvcrt.lib",
-  "$toolchain\VC\Tools\MSVC\14.29.30133\atlmfc\include",
-  "$toolchain\Program Files\Windows Kits\10\Include\10.0.19041.0\um\windows.h",
-  "$toolchain\Program Files\Windows Kits\10\Lib\10.0.19041.0\um\x86\kernel32.lib"
-)
-foreach ($c in $checks) {
-  if (-not (Test-Path $c)) { Write-Error "Toolchain-Pfad fehlt: $c" }
+if (-not $vc142) {
+  Write-Error "Kein passendes MSVC Toolset unter $vsInstall\VC\Tools\MSVC gefunden."
 }
-Write-Host "  Toolchain OK" -ForegroundColor Green
+Write-Host "  MSVC Toolset: $vc142" -ForegroundColor Gray
+$vc142Bin = Join-Path $vc142 "bin\HostX64\x86"
+$vc142Inc = Join-Path $vc142 "include"
+$vc142Lib = Join-Path $vc142 "lib\x86"
+
+# ATL aus MSVC 14.52 (falls vorhanden, sonst aus 14.29)
+$vc1452 = Join-Path $vsInstall "VC\Tools\MSVC\14.52.37025"
+$atlInc = Join-Path $vc1452 "atlmfc\include"
+$atlLib = Join-Path $vc1452 "atlmfc\lib\x86"
+if (-not (Test-Path $atlInc)) {
+  $atlInc = Join-Path $vc142 "atlmfc\include"
+  $atlLib = Join-Path $vc142 "atlmfc\lib\x86"
+}
+
+# Windows SDK 10.0.19041.0
+$kitRoot = Join-Path $env:ProgramFiles(x86) "Windows Kits\10"
+$sdkInc = Join-Path $kitRoot "Include\10.0.19041.0"
+$sdkLib = Join-Path $kitRoot "Lib\10.0.19041.0\um\x86"
+
+if (-not (Test-Path "$vc142Bin\cl.exe")) {
+  Write-Error "MSVC v142 cl.exe nicht gefunden unter $vc142Bin"
+}
 
 #-------------------------------------------------------------------------------
 # 2. Arbeitskopie .build-client/ aus pristine vendor/ aufbauen
 #-------------------------------------------------------------------------------
-Write-Host "`n[2/5] Arbeitskopie .build-client/ vorbereiten ..." -ForegroundColor Yellow
+Write-Host "`n[1/4] Arbeitskopie .build-client/ vorbereiten ..." -ForegroundColor Yellow
 if ($Force -or -not (Test-Path (Join-Path $workCopy "Source"))) {
   if (Test-Path $workCopy) { Remove-Item -Recurse -Force $workCopy | Out-Null }
   New-Item -ItemType Directory -Path $workCopy -Force | Out-Null
@@ -139,7 +131,7 @@ if ($Force -or -not (Test-Path (Join-Path $workCopy "Source"))) {
 #-------------------------------------------------------------------------------
 # 3. Patches anwenden (vendor/ bleibt sauber; alle Änderungen leben in .build-client/)
 #-------------------------------------------------------------------------------
-Write-Host "`n[3/5] Patches aus patches/rodecomp/ anwenden ..." -ForegroundColor Yellow
+Write-Host "`n[2/4] Patches aus patches/rodecomp/ anwenden ..." -ForegroundColor Yellow
 $patchFiles = Get-ChildItem -Path $patches -Filter "*.patch" -File 2>$null | Sort-Object Name
 if (-not $patchFiles) {
   Write-Warn "Keine Patch-Dateien gefunden unter $patches"
@@ -157,11 +149,14 @@ if (-not $patchFiles) {
 #-------------------------------------------------------------------------------
 # 4. Release-Build via scripts/exe/build_exe.py
 #-------------------------------------------------------------------------------
-Write-Host "`n[4/5] Release-Compile + Link via build_exe.py ..." -ForegroundColor Yellow
+Write-Host "`n[3/4] MSVC-Umgebung laden und Release-Compile + Link ..." -ForegroundColor Yellow
 $buildExe = Join-Path $workCopy "scripts/exe/build_exe.py"
 $buildLog = Join-Path $env:TEMP "build_client.log"
-$pyArgs   = @("--toolchain", $toolchain)
-& python3 $buildExe @pyArgs > $buildLog 2>&1
+
+# vcvarsall.bat x86 aufrufen, INCLUDE/LIB für MSVC 14.29 + ATL 14.52 + SDK 10.0.19041 setzen,
+# dann build_exe.py mit echtem MSVC-Pfad als --toolchain (keine Junctions).
+$cmd = "`"$vcvars`" x86 && set INCLUDE=$vc142Inc;$atlInc;$sdkInc;%%INCLUDE%% && set LIB=$vc142Lib;$atlLib;$sdkLib;%%LIB%% && python3 `"$buildExe`" --toolchain `"$vc142`" > `"$buildLog`" 2>&1"
+cmd /c "$cmd"
 $pyExit = $LASTEXITCODE
 Get-Content $buildLog | Write-Host
 if ($pyExit -ne 0) {
