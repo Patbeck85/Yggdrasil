@@ -1,6 +1,9 @@
 # Referenz-Repositories nicht in eigenen Commits landen lassen
 vendor/
 
+# Temporäre Build-Kopie für den rodecomp-Client (nicht ins Repo)
+.build-client/
+
 # Build-Artifacts
 target/
 # Cargo.lock wird versionssicher mitverfolgt (reproduzierbare Builds)
