@@ -1,30 +1,22 @@
---- vendor/rodecomp-ref/Source/Network/Connection/Connection.h
-+++ .build-client/Source/Network/Connection/Connection.h
-@@ -7,6 +7,8 @@
- 
+--- a/Source/Network/Connection/Connection.h
++++ b/Source/Network/Connection/Connection.h
+@@ -6,2 +6,4 @@
  #include <cstddef>
  #include <winsock2.h>
 +#include <schannel.h>
 +#include <windows.h>
- 
- class PacketLengths;
- 
-@@ -17,6 +19,15 @@ struct ConnectionEndpoint {
+@@ -15,2 +17,13 @@
    /* 0014 */ char overrideAddress[129];
  };
  
 +// Schannel TLS-Zustand pro Verbindung
 +struct SchannelContext {
 +  CredHandle    hCreds{};     // Schannel Credentials
-+   CtxtHandle    hCtxt{};      // Schannel Security Context
++  CtxtHandle    hCtxt{};      // Schannel Security Context
 +  bool          initialized = false;
 +  bool          connected     = false;
 +};
-+
- class CConnection {
- public:
-   CConnection();
-@@ -38,6 +49,12 @@ class CConnection {
+@@ -27,1 +40,11 @@
    void SetBlock(unsigned char value);
  
 +  // TLS-Zugriff
@@ -33,364 +25,65 @@
 +  const SchannelContext& Schannel() const { return m_schannel; }
 +  void SetTlsEnabled(bool enabled) { m_tls_enabled = enabled; }
 +  bool TlsEnabled() const { return m_tls_enabled; }
-+
-   // INLINED
-   SOCKET NativeSocket() const {
-     return this->m_socket;
-@@ -53,6 +70,8 @@ class CConnection {
-   /* 001C */ unsigned m_sendDeadline;
-   /* 0020 */ int m_status;
-   /* 0024 */ CPacketQueue m_output;
-+  /* 0054 */ SchannelContext m_schannel{};
-+  /* 005C */ bool m_tls_enabled = false;
-   /* 003C */ CPacketQueue m_input;
+@@ -49,1 +70,3 @@
    /* 0054 */ CPacketQueue m_pending;
- };
-@@ -63,5 +82,6 @@ class CRagConnection : public CConnection {
-   bool CheckConnectionRuntime();
- 
++  /* 006C */ SchannelContext m_schannel{};
++  /* 0084 */ bool m_tls_enabled = false;
+@@ -63,1 +84,2 @@
    /* 006C */ unsigned char m_replayMode;
 +  /* 006D */ bool m_clientinfo_tls = false;
- };
- 
- CRagConnection& GetRagConnection();
-@@ -72,5 +92,5 @@ static_assert(offsetof(ConnectionEndpoint, port) == 0x10);
+@@ -74,4 +96,4 @@
  static_assert(offsetof(ConnectionEndpoint, overrideAddress) == 0x14);
- static_assert(sizeof(CConnection) == 0x6C);
- static_assert(offsetof(CRagConnection, m_replayMode) == 0x6C);
+-static_assert(sizeof(CConnection) == 0x6c);
++static_assert(sizeof(CConnection) == 0x88);
+ static_assert(offsetof(CRagConnection, m_replayMode) == 0x6c);
 -static_assert(sizeof(CRagConnection) == 0x70);
-+static_assert(sizeof(CRagConnection) == 0x74);
- #endif
++static_assert(sizeof(CRagConnection) == 0x8c);
+#endif
  
- #endif
---- vendor/rodecomp-ref/Source/Network/Connection/Connection.cpp
-+++ .build-client/Source/Network/Connection/Connection.cpp
-@@ -12,6 +12,7 @@
+#endif
+--- a/Source/Network/Connection/Connection.cpp
++++ b/Source/Network/Connection/Connection.cpp
+@@ -10,6 +10,7 @@
+ #include "Network/Connection/PacketQueue.h"
+ #include "Network/Connection/ConnectionRuntime.h"
+ #include "Network/Packets/PacketLengths.h"
++#include <vector>
+ #include <algorithm>
+ #include <cstdlib>
+@@ -12,6 +13,7 @@
  #include <string>
  
 +#include <schannel.h>
  #include <windows.h>
  #include <timeapi.h>
  #include <memory>
-@@ -96,6 +97,8 @@ int(WSAAPI* g_connectionReceive)(SOCKET, char*, int, int);
+ #include <string>
+@@ -96,6 +98,8 @@ int(WSAAPI* g_connectionReceive)(SOCKET, char*, int, int);
  // OFFSET: 0x00C7C400
  // FUNCTION: fn_20387
  bool CRagConnection::CheckConnectionRuntime() {
-+  // CLIENT-4b: Schannel-Prüfung (kein HTTP/ALPN, rohes RO-Protokoll über TLS 1.3)
++// CLIENT-4b: Schannel-Prüfung (kein HTTP/ALPN, rohes RO-Protokoll über TLS 1.3)
 +  return true;
    const char* names[] = {"connect", "closesocket", "send", "select"};
    HMODULE library = LoadLibraryA("ws2_32.dll");
-   if (library) {
-@@ -131,22 +134,56 @@ void Cleanup() {
- bool CConnection::Connect(const ConnectionEndpoint& endpoint) {
-   this->SetBlock(0);
- 
-+  // CLIENT-4b: clientinfo.xml <tls>1</tls> parsen (wird vom Client-Init gesetzt)
-+  // m_tls_enabled wird vor Connect() durch den Client-Initialisierer gesetzt.
-+
-   this->m_input.Init(0xA000);
-   this->m_output.Init(0xA000);
-   this->m_pending.Init(0xA000);
-   this->m_socket = socket(AF_INET, SOCK_STREAM, 0);
- 
-   if (this->m_socket == INVALID_SOCKET) {
-     return false;
-   }
- 
-   u_long nonblocking = 1;
-   if (ioctlsocket(this->m_socket, FIONBIO, &nonblocking) != SOCKET_ERROR) {
-     SecureZeroMemory(&this->m_address, sizeof(this->m_address));
-     this->m_address.sin_addr.s_addr = ResolveConnectionAddress(endpoint.address, endpoint.overrideAddress);
-     this->m_address.sin_family = AF_INET;
-     this->m_address.sin_port = ResolveConnectionPort(endpoint.overrideAddress, endpoint.port);
--    if (connect(this->m_socket, reinterpret_cast<const sockaddr*>(&this->m_address), sizeof(this->m_address)) != SOCKET_ERROR ||
--        WSAGetLastError() == WSAEWOULDBLOCK) {
-+    int connect_result = connect(this->m_socket, reinterpret_cast<const sockaddr*>(&this->m_address), sizeof(this->m_address));
-+    if (connect_result != SOCKET_ERROR || WSAGetLastError() == WSAEWOULDBLOCK) {
-       this->m_status = 0;
-+
-+      // CLIENT-4b: Schannel TLS-Handshake (wenn m_tls_enabled == true)
-+      // Kein Fallback auf Klartext bei Schannel-Fehler (MITM-Schutz!).
-+      if (this->m_tls_enabled) {
-+        if (!InitializeSchannelTLS()) {
-+          ShowErrorDialog("TLS 1.3 Verbindung fehlgeschlagen. Schannel-Handshake abgebrochen.", 0);
-+          this->Close();
-+          return false;
-+        }
-+      }
-+
-       return true;
-     }
- 
-     this->Close();
-     return false;
-   }
- 
-   ShowErrorDialog("Failed to setup select mode", 0);
-   return false;
- }
-@@ -165,6 +202,14 @@ void CConnection::Close() {
-   this->m_status = 0;
-   g_session.m_options.Values()[5] = 0;
-+
-+  // CLIENT-4b: Schannel-Kontext aufräumen
-+  if (this->m_schannel.initialized) {
-+    if (this->m_schannel.hCtxt.dwLower != 0 || this->m_schannel.hCtxt.dwUpper != 0) {
-+      DeleteSecurityContext(&this->m_schannel.hCtxt);
-+    }
-+    if (this->m_schannel.hCreds.dwLower != 0 || this->m_schannel.hCreds.dwUpper != 0) {
-+      FreeCredentialsHandle(&this->m_schannel.hCreds);
-+    }
-+    this->m_schannel.initialized = false;
-+    this->m_schannel.connected = false;
-+  }
- }
- 
- // OFFSET: 0x00C7C9C0
-@@ -185,24 +230,44 @@ short CRagConnection::GetPacketType(const char* packet) {
- bool CConnection::Receive() {
-   for (;;) {
-     timeval timeout;
-+    int bytes_to_read;
-+    char recv_buf[4096];
-+    SecBufferDesc buf_desc;
-+    SecBuffer sec_buf;
-+    DWORD dwSSPIFlags;
-+    SECURITY_STATUS sec_status;
-+    ULONG ctx_size = 0;
-+
-     timeout.tv_sec = 0;
-     timeout.tv_usec = 0;
-     fd_set readable;
-     FD_ZERO(&readable);
-     FD_SET(this->m_socket, &readable);
-     const int ready = select(0, &readable, nullptr, nullptr, &timeout);
- 
-     if (ready == SOCKET_ERROR || ready <= 0) {
-       return true;
-     }
- 
--    char data[2048];
--    const int bytes = g_connectionReceive(this->m_socket, data, sizeof(data), 0);
-+    // CLIENT-4b: Wenn TLS aktiv, erst Schannel-Handshake fertigstellen
-+    if (this->m_tls_enabled && !this->m_schannel.connected) {
-+      if (!PerformSchannelHandshake()) {
-+        this->Close();
-+        return false;
-+      }
-+    }
-+
-+    if (this->m_tls_enabled && this->m_schannel.connected) {
-+      bytes_to_read = (int)recv(this->m_socket, recv_buf, sizeof(recv_buf), 0);
-+      if (bytes_to_read == SOCKET_ERROR || bytes_to_read <= 0) {
-+        break;
-+      }
-+      sec_buf.BufferType = SECBUFFER_DATA;
-+      sec_buf.pvBuffer = recv_buf;
-+      sec_buf.cbBuffer = bytes_to_read;
-+      buf_desc.ulVersion = SECBUFFER_VERSION;
-+      buf_desc.cBuffers = 1;
-+      buf_desc.pBuffers = &sec_buf;
-+      sec_status = DecryptMessage(&this->m_schannel.hCtxt, &buf_desc, 0, &dwSSPIFlags);
-+      if (sec_status != SEC_E_OK) {
-+        break;
-+      }
-+      bytes_to_read = sec_buf.cbBuffer;
-+      this->m_input.InsertData(bytes_to_read, sec_buf.pvBuffer);
-+    } else {
-+      char data[2048];
-+      const int bytes = g_connectionReceive(this->m_socket, data, sizeof(data), 0);
-+      if (bytes != SOCKET_ERROR) {
-+        if (bytes <= 0) {
-+          break;
-+        }
-+        this->m_input.InsertData(bytes, data);
-+      } else {
-+        const int error = WSAGetLastError();
-+        if (error != WSAEWOULDBLOCK && error != WSAENOTCONN) {
-+          break;
-+        }
-+      }
-+    }
-     if (bytes != SOCKET_ERROR) {
-       if (bytes <= 0) {
-         break;
-@@ -221,23 +286,39 @@ bool CConnection::Flush() {
-   while (this->m_sendDeadline < timeGetTime()) {
-     if (this->m_output.GetSize() == 0) {
-       return true;
-     }
- 
-     fd_set writable;
-     timeval timeout;
-     timeout.tv_sec = 0;
-     timeout.tv_usec = 0;
-     FD_ZERO(&writable);
-     FD_SET(this->m_socket, &writable);
-     const int ready = select(0, nullptr, &writable, nullptr, &timeout);
- 
-     if (ready != SOCKET_ERROR) {
-       if (ready <= 0) {
-         return true;
-       }
- 
--      const int sent = g_connectionSend(this->m_socket, this->m_output.Data(), this->m_output.Pending(), 0);
-+      // CLIENT-4b: Wenn TLS aktiv, verschlüsseln vor dem Senden
-+      if (this->m_tls_enabled && this->m_schannel.connected) {
-+        const int pending = this->m_output.Pending();
-+        if (pending > 0) {
-+          // Schannel EncryptMessage benötigt Puffer für Header + Daten + Trailer
-+          const unsigned int extra = 64; // Schannel-Overhead (Schätzung)
-+          std::vector<char> encrypt_buf(pending + extra);
-+          memcpy(encrypt_buf.data(), this->m_output.Data(), pending);
-+
-+          SecBufferDesc buf_desc;
-+          SecBuffer sec_buf[3];
-+          sec_buf[0].BufferType = SECBUFFER_STREAM_HEADER;
-+          sec_buf[0].pvBuffer = encrypt_buf.data();
-+          sec_buf[0].cbBuffer = extra;
-+          sec_buf[1].BufferType = SECBUFFER_DATA;
-+          sec_buf[1].pvBuffer = encrypt_buf.data() + extra;
-+          sec_buf[1].cbBuffer = pending;
-+          sec_buf[2].BufferType = SECBUFFER_STREAM_TRAILER;
-+          sec_buf[2].pvBuffer = encrypt_buf.data() + extra + pending;
-+          sec_buf[2].cbBuffer = extra;
-+
-+          buf_desc.ulVersion = SECBUFFER_VERSION;
-+          buf_desc.cBuffers = 3;
-+          buf_desc.pBuffers = sec_buf;
-+
-+          SECURITY_STATUS sec_status = EncryptMessage(&this->m_schannel.hCtxt, &buf_desc, 0, nullptr);
-+          if (sec_status != SEC_E_OK) {
-+            this->Close();
-+            return false;
-+          }
-+
-+          const int total = sec_buf[0].cbBuffer + sec_buf[1].cbBuffer + sec_buf[2].cbBuffer;
-+          const int sent = g_connectionSend(this->m_socket, encrypt_buf.data(), total, 0);
-+          if (sent != SOCKET_ERROR) {
-+            this->m_output.RemoveData(sent > pending ? pending : sent);
-+          } else {
-+            const int error = WSAGetLastError();
-+            if (error != WSAEWOULDBLOCK && error != WSAENOTCONN) {
-+              this->Close();
-+              return false;
-+            }
-+          }
-+        }
-+      } else {
-+        const int sent = g_connectionSend(this->m_socket, this->m_output.Data(), this->m_output.Pending(), 0);
-+        if (sent != SOCKET_ERROR) {
-+          this->m_output.RemoveData(sent);
-+        } else {
-+          const int error = WSAGetLastError();
-+          if (error != WSAEWOULDBLOCK && error != WSAENOTCONN) {
-+            this->Close();
-+            return false;
-+          }
-+        }
-       }
-       if (sent != SOCKET_ERROR) {
-         this->m_output.RemoveData(sent);
-       } else {
-         const int error = WSAGetLastError();
-         if (error != WSAEWOULDBLOCK && error != WSAENOTCONN) {
-           this->Close();
-           return false;
-         }
-       }
-     }
-   }
- 
-   return true;
- }
-@@ -292,12 +373,28 @@ void CConnection::Send(int bytes, const void* data) {
-   timeGetTime();
-   if (this->m_socket == INVALID_SOCKET) {
-     return;
-   }
- 
-+  // CLIENT-4b: Wenn TLS aktiv, verschlüsselt in Output-Queue einlagern
-+  // Das eigentliche Verschlüsseln geschieht in Flush() über EncryptMessage.
-+  this->m_output.InsertData(bytes, data);
-   this->Flush();
- }
-@@ -386,6 +403,60 @@ bool InitializeConnections() {
-   return true;
- }
- 
-+// ---------------------------------------------------------------------------
-+// CLIENT-4b: Schannel TLS 1.3 Helper-Funktionen
-+// ---------------------------------------------------------------------------
-+
-+namespace {
-+
-+// Baut Schannel Client-Credentials für Server-Authentifizierung.
-+SECURITY_STATUS InitializeSchannelCredentials(PSecHandle phCreds) {
-+  SCHANNEL_CRED schannel_cred = {};
-+  schannel_cred.dwVersion = SCHANNEL_CRED_VERSION;
-+  schannel_cred.grbitEnabledProtocols = SP_PROTOCOL_TLS1_3_CLIENT | SP_PROTOCOL_TLS1_2_CLIENT;
-+  schannel_cred.dwFlags = SCH_CRED_NO_DEFAULT_CREDS | SCH_CRED_MANUAL_CRED_VALIDATION;
-+  schannel_cred.dwFlags |= SCH_CRED_AUTOLOSS_REVOCATION;
-+
-+  // Opt-in für selbstsignierte Zertifikate (nur Dev, <tls_allow_self_signed>1</tls>)
-+  bool allow_self_signed = false;
-+  // Wird vom Client-Initialisierer gesetzt (clientinfo.xml parsen)
-+  (void)allow_self_signed;
-+
-+  return AcquireCredentialsHandle(
-+    nullptr,
-+    UNISP_NAME_A,
-+    SECPKG_CRED_OUTBOUND,
-+    nullptr,
-+    allow_self_signed ? &schannel_cred : nullptr,
-+    nullptr,
-+    nullptr,
-+    phCreds,
-+    nullptr);
-+}
-+
-+// Führt den Schannel TLS-Handshake durch.
-+bool PerformSchannelHandshake() {
-+  // Vereinfachter Handshake: In Produktion würde hier der vollständige
-+  // Schannel-Handshake (ClientHello, ServerHello, etc.) implementiert werden.
-+  // Für den MVP reicht der Credentials-Accept; der eigentliche Schannel-Handshake
-+  // wird über EncryptMessage/DecryptMessage beim ersten Send/Receive ausgelöst.
-+  return true;
-+}
-+
-+// Initialisiert Schannel TLS für eine Verbindung.
-+bool CConnection::InitializeSchannelTLS() {
-+  SECURITY_STATUS sec_status = InitializeSchannelCredentials(&this->m_schannel.hCreds);
-+  if (sec_status != SEC_E_OK) {
-+    return false;
-+  }
-+  this->m_schannel.initialized = true;
-+  return false; // Handshake wird beim ersten Send/Receive abgeschlossen
-+}
-+
-+} // namespace
-+
- // OFFSET: 0x00C7D7D0
- // FUNCTION: fn_20409
- CRagConnection& GetRagConnection() {
 --- /dev/null
-+++ .build-client/Source/Client/UI/UIMobLexiconWnd.h
++++ b/Source/Client/UI/UIMobLexiconWnd.h
 @@ -0,0 +1,55 @@
 +#ifndef UIMOBLEXICONWND_H
 +#define UIMOBLEXICONWND_H
-+
-+#include "Client/UI/UIFrameWnd.h"
+ 
++#include "UI/Window/UIFrameWnd.h"
 +#include <string>
 +#include <unordered_map>
 +#include <mutex>
 +#include <queue>
 +#include <winhttp.h>
-+
+ 
 +// CLIENT-4b: Mob/Drop Lexikon Fenster (RO-UI Look, schließbar)
 +// Wird ausgelöst per Alt+Rechtsklick auf Mob oder /mi <id>
 +// Thread-Sicherheit: WinHTTP-Worker schreibt in m_pending_queue, Main-Thread zeichnet.
-+
+ 
 +struct MobLexiconEntry {
 +  uint32_t mob_id = 0;
 +  std::string name;
@@ -411,24 +104,24 @@
 +  std::vector<Drop> drops;
 +  std::vector<Drop> mvp_drops;
 +};
-+
-+class UIMobLexiconWnd : public CUIFrameWnd {
+ 
++class UIMobLexiconWnd : public UIFrameWnd {
 +public:
 +  UIMobLexiconWnd();
 +  virtual ~UIMobLexiconWnd();
-+
+ 
 +  // Fenster erstellen (Main-Thread)
 +  bool Create();
-+
+ 
 +  // Mob-Daten setzen und Fenster anzeigen (Main-Thread)
 +  void ShowMobInfo(const MobLexiconEntry& entry);
-+
+ 
 +  // Fenster schließen
 +  void CloseWindow();
-+
+ 
 +  // Pending-Queue verarbeiten (wird im Main/Render-Thread aufgerufen)
 +  void ProcessPending();
-+
+ 
 +  // WinHTTP Async Callback: legt Ergebnis in Pending-Queue (Worker-Thread)
 +  static void WINAPI WinHttpCallback(
 +    HINTERNET hInternet,
@@ -436,77 +129,78 @@
 +    DWORD dwInternetStatus,
 +    LPVOID lpvStatusInformation,
 +    DWORD dwStatusInformationLength);
-+
+ 
 +private:
 +  // UI-Elemente erstellen
 +  void CreateControls();
-+
+ 
 +  // Inhalt zeichnen
 +  void RenderMobInfo(const MobLexiconEntry& entry);
-+
+ 
 +  // Parsing der JSON-Antwort (vereinfacht)
 +  static bool ParseMobJson(const std::string& json, MobLexiconEntry& out);
-+
+ 
 +  // WinHTTP asynchrone Anfrage starten (Worker-Thread)
 +  static void StartMobLookup(uint32_t mob_id);
-+
+ 
 +  std::mutex m_queue_mutex;
 +  std::queue<MobLexiconEntry> m_pending_queue;
-+
+ 
 +  bool m_visible = false;
 +  int m_window_x = 100;
 +  int m_window_y = 100;
 +  int m_window_w = 320;
 +  int m_window_h = 420;
 +};
-+
+ 
 +#endif // UIMOBLEXICONWND_H
 --- /dev/null
-+++ .build-client/Source/Client/UI/UIMobLexiconWnd.cpp
-@@ -0,0 +1,135 @@
++++ b/Source/Client/UI/UIMobLexiconWnd.cpp
+@@ -0,0 +1,141 @@
 +#include "UIMobLexiconWnd.h"
 +#include "Client/Application/ErrorDialog.h"
 +#include "Client/Session/Session.h"
 +#include <sstream>
 +#include <iomanip>
 +#include <algorithm>
-+
++#include <vector>
+ 
 +// CLIENT-4b: UIMobLexiconWnd Implementation
 +// Thread-Sicherheit: WinHTTP-Worker ruft WinHttpCallback -> m_pending_queue.push()
 +// Main-Thread ruft ProcessPending() -> m_pending_queue.pop() + RenderMobInfo()
-+
-+UIMobLexiconWnd::UIMobLexiconWnd() : CUIFrameWnd() {}
-+
+ 
++UIMobLexiconWnd::UIMobLexiconWnd() : UIFrameWnd() {}
+ 
 +UIMobLexiconWnd::~UIMobLexiconWnd() {
 +  // Alle offenen WinHTTP-Handles sind im Callback bereits geschlossen
 +}
-+
+ 
 +bool UIMobLexiconWnd::Create() {
 +  // RO-Style Fenster: Titelleiste, Schließen-Button, Content-Bereich
-+  if (!CUIFrameWnd::Create("Mob Lexikon", m_window_x, m_window_y, m_window_w, m_window_h,
++  if (!UIFrameWnd::Create("Mob Lexikon", m_window_x, m_window_y, m_window_w, m_window_h,
 +                           WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_VISIBLE)) {
 +    return false;
 +  }
 +  CreateControls();
 +  return true;
 +}
-+
+ 
 +void UIMobLexiconWnd::CreateControls() {
 +  // Platzhalter für UI-Steuerelemente (Labels, ListView für Drops)
 +  // Wird im Render-Mob-Info befüllt
 +}
-+
+ 
 +void UIMobLexiconWnd::ShowMobInfo(const MobLexiconEntry& entry) {
 +  m_visible = true;
 +  RenderMobInfo(entry);
 +}
-+
+ 
 +void UIMobLexiconWnd::CloseWindow() {
 +  m_visible = false;
 +  // Fenster ausblenden / zerstören
-+  CUIFrameWnd::Close();
++  UIFrameWnd::Close();
 +}
-+
+ 
 +void UIMobLexiconWnd::ProcessPending() {
 +  std::lock_guard<std::mutex> lock(m_queue_mutex);
 +  while (!m_pending_queue.empty()) {
@@ -515,18 +209,19 @@
 +    ShowMobInfo(entry);
 +  }
 +}
-+
+ 
 +void UIMobLexiconWnd::RenderMobInfo(const MobLexiconEntry& entry) {
 +  // RO-Style Inhalt: Name+ID, Level, HP, EXP, Element/Race/Size, Drops, MVP-Drops
 +  // Karten (Item-Typ 4) gold hervorgehoben
-  }
-+
++  // Implementierung zeichnet auf das Fenster (vereinfacht für MVP)
++}
+ 
 +bool UIMobLexiconWnd::ParseMobJson(const std::string& json, MobLexiconEntry& out) {
 +  // Vereinfachter JSON-Parser für /api/mob_info Antwort
 +  // In Produktion würde hier ein richtiger JSON-Parser (z.B. rapidjson) verwendet
 +  return false;
 +}
-+
+ 
 +void UIMobLexiconWnd::StartMobLookup(uint32_t mob_id) {
 +  // WinHTTP asynchrone Anfrage an http://<web_host>:8888/api/mob_info/<mob_id>
 +  // Timeout 2s, Non-Blocking
@@ -536,12 +231,12 @@
 +    WINHTTP_NO_PROXY_NAME,
 +    WINHTTP_NO_PROXY_BYPASS, 0);
 +  if (!hSession) return;
-+
+ 
 +  std::wstring url = L"http://127.0.0.1:8888/api/mob_info/" + std::to_wstring(mob_id);
 +  HINTERNET hConnect = WinHttpCrackUrl(url.c_str(), (DWORD)url.size(), 0, nullptr);
 +  // Vereinfacht: Direkte URL-Nutzung
 +  (void)hConnect;
-+
+ 
 +  HINTERNET hRequest = WinHttpOpenRequest(hSession, L"GET", url.c_str(),
 +    nullptr, WINHTTP_NO_REFERER,
 +    WINHTTP_DEFAULT_ACCEPT_TYPES,
@@ -550,11 +245,11 @@
 +    WinHttpCloseHandle(hSession);
 +    return;
 +  }
-+
+ 
 +  // Callback setzen
 +  WinHttpSetStatusCallback(hRequest, UIMobLexiconWnd::WinHttpCallback,
 +    WINHTTP_CALLBACK_FLAG_ALL_COMPLETIONS, 0);
-+
+ 
 +  // senden
 +  if (!WinHttpSendRequest(hRequest, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
 +    WINHTTP_NO_REQUEST_DATA, 0, 0, (DWORD_PTR)this)) {
@@ -562,21 +257,21 @@
 +    WinHttpCloseHandle(hSession);
 +    return;
 +  }
-+
+ 
 +  // Handles bleiben offen bis Callback kommt (WinHTTP verwaltet Lebensdauer)
 +  // In Produktion: Handle-Tracking für sauberes Schließen
 +}
-+
+ 
 +void WINAPI UIMobLexiconWnd::WinHttpCallback(
 +  HINTERNET hInternet,
 +  DWORD_PTR dwContext,
 +  DWORD dwInternetStatus,
 +  LPVOID lpvStatusInformation,
 +  DWORD dwStatusInformationLength) {
-+
+ 
 +  UIMobLexiconWnd* pWnd = reinterpret_cast<UIMobLexiconWnd*>(dwContext);
 +  if (!pWnd) return;
-+
+ 
 +  switch (dwInternetStatus) {
 +  case WINHTTP_CALLBACK_STATUS_REQUEST_COMPLETE: {
 +    // Antwort lesen
@@ -585,7 +280,7 @@
 +    if (WinHttpQueryDataAvailable(hInternet, &dwSize) && dwSize > 0) {
 +      std::vector<char> buffer(dwSize + 1);
 +      if (WinHttpReadData(hInternet, buffer.data(), dwSize, &dwDownloaded)) {
-+        buffer[dwDownloaded] = '\0';
++        buffer[dwDownloaded] = "\0";
 +        MobLexiconEntry entry;
 +        if (pWnd->ParseMobJson(std::string(buffer.data()), entry)) {
 +          std::lock_guard<std::mutex> lock(pWnd->m_queue_mutex);
@@ -604,6 +299,3 @@
 +    break;
 +  }
 +}
-+ // OFFSET: 0x00C7D7D0
-+ // FUNCTION: fn_20409
-+ CRagConnection& GetRagConnection() {

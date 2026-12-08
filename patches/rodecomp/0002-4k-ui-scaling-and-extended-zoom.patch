@@ -105,7 +105,7 @@
      identity._11 = identity._22 = identity._33 = identity._44 = 1.0f;
      D3DMATRIX projection;
 -    D3DXMatrixPerspectiveFovLH(&projection, 0.2617994f, inverseAspect, 10.0f, 1500.0f);
-+    D3DXMatrixPerspectiveFovLH(D3DXMatrixPerspectiveFovLH(&projection, 0.2617994f, inverseAspect, 10.0f, 1500.0f);projection, 0.2617994f, inverseAspect, 10.0f, 1800.0f);
++   D3DXMatrixPerspectiveFovLH(&projection, 0.2617994f, inverseAspect, 10.0f, 1800.0f);
      this->nativeDevice->SetTransform(D3DTS_WORLD, &identity);
      this->nativeDevice->SetTransform(D3DTS_PROJECTION, &projection);
      this->nativeDevice->SetTransform(D3DTS_VIEW, &identity);
