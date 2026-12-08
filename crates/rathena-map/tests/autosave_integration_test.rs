@@ -172,6 +172,9 @@ async fn test_full_save_persists_exp_hp_zeny() {
         log_level: Some("info".to_string()),
         char_server_id: Some(1),
         char_server_name: Some("test-char".to_string()),
+        tls_enabled: Some(false),
+        tls_cert_path: None,
+        tls_key_path: None,
     };
 
     let char_state = build_char_state(char_yaml)

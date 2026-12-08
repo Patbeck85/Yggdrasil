@@ -2,6 +2,9 @@
 //! Starts `start_web_server` on a free 127.0.0.1 port against MariaDB Port 3306 and
 //! sends real HTTP requests over TCP. No #[ignore], no silent skip.
 
+use rathena_common::battle_conf::BattleRates;
+use rathena_db::static_db::item_db::ItemDb;
+use rathena_db::static_db::mob_db::MobDb;
 use rathena_db::{pool::PoolBuilder, SchemaManager};
 use rathena_web::{start_web_server, CancellationToken, WebServerConfig, WebState};
 use serde_json::Value;
@@ -9,6 +12,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
+use tokio::sync::RwLock;
 
 const MINI_BMP: &[u8] = &[
     0x42, 0x4D, // BM
@@ -196,6 +200,9 @@ async fn web_integration_round_trip() {
     let state = Arc::new(WebState {
         pool: pool2,
         config: WebServerConfig::default(),
+        mob_db: Arc::new(MobDb::empty()),
+        battle_rates: Arc::new(RwLock::new(BattleRates::defaults())),
+        item_db: Arc::new(ItemDb::empty()),
     });
     let shutdown = CancellationToken::new();
     let sc_server = shutdown.clone();

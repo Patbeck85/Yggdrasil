@@ -319,7 +319,7 @@ async fn trade_vending_buyingstore_rodex_e2e() {
     let shutdown = CancellationToken::new();
     let shutdown_accept = shutdown.clone();
     tokio::spawn(async move {
-        let _ = rathena_map::server::accept_loop(listener, state_accept, shutdown_accept).await;
+        let _ = rathena_map::server::accept_loop(listener, state_accept, None, shutdown_accept).await;
     });
     tokio::time::sleep(Duration::from_millis(100)).await;
 

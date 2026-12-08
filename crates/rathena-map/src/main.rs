@@ -561,6 +561,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         status_change_engine: Arc::new(tokio::sync::Mutex::new(StatusChangeEngine::new())),
         item_bonus_engine: Arc::new(ItemBonusEngine::new()),
         rng: Arc::new(Mutex::new(ChaCha20Rng::from_os_rng())),
+        tls_acceptor: None,
     });
 
     // --- NPC Loader: lädt NPC-Scripts beim Boot und registriert sie im MapState ---

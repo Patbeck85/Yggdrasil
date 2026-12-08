@@ -234,6 +234,9 @@ async fn test_login_tcp_mariadb_integration() {
         auth_timeout: Some(30),
         server_name: Some("test-login".to_string()),
         server_id: Some(1),
+        tls_enabled: Some(false),
+        tls_cert_path: None,
+        tls_key_path: None,
     };
 
     let state = build_login_state(yaml).await.expect("LoginState Aufbau fehlgeschlagen");

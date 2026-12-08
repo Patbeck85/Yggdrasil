@@ -28,6 +28,10 @@ sha2 = "0.10"
 hex = "0.4"
 tokio-util = { version = "0.7" }
 dotenvy = "0.15"
+# TLS 1.3 (tokio-rustls, zero-unsafe) — optional, aktiv via tls_enabled in conf
+tokio-rustls = "0.26"
+rustls = "0.23"
+rustls-pemfile = "2"
 
 [dev-dependencies]
 proptest = "1"

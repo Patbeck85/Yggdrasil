@@ -87,6 +87,12 @@ pub struct LoginServerConfig {
     pub sro_keys: [u32; 3],
     /// Maximum number of char servers (for pre-allocation)
     pub max_char_servers: usize,
+    /// TLS 1.3 enabled (tokio-rustls, zero-unsafe). Default false.
+    pub tls_enabled: bool,
+    /// Path to server certificate (PEM). Required if tls_enabled.
+    pub tls_cert_path: Option<String>,
+    /// Path to server private key (PKCS#8 PEM). Required if tls_enabled.
+    pub tls_key_path: Option<String>,
 }
 
 /// VIP system configuration
@@ -125,6 +131,9 @@ impl Default for LoginServerConfig {
             sro_enabled: false,
             sro_keys: [0, 0, 0],
             max_char_servers: 32,
+            tls_enabled: false,
+            tls_cert_path: None,
+            tls_key_path: None,
         }
     }
 }

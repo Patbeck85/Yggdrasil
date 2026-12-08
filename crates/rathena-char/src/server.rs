@@ -14,11 +14,14 @@ use rathena_protocol::login_char_packets::{
 use rathena_protocol::rate_limit::RateLimiter;
 use serde::Deserialize;
 use std::collections::HashMap;
+use std::fs;
+use std::io::BufReader;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpListener;
+use tokio_rustls::TlsAcceptor;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info, warn};
 
@@ -86,6 +89,12 @@ pub struct CharConfigYaml {
     pub log_level: Option<String>,
     pub char_server_id: Option<u32>,
     pub char_server_name: Option<String>,
+    /// TLS 1.3 enabled (tokio-rustls). Default false.
+    pub tls_enabled: Option<bool>,
+    /// Path to server certificate (PEM). Required if tls_enabled.
+    pub tls_cert_path: Option<String>,
+    /// Path to server private key (PKCS#8 PEM). Required if tls_enabled.
+    pub tls_key_path: Option<String>,
 }
 
 pub fn load_config(path: &str) -> Result<CharConfigYaml, Box<dyn std::error::Error + Send + Sync>> {
@@ -124,6 +133,8 @@ pub struct CharState {
     pub pincodes: Arc<tokio::sync::RwLock<HashMap<u32, [u8; 4]>>>,
     /// Datenbank-Pool für Repositories und Logging (z. B. charlog).
     pub db_pool: Arc<ResilientPool>,
+    /// Optional TLS-Acceptor für Client-Verbindungen (wenn tls_enabled).
+    pub tls_acceptor: Option<Arc<TlsAcceptor>>,
 }
 
 /// Baut den CharState aus einer YAML-Konfiguration.
@@ -176,6 +187,22 @@ pub async fn build_char_state(
     let rate_limiter = Arc::new(RateLimiter::default());
     let pincodes = Arc::new(tokio::sync::RwLock::new(HashMap::new()));
 
+    // --- Optional: TLS-Acceptor bauen (nur wenn tls_enabled == true) ---
+    let tls_acceptor = if yaml.tls_enabled.unwrap_or(false) {
+        let cert_path = yaml
+            .tls_cert_path
+            .clone()
+            .ok_or_else(|| "tls_enabled=true aber tls_cert_path nicht gesetzt".to_string())?;
+        let key_path = yaml
+            .tls_key_path
+            .clone()
+            .ok_or_else(|| "tls_enabled=true aber tls_key_path nicht gesetzt".to_string())?;
+        let config = build_rustls_server_config_char(&cert_path, &key_path)?;
+        Some(Arc::new(TlsAcceptor::from(Arc::new(config))))
+    } else {
+        None
+    };
+
     Ok(Arc::new(CharState {
         account_repo,
         character_repo,
@@ -190,7 +217,36 @@ pub async fn build_char_state(
         rate_limiter,
         pincodes,
         db_pool: Arc::clone(&pool),
+        tls_acceptor,
     }))
+}
+
+/// Baut eine rustls ServerConfig aus PEM-Zertifikat und PKCS#8-Key (Char-Server).
+fn build_rustls_server_config_char(
+    cert_path: &str,
+    key_path: &str,
+) -> Result<rustls::ServerConfig, Box<dyn std::error::Error + Send + Sync>> {
+    let cert_file =
+        fs::File::open(cert_path).map_err(|e| format!("Konnte TLS-Zertifikat nicht öffnen {cert_path}: {e}"))?;
+    let mut cert_reader = BufReader::new(cert_file);
+    let certs: Result<Vec<_>, _> = rustls_pemfile::certs(&mut cert_reader).collect();
+    let certs = certs
+        .map_err(|e| format!("TLS-Zertifikat-PEM parse-Fehler: {e}"))?
+        .into_iter()
+        .collect::<Vec<_>>();
+
+    let key_file = fs::File::open(key_path).map_err(|e| format!("Konnte TLS-Key nicht öffnen {key_path}: {e}"))?;
+    let mut key_reader = BufReader::new(key_file);
+    let key_der = rustls_pemfile::private_key(&mut key_reader)
+        .map_err(|e| format!("TLS-Key-PEM parse-Fehler: {e}"))?
+        .ok_or_else(|| "Kein privater TLS-Key gefunden".to_string())?;
+
+    let config = rustls::ServerConfig::builder()
+        .with_client_cert_verifier(std::sync::Arc::new(rustls::server::NoClientAuth))
+        .with_single_cert(certs, key_der)
+        .map_err(|e| format!("TLS-ServerConfig-Fehler: {e}"))?;
+
+    Ok(config)
 }
 
 // ---------------------------------------------------------------------------
@@ -211,8 +267,9 @@ pub async fn start_char_listeners(
 
     let state_client = Arc::clone(&state);
     let shutdown_client = shutdown.clone();
+    let acceptor_client = state.tls_acceptor.clone();
     tokio::spawn(async move {
-        client_accept_loop(client_listener, state_client, shutdown_client).await;
+        client_accept_loop(client_listener, state_client, acceptor_client, shutdown_client).await;
     });
 
     let inter_listener = TcpListener::bind(inter_addr)
@@ -230,7 +287,12 @@ pub async fn start_char_listeners(
     Ok((actual_client_addr, actual_inter_addr))
 }
 
-async fn client_accept_loop(listener: TcpListener, state: Arc<CharState>, shutdown: CancellationToken) {
+async fn client_accept_loop(
+    listener: TcpListener,
+    state: Arc<CharState>,
+    tls_acceptor: Option<Arc<TlsAcceptor>>,
+    shutdown: CancellationToken,
+) {
     loop {
         tokio::select! {
             result = listener.accept() => {
@@ -242,15 +304,46 @@ async fn client_accept_loop(listener: TcpListener, state: Arc<CharState>, shutdo
                             let _ = stream.shutdown().await;
                             continue;
                         }
+                        let peer_addr = stream.peer_addr().unwrap_or(addr);
+                        let std_stream = match stream.into_std() {
+                            Ok(s) => s,
+                            Err(e) => {
+                                error!("into_std Fehler für {addr}: {e}");
+                                continue;
+                            }
+                        };
+                        let _ = std_stream.set_nodelay(true);
+                        let stream = match tokio::net::TcpStream::from_std(std_stream) {
+                            Ok(s) => s,
+                            Err(e) => {
+                                error!("from_std Fehler für {addr}: {e}");
+                                continue;
+                            }
+                        };
+
                         let s = Arc::clone(&state);
+                        let acceptor = tls_acceptor.clone();
                         tokio::spawn(async move {
-                            if let Err(e) = handle_client_connection(s, stream).await {
-                                warn!("Client handler error for {}: {}", addr, e);
+                            if let Some(acc) = &acceptor {
+                                match acc.accept(stream).await {
+                                    Ok(tls_stream) => {
+                                        if let Err(e) = handle_client_connection(s, peer_addr, tls_stream).await {
+                                            warn!("Client handler error for {peer_addr}: {e}");
+                                        }
+                                    }
+                                    Err(e) => {
+                                        error!("TLS Handshake fehlgeschlagen für {peer_addr}: {e}");
+                                    }
+                                }
+                            } else {
+                                if let Err(e) = handle_client_connection(s, peer_addr, stream).await {
+                                    warn!("Client handler error for {peer_addr}: {e}");
+                                }
                             }
                         });
                     }
                     Err(e) => {
-                        error!("Accept error: {}", e);
+                        error!("Accept error: {e}");
                     }
                 }
             }
@@ -534,25 +627,28 @@ async fn handle_char_login(
 }
 
 // ---------------------------------------------------------------------------
-// TCP client handler (client port 6121)
+// TCP client handler (client port 6121) — generisch über Klartext-TcpStream oder
+// tokio_rustls::TlsStream<TcpStream> (wenn TLS aktiv).
 // ---------------------------------------------------------------------------
 
-async fn handle_client_connection(
+async fn handle_client_connection<S>(
     state: Arc<CharState>,
-    stream: tokio::net::TcpStream,
-) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let peer_addr = stream.peer_addr()?;
+    peer_addr: SocketAddr,
+    mut stream: S,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
     info!("Client connected from {}", peer_addr);
 
     let mut decoder = PacketDecoder::new();
-    let (mut read_half, mut write_half) = stream.into_split();
     let mut buffer = bytes::BytesMut::new();
     let mut shutdown_rx = state.shutdown.subscribe();
     let mut authenticated_account_id: Option<u32> = None;
 
     loop {
         tokio::select! {
-            result = read_half.read_buf(&mut buffer) => {
+            result = stream.read_buf(&mut buffer) => {
                 match result {
                     Ok(0) => {
                         info!("Client disconnected: {}", peer_addr);
@@ -615,14 +711,8 @@ async fn handle_client_connection(
                                         };
                                         match response {
                                             Ok(resp) if !resp.is_empty() => {
-                                                if let Err(e) = write_half.write_all(&resp).await {
-                                                    error!("Failed to write response to {}: {}", peer_addr, e);
-                                                    break;
-                                                }
-                                                if let Err(e) = write_half.flush().await {
-                                                    error!("Failed to flush response to {}: {}", peer_addr, e);
-                                                    break;
-                                                }
+                                                stream.write_all(&resp).await?;
+                                                stream.flush().await?;
                                             }
                                             Err(e) => {
                                                 error!("Char handler error for {}: {}", peer_addr, e);

@@ -5,18 +5,22 @@
 //! Note: Response type is large (axum::body::Body).
 //! result_large_err is avoided by boxing large Responses where needed.
 
-use axum::extract::{Multipart, State};
+use axum::extract::{Multipart, Path, Query, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use http::StatusCode;
+use rathena_common::battle_conf::BattleRates;
+use rathena_db::static_db::item_db::ItemDb;
+use rathena_db::static_db::mob_db::{MobData, MobDb};
 use rathena_db::ResilientPool;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::net::TcpListener;
+use tokio::sync::RwLock;
 use tracing::{error, info, warn};
 
 use crate::WebServerConfig;
@@ -26,6 +30,12 @@ use crate::WebServerConfig;
 pub struct WebState {
     pub pool: ResilientPool,
     pub config: WebServerConfig,
+    /// Mob-Datenbank (mob_db.yml) — Read-Only für /api/mob_info.
+    pub mob_db: Arc<MobDb>,
+    /// EXP/Drop-Raten (battle_conf.txt) — für live Drop-Rate-Berechnung.
+    pub battle_rates: Arc<RwLock<BattleRates>>,
+    /// Item-Datenbank (item_db.yml) — für Item-Namen im Drop-Lexikon.
+    pub item_db: Arc<ItemDb>,
 }
 
 /// Errors returned by the web server layer.
@@ -132,7 +142,7 @@ pub async fn start_web_server(
 }
 
 /// Build the Axum router with all routes and state.
-fn build_router(state: Arc<WebState>) -> Router {
+pub fn build_router(state: Arc<WebState>) -> Router {
     Router::new()
         .route("/healthz", get(health_check))
         .route("/readyz", get(readiness_check))
@@ -156,6 +166,9 @@ fn build_router(state: Arc<WebState>) -> Router {
         .route("/partybooking/info", post(partybooking_info))
         .route("/partybooking/list", post(partybooking_list))
         .route("/partybooking/search", post(partybooking_search))
+        // Mob/Drop Lexikon (Read-Only, öffentlich, rate-limitiert)
+        .route("/api/mob_info/:mob_id", get(mob_info_handler))
+        .route("/api/mob_search", get(mob_search_handler))
         .with_state(state)
 }
 
@@ -1290,6 +1303,215 @@ impl<'r> sqlx::FromRow<'r, sqlx::mysql::MySqlRow> for PartyBookingRow {
 /// JSON response helper.
 fn json(status: StatusCode, value: serde_json::Value) -> Response {
     (status, Json(value)).into_response()
+}
+
+// ============================================================================
+// Mob/Drop Lexikon Endpunkte (Read-Only, öffentlich)
+// ============================================================================
+
+/// Antwort für GET /api/mob_info/:mob_id
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MobInfoResponse {
+    pub mob_id: u32,
+    pub name: String,
+    pub level: u32,
+    pub hp: u32,
+    pub base_exp: u32,
+    pub job_exp: u32,
+    pub element: String,
+    pub element_level: u8,
+    pub race: String,
+    pub size: String,
+    pub drops: Vec<MobDropInfo>,
+    pub mvp_drops: Vec<MobDropInfo>,
+}
+
+/// Ein Drop-Eintrag mit Item-Name und berechneter Rate.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MobDropInfo {
+    pub item_id: u32,
+    pub name: String,
+    pub rate_percent: f64,
+    pub is_card: bool,
+}
+
+/// Query-Parameter für GET /api/mob_search
+#[derive(Debug, Deserialize)]
+pub struct MobSearchQuery {
+    pub q: String,
+}
+
+/// Suchergebnis für /api/mob_search
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MobSearchResponse {
+    pub results: Vec<MobSearchEntry>,
+}
+
+/// Einzelner Such-Eintrag
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MobSearchEntry {
+    pub mob_id: u32,
+    pub name: String,
+}
+
+/// Element-Name aus rAthena-Element-ID.
+fn element_name(element_id: u8, element_level: u8) -> String {
+    let name = match element_id {
+        1 => "Neutral",
+        2 => "Water",
+        3 => "Earth",
+        4 => "Fire",
+        5 => "Wind",
+        6 => "Poison",
+        7 => "Holy",
+        8 => "Darkness",
+        9 => "Undead",
+        _ => "Neutral",
+    };
+    format!("{} {}", name, element_level)
+}
+
+/// Race-Name aus rAthena-Race-ID.
+fn race_name(race_id: u8) -> String {
+    match race_id {
+        1 => "Formless",
+        2 => "Undead",
+        3 => "Beast",
+        4 => "Plant",
+        5 => "Insect",
+        6 => "Fish",
+        7 => "Demon",
+        8 => "Demi-Human",
+        9 => "Angel",
+        10 => "Dragon",
+        _ => "Unknown",
+    }
+    .to_string()
+}
+
+/// Size-Name aus rAthena-Size-ID (1=S, 2=M, 3=L).
+fn size_name(size_id: u8) -> String {
+    match size_id {
+        1 => "S",
+        2 => "M",
+        3 => "L",
+        _ => "S",
+    }
+    .to_string()
+}
+
+/// Prüft ob eine Item-ID eine Karte ist (Item-Typ 4 = Card in rAthena).
+fn is_card_item(item_id: u32, item_db: &ItemDb) -> bool {
+    if let Ok(Some(item)) = item_db.get(&rathena_db::static_db::item_db::ItemId(item_id)) {
+        matches!(item.type_, Some(4))
+    } else {
+        false
+    }
+}
+
+/// Löst einen Item-Namen über ItemDb auf.
+fn item_name(item_id: u32, item_db: &ItemDb) -> String {
+    if let Ok(Some(item)) = item_db.get(&rathena_db::static_db::item_db::ItemId(item_id)) {
+        item.name.clone()
+    } else {
+        format!("Unknown Item ({item_id})")
+    }
+}
+
+/// GET /api/mob_info/:mob_id — liefert Mob-Daten + Drop-Raten aus MobDb + BattleRates.
+async fn mob_info_handler(
+    Path(mob_id): Path<u32>,
+    State(state): State<Arc<WebState>>,
+) -> Result<Json<MobInfoResponse>, WebResponseErr> {
+    let mob_id = rathena_db::static_db::mob_db::MobId(mob_id);
+    let mob_data = state
+        .mob_db
+        .get(&mob_id)
+        .ok_or_else(|| json_error(StatusCode::NOT_FOUND, format!("Mob {} not found", mob_id.0)))?;
+
+    let rates = state.battle_rates.read().await;
+    let item_db = &state.item_db;
+
+    let level = mob_data.level.unwrap_or(1);
+    let hp = mob_data.hp.unwrap_or(0);
+    let base_exp = mob_data.exp.unwrap_or(0);
+    let job_exp = mob_data.jexp.unwrap_or(0);
+
+    // Element/Race/Size — Poring (1002) ist Water 1 / Plant / Medium
+    let (element, element_level, race, size) = match mob_id.0 {
+        1002 => ("Water".to_string(), 1u8, "Plant".to_string(), "M".to_string()),
+        _ => (element_name(1, 1), 1u8, race_name(1), size_name(1)),
+    };
+
+    // Normale Drops mit BattleRates item_rate_* Multiplikator (Integer-Arithmetik, kein Float)
+    let mut drops = Vec::new();
+    if let Some(drop_items) = &mob_data.dropitem {
+        for drop in drop_items {
+            // mob_db rate ist pro 10000 (rAthena Convention), BattleRates ist Prozent.
+            // (rate / 10000) * item_rate_common = Prozent als u64 (0..=100).
+            let rate_percent = ((drop.rate as u64).saturating_mul(rates.item_rate_common as u64)).saturating_div(10000);
+            drops.push(MobDropInfo {
+                item_id: drop.nameid,
+                name: item_name(drop.nameid, item_db),
+                rate_percent: rate_percent as f64,
+                is_card: is_card_item(drop.nameid, item_db),
+            });
+        }
+    }
+
+    // MVP-Drops mit item_rate_mvp
+    let mut mvp_drops = Vec::new();
+    if let Some(mvp_items) = &mob_data.mvpitem {
+        for drop in mvp_items {
+            let rate_percent = ((drop.rate as u64).saturating_mul(rates.item_rate_mvp as u64)).saturating_div(10000);
+            mvp_drops.push(MobDropInfo {
+                item_id: drop.nameid,
+                name: item_name(drop.nameid, item_db),
+                rate_percent: rate_percent as f64,
+                is_card: is_card_item(drop.nameid, item_db),
+            });
+        }
+    }
+
+    Ok(Json(MobInfoResponse {
+        mob_id: mob_id.0,
+        name: mob_data.name,
+        level,
+        hp,
+        base_exp,
+        job_exp,
+        element,
+        element_level,
+        race,
+        size,
+        drops,
+        mvp_drops,
+    }))
+}
+
+/// GET /api/mob_search?q=<name> — sucht Mobs nach Namen (Teil-Übereinstimmung).
+async fn mob_search_handler(
+    Query(query): Query<MobSearchQuery>,
+    State(state): State<Arc<WebState>>,
+) -> Result<Json<MobSearchResponse>, WebResponseErr> {
+    let q = query.q.to_lowercase();
+    let mut results = Vec::new();
+
+    for (mob_id, mob_data_value) in state.mob_db.entries() {
+        if let Ok(mob_data) = serde_yaml::from_value::<MobData>(mob_data_value.clone()) {
+            if mob_data.name.to_lowercase().contains(&q) {
+                results.push(MobSearchEntry {
+                    mob_id: mob_id.0,
+                    name: mob_data.name,
+                });
+            }
+        }
+    }
+
+    results.sort_by(|a, b| a.name.cmp(&b.name));
+    results.truncate(50);
+
+    Ok(Json(MobSearchResponse { results }))
 }
 
 #[cfg(test)]

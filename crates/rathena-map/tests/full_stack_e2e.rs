@@ -6,6 +6,9 @@
 use bytes::{BufMut, BytesMut};
 use hmac::{Hmac, Mac};
 use rathena_char::server::{build_char_state, register_with_login, start_char_listeners, CharConfigYaml};
+use rathena_common::battle_conf::BattleRates;
+use rathena_db::static_db::item_db::ItemDb;
+use rathena_db::static_db::mob_db::MobDb;
 use rathena_db::PoolBuilder;
 use rathena_login::server::{build_login_state, start_login_listeners, LoginConfigYaml};
 use rathena_map::server::start_map_server;
@@ -343,6 +346,9 @@ async fn test_full_stack_login_char_map_web_e2e() {
         auth_timeout: Some(30),
         server_name: Some("test-login".to_string()),
         server_id: Some(1),
+        tls_enabled: Some(false),
+        tls_cert_path: None,
+        tls_key_path: None,
     };
 
     let login_state = build_login_state(login_yaml)
@@ -380,6 +386,9 @@ async fn test_full_stack_login_char_map_web_e2e() {
         log_level: Some("info".to_string()),
         char_server_id: Some(1),
         char_server_name: Some("test-char".to_string()),
+        tls_enabled: Some(false),
+        tls_cert_path: None,
+        tls_key_path: None,
     };
 
     let char_state = build_char_state(char_yaml)
@@ -450,6 +459,9 @@ async fn test_full_stack_login_char_map_web_e2e() {
     let web_state = Arc::new(WebState {
         pool: pool2.clone(),
         config: WebServerConfig::default(),
+        mob_db: Arc::new(MobDb::empty()),
+        battle_rates: Arc::new(tokio::sync::RwLock::new(BattleRates::defaults())),
+        item_db: Arc::new(ItemDb::empty()),
     });
     let web_cancel = CancellationToken::new();
     let web_addr = start_web_server(web_state, "127.0.0.1:0".parse().unwrap(), web_cancel.clone())

@@ -279,6 +279,9 @@ async fn test_login_char_tcp_mariadb_integration() {
         auth_timeout: Some(30),
         server_name: Some("test-login".to_string()),
         server_id: Some(1),
+        tls_enabled: Some(false),
+        tls_cert_path: None,
+        tls_key_path: None,
     };
 
     let login_state = build_login_state(login_yaml)
@@ -314,6 +317,9 @@ async fn test_login_char_tcp_mariadb_integration() {
         log_level: Some("info".to_string()),
         char_server_id: Some(1),
         char_server_name: Some("test-char".to_string()),
+        tls_enabled: Some(false),
+        tls_cert_path: None,
+        tls_key_path: None,
     };
 
     let char_state = build_char_state(char_yaml)
@@ -483,6 +489,9 @@ async fn test_char_delete_char_and_pincode() {
         auth_timeout: Some(30),
         server_name: Some("test-login".to_string()),
         server_id: Some(1),
+        tls_enabled: Some(false),
+        tls_cert_path: None,
+        tls_key_path: None,
     };
 
     let login_state = build_login_state(login_yaml)
@@ -518,6 +527,9 @@ async fn test_char_delete_char_and_pincode() {
         log_level: Some("info".to_string()),
         char_server_id: Some(1),
         char_server_name: Some("test-char".to_string()),
+        tls_enabled: Some(false),
+        tls_cert_path: None,
+        tls_key_path: None,
     };
 
     let char_state = build_char_state(char_yaml)

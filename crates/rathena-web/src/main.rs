@@ -2,7 +2,10 @@
 //! Connects ResilientPool (MariaDB Port 3306 from .env), loads conf/web_athena.conf
 //! (without passwords) and starts both Axum HTTP servers.
 
+use rathena_common::battle_conf::BattleRates;
 use rathena_common::config::ConfigLoader;
+use rathena_db::static_db::item_db::ItemDb;
+use rathena_db::static_db::mob_db::MobDb;
 use rathena_db::{
     pool::PoolBuilder, CharacterRepository, InventoryRepository, MailRepository, RegsRepository, StorageRepository,
 };
@@ -15,6 +18,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use tokio::signal::ctrl_c;
 use tokio::sync::Mutex;
+use tokio::sync::RwLock;
 use tracing::info;
 
 #[tokio::main]
@@ -63,10 +67,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         require_auth: loader.get_bool("require_auth").unwrap_or(true),
     };
 
+    // 3. Static DBs laden (MobDb, ItemDb) + BattleRates für /api/mob_info.
+    let mob_db = Arc::new(MobDb::load("db").unwrap_or_else(|_| MobDb::empty()));
+    let item_db = Arc::new(ItemDb::load("db").unwrap_or_else(|_| ItemDb::empty()));
+    let battle_rates = Arc::new(RwLock::new(BattleRates::load("conf/import/battle_conf.txt")));
+
     // 3. Web state for client-facing server (port 8888).
     let web_state = Arc::new(WebState {
         pool: pool.clone(),
         config: config.clone(),
+        mob_db,
+        battle_rates,
+        item_db,
     });
 
     // 4. Admin state for GM-99 control panel (port 8890).

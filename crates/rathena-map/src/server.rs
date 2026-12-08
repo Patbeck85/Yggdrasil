@@ -3,6 +3,7 @@
 //! Zero unsafe_code, strict clippy, kein unwrap/expect/panic in Produktion.
 
 use crate::battle_formula::{BattleConfig, BattleFormula, DamageCalcParams};
+use crate::quest_system::AtCommandController;
 use crate::skills::registry::SkillRegistry;
 use crate::{
     item_bonus_engine::ItemBonusEngine, status_change_engine::StatusChangeEngine, ElementalController, GuildController,
@@ -24,10 +25,6 @@ use rathena_db::{
     Character, CharacterRepository, MobDb, ResilientPool,
 };
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
-use tokio::sync::Mutex;
-
-use crate::quest_system::AtCommandController;
-use chrono;
 use rathena_protocol::rate_limit::RateLimiter;
 use rathena_script::script_coroutine::ScriptCoroutine;
 use serde::Deserialize;
@@ -37,9 +34,10 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use thiserror::Error;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{broadcast, RwLock};
+use tokio::sync::{broadcast, Mutex, RwLock};
+use tokio_rustls::TlsAcceptor;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info, warn};
 
@@ -324,6 +322,12 @@ pub struct MapConfigYaml {
     pub map_id: Option<u16>,
     pub http_bind_port: Option<u16>,
     pub log_level: Option<String>,
+    /// TLS 1.3 enabled (tokio-rustls). Default false.
+    pub tls_enabled: Option<bool>,
+    /// Path to server certificate (PEM). Required if tls_enabled.
+    pub tls_cert_path: Option<String>,
+    /// Path to server private key (PKCS#8 PEM). Required if tls_enabled.
+    pub tls_key_path: Option<String>,
 }
 
 /// Shared server state for the map server.
@@ -427,6 +431,8 @@ pub struct MapState {
     pub item_bonus_engine: Arc<ItemBonusEngine>,
     /// RNG Source for fair random generation (ChaCha20Rng in production).
     pub rng: Arc<Mutex<ChaCha20Rng>>,
+    /// Optional TLS-Acceptor für Client-Verbindungen (wenn tls_enabled).
+    pub tls_acceptor: Option<Arc<TlsAcceptor>>,
 }
 
 /// Client session tracked during an active map connection.
@@ -498,11 +504,16 @@ impl ShutdownCoordinator {
 
 /// Starts the map server: binds TcpListener, returns local_addr, spawns accept-loop +
 /// inter-client + map-actor tick-loop.
+///
+/// Wenn `state.tls_acceptor` gesetzt ist (von main.rs konfiguriert), wird
+/// jede Client-Verbindung durch den tokio-rustls TLS-Handshake geschickt.
 pub async fn start_map_server(
     state: Arc<MapState>,
     addr: SocketAddr,
     shutdown: CancellationToken,
 ) -> Result<SocketAddr, MapError> {
+    let tls_acceptor = state.tls_acceptor.clone();
+
     let listener = TcpListener::bind(addr)
         .await
         .map_err(|e| MapError::Bind(e.to_string()))?;
@@ -523,7 +534,7 @@ pub async fn start_map_server(
 
     let char_inter_port = state.char_inter_port;
 
-    // Inter-client to Char server (port from state).
+    // Inter-client to Char server (port from state) — bleibt IMMER Klartext.
     let state_inter = Arc::clone(&state);
     let shutdown_inter = shutdown.clone();
     tokio::spawn(async move {
@@ -537,7 +548,7 @@ pub async fn start_map_server(
     let state_accept = Arc::clone(&state);
     let shutdown_accept = shutdown.clone();
     tokio::spawn(async move {
-        accept_loop(listener, state_accept, shutdown_accept).await;
+        accept_loop(listener, state_accept, tls_acceptor, shutdown_accept).await;
     });
 
     // Map actor tick loop.
@@ -571,7 +582,13 @@ pub async fn start_map_server(
 }
 
 /// Accept loop: accepts incoming client connections and spawns a handler per connection.
-pub async fn accept_loop(listener: TcpListener, state: Arc<MapState>, shutdown: CancellationToken) {
+/// Wenn `tls_acceptor` gesetzt ist, wird jede Verbindung durch den TLS-Handshake geschickt.
+pub async fn accept_loop(
+    listener: TcpListener,
+    state: Arc<MapState>,
+    tls_acceptor: Option<Arc<TlsAcceptor>>,
+    shutdown: CancellationToken,
+) {
     loop {
         tokio::select! {
             result = listener.accept() => {
@@ -583,15 +600,46 @@ pub async fn accept_loop(listener: TcpListener, state: Arc<MapState>, shutdown: 
                             let _ = stream.shutdown().await;
                             continue;
                         }
+                        let peer_addr = stream.peer_addr().unwrap_or(addr);
+                        let std_stream = match stream.into_std() {
+                            Ok(s) => s,
+                            Err(e) => {
+                                error!("into_std Fehler für {addr}: {e}");
+                                continue;
+                            }
+                        };
+                        let _ = std_stream.set_nodelay(true);
+                        let stream = match tokio::net::TcpStream::from_std(std_stream) {
+                            Ok(s) => s,
+                            Err(e) => {
+                                error!("from_std Fehler für {addr}: {e}");
+                                continue;
+                            }
+                        };
+
                         let s = Arc::clone(&state);
+                        let acceptor = tls_acceptor.clone();
                         tokio::spawn(async move {
-                            if let Err(e) = client_handler(s, stream).await {
-                                warn!("Client handler error for {}: {}", addr, e);
+                            if let Some(acc) = &acceptor {
+                                match acc.accept(stream).await {
+                                    Ok(tls_stream) => {
+                                        if let Err(e) = client_handler(s, peer_addr, tls_stream).await {
+                                            warn!("Client handler error for {peer_addr}: {e}");
+                                        }
+                                    }
+                                    Err(e) => {
+                                        error!("TLS Handshake fehlgeschlagen für {peer_addr}: {e}");
+                                    }
+                                }
+                            } else {
+                                if let Err(e) = client_handler(s, peer_addr, stream).await {
+                                    warn!("Client handler error for {peer_addr}: {e}");
+                                }
                             }
                         });
                     }
                     Err(e) => {
-                        error!("Accept error: {}", e);
+                        error!("Accept error: {e}");
                     }
                 }
             }
@@ -604,13 +652,16 @@ pub async fn accept_loop(listener: TcpListener, state: Arc<MapState>, shutdown: 
 }
 
 /// Per-client handler: decodes C2S packets, routes them, sends S2C responses.
-async fn client_handler(state: Arc<MapState>, stream: TcpStream) -> Result<(), MapError> {
-    let peer_addr = stream.peer_addr().map_err(MapError::Io)?;
+// Generisch über Klartext-TcpStream oder tokio_rustls::TlsStream<TcpStream>.
+async fn client_handler<S>(state: Arc<MapState>, peer_addr: SocketAddr, stream: S) -> Result<(), MapError>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
     info!("Client connected from {}", peer_addr);
 
     let mut decoder = PacketDecoder::new();
     let encoder = Arc::new(PacketEncoder::new());
-    let (mut read_half, mut write_half) = stream.into_split();
+    let (mut read_half, mut write_half) = tokio::io::split(stream);
     let mut buffer = BytesMut::new();
     let mut shutdown_rx = state.shutdown.subscribe();
     let mut broadcast_rx = state.broadcast_tx.subscribe();
@@ -735,8 +786,7 @@ async fn client_handler(state: Arc<MapState>, stream: TcpStream) -> Result<(), M
 }
 
 /// Sendet ein ZC_BROADCAST-Paket an einen Client (ADMIN-4).
-/// Sendet ein ZC_BROADCAST-Paket an einen Client (ADMIN-4).
-async fn send_broadcast_packet(write_half: &mut tokio::net::tcp::OwnedWriteHalf, message: &str) {
+async fn send_broadcast_packet(write_half: &mut (impl AsyncWrite + Unpin + Send), message: &str) {
     use tokio::io::AsyncWriteExt;
     let msg_bytes = message.as_bytes();
     // Paket: [2B ID: 0x002C][2B TotalLen][1B Type=0x00][N Bytes Message]

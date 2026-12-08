@@ -21,12 +21,15 @@ use rathena_protocol::codec::{PacketDecoder, PacketEncoder};
 use rathena_protocol::login_char_packets::{AcAcceptLoginPacket, AcRefuseLoginPacket, CaLoginPacket};
 use rathena_protocol::rate_limit::RateLimiter;
 use serde::Deserialize;
+use std::fs;
+use std::io::BufReader;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::signal;
+use tokio_rustls::TlsAcceptor;
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 
@@ -75,6 +78,12 @@ pub struct LoginConfigYaml {
     pub auth_timeout: Option<u64>,
     pub server_name: Option<String>,
     pub server_id: Option<u32>,
+    /// TLS 1.3 enabled (tokio-rustls). Default false — Klartext-E2E-Tests laufen weiter.
+    pub tls_enabled: Option<bool>,
+    /// Path to server certificate (PEM). Required if tls_enabled.
+    pub tls_cert_path: Option<String>,
+    /// Path to server private key (PKCS#8 PEM). Required if tls_enabled.
+    pub tls_key_path: Option<String>,
 }
 
 pub fn load_config(path: &str) -> Result<LoginConfigYaml, Box<dyn std::error::Error + Send + Sync>> {
@@ -140,6 +149,9 @@ pub fn build_login_config(
         sro_enabled: false,
         sro_keys: [0, 0, 0],
         max_char_servers: 32,
+        tls_enabled: yaml.tls_enabled.unwrap_or(false),
+        tls_cert_path: yaml.tls_cert_path.clone(),
+        tls_key_path: yaml.tls_key_path.clone(),
     })
 }
 
@@ -259,12 +271,33 @@ pub async fn build_login_state(
 /// Startet den Client-Listener (CA_LOGIN 0x0064 -> 0x0069/0x006A) und den
 /// Inter-Server-Listener (HMAC-Registrierung 0x2712). Gibt die tatsächlichen
 /// gebundenen Adressen zurueck (wichtig für "127.0.0.1:0").
+///
+/// Wenn `state.config.tls_enabled` ist, wird ein `tokio_rustls::TlsAcceptor`
+/// aus dem konfigurierten Zertifikat/Key gebaut und jede Client-Verbindung
+/// vor dem Packet-Handling durch den TLS-Handshake geschickt.
 pub async fn start_login_listeners(
     state: Arc<LoginState>,
     client_addr: SocketAddr,
     inter_addr: SocketAddr,
     shutdown: CancellationToken,
 ) -> Result<(SocketAddr, SocketAddr), LoginError> {
+    // --- Optional: TLS-Acceptor bauen (nur wenn tls_enabled == true) ---
+    let tls_acceptor =
+        if state.config.tls_enabled {
+            let cert_path =
+                state.config.tls_cert_path.clone().ok_or_else(|| {
+                    LoginError::Server("tls_enabled=true aber tls_cert_path nicht gesetzt".to_string())
+                })?;
+            let key_path =
+                state.config.tls_key_path.clone().ok_or_else(|| {
+                    LoginError::Server("tls_enabled=true aber tls_key_path nicht gesetzt".to_string())
+                })?;
+            let config = build_rustls_server_config(&cert_path, &key_path)?;
+            Some(Arc::new(TlsAcceptor::from(Arc::new(config))))
+        } else {
+            None
+        };
+
     // 1. Client-Listener
     let client_listener = TcpListener::bind(client_addr)
         .await
@@ -274,11 +307,12 @@ pub async fn start_login_listeners(
 
     let state_client = Arc::clone(&state);
     let shutdown_client = shutdown.clone();
+    let acceptor_client = tls_acceptor.clone();
     tokio::spawn(async move {
-        client_accept_loop(client_listener, state_client, shutdown_client).await;
+        client_accept_loop(client_listener, state_client, acceptor_client, shutdown_client).await;
     });
 
-    // 2. Inter-Server-Listener (Char-Server)
+    // 2. Inter-Server-Listener (Char-Server) — bleibt IMMER Klartext (kein TLS zwischen Servern)
     let inter_listener = TcpListener::bind(inter_addr)
         .await
         .map_err(|e| LoginError::InterBind(e.to_string()))?;
@@ -294,7 +328,40 @@ pub async fn start_login_listeners(
     Ok((actual_client_addr, actual_inter_addr))
 }
 
-async fn client_accept_loop(listener: TcpListener, state: Arc<LoginState>, shutdown: CancellationToken) {
+/// Baut eine rustls ServerConfig aus PEM-Zertifikat und PKCS#8-Key.
+fn build_rustls_server_config(cert_path: &str, key_path: &str) -> Result<rustls::ServerConfig, LoginError> {
+    // Zertifikat laden
+    let cert_file = fs::File::open(cert_path)
+        .map_err(|e| LoginError::Server(format!("Konnte TLS-Zertifikat nicht öffnen {cert_path}: {e}")))?;
+    let mut cert_reader = BufReader::new(cert_file);
+    let certs: Result<Vec<_>, _> = rustls_pemfile::certs(&mut cert_reader).collect();
+    let certs = certs
+        .map_err(|e| LoginError::Server(format!("TLS-Zertifikat-PEM parse-Fehler: {e}")))?
+        .into_iter()
+        .collect::<Vec<_>>();
+
+    // Private Key laden (PKCS#8)
+    let key_file = fs::File::open(key_path)
+        .map_err(|e| LoginError::Server(format!("Konnte TLS-Key nicht öffnen {key_path}: {e}")))?;
+    let mut key_reader = BufReader::new(key_file);
+    let key_der = rustls_pemfile::private_key(&mut key_reader)
+        .map_err(|e| LoginError::Server(format!("TLS-Key-PEM parse-Fehler: {e}")))?
+        .ok_or_else(|| LoginError::Server("Kein privater TLS-Key gefunden".to_string()))?;
+
+    let config = rustls::ServerConfig::builder()
+        .with_client_cert_verifier(std::sync::Arc::new(rustls::server::NoClientAuth))
+        .with_single_cert(certs, key_der)
+        .map_err(|e| LoginError::Server(format!("TLS-ServerConfig-Fehler: {e}")))?;
+
+    Ok(config)
+}
+
+async fn client_accept_loop(
+    listener: TcpListener,
+    state: Arc<LoginState>,
+    tls_acceptor: Option<Arc<TlsAcceptor>>,
+    shutdown: CancellationToken,
+) {
     loop {
         tokio::select! {
             result = listener.accept() => {
@@ -306,15 +373,48 @@ async fn client_accept_loop(listener: TcpListener, state: Arc<LoginState>, shutd
                             let _ = stream.shutdown().await;
                             continue;
                         }
+                        let peer_addr = stream.peer_addr().unwrap_or(addr);
+                        // TCP_NODELAY vor möglichem TLS-Handshake
+                        let std_stream = match stream.into_std() {
+                            Ok(s) => s,
+                            Err(e) => {
+                                error!("into_std Fehler für {addr}: {e}");
+                                continue;
+                            }
+                        };
+                        let _ = std_stream.set_nodelay(true);
+                        let stream = match tokio::net::TcpStream::from_std(std_stream) {
+                            Ok(s) => s,
+                            Err(e) => {
+                                error!("from_std Fehler für {addr}: {e}");
+                                continue;
+                            }
+                        };
+
                         let s = Arc::clone(&state);
+                        let acceptor = tls_acceptor.clone();
                         tokio::spawn(async move {
-                            if let Err(e) = handle_client_connection(s, stream).await {
-                                warn!("Client handler error for {}: {}", addr, e);
+                            if let Some(acc) = &acceptor {
+                                // TLS-Handshake vor dem Packet-Handling
+                                match acc.accept(stream).await {
+                                    Ok(tls_stream) => {
+                                        if let Err(e) = handle_client_connection(s, peer_addr, tls_stream).await {
+                                            warn!("Client handler error for {peer_addr}: {e}");
+                                        }
+                                    }
+                                    Err(e) => {
+                                        error!("TLS Handshake fehlgeschlagen für {peer_addr}: {e}");
+                                    }
+                                }
+                            } else {
+                                if let Err(e) = handle_client_connection(s, peer_addr, stream).await {
+                                    warn!("Client handler error for {peer_addr}: {e}");
+                                }
                             }
                         });
                     }
                     Err(e) => {
-                        error!("Accept error: {}", e);
+                        error!("Accept error: {e}");
                     }
                 }
             }
@@ -556,20 +656,19 @@ async fn handle_client_login(
 }
 
 // ---------------------------------------------------------------------------
-// TCP client handler (client port)
+// TCP client handler (client port) — generisch über Klartext-TcpStream oder
+// tokio_rustls::TlsStream<TcpStream> (wenn TLS aktiv).
 // ---------------------------------------------------------------------------
 
-async fn handle_client_connection(
+async fn handle_client_connection<S>(
     state: Arc<LoginState>,
-    stream: tokio::net::TcpStream,
-) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let peer_addr = stream.peer_addr()?;
+    peer_addr: SocketAddr,
+    mut stream: S,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
     info!("Client connected from {}", peer_addr);
-
-    // TCP_NODELAY setzen, um Nagle-Verzögerung auf kleinen Paketen zu vermeiden
-    let std_stream = stream.into_std()?;
-    std_stream.set_nodelay(true)?;
-    let mut stream = tokio::net::TcpStream::from_std(std_stream)?;
 
     let mut decoder = PacketDecoder::new();
     let mut buffer = bytes::BytesMut::new();
