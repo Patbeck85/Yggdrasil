@@ -168,7 +168,7 @@ perf_roadmap:
       title: "PERF-1: Zero-Copy Bytes-Broadcast, Tick-Coalescing, Idle-Map-Sleep & FxHashMap"
       status: "done"
       blocked_reason: null
-      commit_sha: null
+      commit_sha: "31b1cf9"
   items:
     - id: "MOD-0"
       title: "handlers/mod.rs Grundgerüst & pub(crate)-Sichtbarkeit für MapState/ClientSession/PacketEncoder-Helper"
