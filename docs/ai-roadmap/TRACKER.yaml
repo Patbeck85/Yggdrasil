@@ -156,6 +156,7 @@ work_packages:
   - { id: "FINAL-6", phase: 12, title: "Fehlende RODecomp V2-UIs (RODEX/Party/Guild V2, BuyingStore, Refine/Enchant/Laphine/Barter/CashShop/SearchStore/Pet/Merc) + restliche MapScriptHost-Dummys", status: "done", blocked_reason: null, commit_sha: "81cd924" }
   - { id: "FINAL-7", phase: 12, title: "Re-Audit & finale 100-%-Zertifizierung.", status: "done", blocked_reason: null, commit_sha: "22e8c72887eefbec743c11795cfb9bcf87404404" }
   - { id: "NET-OPT-1", phase: 13, title: "NET-OPT-1 Rust-Server: cell-by-cell server walk stepping, ZC_NOTIFY_PLAYERMOVE (0x0087), ZC_NOTIFY_MOVE (0x0086), TCP_NODELAY, Re-Pathing ohne ZC_STOPMOVE, diagonal A* mit Corner-Cutting, E2E-Test", status: "done", blocked_reason: null, commit_sha: "2a59e4f" }
+  - { id: "NET-OPT-2", phase: 13, title: "NET-OPT-2 Client: TCP_NODELAY, 1ms Timer, Pathfinder-Paritaet (Chebyshev) & Soft-Walk-Reconciliation (<= 1.5 Zellen, ~80ms Lerp) auf ZC_NOTIFY_PLAYERMOVE (0x0087) / ZC_STOPMOVE (0x0088)", status: "done", blocked_reason: null, commit_sha: "e81edae" }
 
 mod_roadmap:
   current_active_wp: "NET-OPT-2"
