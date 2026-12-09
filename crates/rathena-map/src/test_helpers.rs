@@ -6,8 +6,8 @@
 //! Alle Konstruktoren sind infallibel (kein `unwrap`/`expect`/`panic` im
 //! Hilfscode), sodass der Helper auch gates-konform im Produktions-Build bleibt.
 
-use std::collections::HashMap;
 use rustc_hash::FxHashMap;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::battle_formula::BattleConfig;

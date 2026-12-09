@@ -4,9 +4,9 @@
 //! Zero unsafe_code, strict clippy, deterministic by default.
 
 use rathena_common::{EntityId, GridCoord, MapId};
-use rustc_hash::FxHashMap;
 use rathena_db::static_db::mob_db::MobId;
 use rathena_db::static_db::mob_skill_db::MobSkillDb as MobSkillDbStatic;
+use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use tracing::debug;
