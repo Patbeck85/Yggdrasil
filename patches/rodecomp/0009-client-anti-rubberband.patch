@@ -1,0 +1,197 @@
+diff --git a/Source/Contents/Actors/GameActor.cpp b/Source/Contents/Actors/GameActor.cpp
+index f19879b..4e6232b 100644
+--- a/Source/Contents/Actors/GameActor.cpp
++++ b/Source/Contents/Actors/GameActor.cpp
+@@ -35,6 +35,7 @@
+ #include <cstdio>
+ #include <cstdlib>
+ #include <cstring>
++#include <unordered_map>
+ #include <windows.h>
+ #include <timeapi.h>
+ 
+@@ -119,6 +120,34 @@ void CGameActor::RegisterPos() {
+ // OFFSET: 0x00CB0FD0
+ // FUNCTION: fn_21097
+ #pragma auto_inline(off)
++
++// NET-OPT-2: Soft-Walk-Reconciliation Side-Map (Key = this-Pointer).
++// Vergrößert kein Struct-Layout; alle static_asserts in den Headern bleiben unverändert.
++namespace {
++struct WalkReconcileState {
++  bool active = false;
++  std::uint32_t startTick = 0;
++  std::uint32_t durationMs = 80;   // ~80 ms weiche Positions-Interpolation
++  float startX = 0.0f;
++  float startZ = 0.0f;
++  float targetX = 0.0f;
++  float targetZ = 0.0f;
++};
++
++std::unordered_map<const void*, WalkReconcileState> g_walkReconcileMap;
++} // namespace
++
++void CGameActor::SeedWalkReconcile(float targetX, float targetZ) {
++  WalkReconcileState& rec = g_walkReconcileMap[static_cast<const void*>(this)];
++  rec.active = true;
++  rec.startTick = timeGetTime();
++  rec.durationMs = 80;
++  rec.startX = this->render.position.x;
++  rec.startZ = this->render.position.z;
++  rec.targetX = targetX;
++  rec.targetZ = targetZ;
++}
++
+ bool CGameActor::ProcessState() {
+   if (static_cast<std::uint32_t>(this->freezeEndTick) > 0 && timeGetTime() > static_cast<std::uint32_t>(this->freezeEndTick)) {
+     this->render.isMotionFreezed = false;
+@@ -185,6 +214,32 @@ bool CGameActor::ProcessState() {
+     return true;
+ 
+   case ST_MOVE:
++    // NET-OPT-2: Soft-Walk-Reconciliation (Side-Map).
++    // Kleine Server-Positions-Korrektur (<= 1.5 Zellen, siehe AM_MOVE -> SeedWalkReconcile)
++    // wird über ~80 ms sanft interpoliert statt hart gesnappt.
++    {
++      auto recIt = g_walkReconcileMap.find(static_cast<const void*>(this));
++      if (recIt != g_walkReconcileMap.end() && recIt->second.active) {
++        WalkReconcileState& rec = recIt->second;
++        const std::uint32_t now = timeGetTime();
++        const std::uint32_t elapsed = now - rec.startTick;
++        if (elapsed >= rec.durationMs) {
++          this->render.position.x = rec.targetX;
++          this->render.position.z = rec.targetZ;
++          this->render.position.y = mode->scene->terrain->Height(rec.targetX, rec.targetZ);
++          g_walkReconcileMap.erase(recIt);
++        } else {
++          const float t = static_cast<float>(elapsed) / static_cast<float>(rec.durationMs);
++          this->render.position.x = rec.startX + (rec.targetX - rec.startX) * t;
++          this->render.position.z = rec.startZ + (rec.targetZ - rec.startZ) * t;
++          this->render.position.y = mode->scene->terrain->Height(this->render.position.x, this->render.position.z);
++          moved = 1;
++        }
++        this->lastProcessStateTime = timeGetTime();
++        this->lastServerTime = serverTime;
++        return true;
++      }
++    }
+     if (this->route.Empty()) {
+       break;
+     } else {
+diff --git a/Source/Contents/Actors/GameActor.h b/Source/Contents/Actors/GameActor.h
+index 57fd39f..d82b404 100644
+--- a/Source/Contents/Actors/GameActor.h
++++ b/Source/Contents/Actors/GameActor.h
+@@ -269,6 +269,8 @@ public:
+   void SetMonsterTransformJob(int value);
+   void SetShapeShift(int value);
+   bool FindRoute(int startX, int startY, int fractionX, int fractionY, int destX, int destY, int speed);
++  // NET-OPT-2: Saat für Soft-Walk-Reconciliation (Side-Map, kein Struct-Layout-Change)
++  void SeedWalkReconcile(float targetX, float targetZ);
+   std::string GetShapeShiftName();
+   int MountType();
+   bool IsShapeShifted();
+diff --git a/Source/Contents/Actors/GameObject.cpp b/Source/Contents/Actors/GameObject.cpp
+index 1e36654..f1fd65f 100644
+--- a/Source/Contents/Actors/GameObject.cpp
++++ b/Source/Contents/Actors/GameObject.cpp
+@@ -2113,11 +2113,23 @@ void CGameActor::SendMsg(CGameObject* sender, std::int64_t message, std::int64_t
+     this->moveSpeed = entry->speed;
+     this->routeStartTick = entry->moveStartTick;
+     CGameMode* gameMode = g_modeMgr.GetGameMode();
+-    gameMode->CellCenter(entry->startX, entry->startY, this->render.position.x, this->render.position.z);
+-    this->render.position.x += static_cast<float>(gameMode->scene->terrain->cellSize) * 0.0625f * static_cast<float>(entry->startSubX - 8);
+-    this->render.position.z += static_cast<float>(gameMode->scene->terrain->cellSize) * 0.0625f * static_cast<float>(entry->startSubY - 8);
+-    this->render.position.y =
+-      gameMode->scene->terrain->Height(this->render.position.x, this->render.position.z);
++    float snapX = 0.0f;
++    float snapZ = 0.0f;
++    gameMode->CellCenter(entry->startX, entry->startY, snapX, snapZ);
++    const float cellSize = gameMode->scene->terrain->cellSize;
++    const float dx = snapX - this->render.position.x;
++    const float dz = snapZ - this->render.position.z;
++    // NET-OPT-2: Position-Correction bei geringer Abweichung (<= 1.5 Zellen) sanft
++    // interpolieren (Side-Map) statt hartem Teleport-Snap; größere Abweichungen snappen wie bisher.
++    if (dx * dx + dz * dz > 0.0f && dx * dx + dz * dz <= (1.5f * cellSize) * (1.5f * cellSize)) {
++      this->SeedWalkReconcile(snapX, snapZ);
++      // Position wird in CGameActor::ProcessState() sanft angenähert; hier kein harter Snap.
++    } else {
++      this->render.position.x = snapX + static_cast<float>(cellSize) * 0.0625f * static_cast<float>(entry->startSubX - 8);
++      this->render.position.z = snapZ + static_cast<float>(cellSize) * 0.0625f * static_cast<float>(entry->startSubY - 8);
++      this->render.position.y =
++        gameMode->scene->terrain->Height(this->render.position.x, this->render.position.z);
++    }
+     if (this->FindRoute(entry->startX, entry->startY, entry->startSubX, entry->startSubY, entry->destX, entry->destY, entry->speed)) {
+       this->movementState[5] = entry->destX;
+       this->destCellY = entry->destY;
+diff --git a/Source/Contents/Actors/Player.cpp b/Source/Contents/Actors/Player.cpp
+index 1393ae1..568c995 100644
+--- a/Source/Contents/Actors/Player.cpp
++++ b/Source/Contents/Actors/Player.cpp
+@@ -3992,6 +3992,18 @@ void CPlayer::SendMsg(
+     this->preMoveOn = 0;
+     const int* route = reinterpret_cast<const int*>(static_cast<std::intptr_t>(b));
+     this->routeStartTick = route[0];
++    // NET-OPT-2: Soft-Walk-Reconciliation-Seed bei geringer Server-Abweichung (<= 1.5 Zellen)
++    {
++      float srvX = 0.0f;
++      float srvZ = 0.0f;
++      mode->CellCenter(route[1], route[2], srvX, srvZ);
++      const float cellSize = mode->scene->terrain->cellSize;
++      const float dx = srvX - this->render.position.x;
++      const float dz = srvZ - this->render.position.z;
++      if (dx * dx + dz * dz > 0.0f && dx * dx + dz * dz <= (1.5f * cellSize) * (1.5f * cellSize)) {
++        this->SeedWalkReconcile(srvX, srvZ);
++      }
++    }
+     if (this->FindRoute(route[1], route[2], route[3], route[4], route[5], route[6], g_session.m_moveSpeed)) {
+       this->movementState[5] = route[5];
+       this->destCellY = route[6];
+diff --git a/Source/Contents/Movement/TerrainPathSearch.cpp b/Source/Contents/Movement/TerrainPathSearch.cpp
+index b4fe7fe..84c651c 100644
+--- a/Source/Contents/Movement/TerrainPathSearch.cpp
++++ b/Source/Contents/Movement/TerrainPathSearch.cpp
+@@ -30,7 +30,7 @@ bool CPathFinder::FindPath(
+   start->state = 1;
+   start->parent = nullptr;
+   start->cost = 0;
+-  start->estimatedCost = 10 * (std::abs(startX - this->destinationX) + std::abs(startY - this->destinationY));
++  start->estimatedCost = 10 * std::max(std::abs(startX - this->destinationX), std::abs(startY - this->destinationY));
+ 
+   std::vector<PathNode*>& open = this->openList.Nodes();
+   open.push_back(start);
+@@ -129,7 +129,7 @@ bool CPathFinder::AddNeighbor(PathNode* current, int cost, int nextX, int nextY,
+     if (next->cost > totalCost) {
+       next->parent = current;
+       next->cost = totalCost;
+-      next->estimatedCost = totalCost + 10 * (std::abs(nextX - this->destinationX) + std::abs(nextY - this->destinationY));
++      next->estimatedCost = totalCost + 10 * std::max(std::abs(nextX - this->destinationX), std::abs(nextY - this->destinationY));
+       next->metadata = metadata;
+ 
+       if (next->state == 1) {
+@@ -145,7 +145,7 @@ bool CPathFinder::AddNeighbor(PathNode* current, int cost, int nextX, int nextY,
+   next->parent = current;
+   next->state = 1;
+   next->cost = totalCost;
+-  next->estimatedCost = totalCost + 10 * (std::abs(nextX - this->destinationX) + std::abs(nextY - this->destinationY));
++  next->estimatedCost = totalCost + 10 * std::max(std::abs(nextX - this->destinationX), std::abs(nextY - this->destinationY));
+   next->metadata = metadata;
+   this->openList.Push(next);
+   return true;
+diff --git a/Source/Network/Connection/Connection.cpp b/Source/Network/Connection/Connection.cpp
+index 4bfac75..724d9ae 100644
+--- a/Source/Network/Connection/Connection.cpp
++++ b/Source/Network/Connection/Connection.cpp
+@@ -140,6 +140,12 @@ bool CConnection::Connect(const ConnectionEndpoint& endpoint) {
+     return false;
+   }
+ 
++  // NET-OPT-2: Nagle-Algorithmus deaktivieren, damit kleine Pakete
++  // (Walk-Updates, ZC_NOTIFY_PLAYERMOVE/ZC_STOPMOVE) sofort gesendet
++  // werden statt im Send-Buffer gepuffert zu werden.
++  u_long noDelay = 1;
++  setsockopt(this->m_socket, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&noDelay), sizeof(noDelay));
++
+   u_long nonblocking = 1;
+   if (ioctlsocket(this->m_socket, FIONBIO, &nonblocking) != SOCKET_ERROR) {
+     SecureZeroMemory(&this->m_address, sizeof(this->m_address));
