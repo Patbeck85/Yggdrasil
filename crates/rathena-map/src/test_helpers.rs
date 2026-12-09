@@ -113,6 +113,9 @@ pub fn for_test(pool: Arc<ResilientPool>) -> Arc<MapState> {
         kick_tx: Arc::new(broadcast::channel(64).0),
         rate_limiter: Arc::new(RateLimiter::default()),
         warp_entries: Arc::new(RwLock::new(HashMap::new())),
+        // Walk-Kanäle und Walk-Zustände (NET-OPT-1).
+        walk_tx_map: Arc::new(RwLock::new(HashMap::new())),
+        walk_states: Arc::new(RwLock::new(HashMap::new())),
         player_manager: Arc::new(PlayerManager::default()),
         regs: Arc::new(RegsManager::default()),
         guild_controller: Arc::new(Mutex::new(GuildController::default())),

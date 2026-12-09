@@ -542,6 +542,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         kick_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
         rate_limiter: Arc::new(RateLimiter::default()),
         warp_entries: Arc::new(RwLock::new(HashMap::new())),
+        walk_tx_map: Arc::new(RwLock::new(HashMap::new())),
+        walk_states: Arc::new(RwLock::new(HashMap::new())),
         player_manager,
         regs,
         guild_controller,

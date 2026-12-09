@@ -8,6 +8,18 @@ use tracing::debug;
 /// Cost type for pathfinding
 pub type PathCost = u32;
 
+/// Bewegungs-Kosten, exakt nach rAthena path.cpp / unit.cpp:
+///   - Kardinalschritt: MOVE_COST
+///   - Diagonalschritt: MOVE_DIAGONAL_COST (= sqrt(2) * MOVE_COST ≈ 1.414)
+///
+/// In unit.cpp wird für diagonale Schritte `speed * MOVE_DIAGONAL_COST / MOVE_COST`
+/// verwendet (hier als 1000 / 1414 abgebildet, vgl. Anforderung „speed * 1414 / 1000“).
+pub const MOVE_COST: PathCost = 1000;
+pub const MOVE_DIAGONAL_COST: PathCost = 1414;
+
+/// Maximale Pfadlänge in Zellen (entspricht rAthena MAX_WALKPATH).
+pub const MAX_WALKPATH: usize = 128;
+
 /// A node in the A* search
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct AStarNode {
@@ -181,9 +193,150 @@ impl Pathfinder {
         debug!("A* path not found");
         PathResult::not_found()
     }
+
+    /// Find a path from start to goal using 8-directional A* with the rAthena
+    /// corner-cutting rule: a diagonal step is only allowed if BOTH adjacent
+    /// cardinal cells are walkable (no clipping through corners of blocked cells).
+    /// Movement costs match unit.cpp: cardinal = MOVE_COST, diagonal = MOVE_DIAGONAL_COST.
+    pub fn find_path_diagonal<F>(&self, start: GridCoord, goal: GridCoord, is_blocked: F) -> PathResult
+    where
+        F: Fn(GridCoord) -> bool,
+    {
+        debug!("A* diagonal pathfinding from {:?} to {:?}", start, goal);
+
+        if start == goal {
+            return PathResult::found(vec![start], 0);
+        }
+        if is_blocked(goal) {
+            debug!("Goal {:?} is blocked", goal);
+            return PathResult::not_found();
+        }
+
+        const DIAGONALS: [(i16, i16, PathCost, i16, i16, i16, i16); 4] = [
+            (-1, -1, MOVE_DIAGONAL_COST, 0, -1, -1, 0),
+            (1, -1, MOVE_DIAGONAL_COST, 0, -1, 1, 0),
+            (-1, 1, MOVE_DIAGONAL_COST, -1, 0, 0, 1),
+            (1, 1, MOVE_DIAGONAL_COST, 1, 0, 0, 1),
+        ];
+
+        let cardinals: [(i16, i16, PathCost); 4] = [
+            (0, -1, MOVE_COST),
+            (0, 1, MOVE_COST),
+            (-1, 0, MOVE_COST),
+            (1, 0, MOVE_COST),
+        ];
+
+        let max_w = self.grid_width as i32;
+        let max_h = self.grid_height as i32;
+
+        let mut open_set: BinaryHeap<AStarNode> = BinaryHeap::new();
+        let mut g_score: HashMap<GridCoord, PathCost> = HashMap::new();
+        g_score.insert(start, 0);
+        let mut came_from: HashMap<GridCoord, GridCoord> = HashMap::new();
+        let mut closed_set: HashSet<GridCoord> = HashSet::new();
+
+        let start_h = chebyshev(start, goal) * MOVE_COST;
+        open_set.push(AStarNode {
+            coord: start,
+            g_score: 0,
+            h_score: start_h,
+        });
+
+        while let Some(current) = open_set.pop() {
+            if closed_set.contains(&current.coord) {
+                continue;
+            }
+            if current.coord == goal {
+                let path = reconstruct_path(&came_from, start, goal);
+                debug!("A* diagonal path found with cost {}", current.g_score);
+                return PathResult::found(path, current.g_score);
+            }
+            closed_set.insert(current.coord);
+            let x = current.coord.x as i32;
+            let y = current.coord.y as i32;
+            let g_cost = current.g_score;
+
+            for (dx, dy, cost) in cardinals {
+                let nx = x.saturating_add(dx as i32);
+                let ny = y.saturating_add(dy as i32);
+                let Some(neighbor) = coord_from_i32(nx, ny, max_w, max_h) else {
+                    continue;
+                };
+                if closed_set.contains(&neighbor) || is_blocked(neighbor) {
+                    continue;
+                }
+                let tentative_g = g_cost.saturating_add(cost);
+                if tentative_g < *g_score.get(&neighbor).unwrap_or(&PathCost::MAX) {
+                    came_from.insert(neighbor, current.coord);
+                    g_score.insert(neighbor, tentative_g);
+                    let h = chebyshev(neighbor, goal) * MOVE_COST;
+                    open_set.push(AStarNode {
+                        coord: neighbor,
+                        g_score: tentative_g,
+                        h_score: h,
+                    });
+                }
+            }
+
+            for (dx, dy, cost, cax, cay, cbx, cby) in DIAGONALS {
+                let nx = x.saturating_add(dx as i32);
+                let ny = y.saturating_add(dy as i32);
+                let Some(neighbor) = coord_from_i32(nx, ny, max_w, max_h) else {
+                    continue;
+                };
+                if closed_set.contains(&neighbor) || is_blocked(neighbor) {
+                    continue;
+                }
+                let Some(ca) = coord_from_i32(x.saturating_add(cax as i32), y.saturating_add(cay as i32), max_w, max_h)
+                else {
+                    continue;
+                };
+                let Some(cb) = coord_from_i32(x.saturating_add(cbx as i32), y.saturating_add(cby as i32), max_w, max_h)
+                else {
+                    continue;
+                };
+                // Corner-Cutting: beide angrenzenden Kardinalzellen müssen begehbar sein.
+                if is_blocked(ca) || is_blocked(cb) {
+                    continue;
+                }
+                let tentative_g = g_cost.saturating_add(cost);
+                if tentative_g < *g_score.get(&neighbor).unwrap_or(&PathCost::MAX) {
+                    came_from.insert(neighbor, current.coord);
+                    g_score.insert(neighbor, tentative_g);
+                    let h = chebyshev(neighbor, goal) * MOVE_COST;
+                    open_set.push(AStarNode {
+                        coord: neighbor,
+                        g_score: tentative_g,
+                        h_score: h,
+                    });
+                }
+            }
+        }
+
+        debug!("A* diagonal path not found");
+        PathResult::not_found()
+    }
 }
 
-/// Heuristic function — Manhattan distance
+/// Erzeugt eine `GridCoord` aus i32-Koordinaten, ohne auf `u16` zu truncaten.
+/// Gibt `None` zurück, wenn die Koordinate außerhalb des Grids liegt.
+fn coord_from_i32(x: i32, y: i32, max_w: i32, max_h: i32) -> Option<GridCoord> {
+    if x < 0 || y < 0 || x >= max_w || y >= max_h {
+        return None;
+    }
+    let gx = u16::try_from(x).ok()?;
+    let gy = u16::try_from(y).ok()?;
+    Some(GridCoord { x: gx, y: gy })
+}
+
+/// Chebyshev-Distanz — zulässige Heuristik für 8-Richtungs-Bewegung
+/// (ein Diagonalschritt deckt dx und dy gleichzeitig ab, daher max(dx,dy)).
+fn chebyshev(a: GridCoord, b: GridCoord) -> PathCost {
+    let dx = a.x.abs_diff(b.x) as PathCost;
+    let dy = a.y.abs_diff(b.y) as PathCost;
+    dx.max(dy)
+}
+
 fn heuristic(a: GridCoord, b: GridCoord) -> PathCost {
     let dx = a.x.abs_diff(b.x) as PathCost;
     let dy = a.y.abs_diff(b.y) as PathCost;

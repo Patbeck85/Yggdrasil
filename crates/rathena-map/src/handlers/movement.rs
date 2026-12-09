@@ -1,18 +1,16 @@
 //! Movement-related packet handlers and helpers.
 //! Extracted from `server.rs` as part of MOD-2 (0 Verhaltensänderung).
 
-use crate::handlers::connection::{build_actor_stand_entry_body, build_actor_typed_entry_body};
 use crate::handlers::{ClientSession, MapState};
+use crate::pathfinding::{Pathfinder, MAX_WALKPATH};
 use crate::server::MapError;
 use bytes::{BufMut, BytesMut};
 use futures::executor::block_on;
 use rathena_common::{CharId, EntityId, GridCoord, MapId};
 use rathena_db::repositories::NewMemo;
 use rathena_protocol::codec::PacketEncoder;
-use rathena_protocol::map_packets::{ZcNotifyMovePacket, ZcNpcAckMapMovePacket};
-use std::collections::HashSet;
+use rathena_protocol::map_packets::ZcNpcAckMapMovePacket;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::task::block_in_place;
 use tracing::debug;
 
@@ -39,11 +37,45 @@ pub(crate) const ID_CZ_MEMO: u16 = 0x011D;
 /// ZC_ACK_MEMO (0x0122): Memo-Antwort.
 pub(crate) const ID_ZC_ACK_MEMO: u16 = 0x0122;
 
+// === S2C Movement Packet-IDs (wortgleich aus vendor/rodecomp-ref/PacketId.h) ===
+
+/// ZC_NOTIFY_PLAYERMOVE (0x0087): Eigenes Gehen an Self.
+/// Body = move_start_time(4) + packed 6B Coords. Fixed(12) per lengths.rs.
+pub(crate) const ID_ZC_NOTIFY_PLAYERMOVE: u16 = 0x0087;
+
+/// ZC_NOTIFY_MOVE (0x0086): Gehen an AOI-Nachbarn.
+/// Body = aid(4) + move_start_time(4) + packed 6B Coords. Fixed(16) per lengths.rs.
+pub(crate) const ID_ZC_NOTIFY_MOVE: u16 = 0x0086;
+
+/// Server-autoritativ vorgebbares Walk-Tempo (ms pro Zell-Schritt).
+/// Der Server schreitet selbst Zelle für Zelle vor → Speedhack strukturell verhindert.
+pub(crate) const DEFAULT_WALK_SPEED_MS: u32 = 200;
+
+/// Mindestabstand (ms) zwischen zwei Re-Path-Klicks. Klicks darunter werden ignoriert.
+pub(crate) const REPATH_MIN_INTERVAL_MS: u64 = 50;
+
+/// Aktiver Zell-fuer-Zell-Walk eines Spielers (Anti-Rubberbanding).
+/// path[0] ist die Zelle, auf der der Spieler beim Walk-Start stand; path[1..] die restlichen Schritte.
+#[derive(Debug, Clone)]
+pub struct WalkState {
+    pub path: Vec<GridCoord>,
+    pub next_idx: usize,
+    pub speed_ms: u32,
+    pub last_step_tick: u64,
+    pub start_tick: u64,
+    pub dest_x: u16,
+    pub dest_y: u16,
+    pub map_id: MapId,
+    pub active: bool,
+    pub last_path_request_tick: u64,
+}
+
 // ============================================================================
-// CZ_REQUEST_MOVE (0x0085, Fixed 10): update position, send ZC_NOTIFY_MOVE.
+// CZ_REQUEST_MOVE (0x0085, Fixed 10): update position, start cell-by-cell walk.
 // ============================================================================
 
-/// CZ_REQUEST_MOVE (0x0085, Fixed 10): update position, send ZC_NOTIFY_MOVE.
+/// CZ_REQUEST_MOVE (0x0085, Fixed 10): startet einen server-autoritativen,
+/// zell-für-zell Walk zum Ziel. Teleportiert NICHT sofort ans Ziel.
 pub async fn handle_cz_request_move(
     state: Arc<MapState>,
     session: &mut Option<ClientSession>,
@@ -58,7 +90,7 @@ pub async fn handle_cz_request_move(
         .as_mut()
         .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
 
-    // CZ_REQUEST_MOVE destination encoding: dest_x (2B LE), dest_y (2B LE) in first 4 bytes.
+    // CZ_REQUEST_MOVE destination encoding: dest_x (2B LE), dest_y (2B LE) in den ersten 4 Bytes.
     let dest_x = u16::from_le_bytes([
         body.first()
             .copied()
@@ -76,156 +108,156 @@ pub async fn handle_cz_request_move(
             .ok_or_else(|| MapError::Packet("body index 3".into()))?,
     ]);
 
-    let new_pos = GridCoord::new(dest_x, dest_y);
-
-    // === Warp-Trigger (P100-2): prüfe ob Zielkoordinate ein registrierter WarpEntry ist ===
+    // === Warp-Trigger (P100-2): Ziel ist ein registrierter WarpEntry? ===
     let warp_entries = state.warp_entries.read().await;
-    if let Some(entries) = warp_entries.get(&state.map_name) {
-        for entry in entries {
+    let warp_target: Option<(String, i32, i32)> = warp_entries.get(&state.map_name).and_then(|entries| {
+        entries.iter().find_map(|entry| {
             if entry.x == dest_x.cast_signed() && entry.y == dest_y.cast_signed() {
-                // Sofortiger Warp zum Ziel
-                let (new_map_id, warp_packet) = do_warp_player(
-                    &state,
-                    encoder,
-                    WarpPlayerParams {
-                        entity_id: sess.entity_id,
-                        char_id: sess.char_id,
-                        current_map_id: sess.map_id,
-                        map_name: entry.dest_map.clone(),
-                        x: entry.dest_x as i32,
-                        y: entry.dest_y as i32,
-                    },
-                )?;
-                sess.map_id = new_map_id;
-                sess.character.last_map = entry.dest_map.clone();
-                sess.character.last_x = entry.dest_x.cast_unsigned();
-                sess.character.last_y = entry.dest_y.cast_unsigned();
-                return Ok(Some(warp_packet));
+                Some((entry.dest_map.clone(), entry.dest_x as i32, entry.dest_y as i32))
+            } else {
+                None
             }
-        }
-    }
+        })
+    });
     drop(warp_entries);
 
-    // --- Widescreen AOI: alte sichtbare Entities vor dem Move berechnen ---
-    let rates = state.battle_conf_rates.read().await;
-    let view_area_size = rates.view_area_size as i32;
-    drop(rates);
-
-    let map = state
-        .world
-        .get_map(sess.map_id)
-        .await
-        .ok_or_else(|| MapError::Packet("Map not found".into()))?;
-
-    let old_pos = map.get_actor(sess.entity_id).await.map(|a| a.position);
-
-    let old_visible: HashSet<EntityId> = if let Some(pos) = old_pos {
-        map.get_actors_in_radius(pos, view_area_size as u16)
-            .await
-            .into_iter()
-            .map(|a| a.entity_id)
-            .collect()
-    } else {
-        HashSet::new()
-    };
-
-    // Update actor position in slotmap/world.
-    if let Some(mut actor) = map.get_actor(sess.entity_id).await {
-        map.remove_actor(sess.entity_id).await;
-        actor.set_position(new_pos);
-        map.add_actor(actor).await;
+    if let Some((map_name, x, y)) = warp_target {
+        let session_map_name = map_name.clone();
+        let (new_map_id, warp_packet) = do_warp_player(
+            &state,
+            encoder,
+            WarpPlayerParams {
+                entity_id: sess.entity_id,
+                char_id: sess.char_id,
+                current_map_id: sess.map_id,
+                map_name,
+                x,
+                y,
+            },
+        )?;
+        sess.map_id = new_map_id;
+        sess.character.last_map = session_map_name;
+        sess.character.last_x = u16::try_from(x).unwrap_or(0);
+        sess.character.last_y = u16::try_from(y).unwrap_or(0);
+        return Ok(Some(warp_packet));
     }
 
-    // --- Widescreen AOI: neue sichtbare Entities nach dem Move berechnen ---
-    let new_visible: HashSet<EntityId> = map
-        .get_actors_in_radius(new_pos, view_area_size as u16)
-        .await
-        .into_iter()
-        .map(|a| a.entity_id)
-        .collect();
-
-    let mut combined = Vec::new();
-
-    // VANISH (0x0080, vanish_type=CLR_OUTSIGHT=0) fuer Entities die die Sichtweite verlassen haben
-    let left: Vec<_> = old_visible
-        .difference(&new_visible)
-        .filter(|&&eid| eid != sess.entity_id)
-        .collect();
-    for &eid in left {
-        let mut vanish_body = Vec::with_capacity(5);
-        vanish_body.extend_from_slice(&eid.0.to_le_bytes());
-        vanish_body.push(0u8); // vanish_type = CLR_OUTSIGHT
-        if let Ok(pkt) = encoder.encode_s2c(0x0080, &vanish_body) {
-            combined.extend_from_slice(&pkt);
-        }
-    }
-
-    // NEWENTRY (0x0079) + STANDENTRY (0x0078) fuer neu eingetretene Entities
-    let entered: Vec<_> = new_visible
-        .difference(&old_visible)
-        .filter(|&&eid| eid != sess.entity_id)
-        .collect();
-    for &eid in &entered {
-        if let Some(other) = map.get_actor(*eid).await {
-            let newentry_body = build_actor_typed_entry_body(&other);
-            if let Ok(pkt) = encoder.encode_s2c(0x0079, &newentry_body) {
-                combined.extend_from_slice(&pkt);
-            }
-            let standentry_body = build_actor_stand_entry_body(&other);
-            if let Ok(pkt) = encoder.encode_s2c(0x0078, &standentry_body) {
-                combined.extend_from_slice(&pkt);
-            }
-        }
-    }
-
-    // Charakter-Snapshot fuer Vollsave mit aktueller Position halten
-    sess.character.last_map = state.map_name.clone();
-    sess.character.last_x = dest_x;
-    sess.character.last_y = dest_y;
-
-    // Build ZC_NOTIFY_MOVE (0x0086, Fixed 16): body = aid(4) + move_start_time(4) + move_data(6) = 14 bytes.
-    let mut move_body = BytesMut::new();
-    move_body.put_slice(&sess.entity_id.0.to_le_bytes());
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| u32::try_from(d.as_secs()).unwrap_or(u32::MAX))
-        .unwrap_or(0);
-    move_body.put_slice(&now.to_le_bytes());
-    move_body.put_slice(&[0u8; 6]);
-    let move_packet = encoder
-        .encode_s2c(ZcNotifyMovePacket::PACKET_ID, &move_body.freeze())
-        .map_err(|e| MapError::Codec(e.to_string()))?;
-
-    let mut final_buf = move_packet;
-    final_buf.extend_from_slice(&combined);
-
-    if final_buf.is_empty() {
-        Ok(None)
-    } else {
-        Ok(Some(final_buf))
-    }
+    // Walk initialisieren: A*-Pfad ab aktueller Zelle, server-autoritatives Stepping.
+    initiate_walk(state, sess, dest_x, dest_y).await
 }
 
-// ============================================================================
-// CZ_REQUEST_MOVE2 (0x035F, Fixed 5): V2-Bewegung.
-// ============================================================================
-
-/// CZ_REQUEST_MOVE2 (0x035F, Fixed 5): V2-Bewegung.
+/// CZ_REQUEST_MOVE2 (0x035F, Fixed 10): V2-Bewegung — gleiche Walk-Logik wie CZ_REQUEST_MOVE.
+/// Akzeptiert sowohl 5-Byte-Body (x2+y2+dir1, legacy) als auch 8-Byte-Body (x2+y2+padding4).
 pub async fn handle_cz_request_move2(
-    _state: Arc<MapState>,
-    _session: &mut Option<ClientSession>,
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
     body: &[u8],
-    _encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
     if body.len() < 5 {
         return Err(MapError::Packet("CZ_REQUEST_MOVE2 body too short".into()));
     }
-    // 0x035F: x(2) + y(2) + dir(1) = 5 bytes body
-    let _x = u16::from_le_bytes([body.first().copied().unwrap_or(0), body.get(1).copied().unwrap_or(0)]);
-    let _y = u16::from_le_bytes([body.get(2).copied().unwrap_or(0), body.get(3).copied().unwrap_or(0)]);
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+    let dest_x = u16::from_le_bytes([body[0], body[1]]);
+    let dest_y = u16::from_le_bytes([body[2], body[3]]);
+    // 0x035F übermittelt zudem Richtung (Byte 4), die für den Walk-Zielwert nicht benötigt wird.
     let _dir = body.get(4).copied().unwrap_or(0);
-    debug!("Move2: x={} y={} dir={}", _x, _y, _dir);
-    Ok(None)
+    debug!("Move2: x={} y={} dir={}", dest_x, dest_y, _dir);
+    initiate_walk(state, sess, dest_x, dest_y).await
+}
+
+/// Startet einen server-autoritativen Zell-für-Zell-Walk für `sess` zum Ziel.
+/// Sendet sofort ZC_NOTIFY_PLAYERMOVE (0x0087) an Self und ZC_NOTIFY_MOVE (0x0086)
+/// an die AOI-Nachbar-Spieler. Das schrittweise Vorrücken übernimmt `walk_tick_loop`.
+async fn initiate_walk(
+    state: Arc<MapState>,
+    sess: &mut ClientSession,
+    dest_x: u16,
+    dest_y: u16,
+) -> Result<Option<Vec<u8>>, MapError> {
+    let now = server_tick_ms();
+
+    // Anti-Cheat: Re-Path-Klicks enger als 50ms werden ignoriert.
+    {
+        let walk_states = state.walk_states.read().await;
+        if let Some(s) = walk_states.get(&sess.entity_id) {
+            if now.saturating_sub(s.last_path_request_tick) < REPATH_MIN_INTERVAL_MS {
+                return Ok(None);
+            }
+        }
+    }
+
+    let map_id = sess.map_id;
+    let Some(map) = state.world.get_map(map_id).await else {
+        return Ok(None);
+    };
+    let cur_pos = map
+        .get_actor(sess.entity_id)
+        .await
+        .map(|a| a.position)
+        .unwrap_or_else(|| GridCoord::new(sess.character.last_x, sess.character.last_y));
+
+    // A*-Pfad (8-direktional, Corner-Cutting-Regel nach path.cpp) ab aktueller Zelle.
+    // Nahtloses Re-Pathing: der Pfad beginnt immer bei der aktuellen Zwischen-Zelle.
+    let pathfinder = Pathfinder::new(map.config.width, map.config.height);
+    let result = pathfinder.find_path_diagonal(cur_pos, GridCoord::new(dest_x, dest_y), |cell| {
+        is_cell_blocked(cell, &map)
+    });
+    if !result.found || result.path.is_empty() || result.path.len() > MAX_WALKPATH {
+        return Ok(None);
+    }
+    let path = result.path;
+
+    // WalkState (path[0] = aktuelle Zelle, path[1..] = noch auszuführende Schritte).
+    let walk_state = WalkState {
+        path: path.clone(),
+        next_idx: 1,
+        speed_ms: DEFAULT_WALK_SPEED_MS,
+        last_step_tick: now,
+        start_tick: now,
+        dest_x,
+        dest_y,
+        map_id,
+        active: true,
+        last_path_request_tick: now,
+    };
+    state.walk_states.write().await.insert(sess.entity_id, walk_state);
+
+    // 0x0087 an den Walkenden selbst ueber das direkte Antwortpaket (zurueck an den Client).
+    // 0x0086 an AOI-Nachbarn ueber den walk_tx_map Kanal (für den Walk-Tick-Loop und
+    // nachbarliche Sichtbarkeit).
+    let next_cell = path.get(1).copied().unwrap_or(cur_pos);
+    let move_data = pack_move_data(cur_pos.x, cur_pos.y, next_cell.x, next_cell.y);
+    let start_tick = u32::try_from(now & 0xFFFF_FFFF).unwrap_or(0);
+
+    // 0x0087 ZC_NOTIFY_PLAYERMOVE an Self (direkte Antwort an den Client).
+    let mut pkt87 = Vec::with_capacity(12);
+    pkt87.extend_from_slice(&ID_ZC_NOTIFY_PLAYERMOVE.to_le_bytes());
+    pkt87.extend_from_slice(&start_tick.to_le_bytes());
+    pkt87.extend_from_slice(&move_data);
+
+    // 0x0086 ZC_NOTIFY_MOVE an AOI-Nachbar-Spieler ueber deren Outbound-Kanäle.
+    let pkt86 = build_notify_move(sess.entity_id, start_tick, &move_data);
+    let rates = state.battle_conf_rates.read().await;
+    let view_area_size = u16::try_from(rates.view_area_size).unwrap_or(u16::MAX);
+    drop(rates);
+    let neighbors = map.get_actors_in_radius(cur_pos, view_area_size).await;
+    for nb in neighbors {
+        if nb.entity_id == sess.entity_id {
+            continue;
+        }
+        if let Some(tx) = state.walk_tx_map.read().await.get(&nb.entity_id) {
+            let _ = tx.send(pkt86.clone());
+        }
+    }
+
+    // Session-Position bleibt bis zum tatsächlichen Ankunft auf der aktuellen Zelle.
+    sess.character.last_map = state.map_name.clone();
+    sess.character.last_x = cur_pos.x;
+    sess.character.last_y = cur_pos.y;
+
+    Ok(Some(pkt87))
 }
 
 // ============================================================================
@@ -429,4 +461,48 @@ pub fn do_warp_player(
     })?;
 
     Ok((target_map_id, packet))
+}
+
+/// Gibt den aktuellen, monotonen Server-Tick in Millisekunden zurück.
+/// Einheitliche Zeitquelle fuer ZC_NOTIFY_TIME (0x007F) und
+/// ZC_NOTIFY_PLAYERMOVE (0x0087) (NET-OPT-1).
+pub fn server_tick_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| u64::try_from(d.as_millis()).unwrap_or(0))
+        .unwrap_or(0)
+}
+
+/// Packt zwei Koordinatenpaare (x1,y1,x2,y2) in 6 Bytes
+/// (C++ WBUFPOS2-Format, wie in clif_walkok verwendet).
+pub(crate) fn pack_move_data(x1: u16, y1: u16, x2: u16, y2: u16) -> [u8; 6] {
+    let mut d = [0u8; 6];
+    d[0] = (x1 & 0xFF) as u8;
+    d[1] = ((x1 >> 8) & 0x0F) as u8 | (((y1 & 0x0F) as u8) << 4);
+    d[2] = ((y1 >> 4) & 0xFF) as u8;
+    d[3] = (x2 & 0xFF) as u8;
+    d[4] = ((x2 >> 8) & 0x0F) as u8 | (((y2 & 0x0F) as u8) << 4);
+    d[5] = ((y2 >> 4) & 0xFF) as u8;
+    d
+}
+
+/// Erzeugt das ZC_NOTIFY_MOVE (0x0086) Wire-Paket (Fixed 16: [2B ID][14B Body]).
+pub(crate) fn build_notify_move(aid: EntityId, start_tick: u32, move_data: &[u8; 6]) -> Vec<u8> {
+    let mut pkt = Vec::with_capacity(16);
+    pkt.extend_from_slice(&ID_ZC_NOTIFY_MOVE.to_le_bytes());
+    pkt.extend_from_slice(&aid.0.to_le_bytes());
+    pkt.extend_from_slice(&start_tick.to_le_bytes());
+    pkt.extend_from_slice(move_data);
+    pkt
+}
+
+/// Prueft, ob eine Grid-Zelle auf der Map nicht begehbar ist.
+/// Fehlender Eintrag in cell_flags = begehbar (Bit 0 = walkable).
+fn is_cell_blocked(cell: GridCoord, map: &crate::world_directory::WorldMap) -> bool {
+    let flags = map.cell_flags.read().unwrap_or_else(|e| e.into_inner());
+    let walkable = flags
+        .get(&(cell.x as i32, cell.y as i32))
+        .map(|f| (f & 0x1) != 0)
+        .unwrap_or(true);
+    !walkable
 }

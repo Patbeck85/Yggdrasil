@@ -36,7 +36,7 @@ const ZC_ACCEPT_ENTER: u16 = 0x0073;
 const ZC_SKILLINFO_LIST: u16 = 0x010F; // beim Map-Enter mitgesendet, muss konsumiert werden
 const CZ_NOTIFY_ACTORINIT: u16 = 0x007D;
 const CZ_REQUEST_MOVE: u16 = 0x0085;
-const ZC_NOTIFY_MOVE: u16 = 0x0086;
+const ZC_NOTIFY_PLAYERMOVE: u16 = 0x0087;
 const TIMEOUT_SECS: u64 = 10;
 
 fn build_inter_server_auth_wire(hmac_key: &[u8]) -> Vec<u8> {
@@ -383,8 +383,8 @@ async fn test_map_tcp_mariadb_integration() {
     // --- CZ_REQUEST_MOVE (0x0085, Fixed 10) ---
     // Packet format: [PacketID: u16][Body: 8 bytes] — no length field.
     let mut move_body = BytesMut::new();
-    move_body.put_slice(&150u16.to_le_bytes()); // dest_x
-    move_body.put_slice(&100u16.to_le_bytes()); // dest_y
+    move_body.put_slice(&10u16.to_le_bytes()); // dest_x (innerhalb der 100x100 Test-Map)
+    move_body.put_slice(&10u16.to_le_bytes()); // dest_y (innerhalb der 100x100 Test-Map)
     move_body.put_slice(&[0u8; 4]); // padding
     let mut move_wire = BytesMut::with_capacity(2 + move_body.len());
     move_wire.put_slice(&CZ_REQUEST_MOVE.to_le_bytes());
@@ -395,14 +395,15 @@ async fn test_map_tcp_mariadb_integration() {
         .await
         .expect("CZ_REQUEST_MOVE senden fehlgeschlagen");
 
-    // Read ZC_NOTIFY_MOVE.
+    // Read ZC_NOTIFY_PLAYERMOVE (0x0087) - der Server antwortet jetzt mit
+    // ZC_NOTIFY_PLAYERMOVE statt ZC_NOTIFY_MOVE (NET-OPT-1).
     let move_frame = read_next_s2c_packet(&mut stream, &mut decoder).await;
     assert_eq!(
-        move_frame.packet_id, ZC_NOTIFY_MOVE,
-        "Erwartetes ZC_NOTIFY_MOVE (0x0086)"
+        move_frame.packet_id, ZC_NOTIFY_PLAYERMOVE,
+        "Erwartetes ZC_NOTIFY_PLAYERMOVE (0x0087)"
     );
 
-    info!("Map integration test: CZ_ENTER2 -> ZC_AID + ZC_ACCEPT_ENTER -> CZ_NOTIFY_ACTORINIT -> CZ_REQUEST_MOVE -> ZC_NOTIFY_MOVE OK");
+    info!("Map integration test: CZ_ENTER2 -> ZC_AID + ZC_ACCEPT_ENTER -> CZ_NOTIFY_ACTORINIT -> CZ_REQUEST_MOVE -> ZC_NOTIFY_PLAYERMOVE OK");
 
     // Cleanup.
     map_cancel.cancel();

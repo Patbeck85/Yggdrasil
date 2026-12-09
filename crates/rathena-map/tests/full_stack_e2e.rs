@@ -57,7 +57,6 @@ const CZ_REQUEST_MOVE: u16 = 0x0085;
 // Map (S2C)
 const ZC_AID: u16 = 0x0283;
 const ZC_ACCEPT_ENTER: u16 = 0x0073;
-const ZC_NOTIFY_MOVE: u16 = 0x0086;
 const ZC_SKILLINFO_LIST: u16 = 0x010F;
 
 // ─── Inter-server auth ───
@@ -722,18 +721,25 @@ async fn test_full_stack_login_char_map_web_e2e() {
     // Der Map-Server antwortet mit Ok(None) und sendet 0 Bytes (kein rohes
     // [0x00, 0x00]-Empty-Ack mehr), der Stream bleibt also synchron.
 
-    // ── 7. MAP: CZ_REQUEST_MOVE -> ZC_NOTIFY_MOVE ──
+    // ── 7. MAP: CZ_REQUEST_MOVE -> ZC_NOTIFY_PLAYERMOVE (0x0087) ──
     info!("=== STEP 7: MAP MOVE ===");
-    let move_body = build_cz_request_move_body(150, 100);
+    let move_body = build_cz_request_move_body(10, 10);
     send_c2s_packet(&mut map_stream, &encoder, CZ_REQUEST_MOVE, &move_body).await;
 
     let move_frame = read_next_s2c_packet(&mut map_stream, &mut map_decoder).await;
     assert_eq!(
-        move_frame.packet_id, ZC_NOTIFY_MOVE,
-        "Erwartetes ZC_NOTIFY_MOVE (0x0086), erhielt 0x{:04X}",
+        move_frame.packet_id, 0x0087,
+        "Erwartetes ZC_NOTIFY_PLAYERMOVE (0x0087), erhielt 0x{:04X}",
         move_frame.packet_id
     );
-    info!("Map Move OK: ZC_NOTIFY_MOVE erhalten");
+    // 0x0087: Fixed 12 = [2B ID][4B start_tick][6B move_data]
+    assert_eq!(
+        move_frame.body.len(),
+        10,
+        "ZC_NOTIFY_PLAYERMOVE body muss 10 Bytes haben, erhielt {}",
+        move_frame.body.len()
+    );
+    info!("Map Move OK: ZC_NOTIFY_PLAYERMOVE erhalten");
 
     // ── 8. WEB: /userconfig/save + /userconfig/load ──
     info!("=== STEP 8: WEB USERCONFIG ===");

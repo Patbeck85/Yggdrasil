@@ -266,6 +266,34 @@ impl ZcStopMovePacket {
     pub const PACKET_LEN: u16 = 10; // Actual wire size from C++ struct
 }
 
+/// ZC_NOTIFY_PLAYERMOVE (0x0087) - Map Server -> Client: Eigener Spieler läuft (Self).
+/// C++ clif_walkok (vendor/rathena-ref/src/map/clif.cpp):
+///   packetType(2) + moveStartTime(4) + moveData[6] = 12 Bytes.
+/// Registry (lengths.rs): Fixed 12 → Wire = [2B ID][10B Body], kein Längenfeld.
+/// Body = move_start_time(4, monotoner Server-Tick) + move_data(6, packed coords).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcNotifyPlayerMovePacket {
+    pub packet_id: u16,
+    pub move_start_time: u32,
+    pub move_data: [u8; 6],
+}
+
+impl ZcNotifyPlayerMovePacket {
+    pub const PACKET_ID: u16 = 0x0087;
+    pub const PACKET_LEN: u16 = 12; // Actual wire size from C++ struct
+}
+
+impl Default for ZcNotifyPlayerMovePacket {
+    fn default() -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            move_start_time: 0,
+            move_data: [0; 6],
+        }
+    }
+}
+
 /// ZC_NPCACK_MAPMOVE (0x0091) - Map Server -> Client: NPC ack map move
 /// Registry: Fixed 7 bytes total? C++ MapMovePacket: packetType(2) + mapName[16] + x(2) + y(2) = 22.
 /// Registry might be wrong. Using C++ struct: 22 bytes wire.

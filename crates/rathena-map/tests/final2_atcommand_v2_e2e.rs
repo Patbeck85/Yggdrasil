@@ -21,6 +21,7 @@ use rathena_map::server::{
     handle_cz_shortcut_key_change, handle_cz_use_item2, handle_cz_use_skill2,
 };
 use rathena_map::test_helpers::for_test;
+use rathena_map::world_directory::MapConfig;
 use rathena_protocol::codec::PacketEncoder;
 use std::sync::Arc;
 
@@ -35,6 +36,17 @@ const ID_ZC_SHORTCUT_KEY_LIST: u16 = 0x02B9;
 const ID_ZC_CHANGE_DIRECTION: u16 = 0x009C;
 #[allow(dead_code)]
 const ID_ZC_EMOTION: u16 = 0x00C0;
+
+/// Prueft, ob ein Wire-Paket die erwartete Paket-ID hat.
+fn assert_packet_id(pkt: &[u8], expected: u16) {
+    assert_eq!(
+        u16::from_le_bytes([pkt[0], pkt[1]]),
+        expected,
+        "erwartete Paket-ID 0x{:04X}, erhielt 0x{:04X}",
+        expected,
+        u16::from_le_bytes([pkt[0], pkt[1]])
+    );
+}
 
 /// Builds a CZ_REQUEST_CHAT body: type(1) + message(null-terminated)
 fn build_chat_body(message: &str) -> Vec<u8> {
@@ -313,6 +325,19 @@ async fn final2_atcommand_item_and_log() {
 async fn final2_v2_opcodes_and_timesync() {
     let pool = create_test_pool().await;
     let state = for_test(Arc::clone(&pool));
+    // Registriere Standard-Map für Move2-Handler (NET-OPT-1).
+    state
+        .world
+        .register_map(MapConfig {
+            map_id: MapId(1),
+            name: "prontera".to_string(),
+            width: 100,
+            height: 100,
+            cell_size: 16,
+            pvp: false,
+            save_point: false,
+        })
+        .await;
 
     let mut session = Some(rathena_map::server::ClientSession {
         entity_id: EntityId(100),
@@ -329,10 +354,14 @@ async fn final2_v2_opcodes_and_timesync() {
 
     // 0x035F Move2 (5 bytes: x(2) + y(2) + dir(1))
     let body = vec![156u8, 0, 191u8, 0, 3]; // x=156, y=191, dir=3
-    let result = handle_cz_request_move2(Arc::clone(&state), &mut session, &body, &encoder)
+    let result = handle_cz_request_move2(Arc::clone(&state), &mut session, &body)
         .await
         .expect("Move2 handler should not error");
-    assert!(result.is_none(), "Move2 returns None (no response packet)");
+    // Move2 sollte ZC_NOTIFY_PLAYERMOVE (0x0087) zurueckgeben
+    assert!(result.is_some(), "Move2 should return a response packet");
+    let pkt = result.unwrap();
+    assert_packet_id(&pkt, 0x0087);
+    assert_eq!(pkt.len(), 12, "ZC_NOTIFY_PLAYERMOVE muss 12 Bytes sein");
 
     // 0x0362 Pickup2 (6 bytes: item_aid(4) + ?(2))
     let body = vec![0x12, 0x34, 0x56, 0x78, 0x00, 0x00];

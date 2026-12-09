@@ -36,7 +36,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use thiserror::Error;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{broadcast, Mutex, RwLock};
+use tokio::sync::{broadcast, mpsc, Mutex, RwLock};
 use tokio_rustls::TlsAcceptor;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info, warn};
@@ -48,7 +48,7 @@ use crate::handlers::connection::{
 pub use crate::handlers::connection::{handle_cz_request_time, save_character_full};
 
 pub use crate::handlers::movement::{
-    handle_cz_change_direction, handle_cz_memo, handle_cz_req_emotion, handle_cz_request_move2,
+    handle_cz_change_direction, handle_cz_memo, handle_cz_req_emotion, handle_cz_request_move2, WalkState,
 };
 
 pub use crate::handlers::combat::{handle_cz_request_act, handle_cz_restart, handle_cz_use_skill2};
@@ -395,6 +395,12 @@ pub struct MapState {
     /// Registered warp trigger entries (from NpcLoader at boot).
     /// Key: source map name, Value: list of warp entries on that map.
     pub warp_entries: Arc<RwLock<HashMap<String, Vec<WarpEntry>>>>,
+    /// Walk-Sende-Kanäle pro Spieler (server-autoritatives Zell-für-Zell-Stepping).
+    /// Key: EntityId, Value: Sender für ausgehende Walk-Pakete (0x0087/0x0086).
+    pub walk_tx_map: Arc<RwLock<HashMap<EntityId, mpsc::UnboundedSender<Vec<u8>>>>>,
+    /// Aktive Walk-Zustände pro Spieler.
+    /// Key: EntityId, Value: laufender WalkState (oder inaktiv).
+    pub walk_states: Arc<RwLock<HashMap<EntityId, WalkState>>>,
     /// Player manager for character operations.
     pub player_manager: Arc<PlayerManager>,
     /// Register manager for account/character/global variables.
@@ -558,6 +564,13 @@ pub async fn start_map_server(
         map_actor_tick_loop(state_tick, shutdown_tick).await;
     });
 
+    // Walk-Tick-Loop: server-autoritatives Zell-für-Zell-Stepping (10ms Raster).
+    let state_walk = Arc::clone(&state);
+    let shutdown_walk = shutdown.clone();
+    tokio::spawn(async move {
+        walk_tick_loop(state_walk, shutdown_walk).await;
+    });
+
     // Auto-Save Loop: alle 60s vollstaendigen Charakter-Save aller aktiven Sessions.
     let state_save = Arc::clone(&state);
     let shutdown_save = shutdown.clone();
@@ -667,6 +680,11 @@ where
     let mut broadcast_rx = state.broadcast_tx.subscribe();
     let mut kick_rx = state.kick_tx.subscribe();
     let mut session: Option<ClientSession> = None;
+    // Ein Outbound-Kanal sammelt alle ausgehenden Pakete (Handler-Antworten,
+    // Admin-Broadcasts und server-autoritative Walk-Pakete vom Walk-Tick-Loop)
+    // und schreibt sie serialisiert über `write_half`. Damit wird `write_half`
+    // nur in EINEM `select!`-Zweig mutably geborgt.
+    let (out_tx, mut out_rx) = mpsc::unbounded_channel::<Vec<u8>>();
 
     loop {
         tokio::select! {
@@ -701,15 +719,9 @@ where
                                         .await;
                                         match response {
                                             Ok(Some(bytes)) => {
-
-                                                write_half
-                                                    .write_all(&bytes)
-                                                    .await
-                                                    .map_err(MapError::Io)?;
-                                                write_half
-                                                    .flush()
-                                                    .await
-                                                    .map_err(MapError::Io)?;
+                                                // Antwort über den serialisierten Outbound-Kanal senden
+                                                // (write_half wird nur im out_rx-Zweig geborgt).
+                                                let _ = out_tx.send(bytes);
                                             }
                                             Ok(None) => {
                                                 // Kein S2C-Antwortpaket fuer diesen Handler: 0 Bytes senden.
@@ -721,6 +733,17 @@ where
                                                 // Fehlerhafter Paket-Handler: keine Antwort senden, weitere Pakete
                                                 // dieser Verbindung verwerfen (0 Bytes senden).
                                                 break;
+                                            }
+                                        }
+                                        // Nach erfolgreichem CZ_ENTER2 den Outbound-Sender fuer
+                                        // server-autoritative Walk-Pakete registrieren.
+                                        if packet_id == 0x0436 {
+                                            if let Some(ref sess) = session {
+                                                let _ = state
+                                                    .walk_tx_map
+                                                    .write()
+                                                    .await
+                                                    .insert(sess.entity_id, out_tx.clone());
                                             }
                                         }
                                     }
@@ -744,8 +767,16 @@ where
             Ok(message) = broadcast_rx.recv() => {
                 // Admin-Broadcast: sende ZC_BROADCAST an diesen Client (wenn authentifiziert).
                 if let Some(ref _sess) = session {
-                    let _ = send_broadcast_packet(&mut write_half, &message).await;
+                    send_broadcast_packet(&out_tx, &message);
                 }
+            },
+            // Server-autoritative Walk-Pakete (0x0087 an Self, 0x0086 an Nachbarn) vom Walk-Tick-Loop.
+            Some(pkt) = out_rx.recv() => {
+                write_half
+                    .write_all(&pkt)
+                    .await
+                    .map_err(MapError::Io)?;
+                write_half.flush().await.map_err(MapError::Io)?;
             },
             Ok(kick_char_id) = kick_rx.recv() => {
                 // Admin-Kick: trenne diesen Client wenn seine char_id übereinstimmt.
@@ -785,9 +816,142 @@ where
     Ok(())
 }
 
-/// Sendet ein ZC_BROADCAST-Paket an einen Client (ADMIN-4).
-async fn send_broadcast_packet(write_half: &mut (impl AsyncWrite + Unpin + Send), message: &str) {
-    use tokio::io::AsyncWriteExt;
+/// Walk-Tick-Loop: laeuft im 10ms-Raster und laesst alle aktiven Walks
+/// zell-fuer-zell fortschreiten (server-autoritativ, kein Client-Speedhack moeglich).
+pub async fn walk_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) {
+    let mut interval = tokio::time::interval(Duration::from_millis(10));
+    loop {
+        tokio::select! {
+            _ = interval.tick() => {
+                if let Err(e) = tick_all_walks(&state).await {
+                    warn!("Walk-Tick-Fehler: {e}");
+                }
+            }
+            _ = shutdown.cancelled() => {
+                info!("Walk-Tick-Loop beendet");
+                break;
+            }
+        }
+    }
+}
+
+/// Tickt alle aktiven Walks einmal (einmal pro 10ms-Tick).
+pub async fn tick_all_walks(state: &Arc<MapState>) -> Result<(), MapError> {
+    let now = crate::handlers::movement::server_tick_ms();
+    let active: Vec<EntityId> = {
+        let states = state.walk_states.read().await;
+        states.iter().filter(|(_, s)| s.active).map(|(e, _)| *e).collect()
+    };
+    for entity_id in active {
+        tick_walk(state, entity_id, now).await?;
+    }
+    Ok(())
+}
+
+/// Führt einen Zell-Schritt eines aktiven Walks durch (wenn der Step-Intervall
+/// `speed_ms` abgelaufen ist) und sendet die entsprechenden Pakete.
+pub async fn tick_walk(state: &Arc<MapState>, entity_id: EntityId, now: u64) -> Result<(), MapError> {
+    let step = {
+        let mut states = state.walk_states.write().await;
+        let Some(s) = states.get_mut(&entity_id) else {
+            return Ok(());
+        };
+        if !s.active {
+            return Ok(());
+        }
+        if now.saturating_sub(s.last_step_tick) < s.speed_ms as u64 {
+            return Ok(()); // noch nicht soweit
+        }
+        let next_idx = s.next_idx;
+        let next_cell = match s.path.get(next_idx) {
+            Some(c) => *c,
+            None => {
+                // Walk abgeschlossen.
+                s.active = false;
+                return Ok(());
+            }
+        };
+        let current_cell = s.path.get(next_idx.saturating_sub(1)).copied().unwrap_or(next_cell);
+        s.next_idx = next_idx.saturating_add(1);
+        s.last_step_tick = now;
+        Some(WalkStep {
+            entity_id,
+            map_id: s.map_id,
+            current_cell,
+            next_cell,
+            start_tick: s.start_tick,
+        })
+    };
+
+    let Some(step) = step else {
+        return Ok(());
+    };
+
+    // Actor-Position auf der Map aktualisieren (remove + set + add, konsistent mit handle_cz_request_move).
+    let map = state
+        .world
+        .get_map(step.map_id)
+        .await
+        .ok_or_else(|| MapError::Packet("Map not found".into()))?;
+    if let Some(mut actor) = map.get_actor(step.entity_id).await {
+        map.remove_actor(step.entity_id).await;
+        actor.set_position(step.next_cell);
+        map.add_actor(actor).await;
+    }
+
+    // Pakete bauen (Wire-Format gemäss encode_s2c Fixed: [2B ID][Body], kein Laengenfeld).
+    let start_tick = u32::try_from(step.start_tick).unwrap_or(u32::MAX);
+    let move_data = crate::handlers::movement::pack_move_data(
+        step.current_cell.x,
+        step.current_cell.y,
+        step.next_cell.x,
+        step.next_cell.y,
+    );
+
+    // 0x0087 ZC_NOTIFY_PLAYERMOVE an Self (Body = start_tick(4) + move_data(6) = 10 Bytes).
+    let mut pkt87 = Vec::with_capacity(12);
+    pkt87.extend_from_slice(&crate::handlers::movement::ID_ZC_NOTIFY_PLAYERMOVE.to_le_bytes());
+    pkt87.extend_from_slice(&start_tick.to_le_bytes());
+    pkt87.extend_from_slice(&move_data);
+
+    // 0x0086 ZC_NOTIFY_MOVE an AOI-Nachbarn (Body = aid(4) + start_tick(4) + move_data(6) = 14 Bytes).
+    let pkt86 = crate::handlers::movement::build_notify_move(step.entity_id, start_tick, &move_data);
+
+    // 0x0087 an den Walkenden selbst ueber dessen Outbound-Kanal.
+    if let Some(tx) = state.walk_tx_map.read().await.get(&entity_id) {
+        let _ = tx.send(pkt87);
+    }
+
+    // 0x0086 an AOI-Nachbar-Spieler ueber deren Outbound-Kanäle.
+    let rates = state.battle_conf_rates.read().await;
+    let view_area_size = u16::try_from(rates.view_area_size).unwrap_or(u16::MAX);
+    drop(rates);
+    let neighbors = map.get_actors_in_radius(step.next_cell, view_area_size).await;
+    for nb in neighbors {
+        if nb.entity_id == entity_id {
+            continue;
+        }
+        if let Some(tx) = state.walk_tx_map.read().await.get(&nb.entity_id) {
+            let _ = tx.send(pkt86.clone());
+        }
+    }
+
+    Ok(())
+}
+
+/// Zwischenergebnis eines Walk-Schritts.
+#[derive(Clone, Debug)]
+struct WalkStep {
+    entity_id: EntityId,
+    map_id: MapId,
+    current_cell: GridCoord,
+    next_cell: GridCoord,
+    start_tick: u64,
+}
+
+/// Sendet ein ZC_BROADCAST-Paket an einen Client (ADMIN-4) über den serialisierten
+/// Outbound-Kanal (write_half wird im client_handler out_rx-Zweig beschrieben).
+fn send_broadcast_packet(out_tx: &mpsc::UnboundedSender<Vec<u8>>, message: &str) {
     let msg_bytes = message.as_bytes();
     // Paket: [2B ID: 0x002C][2B TotalLen][1B Type=0x00][N Bytes Message]
     let total_len: u16 = 4u16.saturating_add(u16::try_from(msg_bytes.len()).unwrap_or(0));
@@ -796,8 +960,7 @@ async fn send_broadcast_packet(write_half: &mut (impl AsyncWrite + Unpin + Send)
     wire.extend_from_slice(&total_len.to_le_bytes());
     wire.push(0x00); // type: normal chat
     wire.extend_from_slice(msg_bytes);
-    let _ = write_half.write_all(&wire).await;
-    let _ = write_half.flush().await;
+    let _ = out_tx.send(wire);
 }
 
 /// Routes a decoded C2S packet to the appropriate handler.
@@ -946,7 +1109,7 @@ async fn handle_packet(
         }
         // === V2-Gameplay Opcodes (RODecomp V2) =============================
         crate::handlers::movement::ID_CZ_REQUEST_MOVE2 => {
-            handle_cz_request_move2(Arc::clone(&state), session, &frame.body, encoder).await
+            handle_cz_request_move2(Arc::clone(&state), session, &frame.body).await
         }
         ID_CZ_ITEM_PICKUP2 => handle_cz_item_pickup2(Arc::clone(&state), session, &frame.body, encoder).await,
         crate::handlers::combat::ID_CZ_USE_SKILL2 => {
