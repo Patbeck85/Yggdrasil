@@ -3,6 +3,7 @@ vendor/
 
 # Temporäre Build-Kopie für den rodecomp-Client (nicht ins Repo)
 .build-client/
+.build-toolchain2/
 
 # Build-Artifacts
 target/

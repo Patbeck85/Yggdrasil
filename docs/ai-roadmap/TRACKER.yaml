@@ -159,7 +159,7 @@ work_packages:
   - { id: "NET-OPT-2", phase: 13, title: "NET-OPT-2 Client: TCP_NODELAY, 1ms Timer, Pathfinder-Paritaet (Chebyshev) & Soft-Walk-Reconciliation (<= 1.5 Zellen, ~80ms Lerp) auf ZC_NOTIFY_PLAYERMOVE (0x0087) / ZC_STOPMOVE (0x0088)", status: "done", blocked_reason: null, commit_sha: "e81edae" }
 
 mod_roadmap:
-  current_active_wp: "NET-OPT-2"
+  current_active_wp: "ALL_COMPLETE_READY_FOR_GITHUB"
   items:
     - id: "MOD-0"
       title: "handlers/mod.rs Grundgerüst & pub(crate)-Sichtbarkeit für MapState/ClientSession/PacketEncoder-Helper"
