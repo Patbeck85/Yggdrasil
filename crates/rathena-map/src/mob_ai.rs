@@ -4,6 +4,7 @@
 //! Zero unsafe_code, strict clippy, deterministic by default.
 
 use rathena_common::{EntityId, GridCoord, MapId};
+use rustc_hash::FxHashMap;
 use rathena_db::static_db::mob_db::MobId;
 use rathena_db::static_db::mob_skill_db::MobSkillDb as MobSkillDbStatic;
 use serde::{Deserialize, Serialize};
@@ -213,7 +214,7 @@ pub struct MobAiController {
     /// Max number of damage log entries per mob (prevents unbounded growth)
     max_damage_log: usize,
     /// Mobs tracked by entity id
-    mobs: std::collections::HashMap<EntityId, MobData>,
+    mobs: FxHashMap<EntityId, MobData>,
 }
 
 impl Default for MobAiController {
@@ -227,7 +228,7 @@ impl MobAiController {
     pub fn new() -> Self {
         Self {
             max_damage_log: 64,
-            mobs: std::collections::HashMap::new(),
+            mobs: FxHashMap::default(),
         }
     }
 

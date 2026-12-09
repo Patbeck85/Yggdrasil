@@ -33,6 +33,7 @@ use rathena_protocol::codec::PacketEncoder;
 use rathena_protocol::rate_limit::RateLimiter;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
+use rustc_hash::FxHashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -514,7 +515,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         map_id,
         char_inter_port,
         shutdown: Arc::new(ShutdownCoordinator::new()),
-        sessions: Arc::new(RwLock::new(HashMap::new())),
+        sessions: Arc::new(RwLock::new(FxHashMap::default())),
         character_cache: Arc::new(RwLock::new(HashMap::new())),
         npc_scripts: Arc::new(RwLock::new(HashMap::new())),
         skill_registry,
@@ -542,8 +543,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         kick_tx: Arc::new(tokio::sync::broadcast::channel(64).0),
         rate_limiter: Arc::new(RateLimiter::default()),
         warp_entries: Arc::new(RwLock::new(HashMap::new())),
-        walk_tx_map: Arc::new(RwLock::new(HashMap::new())),
-        walk_states: Arc::new(RwLock::new(HashMap::new())),
+        walk_tx_map: Arc::new(RwLock::new(FxHashMap::default())),
+        walk_states: Arc::new(RwLock::new(FxHashMap::default())),
         player_manager,
         regs,
         guild_controller,

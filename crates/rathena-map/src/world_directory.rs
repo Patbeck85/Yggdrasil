@@ -5,8 +5,8 @@ use crate::map_actor::MapActor;
 use crate::slot_map::EntitySlotMap;
 use crate::spatial_grid::SpatialGrid;
 use rathena_common::{EntityId, GridCoord, MapId};
+use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::RwLock as StdRwLock;
 use tokio::sync::RwLock;
@@ -48,7 +48,7 @@ pub struct WorldMap {
     pub entities: EntitySlotMap,
     /// Cell walkability/shootable flags — keyed by (x, y) in world coords.
     /// Values are bitmasks: bit 0 = walkable, bit 1 = shootable, bit 2 = water, ...
-    pub cell_flags: Arc<StdRwLock<HashMap<(i32, i32), u32>>>,
+    pub cell_flags: Arc<StdRwLock<FxHashMap<(i32, i32), u32>>>,
     /// Invisible walls (setwall/delwall) — rectangular areas on this map.
     pub walls: Arc<StdRwLock<Vec<WallRect>>>,
 }
@@ -69,7 +69,7 @@ impl WorldMap {
             grid: SpatialGrid::with_default_cell_size(config.map_id, config.width, config.height),
             entities: EntitySlotMap::new(),
             config,
-            cell_flags: Arc::new(StdRwLock::new(HashMap::new())),
+            cell_flags: Arc::new(StdRwLock::new(FxHashMap::default())),
             walls: Arc::new(StdRwLock::new(Vec::new())),
         }
     }
@@ -163,7 +163,7 @@ impl WorldMap {
 /// WorldDirectory — manages all WorldMap instances
 #[derive(Debug, Clone, Default)]
 pub struct WorldDirectory {
-    maps: Arc<RwLock<HashMap<MapId, Arc<WorldMap>>>>,
+    maps: Arc<RwLock<FxHashMap<MapId, Arc<WorldMap>>>>,
 }
 
 impl WorldDirectory {

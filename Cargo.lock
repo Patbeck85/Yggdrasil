@@ -2188,6 +2188,7 @@ dependencies = [
  "rathena-script",
  "rathena-web",
  "reqwest",
+ "rustc-hash",
  "rustls",
  "rustls-pemfile",
  "serde",

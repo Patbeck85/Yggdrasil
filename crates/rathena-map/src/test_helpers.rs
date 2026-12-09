@@ -7,6 +7,7 @@
 //! Hilfscode), sodass der Helper auch gates-konform im Produktions-Build bleibt.
 
 use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::sync::Arc;
 
 use crate::battle_formula::BattleConfig;
@@ -84,7 +85,7 @@ pub fn for_test(pool: Arc<ResilientPool>) -> Arc<MapState> {
         map_id: MapId(1),
         char_inter_port: 6122,
         shutdown: Arc::new(ShutdownCoordinator::new()),
-        sessions: Arc::new(RwLock::new(HashMap::new())),
+        sessions: Arc::new(RwLock::new(FxHashMap::default())),
         character_cache: Arc::new(RwLock::new(HashMap::new())),
         npc_scripts: Arc::new(RwLock::new(HashMap::new())),
         skill_registry,
@@ -114,8 +115,8 @@ pub fn for_test(pool: Arc<ResilientPool>) -> Arc<MapState> {
         rate_limiter: Arc::new(RateLimiter::default()),
         warp_entries: Arc::new(RwLock::new(HashMap::new())),
         // Walk-Kanäle und Walk-Zustände (NET-OPT-1).
-        walk_tx_map: Arc::new(RwLock::new(HashMap::new())),
-        walk_states: Arc::new(RwLock::new(HashMap::new())),
+        walk_tx_map: Arc::new(RwLock::new(FxHashMap::default())),
+        walk_states: Arc::new(RwLock::new(FxHashMap::default())),
         player_manager: Arc::new(PlayerManager::default()),
         regs: Arc::new(RegsManager::default()),
         guild_controller: Arc::new(Mutex::new(GuildController::default())),

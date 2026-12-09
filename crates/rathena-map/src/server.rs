@@ -11,7 +11,7 @@ use crate::{
     MobAiController, PartyController, PetController, PlayerManager, QuestController, RegsManager,
     SocialSystemsController, WarpEntry, WorldDirectory,
 };
-use bytes::{BufMut, BytesMut};
+use bytes::{BufMut, Bytes, BytesMut};
 use hmac::{Hmac, Mac};
 use rand_chacha::ChaCha20Rng;
 use rathena_common::battle_conf::BattleRates;
@@ -27,6 +27,7 @@ use rathena_db::{
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
 use rathena_protocol::rate_limit::RateLimiter;
 use rathena_script::script_coroutine::ScriptCoroutine;
+use rustc_hash::FxHashMap;
 use serde::Deserialize;
 use sha2::Sha256;
 use std::collections::HashMap;
@@ -350,7 +351,7 @@ pub struct MapState {
     pub map_id: MapId,
     pub char_inter_port: u16,
     pub shutdown: Arc<ShutdownCoordinator>,
-    pub sessions: Arc<RwLock<HashMap<EntityId, ClientSession>>>,
+    pub sessions: Arc<RwLock<FxHashMap<EntityId, ClientSession>>>,
     /// Optional character cache for testing (gid -> Character).
     pub character_cache: Arc<RwLock<HashMap<u32, Character>>>,
     /// NPC scripts indexed by entity ID (loaded by NpcLoader at boot).
@@ -397,10 +398,10 @@ pub struct MapState {
     pub warp_entries: Arc<RwLock<HashMap<String, Vec<WarpEntry>>>>,
     /// Walk-Sende-Kanäle pro Spieler (server-autoritatives Zell-für-Zell-Stepping).
     /// Key: EntityId, Value: Sender für ausgehende Walk-Pakete (0x0087/0x0086).
-    pub walk_tx_map: Arc<RwLock<HashMap<EntityId, mpsc::UnboundedSender<Vec<u8>>>>>,
+    pub walk_tx_map: Arc<RwLock<FxHashMap<EntityId, mpsc::UnboundedSender<Bytes>>>>,
     /// Aktive Walk-Zustände pro Spieler.
     /// Key: EntityId, Value: laufender WalkState (oder inaktiv).
-    pub walk_states: Arc<RwLock<HashMap<EntityId, WalkState>>>,
+    pub walk_states: Arc<RwLock<FxHashMap<EntityId, WalkState>>>,
     /// Player manager for character operations.
     pub player_manager: Arc<PlayerManager>,
     /// Register manager for account/character/global variables.
@@ -684,7 +685,7 @@ where
     // Admin-Broadcasts und server-autoritative Walk-Pakete vom Walk-Tick-Loop)
     // und schreibt sie serialisiert über `write_half`. Damit wird `write_half`
     // nur in EINEM `select!`-Zweig mutably geborgt.
-    let (out_tx, mut out_rx) = mpsc::unbounded_channel::<Vec<u8>>();
+    let (out_tx, mut out_rx) = mpsc::unbounded_channel::<Bytes>();
 
     loop {
         tokio::select! {
@@ -721,7 +722,7 @@ where
                                             Ok(Some(bytes)) => {
                                                 // Antwort über den serialisierten Outbound-Kanal senden
                                                 // (write_half wird nur im out_rx-Zweig geborgt).
-                                                let _ = out_tx.send(bytes);
+                                                let _ = out_tx.send(Bytes::from(bytes));
                                             }
                                             Ok(None) => {
                                                 // Kein S2C-Antwortpaket fuer diesen Handler: 0 Bytes senden.
@@ -771,9 +772,19 @@ where
                 }
             },
             // Server-autoritative Walk-Pakete (0x0087 an Self, 0x0086 an Nachbarn) vom Walk-Tick-Loop.
-            Some(pkt) = out_rx.recv() => {
+            Some(first) = out_rx.recv() => {
+                // Tick-Coalescing / Frame-Batching: Erstes Paket + alle schon im Channel
+                // wartenden Pakete in einen wiederverwendeten BytesMut-Puffer packen,
+                // dann mit einem einzigen write_all + flush() versenden (0 ms Zusatzlatenz,
+                // massiv weniger Syscalls).
+                let mut buf = BytesMut::with_capacity(32 * 1024);
+                buf.extend_from_slice(&first);
+                while let Ok(more) = out_rx.try_recv() {
+                    buf.extend_from_slice(&more);
+                }
+                let payload = buf.freeze();
                 write_half
-                    .write_all(&pkt)
+                    .write_all(&payload)
                     .await
                     .map_err(MapError::Io)?;
                 write_half.flush().await.map_err(MapError::Io)?;
@@ -917,9 +928,9 @@ pub async fn tick_walk(state: &Arc<MapState>, entity_id: EntityId, now: u64) -> 
     // 0x0086 ZC_NOTIFY_MOVE an AOI-Nachbarn (Body = aid(4) + start_tick(4) + move_data(6) = 14 Bytes).
     let pkt86 = crate::handlers::movement::build_notify_move(step.entity_id, start_tick, &move_data);
 
-    // 0x0087 an den Walkenden selbst ueber dessen Outbound-Kanal.
+    // 0x0087 an den Walkenden selbst ueber dessen Outbound-Kanal (Zero-Copy Bytes).
     if let Some(tx) = state.walk_tx_map.read().await.get(&entity_id) {
-        let _ = tx.send(pkt87);
+        let _ = tx.send(Bytes::from(pkt87));
     }
 
     // 0x0086 an AOI-Nachbar-Spieler ueber deren Outbound-Kanäle.
@@ -927,12 +938,14 @@ pub async fn tick_walk(state: &Arc<MapState>, entity_id: EntityId, now: u64) -> 
     let view_area_size = u16::try_from(rates.view_area_size).unwrap_or(u16::MAX);
     drop(rates);
     let neighbors = map.get_actors_in_radius(step.next_cell, view_area_size).await;
+    // Paket einmal kodieren, dann pro Empfänger nur Refcount-Erhöhung (Bytes::clone = 0 Heap-Kopien).
+    let pkt86_bytes = Bytes::from(pkt86);
     for nb in neighbors {
         if nb.entity_id == entity_id {
             continue;
         }
         if let Some(tx) = state.walk_tx_map.read().await.get(&nb.entity_id) {
-            let _ = tx.send(pkt86.clone());
+            let _ = tx.send(pkt86_bytes.clone());
         }
     }
 
@@ -951,16 +964,16 @@ struct WalkStep {
 
 /// Sendet ein ZC_BROADCAST-Paket an einen Client (ADMIN-4) über den serialisierten
 /// Outbound-Kanal (write_half wird im client_handler out_rx-Zweig beschrieben).
-fn send_broadcast_packet(out_tx: &mpsc::UnboundedSender<Vec<u8>>, message: &str) {
+fn send_broadcast_packet(out_tx: &mpsc::UnboundedSender<Bytes>, message: &str) {
     let msg_bytes = message.as_bytes();
     // Paket: [2B ID: 0x002C][2B TotalLen][1B Type=0x00][N Bytes Message]
     let total_len: u16 = 4u16.saturating_add(u16::try_from(msg_bytes.len()).unwrap_or(0));
-    let mut wire = Vec::with_capacity(4usize.saturating_add(msg_bytes.len()));
+    let mut wire = BytesMut::with_capacity(4usize.saturating_add(msg_bytes.len()));
     wire.extend_from_slice(&0x002Cu16.to_le_bytes()); // ZC_BROADCAST
     wire.extend_from_slice(&total_len.to_le_bytes());
-    wire.push(0x00); // type: normal chat
+    wire.put_u8(0x00); // type: normal chat
     wire.extend_from_slice(msg_bytes);
-    let _ = out_tx.send(wire);
+    let _ = out_tx.send(wire.freeze());
 }
 
 /// Routes a decoded C2S packet to the appropriate handler.
@@ -1337,9 +1350,14 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
                 // --- OnClockHHMM (jede Minute, wenn HH:MM passt) ---
                 fire_system_event(&state, &format!("OnClock{}", cur_hhmm)).await;
 
-                // --- Mob-AI-Tick ---
-                {
-                    let mob_ai = state.mob_ai.lock().await;
+                // --- Mob-AI-Tick (Idle-Map-Sleep: bei 0 Spielern kompletten Tick überspringen, kein Lock/Scan) ---
+                let has_players = {
+                    let sessions = state.sessions.read().await;
+                    !sessions.is_empty()
+                };
+                if has_players {
+                    {
+                        let mob_ai = state.mob_ai.lock().await;
                     let mob_ids = mob_ai.mob_ids();
                     drop(mob_ai);
 
@@ -1435,8 +1453,9 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
                         }
 
                         drop(mob_ai);
-                    }
-                }
+                    } // inner block
+                } // if has_players
+            } // if let arm
 
                 // --- Status Change Engine Tick (alle Entities: Spieler + Mobs) ---
                 {

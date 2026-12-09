@@ -3,7 +3,7 @@
 //! Used for area-of-effect skills, player visibility, and mob aggro ranges.
 
 use rathena_common::{EntityId, GridCoord, MapId};
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 use tracing::{debug, trace};
@@ -54,7 +54,7 @@ pub struct SpatialGrid {
     cell_size: u16,
     width_cells: u16,
     height_cells: u16,
-    cells: Arc<RwLock<HashMap<GridCoord, GridCell>>>,
+    cells: Arc<RwLock<FxHashMap<GridCoord, GridCell>>>,
 }
 
 impl SpatialGrid {
@@ -67,7 +67,7 @@ impl SpatialGrid {
             cell_size,
             width_cells,
             height_cells,
-            cells: Arc::new(RwLock::new(HashMap::new())),
+            cells: Arc::new(RwLock::new(FxHashMap::default())),
         }
     }
 

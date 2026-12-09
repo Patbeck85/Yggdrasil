@@ -4,7 +4,7 @@
 use crate::handlers::{ClientSession, MapState};
 use crate::pathfinding::{Pathfinder, MAX_WALKPATH};
 use crate::server::MapError;
-use bytes::{BufMut, BytesMut};
+use bytes::{BufMut, Bytes, BytesMut};
 use futures::executor::block_on;
 use rathena_common::{CharId, EntityId, GridCoord, MapId};
 use rathena_db::repositories::NewMemo;
@@ -248,7 +248,7 @@ async fn initiate_walk(
             continue;
         }
         if let Some(tx) = state.walk_tx_map.read().await.get(&nb.entity_id) {
-            let _ = tx.send(pkt86.clone());
+            let _ = tx.send(Bytes::from(pkt86.clone()));
         }
     }
 

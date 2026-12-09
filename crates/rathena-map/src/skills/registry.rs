@@ -8,7 +8,7 @@
 use crate::skill_factory::{SkillDbEntry, SkillFactory};
 use crate::skills::behavior::SkillBehavior;
 use rathena_db::static_db::skill_db::{SkillDb, SkillId};
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::sync::Arc;
 
 /// Zentrale Skill-Registry.
@@ -18,7 +18,7 @@ use std::sync::Arc;
 #[derive(Debug, Default, Clone)]
 pub struct SkillRegistry {
     factory: SkillFactory,
-    behaviors: HashMap<SkillId, Arc<dyn SkillBehavior>>,
+    behaviors: FxHashMap<SkillId, Arc<dyn SkillBehavior>>,
 }
 
 impl SkillRegistry {

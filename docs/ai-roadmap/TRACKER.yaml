@@ -160,6 +160,15 @@ work_packages:
 
 mod_roadmap:
   current_active_wp: "ALL_COMPLETE_READY_FOR_GITHUB"
+
+perf_roadmap:
+  current_active_wp: "PERF-1"
+  items:
+    - id: "PERF-1"
+      title: "PERF-1: Zero-Copy Bytes-Broadcast, Tick-Coalescing, Idle-Map-Sleep & FxHashMap"
+      status: "in_progress"
+      blocked_reason: null
+      commit_sha: null
   items:
     - id: "MOD-0"
       title: "handlers/mod.rs Grundgerüst & pub(crate)-Sichtbarkeit für MapState/ClientSession/PacketEncoder-Helper"
