@@ -362,7 +362,7 @@ pub async fn handle_cz_exec_exchange_item(
             amount: b_offer.zeny.cast_signed(),
             map: sess.character.last_map.clone(),
         };
-        let _ = state.log_repo.insert_zenylog(&zenylog_a).await;
+        let _ = state.log_batcher.insert_zenylog(zenylog_a).await;
         let zenylog_b = rathena_db::repositories::NewZenyLog {
             char_id: u32::try_from(b_char_id).unwrap_or(0),
             src_id: u32::try_from(a_char_id).unwrap_or(0),
@@ -370,7 +370,7 @@ pub async fn handle_cz_exec_exchange_item(
             amount: a_offer.zeny.cast_signed(),
             map: sess.character.last_map.clone(),
         };
-        let _ = state.log_repo.insert_zenylog(&zenylog_b).await;
+        let _ = state.log_batcher.insert_zenylog(zenylog_b).await;
     }
     let result = if success { 1u8 } else { 0u8 };
     let packet = encoder
@@ -1426,7 +1426,7 @@ pub async fn handle_cz_pc_purchase_itemlist_frommc(
             amount: total_price.cast_signed().saturating_neg(),
             map: sess.character.last_map.clone(),
         };
-        let _ = state.log_repo.insert_zenylog(&zenylog_buyer).await;
+        let _ = state.log_batcher.insert_zenylog(zenylog_buyer).await;
         let zenylog_vendor = rathena_db::repositories::NewZenyLog {
             char_id: vendor_char_id,
             src_id: u32::try_from(buyer_char_id).unwrap_or(0),
@@ -1434,7 +1434,7 @@ pub async fn handle_cz_pc_purchase_itemlist_frommc(
             amount: total_price.cast_signed(),
             map: sess.character.last_map.clone(),
         };
-        let _ = state.log_repo.insert_zenylog(&zenylog_vendor).await;
+        let _ = state.log_batcher.insert_zenylog(zenylog_vendor).await;
     }
     // ZC_PC_PURCHASE_ITEMLIST_FROMMC (0x0133, nicht in Registry -> Variable Framing): Body = result(1).
     let result = if success { 1u8 } else { 0u8 };
@@ -1574,7 +1574,7 @@ pub async fn handle_cz_req_trade_buying_store(
             amount: total_price.cast_signed(),
             map: sess.character.last_map.clone(),
         };
-        let _ = state.log_repo.insert_zenylog(&zenylog_seller).await;
+        let _ = state.log_batcher.insert_zenylog(zenylog_seller).await;
         let zenylog_buyer = rathena_db::repositories::NewZenyLog {
             char_id: buyer_char_id,
             src_id: u32::try_from(seller_char_id).unwrap_or(0),
@@ -1582,7 +1582,7 @@ pub async fn handle_cz_req_trade_buying_store(
             amount: total_price.cast_signed().saturating_neg(),
             map: sess.character.last_map.clone(),
         };
-        let _ = state.log_repo.insert_zenylog(&zenylog_buyer).await;
+        let _ = state.log_batcher.insert_zenylog(zenylog_buyer).await;
     }
     // ZC_ACK_ITEMLIST_BUYING_STORE (0x0818, nicht in Registry -> Variable Framing): Body = result(1).
     let result = if success { 1u8 } else { 0u8 };

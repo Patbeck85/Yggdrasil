@@ -162,13 +162,17 @@ mod_roadmap:
   current_active_wp: "ALL_COMPLETE_READY_FOR_GITHUB"
 
 perf_roadmap:
-  current_active_wp: "PERF_1_COMPLETED"
+  current_active_wp: "PERF_2_COMPLETED"
   items:
     - id: "PERF-1"
       title: "PERF-1: Zero-Copy Bytes-Broadcast, Tick-Coalescing, Idle-Map-Sleep & FxHashMap"
       status: "done"
       blocked_reason: null
       commit_sha: "31b1cf9"
+    - id: "PERF-2"
+      title: "PERF-2: Gestaffeltes Dirty-Save, Multi-Row Log-Batcher, Zero-Temp-Alloc encode_s2c_into, Web-Cache & Idle-Map-NpcTimer-Fix"
+      status: "done"
+      blocked_reason: null
   items:
     - id: "MOD-0"
       title: "handlers/mod.rs Grundgerüst & pub(crate)-Sichtbarkeit für MapState/ClientSession/PacketEncoder-Helper"

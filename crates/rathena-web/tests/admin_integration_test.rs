@@ -14,6 +14,7 @@ use rathena_db::pool::PoolBuilder;
 use rathena_login::password::hash_password;
 use rathena_web::{admin_server::start_admin_server, AppState, CancellationToken, LoginRateLimiter, WebServerConfig};
 use serde_json::Value;
+use std::collections::HashMap;
 use std::fs;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -182,6 +183,7 @@ fn build_state(pool: rathena_db::ResilientPool) -> Arc<AppState> {
         storage_repo: Arc::new(rathena_db::StorageRepository::new(pool.clone())),
         mail_repo: Arc::new(rathena_db::MailRepository::new(pool.clone())),
         regs_repo: Arc::new(rathena_db::RegsRepository::new(pool)),
+        cache: Arc::new(Mutex::new(HashMap::new())),
     })
 }
 
@@ -241,6 +243,7 @@ async fn admin_auth_401_without_token() {
         storage_repo: Arc::new(rathena_db::StorageRepository::new(pool2.clone())),
         mail_repo: Arc::new(rathena_db::MailRepository::new(pool2.clone())),
         regs_repo: Arc::new(rathena_db::RegsRepository::new(pool2.clone())),
+        cache: Arc::new(Mutex::new(HashMap::new())),
     });
     let shutdown = CancellationToken::new();
     let addr = format!("127.0.0.1:{test_port}").parse().unwrap();
@@ -302,6 +305,7 @@ async fn admin_auth_403_for_normal_player() {
         storage_repo: Arc::new(rathena_db::StorageRepository::new(pool2.clone())),
         mail_repo: Arc::new(rathena_db::MailRepository::new(pool2.clone())),
         regs_repo: Arc::new(rathena_db::RegsRepository::new(pool2.clone())),
+        cache: Arc::new(Mutex::new(HashMap::new())),
     });
     let shutdown = CancellationToken::new();
     let addr = format!("127.0.0.1:{test_port}").parse().unwrap();
@@ -360,6 +364,7 @@ async fn admin_auth_200_for_gm99() {
         storage_repo: Arc::new(rathena_db::StorageRepository::new(pool2.clone())),
         mail_repo: Arc::new(rathena_db::MailRepository::new(pool2.clone())),
         regs_repo: Arc::new(rathena_db::RegsRepository::new(pool2.clone())),
+        cache: Arc::new(Mutex::new(HashMap::new())),
     });
     let shutdown = CancellationToken::new();
     let addr = format!("127.0.0.1:{test_port}").parse().unwrap();
@@ -429,6 +434,7 @@ async fn admin_root_returns_html() {
         storage_repo: Arc::new(rathena_db::StorageRepository::new(pool2.clone())),
         mail_repo: Arc::new(rathena_db::MailRepository::new(pool2.clone())),
         regs_repo: Arc::new(rathena_db::RegsRepository::new(pool2.clone())),
+        cache: Arc::new(Mutex::new(HashMap::new())),
     });
     let shutdown = CancellationToken::new();
     let addr = format!("127.0.0.1:{test_port}").parse().unwrap();
@@ -517,6 +523,7 @@ async fn admin_login_rate_limit_429_after_5_failures() {
         storage_repo: Arc::new(rathena_db::StorageRepository::new(pool2.clone())),
         mail_repo: Arc::new(rathena_db::MailRepository::new(pool2.clone())),
         regs_repo: Arc::new(rathena_db::RegsRepository::new(pool2.clone())),
+        cache: Arc::new(Mutex::new(HashMap::new())),
     });
     let shutdown = CancellationToken::new();
     let addr = format!("127.0.0.1:{test_port}").parse().unwrap();
@@ -583,6 +590,7 @@ async fn admin_account_create_and_ban() {
         storage_repo: Arc::new(rathena_db::StorageRepository::new(pool2.clone())),
         mail_repo: Arc::new(rathena_db::MailRepository::new(pool2.clone())),
         regs_repo: Arc::new(rathena_db::RegsRepository::new(pool2.clone())),
+        cache: Arc::new(Mutex::new(HashMap::new())),
     });
     let shutdown = CancellationToken::new();
     let addr = format!("127.0.0.1:{test_port}").parse().unwrap();
@@ -683,6 +691,7 @@ async fn admin_ipban_create_and_delete() {
         storage_repo: Arc::new(rathena_db::StorageRepository::new(pool2.clone())),
         mail_repo: Arc::new(rathena_db::MailRepository::new(pool2.clone())),
         regs_repo: Arc::new(rathena_db::RegsRepository::new(pool2.clone())),
+        cache: Arc::new(Mutex::new(HashMap::new())),
     });
     let shutdown = CancellationToken::new();
     let addr = format!("127.0.0.1:{test_port}").parse().unwrap();
@@ -757,6 +766,7 @@ async fn admin_rodex_send_creates_mail_and_attachment() {
         storage_repo: Arc::new(rathena_db::StorageRepository::new(pool2.clone())),
         mail_repo: Arc::new(rathena_db::MailRepository::new(pool2.clone())),
         regs_repo: Arc::new(rathena_db::RegsRepository::new(pool2.clone())),
+        cache: Arc::new(Mutex::new(HashMap::new())),
     });
     let shutdown = CancellationToken::new();
     let addr = format!("127.0.0.1:{test_port}").parse().unwrap();
@@ -817,6 +827,7 @@ async fn admin_log_path_traversal_rejected() {
         storage_repo: Arc::new(rathena_db::StorageRepository::new(pool2.clone())),
         mail_repo: Arc::new(rathena_db::MailRepository::new(pool2.clone())),
         regs_repo: Arc::new(rathena_db::RegsRepository::new(pool2.clone())),
+        cache: Arc::new(Mutex::new(HashMap::new())),
     });
     let shutdown = CancellationToken::new();
     let addr = format!("127.0.0.1:{test_port}").parse().unwrap();

@@ -15,7 +15,7 @@
 use crate::lengths::{C2SPacketLengthRegistry, PacketLengthInfo, PacketLengthLookup, S2CPacketLengthRegistry};
 use crate::obfuscation::SRPacketR2Engine;
 use crate::{PacketHeader, PacketLengthKind};
-use bytes::BytesMut;
+use bytes::{BufMut, Bytes, BytesMut};
 use std::io;
 use thiserror::Error;
 
@@ -370,11 +370,17 @@ impl PacketEncoder {
         self.encode_impl(packet_id, body, &self.s2c_registry)
     }
 
-    /// Internal encode logic using the specified registry.
-    fn encode_impl<R: PacketLengthLookup>(&self, packet_id: u16, body: &[u8], registry: &R) -> CodecResult<Vec<u8>> {
+    /// Internal encode logic using the specified registry — writes wire bytes into `out`.
+    fn encode_into_scratch<R: PacketLengthLookup>(
+        &self,
+        packet_id: u16,
+        body: &[u8],
+        registry: &R,
+        out: &mut impl BufMut,
+    ) -> CodecResult<()> {
         let length_info = registry.lookup(packet_id);
 
-        let (wire_bytes, _logical_total_len) = match length_info.kind {
+        match length_info.kind {
             PacketLengthKind::Fixed(len) => {
                 let expected = len as usize;
                 let actual_body_len = body.len();
@@ -385,11 +391,15 @@ impl PacketEncoder {
                         "fixed packet 0x{packet_id:04X} expects {expected_body} body bytes, got {actual_body_len}"
                     )));
                 }
+                if !(2..=MAX_PACKET_SIZE).contains(&expected) {
+                    return Err(CodecError::InvalidLength(format!(
+                        "fixed packet 0x{packet_id:04X} length {expected} out of range [2, {MAX_PACKET_SIZE}]"
+                    )));
+                }
                 // Wire format: [2B ID] + [Body]
-                let mut wire = Vec::with_capacity(expected);
-                wire.extend_from_slice(&packet_id.to_le_bytes());
-                wire.extend_from_slice(body);
-                (wire, expected)
+                out.put_slice(&packet_id.to_le_bytes());
+                out.put_slice(body);
+                Ok(())
             }
             PacketLengthKind::Variable | PacketLengthKind::Unknown => {
                 let total_len = 4usize.saturating_add(body.len()); // 2B ID + 2B Len + Body
@@ -400,26 +410,45 @@ impl PacketEncoder {
                     });
                 }
                 // Wire format: [2B ID] + [2B TotalLen] + [Body]
-                let mut wire = Vec::with_capacity(total_len);
-                wire.extend_from_slice(&packet_id.to_le_bytes());
+                out.put_slice(&packet_id.to_le_bytes());
                 let total_len_u16 = u16::try_from(total_len)
                     .map_err(|_| CodecError::InvalidLength("variable packet length exceeds u16".into()))?;
-                wire.extend_from_slice(&total_len_u16.to_le_bytes());
-                wire.extend_from_slice(body);
-                (wire, total_len)
-            }
-        };
-
-        // Apply SRPacketR2 encryption if active (after handshake)
-        // Handshake packets (0x02BD, 0x02BE, 0x02BF, 0x02C0) are NEVER encrypted
-        let mut final_wire = wire_bytes;
-        if self.sr_active_send {
-            if let Some(ref engine) = self.obfuscation_send {
-                engine.crypt_send(&mut final_wire);
+                out.put_slice(&total_len_u16.to_le_bytes());
+                out.put_slice(body);
+                Ok(())
             }
         }
+    }
 
-        Ok(final_wire)
+    /// Applies SRPacketR2 send encryption to `wire` in-place when the handshake completed.
+    /// Handshake packets (0x02BD, 0x02BE, 0x02BF, 0x02C0) are NEVER encrypted.
+    fn finalize_wire(&self, wire: &mut impl AsMut<[u8]>) -> CodecResult<()> {
+        if self.sr_active_send {
+            if let Some(ref engine) = self.obfuscation_send {
+                engine.crypt_send(wire.as_mut());
+            }
+        }
+        Ok(())
+    }
+
+    fn encode_impl<R: PacketLengthLookup>(&self, packet_id: u16, body: &[u8], registry: &R) -> CodecResult<Vec<u8>> {
+        let mut wire = Vec::new();
+        self.encode_into_scratch(packet_id, body, registry, &mut wire)?;
+        self.finalize_wire(&mut wire)?;
+        Ok(wire)
+    }
+
+    /// Encodes an S2C (server→client) packet into a caller-provided, reusable
+    /// `BytesMut` scratch buffer and returns the wire bytes as `Bytes` without
+    /// allocating a temporary `Vec<u8>`.
+    ///
+    /// The scratch buffer is emptied (`split().freeze()`) so its capacity is
+    /// reused across calls — ideal for hot packets encoded once per connection.
+    pub fn encode_s2c_into(&self, packet_id: u16, body: &[u8], scratch: &mut BytesMut) -> CodecResult<Bytes> {
+        scratch.clear();
+        self.encode_into_scratch(packet_id, body, &self.s2c_registry, scratch)?;
+        self.finalize_wire(scratch)?;
+        Ok(scratch.split_to(scratch.len()).freeze())
     }
 
     /// Encodes SRPacketR2 handshake packets (NEVER obfuscated, always 4-byte header).

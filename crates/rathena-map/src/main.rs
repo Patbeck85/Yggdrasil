@@ -9,6 +9,7 @@ use rathena_common::{
     observability::{init_tracing, TracingConfig},
     server_mode::{ServerConfig, ServerStatus},
 };
+use rathena_db::log_batcher::LogBatcher;
 use rathena_db::yaml_loader::YamlDbConfig;
 use rathena_db::{
     repositories::{CharacterRepository, InventoryRepository, MailRepository, StorageRepository},
@@ -20,6 +21,7 @@ use rathena_db::{
 };
 use rathena_map::battle_formula::BattleConfig;
 use rathena_map::npc_loader::NpcLoaderParams;
+use rathena_map::save_worker::{SaveSender, SaveWorker};
 use rathena_map::script_host_impl::MapScriptHostParams;
 use rathena_map::server::{start_map_server, MapConfigYaml, MapError, MapState, ShutdownCoordinator};
 use rathena_map::{
@@ -38,7 +40,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpListener;
-use tokio::sync::{Mutex, RwLock};
+use tokio::sync::{mpsc, Mutex, RwLock};
 use tokio_util::sync::CancellationToken;
 use tracing::debug;
 use tracing::{error, info, warn};
@@ -497,7 +499,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let map_name = yaml_config.map_name.unwrap_or_else(|| "prontera.gat".to_string());
     let char_inter_port = yaml_config.bind_port.unwrap_or(5121) + 1001; // 6122 for 5121 map port
 
-    let state = Arc::new(MapState {
+    // Platzhalter-Sender für den Save-Worker (PERF-2); Kanal wird nie benutzt,
+    // da der echte Sender sofort nach dem MapState-Bau eingesetzt wird.
+    let (placeholder_tx, _placeholder_rx) = mpsc::unbounded_channel();
+    let placeholder_save_sender = Arc::new(SaveSender::new(placeholder_tx));
+
+    // Platzhalter-LogBatcher für PERF-2 (wird durch echten Handle ersetzt).
+    let (_log_batcher_worker, placeholder_log_batcher_handle) = LogBatcher::new((*pool).clone());
+    let shutdown = CancellationToken::new();
+
+    let mut state = Arc::new(MapState {
         world: Arc::new(WorldDirectory::new()),
         character_repo,
         inventory_repo: Arc::new(InventoryRepository::new((*pool).clone())),
@@ -509,12 +520,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         memo_repo,
         log_repo,
         regs_repo,
-        db_pool: pool,
+        db_pool: pool.clone(),
         hmac_key,
         map_name: map_name.clone(),
         map_id,
         char_inter_port,
         shutdown: Arc::new(ShutdownCoordinator::new()),
+        save_worker: Arc::clone(&placeholder_save_sender),
+        npc_timers: Arc::new(RwLock::new(HashMap::new())),
+        log_batcher: Arc::new(placeholder_log_batcher_handle),
         sessions: Arc::new(RwLock::new(FxHashMap::default())),
         character_cache: Arc::new(RwLock::new(HashMap::new())),
         npc_scripts: Arc::new(RwLock::new(HashMap::new())),
@@ -566,6 +580,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         rng: Arc::new(Mutex::new(ChaCha20Rng::from_os_rng())),
         tls_acceptor: None,
     });
+
+    // Gestaffelter Save-Worker (PERF-2): Platzhalter durch echten Sender ersetzen
+    // und Worker-Task starten (ersetzt den 60s-Alle-Spieler-Burst).
+    let (save_worker, save_sender) = SaveWorker::new(Arc::clone(&state), shutdown.clone());
+    {
+        if let Some(s) = Arc::get_mut(&mut state) {
+            s.save_worker = Arc::new(save_sender);
+        }
+    }
+    tokio::spawn(save_worker.run());
+    drop(placeholder_save_sender);
+
+    // LogBatcher für gestaffelte Multi-Row-Logs (picklog, zenylog, atcommandlog) — PERF-2.
+    let (log_batcher, log_batcher_handle) = LogBatcher::new((*pool).clone());
+    {
+        if let Some(s) = Arc::get_mut(&mut state) {
+            s.log_batcher = Arc::new(log_batcher_handle);
+        }
+    }
+    tokio::spawn(log_batcher.run(shutdown.clone()));
 
     // --- NPC Loader: lädt NPC-Scripts beim Boot und registriert sie im MapState ---
     let npc_loader_host = MapScriptHost::new(MapScriptHostParams {
@@ -717,8 +751,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             status.mode, status.active_maps, status.active_mobs, status.active_skills, status.active_npcs
         );
     }
-
-    let shutdown = CancellationToken::new();
 
     let bind_addr: SocketAddr = format!("127.0.0.1:{}", yaml_config.bind_port.unwrap_or(5121)).parse()?;
     let actual_addr = start_map_server(Arc::clone(&state), bind_addr, shutdown.clone()).await?;

@@ -20,7 +20,7 @@ use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::net::TcpListener;
-use tokio::sync::RwLock;
+use tokio::sync::{Mutex, RwLock};
 use tracing::{error, info, warn};
 
 use crate::WebServerConfig;
@@ -36,6 +36,9 @@ pub struct WebState {
     pub battle_rates: Arc<RwLock<BattleRates>>,
     /// Item-Datenbank (item_db.yml) — für Item-Namen im Drop-Lexikon.
     pub item_db: Arc<ItemDb>,
+    /// Bounded RAM-Cache für GET /emblem/download und GET /api/mob_info (PERF-2).
+    /// Wird bei POST /emblem/upload sowie Admin-POSTs (/admin/modes, /admin/rates, /admin/reload) invalidiert.
+    pub cache: Arc<Mutex<HashMap<String, Vec<u8>>>>,
 }
 
 /// Errors returned by the web server layer.
@@ -499,6 +502,11 @@ async fn emblem_upload(State(state): State<Arc<WebState>>, multipart: Multipart)
         json_error(StatusCode::INTERNAL_SERVER_ERROR, "database error")
     })?;
 
+    // Cache invalidieren nach erfolgreichem Emblem-Upload (PERF-2)
+    let cache_key = format!("emblem:{world_name}:{guild_id}");
+    let mut cache = state.cache.lock().await;
+    cache.remove(&cache_key);
+
     Ok(json(
         StatusCode::OK,
         serde_json::json!({ "Type": 1, "version": version }),
@@ -516,6 +524,29 @@ async fn emblem_download(State(state): State<Arc<WebState>>, multipart: Multipar
         .map_err(|_| json_error(StatusCode::BAD_REQUEST, "GDID must be a number"))?;
     let _account_id = auth_check(&state, &auth_token).await?;
 
+    const MAX_CACHE_ENTRIES: usize = 500;
+    let cache_key = format!("emblem:{world_name}:{guild_id}");
+
+    // --- Cache-Hit: gecachte Emblem-Daten zurückgeben (PERF-2) ---
+    {
+        let cache = state.cache.lock().await;
+        if let Some(cached_data) = cache.get(&cache_key) {
+            let content_type = if cached_data.starts_with(b"BM") {
+                "image/bmp"
+            } else if cached_data.starts_with(b"GIF87a") || cached_data.starts_with(b"GIF89a") {
+                "image/gif"
+            } else {
+                "application/octet-stream"
+            };
+            let resp = Response::builder()
+                .status(StatusCode::OK)
+                .header("Content-Type", content_type)
+                .body(axum::body::Body::from(cached_data.clone()))
+                .map_err(|e| json_error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+            return Ok(resp);
+        }
+    }
+
     let emblem: Option<(String, Vec<u8>)> = sqlx::query_as(
         "SELECT `file_type`, `file_data` FROM `guild_emblems` WHERE `guild_id` = ? AND `world_name` = ?",
     )
@@ -529,6 +560,17 @@ async fn emblem_download(State(state): State<Arc<WebState>>, multipart: Multipar
     })?;
 
     let (file_type, file_data) = emblem.ok_or_else(|| json_error(StatusCode::NOT_FOUND, "emblem not found"))?;
+
+    // In Cache speichern (bounded, PERF-2)
+    {
+        let mut cache = state.cache.lock().await;
+        if cache.len() >= MAX_CACHE_ENTRIES {
+            if let Some(first_key) = cache.keys().next().cloned() {
+                cache.remove(&first_key);
+            }
+        }
+        cache.insert(cache_key, file_data.clone());
+    }
 
     let content_type = match file_type.as_str() {
         "BMP" => "image/bmp",
@@ -1423,6 +1465,19 @@ async fn mob_info_handler(
     Path(mob_id): Path<u32>,
     State(state): State<Arc<WebState>>,
 ) -> Result<Json<MobInfoResponse>, WebResponseErr> {
+    const MAX_CACHE_ENTRIES: usize = 500;
+    let cache_key = format!("mob_info:{mob_id}");
+
+    // --- Cache-Hit: gecachte Mob-Info zurückgeben (PERF-2) ---
+    {
+        let cache = state.cache.lock().await;
+        if let Some(cached_json) = cache.get(&cache_key) {
+            let resp: MobInfoResponse = serde_json::from_slice(cached_json)
+                .map_err(|e| json_error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+            return Ok(Json(resp));
+        }
+    }
+
     let mob_id = rathena_db::static_db::mob_db::MobId(mob_id);
     let mob_data = state
         .mob_db
@@ -1473,7 +1528,7 @@ async fn mob_info_handler(
         }
     }
 
-    Ok(Json(MobInfoResponse {
+    let response = MobInfoResponse {
         mob_id: mob_id.0,
         name: mob_data.name,
         level,
@@ -1486,7 +1541,22 @@ async fn mob_info_handler(
         size,
         drops,
         mvp_drops,
-    }))
+    };
+
+    // In Cache speichern (bounded, PERF-2)
+    {
+        let mut cache = state.cache.lock().await;
+        if cache.len() >= MAX_CACHE_ENTRIES {
+            if let Some(first_key) = cache.keys().next().cloned() {
+                cache.remove(&first_key);
+            }
+        }
+        if let Ok(json_bytes) = serde_json::to_vec(&response) {
+            cache.insert(cache_key, json_bytes);
+        }
+    }
+
+    Ok(Json(response))
 }
 
 /// GET /api/mob_search?q=<name> — sucht Mobs nach Namen (Teil-Übereinstimmung).

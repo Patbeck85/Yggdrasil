@@ -16,6 +16,7 @@ use hmac::{Hmac, Mac};
 use rand_chacha::ChaCha20Rng;
 use rathena_common::battle_conf::BattleRates;
 use rathena_common::{server_mode::ServerStatus, CharId, EntityId, GridCoord, MapId};
+use rathena_db::log_batcher::LogBatcherHandle;
 use rathena_db::{
     repositories::{MailRepository, RegsRepository, StorageRepository},
     static_db::{
@@ -41,6 +42,10 @@ use tokio::sync::{broadcast, mpsc, Mutex, RwLock};
 use tokio_rustls::TlsAcceptor;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info, warn};
+
+use crate::handlers::movement::{ID_ZC_NOTIFY_MOVE, ID_ZC_NOTIFY_PLAYERMOVE};
+use crate::save_worker::{SaveSender, SaveWorker};
+use crate::script_host_impl::NpcTimer;
 
 use crate::handlers::connection::{
     fire_system_event, handle_cz_enter2, handle_cz_notify_actor_init, handle_cz_request_time2, remove_actor,
@@ -345,12 +350,19 @@ pub struct MapState {
     pub buyingstore_repo: Arc<rathena_db::repositories::BuyingStoreRepository>,
     pub memo_repo: Arc<rathena_db::repositories::MemoRepository>,
     pub log_repo: Arc<rathena_db::repositories::LogRepository>,
+    /// LogBatcher für gestaffelte Multi-Row-Logs (picklog, zenylog, atcommandlog) — PERF-2.
+    pub log_batcher: Arc<LogBatcherHandle>,
     pub db_pool: Arc<ResilientPool>,
     pub hmac_key: Vec<u8>,
     pub map_name: String,
     pub map_id: MapId,
     pub char_inter_port: u16,
     pub shutdown: Arc<ShutdownCoordinator>,
+    /// Handle zum gestaffelten Save-Worker (Prioritäts-Saves bei kritischen Events).
+    pub save_worker: Arc<SaveSender>,
+    /// NPC-Timer-Zustand (initnpctimer/startnpctimer/setnpctimer). Dient der
+    /// Idle-Map-Entscheidung: Timer-NPCs auf leeren Maps dürfen weiter ticken.
+    pub npc_timers: Arc<RwLock<HashMap<String, NpcTimer>>>,
     pub sessions: Arc<RwLock<FxHashMap<EntityId, ClientSession>>>,
     /// Optional character cache for testing (gid -> Character).
     pub character_cache: Arc<RwLock<HashMap<u32, Character>>>,
@@ -515,7 +527,7 @@ impl ShutdownCoordinator {
 /// Wenn `state.tls_acceptor` gesetzt ist (von main.rs konfiguriert), wird
 /// jede Client-Verbindung durch den tokio-rustls TLS-Handshake geschickt.
 pub async fn start_map_server(
-    state: Arc<MapState>,
+    mut state: Arc<MapState>,
     addr: SocketAddr,
     shutdown: CancellationToken,
 ) -> Result<SocketAddr, MapError> {
@@ -572,25 +584,17 @@ pub async fn start_map_server(
         walk_tick_loop(state_walk, shutdown_walk).await;
     });
 
-    // Auto-Save Loop: alle 60s vollstaendigen Charakter-Save aller aktiven Sessions.
-    let state_save = Arc::clone(&state);
-    let shutdown_save = shutdown.clone();
-    tokio::spawn(async move {
-        let mut interval = tokio::time::interval(Duration::from_secs(60));
-        loop {
-            tokio::select! {
-                _ = interval.tick() => {
-                    if let Err(e) = auto_save_all(state_save.clone()).await {
-                        error!("Auto-Save Fehler: {}", e);
-                    }
-                }
-                _ = shutdown_save.cancelled() => {
-                    info!("Auto-Save Loop shutting down");
-                    break;
-                }
-            }
+    // Gestaffelter Save-Worker (PERF-2): ersetzt den 60s-"Alle-Spieler-Burst".
+    // Pro Tick (100 ms) werden max. REGULAR_BATCH_PER_TICK schmutzige, nicht-AFK-Spieler
+    // gespeichert (= max. 20 DB-Writes/Sekunde). Kritische Events (Disconnect, Level-Up)
+    // gehen über den Prioritäts-Kanal von state.save_worker.
+    let (save_worker, save_sender) = SaveWorker::new(Arc::clone(&state), shutdown.clone());
+    {
+        if let Some(s) = Arc::get_mut(&mut state) {
+            s.save_worker = Arc::new(save_sender);
         }
-    });
+    }
+    tokio::spawn(save_worker.run());
 
     Ok(local_addr)
 }
@@ -810,16 +814,16 @@ where
     }
 
     // On disconnect: Vollsave aller geaenderten Charakterdaten + Actor aus Slotmap/World entfernen.
-    // Sessions-Lock nur zum Kopieren halten und vor dem DB-await droppen.
+    // Sessions-Lock nur zum Kopieren halten und vor dem .await droppen.
     if let Some(s) = session {
         let ClientSession {
             char_id,
             entity_id,
             map_id,
-            character,
             ..
         } = s;
-        let _ = save_character_full(Arc::clone(&state), char_id, &character).await;
+        // Disconnect ist ein kritisches Event: sofortiger Prioritäts-Save (vollst. Charakter-Save).
+        let _ = state.save_worker.request_priority_save(entity_id, char_id).await;
         let _ = remove_actor(Arc::clone(&state), entity_id, map_id).await;
         state.sessions.write().await.remove(&entity_id);
     }
@@ -853,22 +857,31 @@ pub async fn tick_all_walks(state: &Arc<MapState>) -> Result<(), MapError> {
         let states = state.walk_states.read().await;
         states.iter().filter(|(_, s)| s.active).map(|(e, _)| *e).collect()
     };
+    // Ein wiederverwendeter Scratch-Buffer für alle Pakete dieses Ticks (Zero-Temp-Alloc).
+    let mut scratch = BytesMut::new();
     for entity_id in active {
-        tick_walk(state, entity_id, now).await?;
+        tick_walk(state, entity_id, now, &mut scratch).await?;
     }
     Ok(())
 }
 
 /// Führt einen Zell-Schritt eines aktiven Walks durch (wenn der Step-Intervall
 /// `speed_ms` abgelaufen ist) und sendet die entsprechenden Pakete.
-pub async fn tick_walk(state: &Arc<MapState>, entity_id: EntityId, now: u64) -> Result<(), MapError> {
+/// `scratch` wird wiederverwendet, damit pro Paket kein temporäres `Vec<u8>` allokiert
+/// wird (Zero-Temp-Alloc Encoding, PERF-2).
+pub async fn tick_walk(
+    state: &Arc<MapState>,
+    entity_id: EntityId,
+    now: u64,
+    scratch: &mut BytesMut,
+) -> Result<(), MapError> {
     let step = {
         let mut states = state.walk_states.write().await;
         let Some(s) = states.get_mut(&entity_id) else {
-            return Ok(());
+            return Ok(()); // kein Eintrag mehr
         };
         if !s.active {
-            return Ok(());
+            return Ok(()); // nicht mehr aktiv
         }
         if now.saturating_sub(s.last_step_tick) < s.speed_ms as u64 {
             return Ok(()); // noch nicht soweit
@@ -895,7 +908,7 @@ pub async fn tick_walk(state: &Arc<MapState>, entity_id: EntityId, now: u64) -> 
     };
 
     let Some(step) = step else {
-        return Ok(());
+        return Ok(()); // kein Schritt
     };
 
     // Actor-Position auf der Map aktualisieren (remove + set + add, konsistent mit handle_cz_request_move).
@@ -910,7 +923,7 @@ pub async fn tick_walk(state: &Arc<MapState>, entity_id: EntityId, now: u64) -> 
         map.add_actor(actor).await;
     }
 
-    // Pakete bauen (Wire-Format gemäss encode_s2c Fixed: [2B ID][Body], kein Laengenfeld).
+    // Pakete bauen (Wire-Format gemäss encode_s2c Fixed: [2B ID][Body], kein Längenfeld).
     let start_tick = u32::try_from(step.start_tick).unwrap_or(u32::MAX);
     let move_data = crate::handlers::movement::pack_move_data(
         step.current_cell.x,
@@ -920,17 +933,21 @@ pub async fn tick_walk(state: &Arc<MapState>, entity_id: EntityId, now: u64) -> 
     );
 
     // 0x0087 ZC_NOTIFY_PLAYERMOVE an Self (Body = start_tick(4) + move_data(6) = 10 Bytes).
-    let mut pkt87 = Vec::with_capacity(12);
-    pkt87.extend_from_slice(&crate::handlers::movement::ID_ZC_NOTIFY_PLAYERMOVE.to_le_bytes());
-    pkt87.extend_from_slice(&start_tick.to_le_bytes());
-    pkt87.extend_from_slice(&move_data);
+    let mut body87 = [0u8; 10];
+    body87[..4].copy_from_slice(&start_tick.to_le_bytes());
+    body87[4..].copy_from_slice(&move_data);
+    let pkt87: Bytes = encode_packet_into(ID_ZC_NOTIFY_PLAYERMOVE, &body87, scratch)?;
 
     // 0x0086 ZC_NOTIFY_MOVE an AOI-Nachbarn (Body = aid(4) + start_tick(4) + move_data(6) = 14 Bytes).
-    let pkt86 = crate::handlers::movement::build_notify_move(step.entity_id, start_tick, &move_data);
+    let mut body86 = [0u8; 14];
+    body86[..4].copy_from_slice(&step.entity_id.0.to_le_bytes());
+    body86[4..8].copy_from_slice(&start_tick.to_le_bytes());
+    body86[8..].copy_from_slice(&move_data);
+    let pkt86: Bytes = encode_packet_into(ID_ZC_NOTIFY_MOVE, &body86, scratch)?;
 
     // 0x0087 an den Walkenden selbst ueber dessen Outbound-Kanal (Zero-Copy Bytes).
     if let Some(tx) = state.walk_tx_map.read().await.get(&entity_id) {
-        let _ = tx.send(Bytes::from(pkt87));
+        let _ = tx.send(pkt87);
     }
 
     // 0x0086 an AOI-Nachbar-Spieler ueber deren Outbound-Kanäle.
@@ -939,17 +956,24 @@ pub async fn tick_walk(state: &Arc<MapState>, entity_id: EntityId, now: u64) -> 
     drop(rates);
     let neighbors = map.get_actors_in_radius(step.next_cell, view_area_size).await;
     // Paket einmal kodieren, dann pro Empfänger nur Refcount-Erhöhung (Bytes::clone = 0 Heap-Kopien).
-    let pkt86_bytes = Bytes::from(pkt86);
     for nb in neighbors {
         if nb.entity_id == entity_id {
             continue;
         }
         if let Some(tx) = state.walk_tx_map.read().await.get(&nb.entity_id) {
-            let _ = tx.send(pkt86_bytes.clone());
+            let _ = tx.send(pkt86.clone());
         }
     }
 
     Ok(())
+}
+
+/// Kodiert ein Fixed-Paket mit `encode_s2c_into` in den wiederverwendeten Scratch-Buffer
+/// und gibt die Wire-Bytes als `Bytes` zurück (kein temporäres Vec).
+fn encode_packet_into(packet_id: u16, body: &[u8], scratch: &mut BytesMut) -> Result<Bytes, MapError> {
+    rathena_protocol::codec::PacketEncoder::new()
+        .encode_s2c_into(packet_id, body, scratch)
+        .map_err(|e| MapError::Codec(e.to_string()))
 }
 
 /// Zwischenergebnis eines Walk-Schritts.
@@ -1350,12 +1374,18 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
                 // --- OnClockHHMM (jede Minute, wenn HH:MM passt) ---
                 fire_system_event(&state, &format!("OnClock{}", cur_hhmm)).await;
 
-                // --- Mob-AI-Tick (Idle-Map-Sleep: bei 0 Spielern kompletten Tick überspringen, kein Lock/Scan) ---
+                // --- Mob-AI-Tick (Idle-Map-Sleep: Tick laeuft weiter, wenn Spieler online
+                // ODER aktive NPC-Timer auf der Map vorhanden sind, damit Timer-NPCs auf
+                // leeren Maps ticken; ~1.290 leere Maps brauchen 0 % CPU) ---
                 let has_players = {
                     let sessions = state.sessions.read().await;
                     !sessions.is_empty()
                 };
-                if has_players {
+                let has_active_npc_timer = {
+                    let timers = state.npc_timers.read().await;
+                    timers.values().any(|t| t.active && t.next_fire_ms <= now_ms)
+                };
+                if has_players || has_active_npc_timer {
                     {
                         let mob_ai = state.mob_ai.lock().await;
                     let mob_ids = mob_ai.mob_ids();

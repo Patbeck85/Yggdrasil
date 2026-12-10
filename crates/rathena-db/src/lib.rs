@@ -33,7 +33,11 @@ pub mod mapcache;
 /// SQLx repositories for persistent game data.
 pub mod repositories;
 
+/// Asynchroner Multi-Row LogBatcher für picklog, zenylog, atcommandlog.
+pub mod log_batcher;
+
 pub use error::{DbError, DbResult};
+pub use log_batcher::{LogBatcher, LogBatcherHandle};
 pub use mapcache::{GatType, MainHeader, MapCache, MapCell, MapGrid, MapInfo};
 pub use pool::{PoolBuilder, PoolConfig, PoolStats, ResilientPool, RetryConfig};
 pub use repositories::{

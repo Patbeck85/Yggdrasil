@@ -211,6 +211,7 @@ pub(crate) async fn handle_cz_notify_actor_init(
         .await;
 
     let mut combined = Vec::new();
+    let mut scratch = BytesMut::new();
 
     for other in nearby {
         if other.entity_id == sess.entity_id {
@@ -218,12 +219,12 @@ pub(crate) async fn handle_cz_notify_actor_init(
         }
         // NEWENTRY (0x0079, ActorTypedEntryPacket, 55 bytes Fixed)
         let newentry_body = build_actor_typed_entry_body(&other);
-        if let Ok(pkt) = encoder.encode_s2c(0x0079, &newentry_body) {
+        if let Ok(pkt) = encoder.encode_s2c_into(0x0079, &newentry_body, &mut scratch) {
             combined.extend_from_slice(&pkt);
         }
         // STANDENTRY (0x0078, ActorStandEntryPacket, 84 bytes Fixed-with-header)
         let standentry_body = build_actor_stand_entry_body(&other);
-        if let Ok(pkt) = encoder.encode_s2c(0x0078, &standentry_body) {
+        if let Ok(pkt) = encoder.encode_s2c_into(0x0078, &standentry_body, &mut scratch) {
             combined.extend_from_slice(&pkt);
         }
     }

@@ -356,7 +356,7 @@ pub async fn handle_cz_item_throw(
             bound: item.bound,
             enchantgrade: item.enchantgrade,
         };
-        let _ = state.log_repo.insert_picklog(&picklog).await;
+        let _ = state.log_batcher.insert_picklog(picklog).await;
     }
 
     // Spawn floor item at player position
@@ -498,7 +498,7 @@ pub async fn handle_cz_item_pickup(
         bound: 0,
         enchantgrade: 0,
     };
-    let _ = state.log_repo.insert_picklog(&picklog).await;
+    let _ = state.log_batcher.insert_picklog(picklog).await;
 
     // ZC_ITEM_PICKUP_ACK (0x00A0) - Erfolg
     // Wire: Fixed 6 bytes = [2B ID][item_gid(4)]

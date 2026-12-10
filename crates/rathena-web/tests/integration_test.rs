@@ -8,11 +8,12 @@ use rathena_db::static_db::mob_db::MobDb;
 use rathena_db::{pool::PoolBuilder, SchemaManager};
 use rathena_web::{start_web_server, CancellationToken, WebServerConfig, WebState};
 use serde_json::Value;
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
-use tokio::sync::RwLock;
+use tokio::sync::{Mutex, RwLock};
 
 const MINI_BMP: &[u8] = &[
     0x42, 0x4D, // BM
@@ -203,6 +204,7 @@ async fn web_integration_round_trip() {
         mob_db: Arc::new(MobDb::empty()),
         battle_rates: Arc::new(RwLock::new(BattleRates::defaults())),
         item_db: Arc::new(ItemDb::empty()),
+        cache: Arc::new(Mutex::new(HashMap::new())),
     });
     let shutdown = CancellationToken::new();
     let sc_server = shutdown.clone();

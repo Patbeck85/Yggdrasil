@@ -18,6 +18,10 @@ pub struct PlayerSession {
     pub connected_at: u64,
     pub last_activity: u64,
     pub is_afk: bool,
+    /// TRUE, sobald sich persistenzrelevante Charakterdaten (Stats, Zeny, Inventar, …)
+    /// seit dem letzten erfolgreichen Save geändert haben. Der gestaffelte Save-Worker
+    /// schreibt nur `dirty == true`-Sessions -> AFK-/Vending-Chars ohne Änderung erzeugen 0 DB-Writes.
+    pub dirty: bool,
 }
 
 impl Default for PlayerSession {
@@ -29,6 +33,7 @@ impl Default for PlayerSession {
             connected_at: 0,
             last_activity: 0,
             is_afk: false,
+            dirty: false,
         }
     }
 }
@@ -67,6 +72,7 @@ impl PlayerManager {
                 connected_at: now,
                 last_activity: now,
                 is_afk: false,
+                dirty: false,
             },
         );
 
@@ -155,6 +161,46 @@ impl PlayerManager {
         } else {
             false
         }
+    }
+
+    /// Markiert eine Session als schmutzig (persistenzrelevante Änderung).
+    /// Gibt false zurück, wenn die Session nicht existiert.
+    pub async fn mark_dirty(&self, entity_id: EntityId) -> bool {
+        let mut sessions = self.sessions.write().await;
+        if let Some(session) = sessions.get_mut(&entity_id) {
+            session.dirty = true;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Markiert eine Session als gespeichert (dirty-Flag zurücksetzen).
+    pub async fn clear_dirty(&self, entity_id: EntityId) -> bool {
+        let mut sessions = self.sessions.write().await;
+        if let Some(session) = sessions.get_mut(&entity_id) {
+            session.dirty = false;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Gibt true zurück, wenn die Session existiert und als schmutzig markiert ist.
+    pub async fn is_dirty(&self, entity_id: EntityId) -> Option<bool> {
+        let sessions = self.sessions.read().await;
+        sessions.get(&entity_id).map(|s| s.dirty)
+    }
+
+    /// Liefert alle Entity-IDs, die schmutzig sind UND nicht AFK ->
+    /// nur diese werden vom gestaffelten Save-Worker in die DB geschrieben.
+    pub async fn dirty_non_afk_ids(&self) -> Vec<EntityId> {
+        let sessions = self.sessions.read().await;
+        sessions
+            .iter()
+            .filter(|(_, s)| s.dirty && !s.is_afk)
+            .map(|(id, _)| *id)
+            .collect()
     }
 
     /// Get player count

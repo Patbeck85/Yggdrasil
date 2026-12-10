@@ -627,6 +627,9 @@ pub async fn admin_set_mode(
         "set_mode",
         format!("mode={mode}"),
     );
+    // Cache invalidieren nach Admin-Modus-Änderung (PERF-2)
+    let mut cache = state.cache.lock().await;
+    cache.clear();
     Ok(Json(json!({ "status": "ok", "mode": mode })).into_response())
 }
 
@@ -1076,6 +1079,10 @@ pub async fn admin_set_rates(
         ),
     );
 
+    // Cache invalidieren nach Rates-Änderung (PERF-2)
+    let mut cache = state.cache.lock().await;
+    cache.clear();
+
     Ok(Json(RatesSaveResponse {
         status: "saved".to_string(),
         path: BATTLE_CONF_PATH.to_string(),
@@ -1130,6 +1137,9 @@ pub async fn admin_reload(
             "reload",
             "map server reload notified",
         );
+        // Cache invalidieren nach Reload (PERF-2)
+        let mut cache = state.cache.lock().await;
+        cache.clear();
         Ok(Json(ReloadResponse {
             status: "reloaded".to_string(),
             message: "server_mode.yml saved and map server reload notified.".to_string(),
@@ -1143,6 +1153,9 @@ pub async fn admin_reload(
             "reload",
             "map server reload NOT notified",
         );
+        // Cache invalidieren nach Reload (PERF-2)
+        let mut cache = state.cache.lock().await;
+        cache.clear();
         Ok(Json(ReloadResponse {
             status: "saved".to_string(),
             message: "server_mode.yml saved. Map server reload not notified — restart rathena-map manually."

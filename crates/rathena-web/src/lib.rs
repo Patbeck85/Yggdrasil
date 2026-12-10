@@ -45,6 +45,7 @@ use rathena_db::{
     CharacterRepository, InventoryRepository, MailRepository, RegsRepository, ResilientPool, StorageRepository,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -85,6 +86,8 @@ pub struct AppState {
     pub mail_repo: Arc<MailRepository>,
     /// Registers repository (acc_reg_num etc.) — #CASHPOINTS and account vars.
     pub regs_repo: Arc<RegsRepository>,
+    /// Shared bounded RAM-Cache (PERF-2) — gleiche Instanz wie in WebState.
+    pub cache: Arc<Mutex<HashMap<String, Vec<u8>>>>,
 }
 
 /// Web server configuration

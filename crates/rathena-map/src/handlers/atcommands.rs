@@ -278,7 +278,7 @@ pub(crate) async fn execute_atcommand(
                     amount: zeny.cast_signed(),
                     map: sess.character.last_map.clone(),
                 };
-                let _ = state.log_repo.insert_zenylog(&zenylog).await;
+                let _ = state.log_batcher.insert_zenylog(zenylog).await;
                 debug!("@zeny: {} für char {}", args, sess.char_id.0);
             }
         }

@@ -34,6 +34,7 @@ pub mod player_entity;
 pub mod player_manager;
 pub mod quest_system;
 pub mod regs;
+pub mod save_worker;
 pub mod sc_data;
 pub mod script_host_impl;
 pub mod server;

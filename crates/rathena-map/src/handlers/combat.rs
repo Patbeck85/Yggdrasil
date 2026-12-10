@@ -15,6 +15,7 @@ use crate::{
     unit_controller::CastTarget,
     DamageLogEntry, DamageLogFlag, MobSkillState, WorldDirectory, WorldMap,
 };
+use bytes::BytesMut;
 use rathena_common::{CharId, EntityId, GridCoord, MapId};
 use rathena_db::repositories::CharacterStats;
 use rathena_protocol::codec::PacketEncoder;
@@ -236,6 +237,7 @@ pub async fn handle_cz_use_skill2(
         }
     }
 
+    let mut scratch = BytesMut::new();
     // ZC_USESKILL_ACK (0x013E) bauen
     eprintln!(
         "[depth2-e2e DEBUG] handle_cz_use_skill: skill_id={} level={} target_id={} building response",
@@ -243,14 +245,14 @@ pub async fn handle_cz_use_skill2(
     );
     let ack_body = build_zc_use_skill_ack_body(sess.entity_id, EntityId(target_id), skill_id);
     let ack_packet = encoder
-        .encode_s2c(ZcUseSkillAckPacket::PACKET_ID, &ack_body)
-        .map_err(|e| MapError::Codec(e.to_string()))?;
+        .encode_s2c_into(ZcUseSkillAckPacket::PACKET_ID, &ack_body, &mut scratch)?
+        .to_vec();
 
     // ZC_NOTIFY_SKILL (0x0114) bauen
     let notify_body = build_zc_notify_skill_body(sess.entity_id, EntityId(target_id), skill_id, level);
     let notify_packet = encoder
-        .encode_s2c(ZcNotifySkillPacket::PACKET_ID, &notify_body)
-        .map_err(|e| MapError::Codec(e.to_string()))?;
+        .encode_s2c_into(ZcNotifySkillPacket::PACKET_ID, &notify_body, &mut scratch)?
+        .to_vec();
 
     if mob_died {
         let map = state
@@ -264,8 +266,8 @@ pub async fn handle_cz_use_skill2(
         vanish_body.extend_from_slice(&EntityId(target_id).0.to_le_bytes());
         vanish_body.push(2u8); // vanish_type = CLR_DEAD
         let vanish_packet = encoder
-            .encode_s2c(ZcNotifyVanishPacket::PACKET_ID, &vanish_body)
-            .map_err(|e| MapError::Codec(e.to_string()))?;
+            .encode_s2c_into(ZcNotifyVanishPacket::PACKET_ID, &vanish_body, &mut scratch)?
+            .to_vec();
 
         let _ = grant_mob_exp(state.clone(), sess.char_id, 1002).await;
         let _ = fire_system_event(&state, "OnPCBaseLvUpEvent").await;
@@ -471,11 +473,12 @@ pub async fn handle_cz_request_act(
                 }
             }
 
+            let mut scratch = BytesMut::new();
             // ZC_NOTIFY_ACT (0x008A) senden
             let act_body = build_zc_notify_act_body(sess.entity_id, target_entity, dmg_result.damage, !dmg_result.miss);
             let act_packet = encoder
-                .encode_s2c(ZcNotifyActPacketFixed::PACKET_ID, &act_body)
-                .map_err(|e| MapError::Codec(e.to_string()))?;
+                .encode_s2c_into(ZcNotifyActPacketFixed::PACKET_ID, &act_body, &mut scratch)?
+                .to_vec();
 
             if mob_died {
                 // Mob-Tod: ZC_NOTIFY_VANISH + EXP + Drop + Respawn
@@ -483,8 +486,8 @@ pub async fn handle_cz_request_act(
                 vanish_body.extend_from_slice(&target_entity.0.to_le_bytes());
                 vanish_body.push(2u8); // vanish_type = CLR_DEAD
                 let vanish_packet = encoder
-                    .encode_s2c(ZcNotifyVanishPacket::PACKET_ID, &vanish_body)
-                    .map_err(|e| MapError::Codec(e.to_string()))?;
+                    .encode_s2c_into(ZcNotifyVanishPacket::PACKET_ID, &vanish_body, &mut scratch)?
+                    .to_vec();
 
                 let _ = grant_mob_exp(state.clone(), sess.char_id, mob_id_for_exp).await;
                 // --- COMP-2a: OnPCBaseLvUpEvent / OnPCJobLvUpEvent — Level-Up nach EXP-Gewinn ---
@@ -708,6 +711,7 @@ pub async fn handle_cz_use_skill(
         }
     }
 
+    let mut scratch = BytesMut::new();
     // ZC_USESKILL_ACK (0x013E) bauen
     eprintln!(
         "[depth2-e2e DEBUG] handle_cz_use_skill: skill_id={} level={} target_id={} building response",
@@ -715,14 +719,14 @@ pub async fn handle_cz_use_skill(
     );
     let ack_body = build_zc_use_skill_ack_body(sess.entity_id, EntityId(target_id), skill_id);
     let ack_packet = encoder
-        .encode_s2c(ZcUseSkillAckPacket::PACKET_ID, &ack_body)
-        .map_err(|e| MapError::Codec(e.to_string()))?;
+        .encode_s2c_into(ZcUseSkillAckPacket::PACKET_ID, &ack_body, &mut scratch)?
+        .to_vec();
 
     // ZC_NOTIFY_SKILL (0x0114) bauen
     let notify_body = build_zc_notify_skill_body(sess.entity_id, EntityId(target_id), skill_id, level);
     let notify_packet = encoder
-        .encode_s2c(ZcNotifySkillPacket::PACKET_ID, &notify_body)
-        .map_err(|e| MapError::Codec(e.to_string()))?;
+        .encode_s2c_into(ZcNotifySkillPacket::PACKET_ID, &notify_body, &mut scratch)?
+        .to_vec();
 
     if mob_died {
         let map = state
@@ -737,8 +741,8 @@ pub async fn handle_cz_use_skill(
         vanish_body.extend_from_slice(&EntityId(target_id).0.to_le_bytes());
         vanish_body.push(2u8); // vanish_type = CLR_DEAD (rathena-ref: Mob-Tod)
         let vanish_packet = encoder
-            .encode_s2c(ZcNotifyVanishPacket::PACKET_ID, &vanish_body)
-            .map_err(|e| MapError::Codec(e.to_string()))?;
+            .encode_s2c_into(ZcNotifyVanishPacket::PACKET_ID, &vanish_body, &mut scratch)?
+            .to_vec();
 
         // EXP an Charakter
         let _ = grant_mob_exp(state.clone(), sess.char_id, 1002).await;
@@ -919,11 +923,12 @@ pub async fn handle_cz_use_skill_to_ground(
         return Ok(None);
     }
 
+    let mut scratch = BytesMut::new();
     // ZC_USESKILL_ACK senden
     let ack_body = build_zc_use_skill_ack_body(EntityId(0), EntityId(0), skill_id);
     let ack_packet = encoder
-        .encode_s2c(ZcUseSkillAckPacket::PACKET_ID, &ack_body)
-        .map_err(|e| MapError::Codec(e.to_string()))?;
+        .encode_s2c_into(ZcUseSkillAckPacket::PACKET_ID, &ack_body, &mut scratch)?
+        .to_vec();
 
     Ok(Some(ack_packet))
 }
@@ -1129,11 +1134,10 @@ async fn spawn_item_drop(
 /// Hilfsfunktion: Kodiert ein Fixed S2C-Paket über den Encoder.
 fn encoder_encode_s2c_fixed(packet_id: u16, body: &[u8]) -> Result<Vec<u8>, MapError> {
     // Für Fixed-Pakete muss die Body-Länge exakt der Registry entsprechen.
-    // Wir nutzen den Encoder direkt.
+    // Wir nutzen den Encoder direkt mit wiederverwendetem Scratch-Buffer (Zero-Temp-Alloc).
     let encoder = PacketEncoder::new();
-    encoder
-        .encode_s2c(packet_id, body)
-        .map_err(|e| MapError::Codec(e.to_string()))
+    let mut scratch = BytesMut::new();
+    Ok(encoder.encode_s2c_into(packet_id, body, &mut scratch)?.to_vec())
 }
 
 /// ============================================================================

@@ -18,6 +18,7 @@ use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
 use rathena_web::{start_web_server, CancellationToken, WebServerConfig, WebState};
 use sha2::Sha256;
 use sqlx::Row;
+use std::collections::HashMap;
 use std::env;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
@@ -461,6 +462,7 @@ async fn test_full_stack_login_char_map_web_e2e() {
         mob_db: Arc::new(MobDb::empty()),
         battle_rates: Arc::new(tokio::sync::RwLock::new(BattleRates::defaults())),
         item_db: Arc::new(ItemDb::empty()),
+        cache: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
     });
     let web_cancel = CancellationToken::new();
     let web_addr = start_web_server(web_state, "127.0.0.1:0".parse().unwrap(), web_cancel.clone())

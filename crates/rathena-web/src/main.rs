@@ -13,6 +13,7 @@ use rathena_web::{
     admin_server::start_admin_server, start_web_server, AdminSessionStore, AppState, CancellationToken,
     LoginRateLimiter, WebServerConfig, WebState,
 };
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -72,6 +73,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let item_db = Arc::new(ItemDb::load("db").unwrap_or_else(|_| ItemDb::empty()));
     let battle_rates = Arc::new(RwLock::new(BattleRates::load("conf/import/battle_conf.txt")));
 
+    // 3b. Bounded RAM-Cache für GET /emblem/download und GET /api/mob_info (PERF-2).
+    let cache = Arc::new(Mutex::new(HashMap::new()));
+
     // 3. Web state for client-facing server (port 8888).
     let web_state = Arc::new(WebState {
         pool: pool.clone(),
@@ -79,6 +83,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         mob_db,
         battle_rates,
         item_db,
+        cache: cache.clone(),
     });
 
     // 4. Admin state for GM-99 control panel (port 8890).
@@ -101,6 +106,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         storage_repo,
         mail_repo,
         regs_repo,
+        cache: cache.clone(),
     });
 
     // 5. Shared shutdown token for both servers.

@@ -18,6 +18,7 @@ use crate::mob_ai::MobAiController;
 use crate::player_manager::PlayerManager;
 use crate::quest_system::{AtCommandController, QuestController};
 use crate::regs::RegsManager;
+use crate::save_worker::SaveSender;
 use crate::server::{MapState, ShutdownCoordinator};
 use crate::skills::registry::SkillRegistry;
 use crate::social_systems::{GuildController, PartyController, SocialSystemsController};
@@ -28,6 +29,7 @@ use rand::SeedableRng;
 use rand_chacha::ChaCha20Rng;
 use rathena_common::server_mode::ServerMode;
 use rathena_common::{battle_conf::BattleRates, server_mode::ServerStatus, MapId};
+use rathena_db::log_batcher::LogBatcher;
 use rathena_db::{
     repositories::{
         BuyingStoreRepository, CartRepository, CharacterRepository, GuildRepository, InventoryRepository,
@@ -41,13 +43,22 @@ use rathena_db::{
     MobDb, ResilientPool,
 };
 use rathena_protocol::rate_limit::RateLimiter;
-use tokio::sync::{broadcast, Mutex, RwLock};
+use tokio::sync::{broadcast, mpsc, Mutex, RwLock};
 
 /// Baut einen `MapState` fuer Integrationstests aus einem bestehenden Pool.
 /// Alle Felder werden mit leeren Standardwerten initialisiert; der Caller
 /// besitzt den Pool und kann ihn nach dem Bau weiterhin fuer direkte
 /// SQL-Assertions verwenden.
 pub fn for_test(pool: Arc<ResilientPool>) -> Arc<MapState> {
+    // Platzhalter-Sender für den Save-Worker (PERF-2); Kanal wird nie benutzt,
+    // da der echte Sender sofort danach eingesetzt wird.
+    let (placeholder_tx, _placeholder_rx) = mpsc::unbounded_channel();
+    let placeholder_save_sender = Arc::new(SaveSender::new(placeholder_tx));
+
+    // Platzhalter-LogBatcher für PERF-2 (Worker wird in Tests nicht gestartet;
+    // Einträge sammeln sich im Channel, werden nicht verarbeitet).
+    let (_log_batcher_worker, placeholder_log_batcher_handle) = LogBatcher::new((*pool).clone());
+
     let character_repo = Arc::new(CharacterRepository::new((*pool).clone()));
     let inventory_repo = Arc::new(InventoryRepository::new((*pool).clone()));
     let storage_repo = Arc::new(StorageRepository::new((*pool).clone()));
@@ -66,7 +77,7 @@ pub fn for_test(pool: Arc<ResilientPool>) -> Arc<MapState> {
     let mob_ai = Arc::new(Mutex::new(MobAiController::new()));
     let social_systems = Arc::new(Mutex::new(SocialSystemsController::default()));
 
-    Arc::new(MapState {
+    let state = Arc::new(MapState {
         world: Arc::new(WorldDirectory::new()),
         character_repo,
         inventory_repo,
@@ -85,6 +96,9 @@ pub fn for_test(pool: Arc<ResilientPool>) -> Arc<MapState> {
         map_id: MapId(1),
         char_inter_port: 6122,
         shutdown: Arc::new(ShutdownCoordinator::new()),
+        save_worker: Arc::clone(&placeholder_save_sender),
+        npc_timers: Arc::new(RwLock::new(HashMap::new())),
+        log_batcher: Arc::new(placeholder_log_batcher_handle),
         sessions: Arc::new(RwLock::new(FxHashMap::default())),
         character_cache: Arc::new(RwLock::new(HashMap::new())),
         npc_scripts: Arc::new(RwLock::new(HashMap::new())),
@@ -135,5 +149,11 @@ pub fn for_test(pool: Arc<ResilientPool>) -> Arc<MapState> {
         status_change_engine: Arc::new(tokio::sync::Mutex::new(StatusChangeEngine::new())),
         item_bonus_engine: Arc::new(ItemBonusEngine::new()),
         rng: Arc::new(Mutex::new(ChaCha20Rng::from_rng(&mut rand::rng()))),
-    })
+    });
+
+    // Echter Save-Worker-Handle wird nicht ersetzt (Platzhalter bleibt für Tests aktiv;
+    // der Worker-Task wird in Tests nicht gestartet).
+    drop(placeholder_save_sender);
+
+    state
 }
