@@ -173,6 +173,7 @@ perf_roadmap:
       title: "PERF-2: Gestaffeltes Dirty-Save, Multi-Row Log-Batcher, Zero-Temp-Alloc encode_s2c_into, Web-Cache & Idle-Map-NpcTimer-Fix"
       status: "done"
       blocked_reason: null
+      commit_sha: "e522ccb"
   items:
     - id: "MOD-0"
       title: "handlers/mod.rs Grundgerüst & pub(crate)-Sichtbarkeit für MapState/ClientSession/PacketEncoder-Helper"
