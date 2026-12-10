@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Yggdrasil rAthena Server - WiX Installer Template -->
+<!-- Kompiliert mit: candle.exe installer.wxs && light.exe installer.wixobj -->
+
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*"
+           Name="Yggdrasil rAthena Server"
+           Language="1033"
+           Version="1.0.0.0"
+           Manufacturer="Yggdrasil Project"
+           UpgradeCode="PUT-GUID-HERE">
+
+    <Package InstallerVersion="500"
+             Compressed="yes"
+             InstallScope="perMachine"/>
+
+    <MajorUpgrade DowngradeErrorMessage="Eine neuere Version ist bereits installiert."/>
+
+    <MediaTemplate EmbedCab="yes"/>
+
+    <!-- Verzeichnisstruktur -->
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFilesFolder">
+        <Directory Id="INSTALLFOLDER" Name="Yggdrasil">
+          <Directory Id="BINDIR" Name="bin"/>
+          <Directory Id="CONFIGDIR" Name="config"/>
+          <Directory Id="LOGDIR" Name="logs"/>
+          <Directory Id="DATA_DIR" Name="data"/>
+          <Directory Id="MAPS_DIR" Name="maps"/>
+          <Directory Id="NPC_DIR" Name="npc"/>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="YGGDRASIL_MENU" Name="Yggdrasil rAthena Server"/>
+      </Directory>
+      <Directory Id="DesktopFolder" Name="Desktop"/>
+    </Directory>
+
+    <!-- Komponenten -->
+    <Feature Id="Complete" Title="Yggdrasil rAthena Server" Description="Komplette Installation" AllowAdvertise="no" InstallDefault="self" TypicalDefault="install">
+      <Feature Id="LoginServer" Title="Login Server" AllowAdvertise="no" InstallDefault="self" TypicalDefault="install">
+        <ComponentRef Id="LoginServerExe"/>
+      </Feature>
+      <Feature Id="CharServer" Title="Char Server" AllowAdvertise="no" InstallDefault="self" TypicalDefault="install">
+        <ComponentRef Id="CharServerExe"/>
+      </Feature>
+      <Feature Id="MapServer" Title="Map Server" AllowAdvertise="no" InstallDefault="self" TypicalDefault="install">
+        <ComponentRef Id="MapServerExe"/>
+      </Feature>
+      <Feature Id="WebServer" Title="Web Server" AllowAdvertise="no" InstallDefault="self" TypicalDefault="install">
+        <ComponentRef Id="WebServerExe"/>
+      </Feature>
+      <Feature Id="ConfigFiles" Title="Konfigurationsdateien" AllowAdvertise="no" InstallDefault="self" TypicalDefault="install">
+        <ComponentRef Id="LoginConfig"/>
+        <ComponentRef Id="CharConfig"/>
+        <ComponentRef Id="MapConfig"/>
+        <ComponentRef Id="WebConfig"/>
+      </Feature>
+    </Feature>
+
+    <!-- Binärdateien (Platzhalter - bei Build ersetzen) -->
+    <Component Id="LoginServerExe" Directory="BINDIR">
+      <File Id="LoginServerExeFile" Name="login-server.exe" KeyPath="yes"/>
+      <ServiceInstall Id="LoginService"
+                      Name="YggdrasilLoginServer"
+                      DisplayName="Yggdrasil Login Server"
+                      Description="rAthena Login Server für Yggdrasil Projekt"
+                      Start="auto"
+                      ErrorControl="normal"
+                      Type="ownProcess"
+                      Vital="yes"/>
+      <ServiceControl Id="LoginServiceControl"
+                      Name="YggdrasilLoginServer"
+                      Start="install"
+                      Stop="both"
+                      Remove="uninstall"
+                      Wait="yes"/>
+    </Component>
+
+    <Component Id="CharServerExe" Directory="BINDIR">
+      <File Id="CharServerExeFile" Name="char-server.exe" KeyPath="yes"/>
+    </Component>
+
+    <Component Id="MapServerExe" Directory="BINDIR">
+      <File Id="MapServerExeFile" Name="map-server.exe" KeyPath="yes"/>
+      <ServiceInstall Id="MapService"
+                      Name="YggdrasilMapServer"
+                      DisplayName="Yggdrasil Map Server"
+                      Description="rAthena Map Server für Yggdrasil Projekt"
+                      Start="auto"
+                      ErrorControl="normal"
+                      Type="ownProcess"
+                      Vital="yes"/>
+      <ServiceControl Id="MapServiceControl"
+                      Name="YggdrasilMapServer"
+                      Start="install"
+                      Stop="both"
+                      Remove="uninstall"
+                      Wait="yes"/>
+    </Component>
+
+    <Component Id="WebServerExe" Directory="BINDIR">
+      <File Id="WebServerExeFile" Name="web-server.exe" KeyPath="yes"/>
+    </Component>
+
+    <!-- Konfigurationsdateien -->
+    <Component Id="LoginConfig" Directory="CONFIGDIR">
+      <File Id="LoginConfigFile" Name="login_athena.conf" KeyPath="yes"/>
+    </Component>
+    <Component Id="CharConfig" Directory="CONFIGDIR">
+      <File Id="CharConfigFile" Name="char_athena.conf" KeyPath="yes"/>
+    </Component>
+    <Component Id="MapConfig" Directory="CONFIGDIR">
+      <File Id="MapConfigFile" Name="map_athena.conf" KeyPath="yes"/>
+    </Component>
+    <Component Id="WebConfig" Directory="CONFIGDIR">
+      <File Id="WebConfigFile" Name="web_athena.conf" KeyPath="yes"/>
+    </Component>
+
+    <!-- Verzeichnisse erstellen (leer) -->
+    <Component Id="LogsDir" Directory="LOGDIR">
+      <CreateFolder/>
+      <RemoveFolder Id="RemoveLogsDir" Directory="LOGDIR" On="uninstall"/>
+      <RegistryValue Root="HKCU" Key="Software\Yggdrasil\MapServer" Name="Installed" Type="integer" Value="1" KeyPath="yes"/>
+    </Component>
+    <Component Id="DataDir" Directory="DATA_DIR">
+      <CreateFolder/>
+      <RemoveFolder Id="RemoveDataDir" Directory="DATA_DIR" On="uninstall"/>
+    </Component>
+    <Component Id="MapsDir" Directory="MAPS_DIR">
+      <CreateFolder/>
+      <RemoveFolder Id="RemoveMapsDir" Directory="MAPS_DIR" On="uninstall"/>
+    </Component>
+    <Component Id="NpcDir" Directory="NPC_DIR">
+      <CreateFolder/>
+      <RemoveFolder Id="RemoveNpcDir" Directory="NPC_DIR" On="uninstall"/>
+    </Component>
+
+    <!-- Start-Menü Verknüpfungen -->
+    <Directory Id="YGGDRASIL_MENU">
+      <Component Id="StartMenuShortcuts" Directory="YGGDRASIL_MENU">
+        <Shortcut Id="StartShortcutLogin"
+                  Name="Login Server starten"
+                  Target="[BINDIR]login-server.exe"
+                  WorkingDirectory="BINDIR"/>
+        <Shortcut Id="StartShortcutChar"
+                  Name="Char Server starten"
+                  Target="[BINDIR]char-server.exe"
+                  WorkingDirectory="BINDIR"/>
+        <Shortcut Id="StartShortcutMap"
+                  Name="Map Server starten"
+                  Target="[BINDIR]map-server.exe"
+                  WorkingDirectory="BINDIR"/>
+        <Shortcut Id="StartShortcutWeb"
+                  Name="Web Server starten"
+                  Target="[BINDIR]web-server.exe"
+                  WorkingDirectory="BINDIR"/>
+        <RemoveFolder Id="RemoveMenuDir" Directory="YGGDRASIL_MENU" On="uninstall"/>
+        <RegistryValue Root="HKCU" Key="Software\Yggdrasil\MapServer" Name="StartMenu" Type="integer" Value="1" KeyPath="yes"/>
+      </Component>
+    </Directory>
+
+    <!-- Desktop-Verknüpfungen (optional) -->
+    <Directory Id="DesktopFolder">
+      <Component Id="DesktopShortcut" Directory="DesktopFolder">
+        <Shortcut Id="DesktopShortcutMap"
+                  Name="Yggdrasil Map Server"
+                  Target="[BINDIR]map-server.exe"
+                  WorkingDirectory="BINDIR"/>
+        <RemoveFolder Id="RemoveDesktopDir" Directory="DesktopFolder" On="uninstall"/>
+        <RegistryValue Root="HKCU" Key="Software\Yggdrasil\MapServer" Name="Desktop" Type="integer" Value="1" KeyPath="yes"/>
+      </Component>
+    </Directory>
+
+  </Product>
+</Wix>

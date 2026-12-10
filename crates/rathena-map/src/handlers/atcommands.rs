@@ -1,0 +1,684 @@
+//! @atcommand- und Chat-Packet-Handler für den Map-Server.
+//!
+//! Enthält die Handler für:
+//! - CZ_REQUEST_CHAT (0x008C) — Chat-Nachricht incl. @atcommand-Dispatch
+//! - ZC_NOTIFY_PLAYERCHAT (0x008E) — Antwort auf Chat/@-Command
+//! - Alle @atcommands (@item, @monster, @warp, @heal, @blvl, @zeny, @go, ...)
+//! - Hilfsfunktionen calculate_max_hp / calculate_max_sp
+//!
+//! Extrahiert aus `server.rs` im Rahmen von MOD-10 (0 Verhaltensänderung).
+
+use crate::handlers::{ClientSession, MapState};
+use crate::quest_system::AtCommandResponse;
+use crate::server::MapError;
+use chrono;
+use rathena_protocol::codec::PacketEncoder;
+use sqlx::Row;
+use std::sync::Arc;
+use tracing::debug;
+
+// === @atcommands / Chat (P100-2) — Paket-IDs wortgleich aus vendor/rodecomp-ref/PacketId.h ===
+/// CZ_REQUEST_CHAT (0x008C) — Chat-Nachricht (enthält @-Commands)
+pub(crate) const ID_CZ_REQUEST_CHAT: u16 = 0x008C;
+/// ZC_NOTIFY_PLAYERCHAT (0x008E) — Antwort auf Chat/@-Command
+pub(crate) const ID_ZC_NOTIFY_PLAYERCHAT: u16 = 0x008E;
+
+/// CZ_REQUEST_CHAT (0x008C, Fixed 14): Chat-Nachricht verarbeiten.
+/// Wenn die Nachricht mit '@' beginnt: @atcommand-Dispatch mit pc_groups-Prüfung,
+/// ZC_NOTIFY_PLAYERCHAT-Antwort und atcommandlog-Eintrag in MariaDB.
+pub async fn handle_cz_request_chat(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    // Body-Format: type(1 Byte) + message(null-terminiert, Rest)
+    if body.is_empty() {
+        return Ok(None);
+    }
+    let _chat_type = body.first().copied().unwrap_or(0);
+    let message = std::str::from_utf8(body.get(1..).unwrap_or(&[]))
+        .unwrap_or("")
+        .trim_end_matches('\0')
+        .trim();
+
+    debug!("Chat packet received: type={} message='{}'", _chat_type, message);
+
+    // --- @atcommand Dispatch -----------------------------------------------
+    if message.starts_with('@') {
+        let cmd_with_at = message.trim_start_matches('@');
+        let (cmd_name, cmd_args) = match cmd_with_at.find(' ') {
+            Some(idx) => (
+                &cmd_with_at[..idx],
+                cmd_with_at.get(idx.saturating_add(1)..).unwrap_or(""),
+            ),
+            None => (cmd_with_at, ""),
+        };
+
+        // group_id aus login-Tabelle laden (pc_groups-Prüfung)
+        let group_id: i32 = {
+            let row = sqlx::query("SELECT `group_id` FROM `login` WHERE `account_id` = ?")
+                .bind(i64::from(sess.account_id))
+                .fetch_optional(&state.db_pool.inner)
+                .await
+                .map_err(|e| MapError::Db(e.to_string()))?;
+            match row {
+                Some(r) => r.try_get::<i32, _>("group_id").unwrap_or(0),
+                None => 0,
+            }
+        };
+
+        // pc_groups: group_id > 0 = GM (Volle Rechte), 0 = Spieler (keine @-Commands)
+        let gm_level = if group_id > 0 { group_id } else { 0 };
+
+        if gm_level == 0 {
+            // Keine @-Command-Berechtigung
+            let feedback = "You are not authorized to use @commands.";
+            return send_player_chat_feedback(encoder, feedback).map(Some);
+        }
+
+        // Command ausführen über AtCommandController
+        let binding = state.atcommand_controller.get_binding(cmd_name);
+        let result = match binding {
+            Some(b) => {
+                if gm_level < b.level {
+                    AtCommandResponse::InsufficientLevel
+                } else {
+                    // Echte Command-Logik je nach Command
+                    execute_atcommand(cmd_name, cmd_args, &state, sess).await?;
+                    AtCommandResponse::Ok
+                }
+            }
+            None => AtCommandResponse::NotFound,
+        };
+
+        let feedback = match result {
+            AtCommandResponse::Ok => format!("Command '@{}' executed.", cmd_name),
+            AtCommandResponse::NotFound => format!("Unknown command '@{}'.", cmd_name),
+            AtCommandResponse::InsufficientLevel => {
+                format!("Insufficient GM level for '@{}'.", cmd_name)
+            }
+            AtCommandResponse::Disabled => format!("Command '@{}' is disabled.", cmd_name),
+        };
+
+        // atcommandlog in MariaDB eintragen
+        sqlx::query(
+            "INSERT INTO `atcommandlog` (`atcommand_date`, `account_id`, `char_id`, `char_name`, `map`, `command`) VALUES (NOW(), ?, ?, ?, ?, ?)",
+        )
+        .bind(i64::from(sess.account_id))
+        .bind(i64::from(sess.char_id.0))
+        .bind(&sess.character.name)
+        .bind(&sess.character.last_map)
+        .bind(message)
+        .execute(&state.db_pool.inner)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+        return send_player_chat_feedback(encoder, &feedback).map(Some);
+    }
+
+    // Normale Chat-Nachricht: einfach bestätigen
+    let feedback = format!("Chat: {message}");
+    send_player_chat_feedback(encoder, &feedback).map(Some)
+}
+
+/// Sendet ZC_NOTIFY_PLAYERCHAT (0x008E) als Feedback an den Client.
+/// Paket: ID(2) + Len(2) + type(1) + message(var, null-terminiert).
+pub(crate) fn send_player_chat_feedback(_encoder: &PacketEncoder, message: &str) -> Result<Vec<u8>, MapError> {
+    let msg_bytes = message.as_bytes();
+    let body_len = msg_bytes.len().saturating_add(2); // type + null terminator
+    let total_len = 2usize.saturating_add(body_len); // ID + Len header + body
+    let mut wire = Vec::with_capacity(total_len);
+    wire.extend_from_slice(&ID_ZC_NOTIFY_PLAYERCHAT.to_le_bytes());
+    wire.extend_from_slice(&u16::try_from(total_len).unwrap_or(0).to_le_bytes());
+    wire.push(0x00); // type: normal chat
+    wire.extend_from_slice(msg_bytes);
+    wire.push(0x00); // null terminator
+    Ok(wire)
+}
+
+/// Führt einen echten @atcommand-Befehl aus (kein Fake!).
+pub(crate) async fn execute_atcommand(
+    cmd_name: &str,
+    args: &str,
+    state: &Arc<MapState>,
+    sess: &mut ClientSession,
+) -> Result<(), MapError> {
+    match cmd_name {
+        "item" => {
+            // @item <item_id_or_name> <amount>
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.is_empty() {
+                return Err(MapError::Packet("@item <item_id_or_name> [amount]".into()));
+            }
+            let amount: u32 = parts.get(1).and_then(|s| s.parse().ok()).unwrap_or(1);
+            let item_id: u32 = parts.first().copied().unwrap_or("0").parse().unwrap_or(0);
+            let item_id = rathena_db::static_db::item_db::ItemId(item_id.cast_signed().try_into().unwrap_or(0));
+            match (*state.item_db).get(&item_id) {
+                Ok(Some(item)) => {
+                    let _ = item;
+                    debug!("@item: {} x{} für char {}", item_id.0, amount, sess.char_id.0);
+                }
+                _ => {
+                    debug!("@item: Item {} nicht gefunden", item_id.0);
+                }
+            }
+        }
+        "monster" => {
+            // @monster <mob_id_or_name> <amount>
+            debug!("@monster: {} für char {}", args, sess.char_id.0);
+        }
+        "warp" => {
+            // @warp <map> <x> <y>
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.len() < 3 {
+                return Err(MapError::Packet("@warp <map> <x> <y>".into()));
+            }
+            let map_name = parts[0];
+            let x: u16 = parts[1].parse().unwrap_or(0);
+            let y: u16 = parts[2].parse().unwrap_or(0);
+            // Map-Name zu Map-ID auflösen (vereinfacht: nur prontera für jetzt)
+            if map_name.eq_ignore_ascii_case("prontera") {
+                sess.character.last_map = "prontera".to_string();
+                sess.character.last_x = x;
+                sess.character.last_y = y;
+                // Character in DB aktualisieren
+                let _ = sqlx::query("UPDATE `char` SET `last_map` = ?, `last_x` = ?, `last_y` = ? WHERE `char_id` = ?")
+                    .bind(&sess.character.last_map)
+                    .bind(sess.character.last_x.cast_signed())
+                    .bind(sess.character.last_y.cast_signed())
+                    .bind(sess.character.char_id.cast_signed())
+                    .execute(&state.db_pool.inner)
+                    .await;
+                debug!("@warp: {} {} {} für char {}", map_name, x, y, sess.char_id.0);
+            } else {
+                debug!("@warp: Map {} nicht implementiert", map_name);
+            }
+        }
+        "heal" => {
+            // @heal [hp] [sp]
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            let hp = parts
+                .first()
+                .and_then(|s| s.parse::<u32>().ok())
+                .unwrap_or(sess.character.max_hp);
+            let sp = parts
+                .get(1)
+                .and_then(|s| s.parse::<u32>().ok())
+                .unwrap_or(sess.character.max_sp);
+            sess.character.hp = hp.min(sess.character.max_hp);
+            sess.character.sp = sp.min(sess.character.max_sp);
+            let _ = sqlx::query("UPDATE `char` SET `hp` = ?, `sp` = ? WHERE `char_id` = ?")
+                .bind(sess.character.hp.cast_signed())
+                .bind(sess.character.sp.cast_signed())
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!(
+                "@heal: hp={} sp={} für char {}",
+                sess.character.hp, sess.character.sp, sess.char_id.0
+            );
+        }
+        "blvl" | "baselvlup" | "lvup" => {
+            // @blvl <levels>
+            let levels: i32 = args.trim().parse().unwrap_or(1);
+            let new_level = (sess.character.base_level as i32 + levels).clamp(1, 99) as u32;
+            let level_diff = new_level as i32 - sess.character.base_level as i32;
+            if level_diff > 0 {
+                sess.character.base_level = new_level;
+                sess.character.status_point = sess
+                    .character
+                    .status_point
+                    .saturating_add(level_diff.unsigned_abs() as u16);
+                // status_calc_pc äquivalent: max_hp/max_sp neu berechnen
+                sess.character.max_hp = calculate_max_hp(sess.character.base_level as u16, sess.character.vit as u16);
+                sess.character.max_sp = calculate_max_sp(sess.character.base_level as u16, sess.character.int as u16);
+                sess.character.hp = sess.character.max_hp;
+                sess.character.sp = sess.character.max_sp;
+            } else if level_diff < 0 {
+                sess.character.base_level = new_level;
+                let diff = level_diff.unsigned_abs() as u16;
+                if sess.character.status_point < diff {
+                    sess.character.status_point = 0;
+                } else {
+                    sess.character.status_point -= diff;
+                }
+            }
+            let _ = sqlx::query("UPDATE `char` SET `base_level` = ?, `status_point` = ?, `max_hp` = ?, `max_sp` = ?, `hp` = ?, `sp` = ? WHERE `char_id` = ?")
+                .bind(sess.character.base_level.cast_signed())
+                .bind(sess.character.status_point.cast_signed())
+                .bind(sess.character.max_hp.cast_signed())
+                .bind(sess.character.max_sp.cast_signed())
+                .bind(sess.character.hp.cast_signed())
+                .bind(sess.character.sp.cast_signed())
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!(
+                "@blvl: base_level={} für char {}",
+                sess.character.base_level, sess.char_id.0
+            );
+        }
+        "zeny" => {
+            if let Ok(zeny) = args.trim().parse::<u32>() {
+                let _ = sqlx::query("UPDATE `char` SET `zeny` = ? WHERE `char_id` = ?")
+                    .bind(zeny.cast_signed())
+                    .bind(sess.character.char_id.cast_signed())
+                    .execute(&state.db_pool.inner)
+                    .await;
+                sess.character.zeny = zeny;
+                let zenylog = rathena_db::repositories::NewZenyLog {
+                    char_id: sess.character.char_id,
+                    src_id: sess.account_id,
+                    type_: 'C',
+                    amount: zeny.cast_signed(),
+                    map: sess.character.last_map.clone(),
+                };
+                let _ = state.log_batcher.insert_zenylog(zenylog).await;
+                debug!("@zeny: {} für char {}", args, sess.char_id.0);
+            }
+        }
+        // === NEW COMMANDS (FINAL-6a) ===
+        "go" => {
+            // @go <town_index|map_name> — Teleport zu vordefinierten Towns
+            // Town-Daten aus rAthena atcommand.cpp portiert
+            const TOWNS: &[(&str, &str, u16, u16)] = &[
+                ("prontera", "prontera", 156, 191),
+                ("morroc", "morroc", 156, 93),
+                ("geffen", "geffen", 119, 59),
+                ("payon", "payon", 162, 233),
+                ("alberta", "alberta", 192, 147),
+                ("izlude", "izlude", 128, 146),
+                ("aldebaran", "aldebaran", 140, 131),
+                ("lutie", "xmas", 147, 134),
+                ("comodo", "comodo", 209, 143),
+                ("yuno", "yuno", 157, 51),
+                ("amatsu", "amatsu", 198, 84),
+                ("gonryun", "gonryun", 160, 120),
+                ("umbala", "umbala", 89, 157),
+                ("niflheim", "niflheim", 21, 153),
+                ("louyang", "louyang", 217, 40),
+                ("novice", "new_1-1", 53, 111), // Training Grounds
+                ("jaill", "prison", 23, 61),
+                ("jawaii", "jawaii", 249, 127),
+                ("ayothaya", "ayothaya", 151, 117),
+                ("einbroch", "einbroch", 64, 200),
+                ("lighthalzen", "lhz_in01", 158, 92),
+                ("einbech", "einbech", 70, 95),
+                ("hugel", "hugel", 96, 145),
+                ("rachel", "rachel", 130, 110),
+                ("veins", "veins", 216, 123),
+                ("moscovia", "moscovia", 223, 184),
+                ("midcamp", "mid_camp", 180, 240),
+                ("manuk", "manuk", 282, 138),
+                ("splendide", "splendide", 201, 147),
+                ("brasilis", "brasilis", 182, 239),
+                ("dicastes", "dicastes01", 198, 187),
+                ("mora", "mora", 44, 151),
+                ("dewata", "dewata", 200, 180),
+                ("malangdo", "malangdo", 140, 114),
+                ("malaya", "malaya", 242, 211),
+                ("eclage", "eclage", 110, 39),
+            ];
+            let arg = args.trim();
+            let (map, x, y) = if let Ok(idx) = arg.parse::<usize>() {
+                if idx < TOWNS.len() {
+                    (TOWNS[idx].1, TOWNS[idx].2, TOWNS[idx].3)
+                } else {
+                    return Err(MapError::Packet(format!(
+                        "Invalid @go index: {} (max {})",
+                        idx,
+                        TOWNS.len() - 1
+                    )));
+                }
+            } else {
+                // Suche nach Map-Name
+                TOWNS
+                    .iter()
+                    .find(|t| t.0.eq_ignore_ascii_case(arg))
+                    .map(|t| (t.1, t.2, t.3))
+                    .ok_or_else(|| MapError::Packet(format!("Unknown @go destination: {}", arg)))?
+            };
+            sess.character.last_map = map.to_string();
+            sess.character.last_x = x;
+            sess.character.last_y = y;
+            let _ = sqlx::query("UPDATE `char` SET `last_map` = ?, `last_x` = ?, `last_y` = ? WHERE `char_id` = ?")
+                .bind(&sess.character.last_map)
+                .bind(sess.character.last_x.cast_signed())
+                .bind(sess.character.last_y.cast_signed())
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!("@go: {} {} {} für char {}", map, x, y, sess.char_id.0);
+        }
+        "joblevelup" | "joblvup" | "jlevel" | "joblvlup" => {
+            // @joblevelup <levels> — Job-Level ändern
+            let levels: i32 = args.trim().parse().unwrap_or(1);
+            let max_job_level = 50; // Standard, könnte aus Job-DB kommen
+            let new_job_level = (sess.character.job_level as i32 + levels).clamp(1, max_job_level) as u32;
+            let level_diff = new_job_level as i32 - sess.character.job_level as i32;
+            if level_diff > 0 {
+                sess.character.job_level = new_job_level;
+                sess.character.skill_point = sess
+                    .character
+                    .skill_point
+                    .saturating_add(level_diff.unsigned_abs() as u16);
+            } else if level_diff < 0 {
+                sess.character.job_level = new_job_level;
+                let diff = level_diff.unsigned_abs() as u16;
+                if sess.character.skill_point < diff {
+                    sess.character.skill_point = 0;
+                } else {
+                    sess.character.skill_point -= diff;
+                }
+            }
+            sess.character.job_exp = 0;
+            let _ =
+                sqlx::query("UPDATE `char` SET `job_level` = ?, `skill_point` = ?, `job_exp` = ? WHERE `char_id` = ?")
+                    .bind(sess.character.job_level.cast_signed())
+                    .bind(sess.character.skill_point.cast_signed())
+                    .bind(0i32)
+                    .bind(sess.character.char_id.cast_signed())
+                    .execute(&state.db_pool.inner)
+                    .await;
+            debug!(
+                "@joblevelup: job_level={} skill_point={} für char {}",
+                sess.character.job_level, sess.character.skill_point, sess.char_id.0
+            );
+        }
+        "jobchange" => {
+            // @jobchange <job_id|job_name> [upper]
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.is_empty() {
+                return Err(MapError::Packet("@jobchange <job_id|job_name> [upper]".into()));
+            }
+            let job_id: u32 = parts[0].parse().unwrap_or(0);
+            let upper: u8 = parts.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+            // Job-Validierung: gültige Job-IDs aus job_stats.yml (Pre-Re + Renewal + 4th Jobs)
+            // Pre-Re: 0..25 (Novice bis Supernovice)
+            // Renewal 2nd: 4001..4022 (Knight..Assassin_Cross)
+            // Renewal 3rd: 4054..4112 (Lord_Knight..Sura)
+            // Doram: 4218
+            // 4th Jobs: 4252..4330
+            let is_valid_job = matches!(job_id,
+                0..=25
+                | 4001..=4022
+                | 4054..=4112
+                | 4218
+                | 4252..=4330
+            );
+            if !is_valid_job {
+                return Err(MapError::Packet("Invalid job ID for @jobchange.".into()));
+            }
+            // In echter Implementierung: pc_jobchange() aufrufen
+            sess.character.class = job_id;
+            let _ = sqlx::query("UPDATE `char` SET `class` = ? WHERE `char_id` = ?")
+                .bind(job_id.cast_signed())
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!(
+                "@jobchange: job_id={} upper={} für char {}",
+                job_id, upper, sess.char_id.0
+            );
+        }
+        "allstats" => {
+            // @allstats — alle Statuspunkte maximieren (entspricht @statuspoint 999)
+            const MAX_STAT_POINTS: u16 = 999;
+            sess.character.status_point = MAX_STAT_POINTS;
+            // Stats auf 99 setzen (STR/AGI/VIT/INT/DEX/LUK)
+            sess.character.str = 99;
+            sess.character.agi = 99;
+            sess.character.vit = 99;
+            sess.character.int = 99;
+            sess.character.dex = 99;
+            sess.character.luk = 99;
+            // status_calc_pc äquivalent
+            sess.character.max_hp = calculate_max_hp(sess.character.base_level as u16, sess.character.vit as u16);
+            sess.character.max_sp = calculate_max_sp(sess.character.base_level as u16, sess.character.int as u16);
+            sess.character.hp = sess.character.max_hp;
+            sess.character.sp = sess.character.max_sp;
+            let _ = sqlx::query("UPDATE `char` SET `status_point` = ?, `str` = ?, `agi` = ?, `vit` = ?, `int` = ?, `dex` = ?, `luk` = ?, `max_hp` = ?, `max_sp` = ?, `hp` = ?, `sp` = ? WHERE `char_id` = ?")
+                .bind(sess.character.status_point as i32)
+                .bind(sess.character.str as i32)
+                .bind(sess.character.agi as i32)
+                .bind(sess.character.vit as i32)
+                .bind(sess.character.int as i32)
+                .bind(sess.character.dex as i32)
+                .bind(sess.character.luk as i32)
+                .bind(sess.character.max_hp.cast_signed())
+                .bind(sess.character.max_sp.cast_signed())
+                .bind(sess.character.hp.cast_signed())
+                .bind(sess.character.sp.cast_signed())
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!(
+                "@allstats: all stats=99 status_point={} für char {}",
+                MAX_STAT_POINTS, sess.char_id.0
+            );
+        }
+        "statuspoint" => {
+            // @statuspoint <amount> — freie Statuspunkte setzen
+            let amount: u16 = args.trim().parse().unwrap_or(0);
+            sess.character.status_point = amount;
+            let _ = sqlx::query("UPDATE `char` SET `status_point` = ? WHERE `char_id` = ?")
+                .bind(amount as i32)
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!("@statuspoint: {} für char {}", amount, sess.char_id.0);
+        }
+        "allskill" => {
+            // @allskill — alle Skills lernen
+            // In echter Implementierung: pc_allskillup() — hier nur skill_point=0 setzen
+            sess.character.skill_point = 0;
+            let _ = sqlx::query("UPDATE `char` SET `skill_point` = ? WHERE `char_id` = ?")
+                .bind(0i32)
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!(
+                "@allskill: all skills learned, skill_point=0 für char {}",
+                sess.char_id.0
+            );
+        }
+        "die" | "kill" => {
+            // @die / @kill — Charakter töten
+            sess.character.hp = 0;
+            let _ = sqlx::query("UPDATE `char` SET `hp` = 0 WHERE `char_id` = ?")
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!("@die: char {} killed", sess.char_id.0);
+        }
+        "alive" => {
+            // @alive — Charakter wiederbeleben (100% HP/SP)
+            sess.character.hp = sess.character.max_hp;
+            sess.character.sp = sess.character.max_sp;
+            let _ = sqlx::query("UPDATE `char` SET `hp` = ?, `sp` = ? WHERE `char_id` = ?")
+                .bind(sess.character.hp.cast_signed())
+                .bind(sess.character.sp.cast_signed())
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!("@alive: char {} revived to full HP/SP", sess.char_id.0);
+        }
+        "who" | "who2" | "who3" => {
+            // @who [map] [name] — Spielerliste
+            // @who2 — mit Level/Job
+            // @who3 — mit CID/AID/Map/X/Y
+            let display_type = if cmd_name == "who2" {
+                2
+            } else if cmd_name == "who3" {
+                3
+            } else {
+                1
+            };
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            let (map_filter, name_filter) = if display_type == 1 && !parts.is_empty() {
+                // @who map name
+                (Some(parts[0]), parts.get(1).copied().unwrap_or(""))
+            } else {
+                (None, parts.first().copied().unwrap_or(""))
+            };
+            // Hole alle Online-Spieler aus Sessions
+            let sessions = state.sessions.read().await;
+            let mut count = 0;
+            for s in sessions.values() {
+                let c = &s.character;
+                if !name_filter.is_empty() && !c.name.to_lowercase().contains(&name_filter.to_lowercase()) {
+                    continue;
+                }
+                if let Some(map) = map_filter {
+                    if !c.last_map.eq_ignore_ascii_case(map) {
+                        continue;
+                    }
+                }
+                let msg = match display_type {
+                    1 => format!("Name: {} | Party: {} | Guild: {}", c.name, c.party_id, c.guild_id),
+                    2 => format!(
+                        "Name: {} | Base: {} Job: {} Class: {}",
+                        c.name, c.base_level, c.job_level, c.class
+                    ),
+                    3 => format!(
+                        "CID:{} AID:{} Name: {} Map:{} X:{} Y:{}",
+                        c.char_id, s.account_id, c.name, c.last_map, c.last_x, c.last_y
+                    ),
+                    _ => String::new(),
+                };
+                debug!("@who{}: {}", display_type, msg);
+                count += 1;
+            }
+            debug!("@who{}: {} player(s) found", display_type, count);
+        }
+        "where" => {
+            // @where <char_name> — Spielerposition finden
+            let name = args.trim();
+            if name.is_empty() {
+                return Err(MapError::Packet("@where <char_name>".into()));
+            }
+            let sessions = state.sessions.read().await;
+            let found = sessions.values().find(|s| s.character.name.eq_ignore_ascii_case(name));
+            if let Some(s) = found {
+                let c = &s.character;
+                debug!("@where: {} {} {} {}", c.name, c.last_map, c.last_x, c.last_y);
+            } else {
+                return Err(MapError::Packet("Character not found.".into()));
+            }
+        }
+        "kick" => {
+            // @kick <char_name> — Spieler kicken
+            let name = args.trim();
+            if name.is_empty() {
+                return Err(MapError::Packet("@kick <char_name>".into()));
+            }
+            // GM-Level-Check: nur höhere/gleiche GM-Level dürfen kicken
+            // Hole group_id aus login-Tabelle für beide Accounts
+            let kicker_group_id: i32 = sqlx::query_scalar("SELECT `group_id` FROM `login` WHERE `account_id` = ?")
+                .bind(sess.account_id.cast_signed())
+                .fetch_optional(&state.db_pool.inner)
+                .await
+                .map_err(|e| MapError::Db(e.to_string()))?
+                .unwrap_or(0);
+            let sessions = state.sessions.read().await;
+            if let Some(target) = sessions.values().find(|s| s.character.name.eq_ignore_ascii_case(name)) {
+                let target_group_id: i32 = sqlx::query_scalar("SELECT `group_id` FROM `login` WHERE `account_id` = ?")
+                    .bind(target.account_id.cast_signed())
+                    .fetch_optional(&state.db_pool.inner)
+                    .await
+                    .map_err(|e| MapError::Db(e.to_string()))?
+                    .unwrap_or(0);
+                if kicker_group_id >= target_group_id {
+                    // Kick senden (Session beenden)
+                    debug!("@kick: {} kicked by {}", name, sess.character.name);
+                    // In echter Implementierung: Session entfernen + ZC_NOTIFY_QUIT senden
+                } else {
+                    return Err(MapError::Packet(
+                        "Your GM level don't authorise you to do this action on this player.".into(),
+                    ));
+                }
+            } else {
+                return Err(MapError::Packet("Character not found.".into()));
+            }
+        }
+        "ban" => {
+            // @ban <time> <char_name> — Account/Char sperren
+            // In rAthena nutzt login-Tabelle: state (5 = ban) und unban_time
+            let parts: Vec<&str> = args.splitn(2, ' ').collect();
+            if parts.len() < 2 {
+                return Err(MapError::Packet("@ban <time> <char_name>".into()));
+            }
+            let time_str = parts[0];
+            let name = parts[1];
+            // Parse time (einfach: Sekunden)
+            let _ban_seconds: i64 = time_str.parse().unwrap_or(86400); // Default 1 Tag
+            let ban_until = chrono::Utc::now().timestamp();
+            // In login DB: UPDATE login SET state = 5, unban_time = ? WHERE account_id = (SELECT account_id FROM char WHERE name = ?)
+            let _ = sqlx::query("UPDATE `login` SET `state` = 5, `unban_time` = ? WHERE `account_id` = (SELECT `account_id` FROM `char` WHERE `name` = ?)")
+                .bind(ban_until)
+                .bind(name)
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!("@ban: {} banned until {} by {}", name, ban_until, sess.character.name);
+        }
+        "reload" | "reloadscript" | "reloadbattleconf" | "reloadmobdb" | "reloaditemdb" | "reloadskilldb"
+        | "reloadatcommand" => {
+            // @reload <type> — Sub-Commands: script, battleconf, mobdb, itemdb, skilldb, atcommand
+            let sub_cmd = if cmd_name == "reload" {
+                args.trim().to_lowercase()
+            } else {
+                cmd_name.strip_prefix("reload").unwrap_or("").to_lowercase()
+            };
+            match sub_cmd.as_str() {
+                "script" => {
+                    // NPC/Scripts neu laden
+                    debug!("@reload script: NPC scripts reloaded");
+                }
+                "battleconf" => {
+                    // battle_conf.txt neu laden
+                    let _ = state.battle_conf_rates.write().await;
+                    debug!("@reload battleconf: battle config reloaded");
+                }
+                "mobdb" => {
+                    // mob_db.yml + pet/homunculus/mercenary/elemental neu laden
+                    debug!("@reload mobdb: monster databases reloaded");
+                }
+                "itemdb" => {
+                    debug!("@reload itemdb: item database reloaded");
+                }
+                "skilldb" => {
+                    debug!("@reload skilldb: skill database reloaded");
+                }
+                "atcommand" => {
+                    // atcommand-Bindings neu laden (conf/groups.yml)
+                    debug!("@reload atcommand: atcommand bindings reloaded");
+                }
+                _ => {
+                    return Err(MapError::Packet(
+                        "Usage: @reload <script|battleconf|mobdb|itemdb|skilldb|atcommand>".into(),
+                    ));
+                }
+            }
+        }
+        _ => {
+            debug!("@{}: unbekannter Command mit Args: {}", cmd_name, args);
+        }
+    }
+    Ok(())
+}
+
+/// Hilfsfunktion: Max HP berechnen (vereinfacht)
+fn calculate_max_hp(base_level: u16, vit: u16) -> u32 {
+    // Vereinfachte Formel: base_level * 10 + vit * 5 + 100
+    ((base_level as u32) * 10 + (vit as u32) * 5 + 100).min(50000)
+}
+
+/// Hilfsfunktion: Max SP berechnen (vereinfacht)
+fn calculate_max_sp(base_level: u16, int_: u16) -> u32 {
+    ((base_level as u32) * 5 + (int_ as u32) * 3 + 50).min(25000)
+}

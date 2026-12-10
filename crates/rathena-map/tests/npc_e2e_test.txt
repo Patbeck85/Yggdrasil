@@ -1,0 +1,23 @@
+// ============================================================================
+// NPC-Testskript für den rathena-map NPC-E2E-Test (npc_e2e_test.rs)
+// ============================================================================
+// Header: map,x,y,direction  script  Name  SpriteID  {
+prontera,150,150,5	script	TestNPC	100,{
+
+OnInit:
+	// NPC wird beim Server-Start initialisiert.
+	// (mapflag/OnInit werden vom NpcLoader verarbeitet; hier dient es als
+	//  realistisches .txt-NPC-File mit Label.)
+
+// Dialog: Begrüßung -> Warte auf Client (next) -> Auswahl
+mes "Hallo Abenteurer!";
+next;
+menu "Item geben","Abbruch";
+
+mes "Hier ist dein Item.";
+heal 100, 100;
+getitem 501, 1;
+warp "prontera", 200, 100;
+close2;
+
+}

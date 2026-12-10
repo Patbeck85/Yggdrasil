@@ -1,0 +1,144 @@
+--- a/Source/Client/Application/Launcher.cpp
++++ b/Source/Client/Application/Launcher.cpp
+@@ -831,7 +831,8 @@
+   windowClass.lpszClassName = g_windowName;
+   RegisterClassA(&windowClass);
+ 
+-  DWORD style = g_configuredFullscreen ? WS_POPUP : WS_CLIPCHILDREN | WS_CAPTION | WS_MINIMIZEBOX;
++  bool g_borderless = g_commandLine && std::strstr(g_commandLine, "-borderless") != nullptr;
++  DWORD style = g_borderless ? (WS_POPUP | WS_CLIPCHILDREN) : (g_configuredFullscreen ? WS_POPUP : WS_CLIPCHILDREN | WS_CAPTION | WS_MINIMIZEBOX);
+   RECT rect;
+   rect.left = 0;
+   rect.top = 0;
+@@ -893,6 +894,13 @@
+     }
+   }
+ 
++  if (g_borderless) {
++    x = 0;
++    y = 0;
++    windowWidth = static_cast<int>(GetSystemMetrics(SM_CXSCREEN));
++    windowHeight = static_cast<int>(GetSystemMetrics(SM_CYSCREEN));
++  }
++
+   hWnd = CreateWindowExA(0, windowClass.lpszClassName, g_windowName, style, x, y, windowWidth, windowHeight, nullptr, nullptr, instance, nullptr);
+   if (!hWnd) {
+     const char* caption = OBFUSCATE_BYTES_TEXT("ERROR", 0x078333BB9725B7C9ULL);
+@@ -1234,9 +1242,12 @@
+ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR commandLine, int showCommand) {
+   ExitForProtectionCheck(commandLine);
+ 
+-  HANDLE mutex;
+-  if (!AcquireInstanceMutex(&mutex)) {
+-    return 0;
++  HANDLE mutex = nullptr;
++  bool g_multiclient = std::strstr(commandLine, "-multiclient") != nullptr;
++  if (!g_multiclient) {
++    if (!AcquireInstanceMutex(&mutex)) {
++      return 0;
++    }
+   }
+ 
+   g_commandLine = commandLine;
+@@ -1427,6 +1438,10 @@
+ 
+   char protection[64];
+   std::memset(protection, 0, sizeof(protection));
++  const std::array<char, 14> yggdrasilGrfSource = OBFUSCATE_SOURCE_ARRAY_CHAR("yggdrasil.grf", 0xA5B5C5D5E5F50515ULL);
++  EncryptedName<sizeof(yggdrasilGrfSource), 0xA5B5C5D5E5F50515ULL>& yggdrasilGrf = OBFUSCATE_DECRYPT_NAME(0xA5B5C5D5E5F50515ULL, yggdrasilGrfSource);
++  g_pakRegistry.Add(yggdrasilGrf.Text());
++
+   const std::array<char, 9> dataGrfSource = OBFUSCATE_SOURCE_ARRAY_CHAR("data.grf", 0x875FCDF1E7A1795FULL);
+   EncryptedName<sizeof(dataGrfSource), 0x875FCDF1E7A1795FULL>& dataGrf = OBFUSCATE_DECRYPT_NAME(0x875FCDF1E7A1795FULL, dataGrfSource);
+   g_pakRegistry.Add(dataGrf.Text());
+@@ -1483,9 +1498,8 @@
+ 
+   if (!CSoundMgr::Create()) {
+     const std::array<char, 25> audioFailureSource = OBFUSCATE_SOURCE_ARRAY_CHAR("Audio System Init Failed", 0x6BF729E30729CF29ULL);
+-    EncryptedName<sizeof(audioFailureSource), 0x6BF729E30729CF29ULL>& audioFailure = OBFUSCATE_DECRYPT_NAME(0x6BF729E30729CF29ULL, audioFailureSource);
+-    ShowErrorDialog(audioFailure.Text(), MB_OK);
+-    return 0;
++    // Audio nicht verfuegbar (kein Geraet / Mss32.dll fehlt) - Client lauft ohne Audio weiter (kein Crash).
++    g_soundMgr = nullptr;
+   }
+ 
+   g_session.InitClientData();
+@@ -1578,8 +1592,10 @@
+     FindClose(navigationFind);
+   }
+ 
+-  ReleaseMutex(mutex);
+-  CloseHandle(mutex);
++  if (mutex) {
++    ReleaseMutex(mutex);
++    CloseHandle(mutex);
++  }
+   SetPriorityClass(GetCurrentProcess(), g_session.m_priorityClass);
+ 
+   g_modeMgr.Run(0, "login.rsw");
+
+--- a/Source/Contents/Configuration/ServiceConfiguration.cpp
++++ b/Source/Contents/Configuration/ServiceConfiguration.cpp
+@@ -66,6 +66,7 @@
+ 
+ // GLOBAL: gl_21921
+ const char* g_windowName = "";
++bool g_screenShakeEnabled = true;
+ 
+ // GLOBAL: gl_24669
+ const char* g_serviceHost = "";
+@@ -202,7 +203,7 @@
+   }
+ 
+   {
+-    g_windowName = OBFUSCATE_BYTES_TEXT("Ragnarok", 0xE50B2935073DD3E9ULL);
++    g_windowName = OBFUSCATE_BYTES_TEXT("Yggdrasil", 0xE50B2935073DD3E9ULL);
+   }
+ 
+   switch (g_serviceMode) {
+@@ -409,6 +410,8 @@
+     break;
+   }
+ 
++  g_textCodePage = CP_UTF8; // CLIENT-3: durchgaengiges UTF-8
++
+   if (g_serviceMode == 3) {
+     g_inlineCharset = 1;
+   }
+
+--- a/Source/Resource/Audio/MilesRuntime.h
++++ b/Source/Resource/Audio/MilesRuntime.h
+@@ -92,7 +92,8 @@
+ // INLINED
+ inline MilesRuntime::MilesRuntime() : m_module(LoadLibraryA("Mss32.dll")) {
+   if (!this->m_module) {
+-    throw std::system_error(GetLastError(), std::system_category(), "Mss32.dll");
++    // Kein Audiogerät / Mss32.dll fehlt — stummer Betrieb ohne Audio (kein Crash).
++    return;
+   }
+ 
+   this->startup = reinterpret_cast<decltype(this->startup)>(GetProcAddress(this->m_module, "_AIL_startup@0"));
+@@ -156,7 +157,8 @@
+       !this->roomType || !this->setRoomType || !this->set3DSampleDistances || !this->set3DSampleEffectsLevel || !this->set3DPosition ||
+       !this->set3DOrientation || !this->fileType || !this->wavInfo || !this->decompressADPCM || !this->decompressASI || !this->freeLocked) {
+     FreeLibrary(this->m_module);
+-    throw std::system_error(ERROR_PROC_NOT_FOUND, std::system_category(), "Mss32 exports");
++    // Einzelne Exports fehlen — stummer Betrieb (kein Throw, kein Crash).
++    this->m_module = nullptr;
+   }
+ }
+ 
+
+--- a/Source/Client/Application/ApplicationWindow.cpp
++++ b/Source/Client/Application/ApplicationWindow.cpp
+@@ -91,6 +91,10 @@
+   switch (message) {
+   case WM_CREATE:
+     return 0;
++  case WM_SIZE:
++    // Fenster-Resize / Alt-Tab: D3D-Device zuruecksetzen, damit kein Device-Crash auftritt.
++    if (GetRenderSystemHolder()) GetRenderSystemHolder()->TestDevice();
++    return 0;
+   case WM_MOVE:
+     if (g_isAppActive != 1 && !GetRenderSystemHolder()->IsWindowed()) {
+       GetRenderSystemHolder()->Present(true);

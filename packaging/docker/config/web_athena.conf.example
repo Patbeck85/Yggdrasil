@@ -1,0 +1,26 @@
+# Web Server Configuration (web_athena.conf)
+# Yggdrasil rAthena Server - Web Server (Axum)
+
+# Network settings
+bind_ip: "0.0.0.0"
+bind_port: 8080
+
+# Map server connection
+map_ip: "map-server"
+map_port: 6902
+
+# Database settings
+# WICHTIG: db_password vor Gebrauch ändern! Nie "ragnarok" in Produktion verwenden.
+db_hostname: "db"
+db_port: 3306
+db_username: "ragnarok"
+db_password: "changeme"
+db_database: "ragnarok"
+
+# Logging
+log_level: "info"
+log_file: "logs/web.log"
+
+# Web settings
+session_timeout: 3600
+max_upload_size: 10485760

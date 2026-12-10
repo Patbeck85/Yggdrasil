@@ -1,0 +1,43 @@
+[package]
+name = "yggdrasil-launcher"
+description = "Yggdrasil RO Launcher: modern egui GUI, settings engine, particle background, DXVK installer"
+version = "0.1.0"
+license = "MIT"
+edition = "2021"
+
+[[bin]]
+name = "Yggdrasil-Launcher"
+path = "src/main.rs"
+
+[dependencies]
+# eframe / egui GUI
+eframe = "0.27"
+egui = "0.27"
+
+# Image decoding (PNG background)
+image = "0.25"
+
+# Settings serialization
+serde = { version = "1", features = ["derive"] }
+
+# HTTP for patch manifest & DXVK download
+reqwest = { version = "0.12", features = ["blocking"] }
+
+# Archive extraction for DXVK tar.gz
+flate2 = "1"
+tar = "0.4"
+
+# Directory walking
+walkdir = "2"
+
+# Windows Registry (klassische RO-Setup-Einstellungen)
+winreg = "0.50"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[profile.dev]
+opt-level = 1

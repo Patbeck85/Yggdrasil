@@ -1,0 +1,204 @@
+version: "3.8"
+
+services:
+  # ------------------------------------------------------------
+  # Login Server
+  # ------------------------------------------------------------
+  login-server:
+    build:
+      context: ..
+      dockerfile: packaging/docker/Dockerfile.login
+    container_name: yggdrasil-login
+    ports:
+      - "6900:6900"
+    environment:
+      - RUST_LOG=info
+      - LOGIN_PORT=6900
+      - DB_HOST=db
+      - DB_PORT=3306
+      - DB_USER=ragnarok
+      - DB_PASSWORD=ragnarok
+      - DB_NAME=ragnarok
+    volumes:
+      - ./config:/app/config:ro
+      - yggdrasil-login-data:/app/data
+      - yggdrasil-login-logs:/app/logs
+    networks:
+      - yggdrasil-network
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "test", "-f", "/app/login-server"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # ------------------------------------------------------------
+  # Character Server
+  # ------------------------------------------------------------
+  char-server:
+    build:
+      context: ..
+      dockerfile: packaging/docker/Dockerfile.char
+    container_name: yggdrasil-char
+    ports:
+      - "6901:6901"
+    environment:
+      - RUST_LOG=info
+      - CHAR_PORT=6901
+      - LOGIN_HOST=login-server
+      - LOGIN_PORT=6900
+      - DB_HOST=db
+      - DB_PORT=3306
+      - DB_USER=ragnarok
+      - DB_PASSWORD=ragnarok
+      - DB_NAME=ragnarok
+    volumes:
+      - ./config:/app/config:ro
+      - yggdrasil-char-data:/app/data
+      - yggdrasil-char-logs:/app/logs
+    networks:
+      - yggdrasil-network
+    depends_on:
+      login-server:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "test", "-f", "/app/char-server"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # ------------------------------------------------------------
+  # Map Server
+  # ------------------------------------------------------------
+  map-server:
+    build:
+      context: ..
+      dockerfile: packaging/docker/Dockerfile.map
+    container_name: yggdrasil-map
+    ports:
+      - "6902:6902"
+    environment:
+      - RUST_LOG=info
+      - MAP_PORT=6902
+      - CHAR_HOST=char-server
+      - CHAR_PORT=6901
+      - DB_HOST=db
+      - DB_PORT=3306
+      - DB_USER=ragnarok
+      - DB_PASSWORD=ragnarok
+      - DB_NAME=ragnarok
+      - MAP_CACHE_DIR=/app/data/maps
+    volumes:
+      - ./config:/app/config:ro
+      - yggdrasil-map-data:/app/data
+      - yggdrasil-map-logs:/app/logs
+      - yggdrasil-maps:/app/maps
+    networks:
+      - yggdrasil-network
+    depends_on:
+      char-server:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "test", "-f", "/app/map-server"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # ------------------------------------------------------------
+  # Web Server (Axum)
+  # ------------------------------------------------------------
+  web-server:
+    build:
+      context: ..
+      dockerfile: packaging/docker/Dockerfile.web
+    container_name: yggdrasil-web
+    ports:
+      - "8080:8080"
+    environment:
+      - RUST_LOG=info
+      - WEB_PORT=8080
+      - MAP_HOST=map-server
+      - MAP_PORT=6902
+      - DB_HOST=db
+      - DB_PORT=3306
+      - DB_USER=ragnarok
+      - DB_PASSWORD=ragnarok
+      - DB_NAME=ragnarok
+    volumes:
+      - ./config:/app/config:ro
+      - yggdrasil-web-data:/app/data
+      - yggdrasil-web-logs:/app/logs
+    networks:
+      - yggdrasil-network
+    depends_on:
+      map-server:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "test", "-f", "/app/web-server"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # ------------------------------------------------------------
+  # Database (MariaDB/MySQL)
+  # ------------------------------------------------------------
+  db:
+    image: mariadb:10.11
+    container_name: yggdrasil-db
+    ports:
+      - "3306:3306"
+    environment:
+      - MYSQL_ROOT_PASSWORD=ragnarok
+      - MYSQL_DATABASE=ragnarok
+      - MYSQL_USER=ragnarok
+      - MYSQL_PASSWORD=ragnarok
+    volumes:
+      - yggdrasil-db-data:/var/lib/mysql
+      - ./config/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - yggdrasil-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "ragnarok", "-pragnarok"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+
+# ------------------------------------------------------------
+# Networks
+# ------------------------------------------------------------
+networks:
+  yggdrasil-network:
+    driver: bridge
+
+# ------------------------------------------------------------
+# Volumes
+# ------------------------------------------------------------
+volumes:
+  yggdrasil-db-data:
+  yggdrasil-login-data:
+  yggdrasil-char-data:
+  yggdrasil-map-data:
+  yggdrasil-web-data:
+  yggdrasil-login-logs:
+  yggdrasil-char-logs:
+  yggdrasil-map-logs:
+  yggdrasil-web-logs:
+  yggdrasil-maps:

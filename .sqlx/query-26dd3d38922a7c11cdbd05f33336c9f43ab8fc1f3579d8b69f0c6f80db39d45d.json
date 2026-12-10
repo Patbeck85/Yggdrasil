@@ -1,0 +1,12 @@
+{
+  "db_name": "MySQL",
+  "query": "UPDATE `char` SET `zeny` = ? WHERE `char_id` = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "26dd3d38922a7c11cdbd05f33336c9f43ab8fc1f3579d8b69f0c6f80db39d45d"
+}

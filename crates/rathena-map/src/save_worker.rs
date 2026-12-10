@@ -1,0 +1,147 @@
+//! Save-Worker — gestaffelter, prioritisierter Charakter-Save.
+//!
+//! Ersetzt den 60s-"Alle-Spieler-Burst" (`auto_save_all`) durch einen mpsc-gesteuerten
+//! Worker, der pro Tick (100 ms) maximal `REGULAR_BATCH_PER_TICK` schmutzige,
+//! nicht-AFK-Spieler in die DB schreibt (= max. 20 DB-Writes/Sekunde).
+//!
+//! Kritische Events (Level-Up, Trade, Rare-Drop, Refine, Disconnect) gehen über
+//! den Prioritäts-Kanal (`SaveSender::request_priority_save`) und werden sofort gespeichert.
+
+use crate::server::{save_character_full, MapError, MapState};
+use rathena_common::{CharId, EntityId};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::mpsc;
+use tokio::time::MissedTickBehavior;
+use tokio_util::sync::CancellationToken;
+use tracing::{debug, error, info};
+
+/// Maximale Anzahl regulärer Dirty-Saves pro Tick (100 ms) = max. 20 DB-Writes/Sekunde.
+const REGULAR_BATCH_PER_TICK: usize = 2;
+/// Tick-Intervall des Save-Workers.
+const SAVE_TICK_MS: u64 = 100;
+
+/// Eine sofort auszuführende Prioritäts-Save-Anfrage (kritisches Event).
+pub struct PrioritySave {
+    pub entity_id: EntityId,
+    pub char_id: CharId,
+    pub reply: tokio::sync::oneshot::Sender<Result<(), MapError>>,
+}
+
+/// Handle zum Enqueuen von Prioritäts-Saves (Clone, Send, Sync).
+#[derive(Debug, Clone)]
+pub struct SaveSender {
+    priority_tx: mpsc::UnboundedSender<PrioritySave>,
+}
+
+impl SaveSender {
+    pub fn new(priority_tx: mpsc::UnboundedSender<PrioritySave>) -> Self {
+        Self { priority_tx }
+    }
+
+    /// Fordert einen sofortigen Charakter-Save an und wartet auf Abschluss.
+    pub async fn request_priority_save(&self, entity_id: EntityId, char_id: CharId) -> Result<(), MapError> {
+        let (reply_tx, reply_rx) = tokio::sync::oneshot::channel();
+        let cmd = PrioritySave {
+            entity_id,
+            char_id,
+            reply: reply_tx,
+        };
+        self.priority_tx
+            .send(cmd)
+            .map_err(|_| MapError::Db("Save-Worker-Kanal geschlossen".into()))?;
+        reply_rx
+            .await
+            .map_err(|_| MapError::Db("Save-Worker-Antwort-Kanal geschlossen".into()))?
+    }
+}
+
+/// Save-Worker-Task. Wird einmal pro Map-Server gestartet.
+pub struct SaveWorker {
+    state: Arc<MapState>,
+    shutdown: CancellationToken,
+    priority_rx: mpsc::UnboundedReceiver<PrioritySave>,
+}
+
+impl SaveWorker {
+    pub fn new(state: Arc<MapState>, shutdown: CancellationToken) -> (Self, SaveSender) {
+        let (priority_tx, priority_rx) = mpsc::unbounded_channel();
+        (
+            Self {
+                state,
+                shutdown,
+                priority_rx,
+            },
+            SaveSender { priority_tx },
+        )
+    }
+
+    pub async fn run(mut self) {
+        let mut tick = tokio::time::interval(Duration::from_millis(SAVE_TICK_MS));
+        tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        info!(
+            "Save-Worker gestartet (Tick={} ms, Batch={}/Tick = max. {} Writes/s)",
+            SAVE_TICK_MS,
+            REGULAR_BATCH_PER_TICK,
+            REGULAR_BATCH_PER_TICK * 1000 / SAVE_TICK_MS as usize
+        );
+
+        loop {
+            tokio::select! {
+                Some(req) = self.priority_rx.recv() => {
+                    let _ = self.save_one(req.entity_id, req.char_id).await;
+                    let _ = req.reply.send(Ok(()));
+                }
+                _ = tick.tick() => {
+                    if let Err(e) = self.save_regular_batch().await {
+                        error!("Save-Worker Batch-Fehler: {e}");
+                    }
+                }
+                _ = self.shutdown.cancelled() => {
+                    info!("Save-Worker fährt herunter");
+                    break;
+                }
+            }
+        }
+    }
+
+    /// Speichert einen einzelnen Charakter vollständig (Prioritäts- oder Einzel-Save).
+    async fn save_one(&self, entity_id: EntityId, char_id: CharId) -> Result<(), MapError> {
+        let session = {
+            let sessions = self.state.sessions.read().await;
+            sessions.get(&entity_id).cloned()
+        };
+        let Some(s) = session else {
+            debug!(
+                "Prioritäts-Save: Session {} nicht mehr vorhanden, übersprungen",
+                entity_id.0
+            );
+            return Ok(());
+        };
+        save_character_full(Arc::clone(&self.state), s.char_id, &s.character).await?;
+        self.state.player_manager.clear_dirty(entity_id).await;
+        debug!("Prioritäts-Save abgeschlossen für char_id={}", char_id.0);
+        Ok(())
+    }
+
+    /// Schreibt bis zu `REGULAR_BATCH_PER_TICK` schmutzige, nicht-AFK-Spieler in die DB.
+    async fn save_regular_batch(&self) -> Result<(), MapError> {
+        let ids = self.state.player_manager.dirty_non_afk_ids().await;
+        for entity_id in ids.into_iter().take(REGULAR_BATCH_PER_TICK) {
+            let session = {
+                let sessions = self.state.sessions.read().await;
+                sessions.get(&entity_id).cloned()
+            };
+            let Some(s) = session else {
+                continue;
+            };
+            if let Err(e) = save_character_full(Arc::clone(&self.state), s.char_id, &s.character).await {
+                error!("Regulärer Dirty-Save für char_id={} fehlgeschlagen: {e}", s.char_id.0);
+                continue;
+            }
+            self.state.player_manager.clear_dirty(entity_id).await;
+            debug!("Regulärer Dirty-Save für char_id={} abgeschlossen", s.char_id.0);
+        }
+        Ok(())
+    }
+}

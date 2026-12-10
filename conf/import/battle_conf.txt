@@ -1,0 +1,40 @@
+// ============================================================================
+// battle_conf.txt — EXP / Drop-Raten (Yggdrasil Admin Panel, ADMIN-5a)
+// ============================================================================
+// Format: key: value  (eine Zeile pro Rate)
+// Bearbeitbar ueber GET/POST /admin/rates im Admin-Panel.
+// Aenderungen werden atomar gespeichert (.bak Backup, Tempfile + Rename)
+// und ueber POST /__admin_reload_battleconf ohne Map-Server-Neustart aktiv.
+
+// Basis EXP Rate (Prozent, 100 = Normal)
+base_exp_rate: 100
+
+// Job EXP Rate (Prozent, 100 = Normal)
+job_exp_rate: 100
+
+// Item Drop Rate: Common Items
+item_rate_common: 100
+
+// Item Drop Rate: Heilitems
+item_rate_heal: 100
+
+// Item Drop Rate: Verbrauchsitems
+item_rate_use: 100
+
+// Item Drop Rate: Ausruestung
+item_rate_equip: 100
+
+// Item Drop Rate: Karten
+item_rate_card: 100
+
+// Item Drop Rate: MVP Items
+item_rate_mvp: 100
+
+// Maximaler Level
+max_lv: 255
+
+// Widescreen Area of Interest — Sichtbarkeit für NEWENTRY/STANDENTRY/VANISH
+view_area_size: 18
+
+// Gameplay-Area — Mob-Aggro ACTIVE_AI_RANGE, Pet-Distanz, Skill-Caps
+gameplay_area_size: 14

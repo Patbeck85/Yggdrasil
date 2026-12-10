@@ -1,0 +1,966 @@
+    Checking rathena-script v0.1.0 (C:\Hermes\Yggdrasil\crates\rathena-script)
+error[E0603]: function `cmd_close2` is private
+    --> crates\rathena-script\src\vm.rs:1863:47
+     |
+1863 |         let result = crate::builtin_commands::cmd_close2(&mut vm, vec![]);
+     |                                               ^^^^^^^^^^ private function
+     |
+note: the function `cmd_close2` is defined here
+    --> crates\rathena-script\src\builtin_commands.rs:403:1
+     |
+ 403 | fn cmd_close2(vm: &mut Vm, _args: Vec<Value>) -> Result<Value, VmError> {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0603]: function `cmd_close2` is private
+    --> crates\rathena-script\src\vm.rs:1876:47
+     |
+1876 |         let result = crate::builtin_commands::cmd_close2(&mut vm, vec![]);
+     |                                               ^^^^^^^^^^ private function
+     |
+note: the function `cmd_close2` is defined here
+    --> crates\rathena-script\src\builtin_commands.rs:403:1
+     |
+ 403 | fn cmd_close2(vm: &mut Vm, _args: Vec<Value>) -> Result<Value, VmError> {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0603]: function `cmd_sleep2` is private
+    --> crates\rathena-script\src\vm.rs:1890:47
+     |
+1890 |         let result = crate::builtin_commands::cmd_sleep2(&mut vm, vec![Value::Int(5000)]);
+     |                                               ^^^^^^^^^^ private function
+     |
+note: the function `cmd_sleep2` is defined here
+    --> crates\rathena-script\src\builtin_commands.rs:772:1
+     |
+ 772 | fn cmd_sleep2(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0603]: function `cmd_sleep2` is private
+    --> crates\rathena-script\src\vm.rs:1911:47
+     |
+1911 |         let result = crate::builtin_commands::cmd_sleep2(&mut vm, vec![Value::Int(5000)]);
+     |                                               ^^^^^^^^^^ private function
+     |
+note: the function `cmd_sleep2` is defined here
+    --> crates\rathena-script\src\builtin_commands.rs:772:1
+     |
+ 772 | fn cmd_sleep2(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0603]: function `cmd_sleep2` is private
+    --> crates\rathena-script\src\vm.rs:1935:47
+     |
+1935 |         let result = crate::builtin_commands::cmd_sleep2(&mut vm, vec![Value::Int(5000)]);
+     |                                               ^^^^^^^^^^ private function
+     |
+note: the function `cmd_sleep2` is defined here
+    --> crates\rathena-script\src\builtin_commands.rs:772:1
+     |
+ 772 | fn cmd_sleep2(vm: &mut Vm, args: Vec<Value>) -> Result<Value, VmError> {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0609]: no field `main` on type `std::vec::Vec<ast::TopLevel>`
+    --> crates\rathena-script\src\parser.rs:1449:27
+     |
+1449 |         assert_eq!(script.main.len(), 1);
+     |                           ^^^^ unknown field
+
+error[E0609]: no field `main` on type `std::vec::Vec<ast::TopLevel>`
+    --> crates\rathena-script\src\parser.rs:1450:23
+     |
+1450 |         match &script.main[0] {
+     |                       ^^^^ unknown field
+
+error[E0609]: no field `main` on type `std::vec::Vec<ast::TopLevel>`
+    --> crates\rathena-script\src\parser.rs:1467:27
+     |
+1467 |         assert_eq!(script.main.len(), 1);
+     |                           ^^^^ unknown field
+
+error[E0609]: no field `main` on type `std::vec::Vec<ast::TopLevel>`
+    --> crates\rathena-script\src\parser.rs:1468:23
+     |
+1468 |         match &script.main[0] {
+     |                       ^^^^ unknown field
+
+error[E0614]: type `i64` cannot be dereferenced
+    --> crates\rathena-script\src\parser.rs:1473:62
+     |
+1473 |                     Expr::IntLit { value, .. } => assert_eq!(*value, 100),
+     |                                                              ^^^^^^ can't be dereferenced
+
+error[E0609]: no field `main` on type `std::vec::Vec<ast::TopLevel>`
+    --> crates\rathena-script\src\parser.rs:1487:27
+     |
+1487 |         assert_eq!(script.main.len(), 1);
+     |                           ^^^^ unknown field
+
+error[E0609]: no field `main` on type `std::vec::Vec<ast::TopLevel>`
+    --> crates\rathena-script\src\parser.rs:1488:23
+     |
+1488 |         match &script.main[0] {
+     |                       ^^^^ unknown field
+
+error[E0609]: no field `main` on type `std::vec::Vec<ast::TopLevel>`
+    --> crates\rathena-script\src\parser.rs:1506:27
+     |
+1506 |         assert_eq!(script.main.len(), 3);
+     |                           ^^^^ unknown field
+
+error[E0609]: no field `main` on type `std::vec::Vec<ast::TopLevel>`
+    --> crates\rathena-script\src\parser.rs:1515:27
+     |
+1515 |         assert_eq!(script.main.len(), 1);
+     |                           ^^^^ unknown field
+
+error[E0609]: no field `main` on type `std::vec::Vec<ast::TopLevel>`
+    --> crates\rathena-script\src\parser.rs:1516:23
+     |
+1516 |         match &script.main[0] {
+     |                       ^^^^ unknown field
+
+error[E0614]: type `ast::Stmt` cannot be dereferenced
+    --> crates\rathena-script\src\parser.rs:1519:24
+     |
+1519 |                 match &**body {
+     |                        ^^^^^^ can't be dereferenced
+
+error[E0609]: no field `labels` on type `std::vec::Vec<ast::TopLevel>`
+    --> crates\rathena-script\src\parser.rs:1534:27
+     |
+1534 |         assert_eq!(script.labels.len(), 2);
+     |                           ^^^^^^ unknown field
+
+error[E0609]: no field `labels` on type `std::vec::Vec<ast::TopLevel>`
+    --> crates\rathena-script\src\parser.rs:1535:24
+     |
+1535 |         assert!(script.labels.contains_key("OnInit"));
+     |                        ^^^^^^ unknown field
+
+error[E0609]: no field `labels` on type `std::vec::Vec<ast::TopLevel>`
+    --> crates\rathena-script\src\parser.rs:1536:24
+     |
+1536 |         assert!(script.labels.contains_key("OnTouch"));
+     |                        ^^^^^^ unknown field
+
+error[E0609]: no field `main` on type `std::vec::Vec<ast::TopLevel>`
+    --> crates\rathena-script\src\parser.rs:1545:27
+     |
+1545 |         assert_eq!(script.main.len(), 1);
+     |                           ^^^^ unknown field
+
+error[E0609]: no field `main` on type `std::vec::Vec<ast::TopLevel>`
+    --> crates\rathena-script\src\parser.rs:1546:23
+     |
+1546 |         match &script.main[0] {
+     |                       ^^^^ unknown field
+
+error[E0609]: no field `main` on type `std::vec::Vec<ast::TopLevel>`
+    --> crates\rathena-script\src\parser.rs:1558:27
+     |
+1558 |         assert_eq!(script.main.len(), 2);
+     |                           ^^^^ unknown field
+
+error: casting `i64` to `u32` may truncate the value
+   --> crates\rathena-script\src\builtin_commands.rs:777:47
+    |
+777 |         let wakeup_tick = host.request_sleep2(ms as u32)?;
+    |                                               ^^^^^^^^^
+    |
+    = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+note: the lint level is defined here
+   --> crates\rathena-script\src\lib.rs:15:9
+    |
+ 15 |         clippy::cast_possible_truncation,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: ... or use `try_from` and handle the error accordingly
+    |
+777 -         let wakeup_tick = host.request_sleep2(ms as u32)?;
+777 +         let wakeup_tick = host.request_sleep2(u32::try_from(ms))?;
+    |
+
+error: casting `i64` to `u32` may lose the sign of the value
+   --> crates\rathena-script\src\builtin_commands.rs:777:47
+    |
+777 |         let wakeup_tick = host.request_sleep2(ms as u32)?;
+    |                                               ^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+note: the lint level is defined here
+   --> crates\rathena-script\src\lib.rs:16:9
+    |
+ 16 |         clippy::cast_sign_loss,
+    |         ^^^^^^^^^^^^^^^^^^^^^^
+
+error: casting `usize` to `i64` may wrap around the value on targets with 64-bit wide pointers
+    --> crates\rathena-script\src\builtin_commands.rs:1245:19
+     |
+1245 |     Ok(Value::Int(s.len() as i64))
+     |                   ^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_wrap
+note: the lint level is defined here
+    --> crates\rathena-script\src\lib.rs:17:9
+     |
+  17 |         clippy::cast_possible_wrap,
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: casting `i64` to `usize` may truncate the value on targets with 32-bit wide pointers
+    --> crates\rathena-script\src\builtin_commands.rs:1252:17
+     |
+1252 |     let start = as_int(&args[1], pc)? as usize;
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+     |
+1252 -     let start = as_int(&args[1], pc)? as usize;
+1252 +     let start = usize::try_from(as_int(&args[1], pc)?);
+     |
+
+error: casting `i64` to `usize` may lose the sign of the value
+    --> crates\rathena-script\src\builtin_commands.rs:1252:17
+     |
+1252 |     let start = as_int(&args[1], pc)? as usize;
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i64` to `usize` may truncate the value on targets with 32-bit wide pointers
+    --> crates\rathena-script\src\builtin_commands.rs:1254:9
+     |
+1254 |         as_int(&args[2], pc)? as usize
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+     |
+1254 -         as_int(&args[2], pc)? as usize
+1254 +         usize::try_from(as_int(&args[2], pc)?)
+     |
+
+error: casting `i64` to `usize` may lose the sign of the value
+    --> crates\rathena-script\src\builtin_commands.rs:1254:9
+     |
+1254 |         as_int(&args[2], pc)? as usize
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-script\src\parser.rs:966:42
+    |
+966 |             if let Some(next) = defs.get(i + 1) {
+    |                                          ^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+note: the lint level is defined here
+   --> crates\rathena-script\src\lib.rs:13:9
+    |
+ 13 |         clippy::arithmetic_side_effects,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-script\src\parser.rs:968:29
+    |
+968 |                 let mut j = i + 1;
+    |                             ^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+   --> crates\rathena-script\src\parser.rs:970:25
+    |
+970 |                     j = i + 2;
+    |                         ^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: indexing may panic
+    --> crates\rathena-script\src\parser.rs:1056:20
+     |
+1056 |     let keyword = &defs[keyword_idx];
+     |                    ^^^^^^^^^^^^^^^^^
+     |
+     = help: consider using `.get(n)` or `.get_mut(n)` instead
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+note: the lint level is defined here
+    --> crates\rathena-script\src\lib.rs:12:9
+     |
+  12 |         clippy::indexing_slicing,
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: slicing may panic
+    --> crates\rathena-script\src\parser.rs:1059:19
+     |
+1059 |     let header = &defs[..keyword_idx];
+     |                   ^^^^^^^^^^^^^^^^^^^
+     |
+     = help: consider using `.get(..n)`or `.get_mut(..n)` instead
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: match can be simplified with `.unwrap_or_default()`
+    --> crates\rathena-script\src\parser.rs:1060:28
+     |
+1060 |       let (map, x, y, dir) = match parse_map_header(header) {
+     |  ____________________________^
+1061 | |         Ok(h) => h,
+1062 | |         Err(_) => (String::new(), 0, 0, 0),
+1063 | |     };
+     | |_____^ help: replace it with: `parse_map_header(header).unwrap_or_default()`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#manual_unwrap_or_default
+note: the lint level is defined here
+    --> crates\rathena-script\src\lib.rs:8:9
+     |
+   8 |         clippy::all,
+     |         ^^^^^^^^^^^
+     = note: `#[deny(clippy::manual_unwrap_or_default)]` implied by `#[deny(clippy::all)]`
+
+error: this `map_or` can be simplified
+    --> crates\rathena-script\src\parser.rs:1130:8
+     |
+1130 |     if iter.peek().map_or(false, |t| t.text == "-") {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_map_or
+     = note: `#[deny(clippy::unnecessary_map_or)]` implied by `#[deny(clippy::all)]`
+help: use `is_some_and` instead
+     |
+1130 -     if iter.peek().map_or(false, |t| t.text == "-") {
+1130 +     if iter.peek().is_some_and(|t| t.text == "-") {
+     |
+
+error: this loop could be written as a `for` loop
+    --> crates\rathena-script\src\parser.rs:1135:5
+     |
+1135 |     while let Some(t) = iter.next() {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: try: `for t in iter.by_ref()`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#while_let_on_iterator
+     = note: `#[deny(clippy::while_let_on_iterator)]` implied by `#[deny(clippy::all)]`
+
+error: casting `i64` to `i16` may truncate the value
+    --> crates\rathena-script\src\parser.rs:1151:22
+     |
+1151 |             0 => x = v as i16,
+     |                      ^^^^^^^^
+     |
+     = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+     |
+1151 -             0 => x = v as i16,
+1151 +             0 => x = i16::try_from(v),
+     |
+
+error: casting `i64` to `i16` may truncate the value
+    --> crates\rathena-script\src\parser.rs:1152:22
+     |
+1152 |             1 => y = v as i16,
+     |                      ^^^^^^^^
+     |
+     = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+     |
+1152 -             1 => y = v as i16,
+1152 +             1 => y = i16::try_from(v),
+     |
+
+error: casting `i64` to `u8` may truncate the value
+    --> crates\rathena-script\src\parser.rs:1153:24
+     |
+1153 |             2 => dir = v as u8,
+     |                        ^^^^^^^
+     |
+     = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+     |
+1153 -             2 => dir = v as u8,
+1153 +             2 => dir = u8::try_from(v),
+     |
+
+error: casting `i64` to `u8` may lose the sign of the value
+    --> crates\rathena-script\src\parser.rs:1153:24
+     |
+1153 |             2 => dir = v as u8,
+     |                        ^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+    --> crates\rathena-script\src\parser.rs:1156:9
+     |
+1156 |         coord_count += 1;
+     |         ^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: this `map_or` can be simplified
+    --> crates\rathena-script\src\parser.rs:1189:8
+     |
+1189 |     if defs.get(param_idx).map_or(false, |t| t.text == ",") {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_map_or
+help: use `is_some_and` instead
+     |
+1189 -     if defs.get(param_idx).map_or(false, |t| t.text == ",") {
+1189 +     if defs.get(param_idx).is_some_and(|t| t.text == ",") {
+     |
+
+error: casting `i64` to `i32` may truncate the value
+    --> crates\rathena-script\src\parser.rs:1191:26
+     |
+1191 |             param = Some(v as i32);
+     |                          ^^^^^^^^
+     |
+     = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+     |
+1191 -             param = Some(v as i32);
+1191 +             param = Some(i32::try_from(v));
+     |
+
+error: casting `i64` to `u32` may truncate the value
+    --> crates\rathena-script\src\parser.rs:1210:14
+     |
+1210 |     let id = defs_int(defs, id_idx)? as u32;
+     |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+     |
+1210 -     let id = defs_int(defs, id_idx)? as u32;
+1210 +     let id = u32::try_from(defs_int(defs, id_idx)?);
+     |
+
+error: casting `i64` to `u32` may lose the sign of the value
+    --> crates\rathena-script\src\parser.rs:1210:14
+     |
+1210 |     let id = defs_int(defs, id_idx)? as u32;
+     |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: this `map_or` can be simplified
+    --> crates\rathena-script\src\parser.rs:1213:8
+     |
+1213 |     if defs.get(comma_idx).map_or(false, |t| t.text == ",") {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_map_or
+help: use `is_some_and` instead
+     |
+1213 -     if defs.get(comma_idx).map_or(false, |t| t.text == ",") {
+1213 +     if defs.get(comma_idx).is_some_and(|t| t.text == ",") {
+     |
+
+error: casting `i64` to `u32` may truncate the value
+    --> crates\rathena-script\src\parser.rs:1215:22
+     |
+1215 |             amount = v as u32;
+     |                      ^^^^^^^^
+     |
+     = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+     |
+1215 -             amount = v as u32;
+1215 +             amount = u32::try_from(v);
+     |
+
+error: casting `i64` to `u32` may lose the sign of the value
+    --> crates\rathena-script\src\parser.rs:1215:22
+     |
+1215 |             amount = v as u32;
+     |                      ^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i64` to `u32` may truncate the value
+    --> crates\rathena-script\src\parser.rs:1248:14
+     |
+1248 |     let id = defs_int(defs, id_idx)? as u32;
+     |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+     |
+1248 -     let id = defs_int(defs, id_idx)? as u32;
+1248 +     let id = u32::try_from(defs_int(defs, id_idx)?);
+     |
+
+error: casting `i64` to `u32` may lose the sign of the value
+    --> crates\rathena-script\src\parser.rs:1248:14
+     |
+1248 |     let id = defs_int(defs, id_idx)? as u32;
+     |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: indexing may panic
+    --> crates\rathena-script\src\parser.rs:1257:12
+     |
+1257 |         if defs[cur].text == "," {
+     |            ^^^^^^^^^
+     |
+     = help: consider using `.get(n)` or `.get_mut(n)` instead
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: casting `i64` to `u32` may truncate the value
+    --> crates\rathena-script\src\parser.rs:1261:35
+     |
+1261 |                     0 => amount = v as u32,
+     |                                   ^^^^^^^^
+     |
+     = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+     |
+1261 -                     0 => amount = v as u32,
+1261 +                     0 => amount = u32::try_from(v),
+     |
+
+error: casting `i64` to `u32` may lose the sign of the value
+    --> crates\rathena-script\src\parser.rs:1261:35
+     |
+1261 |                     0 => amount = v as u32,
+     |                                   ^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i64` to `u32` may truncate the value
+    --> crates\rathena-script\src\parser.rs:1262:34
+     |
+1262 |                     1 => delay = v as u32,
+     |                                  ^^^^^^^^
+     |
+     = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+     |
+1262 -                     1 => delay = v as u32,
+1262 +                     1 => delay = u32::try_from(v),
+     |
+
+error: casting `i64` to `u32` may lose the sign of the value
+    --> crates\rathena-script\src\parser.rs:1262:34
+     |
+1262 |                     1 => delay = v as u32,
+     |                                  ^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i64` to `u32` may truncate the value
+    --> crates\rathena-script\src\parser.rs:1263:31
+     |
+1263 |                     2 => hp = v as u32,
+     |                               ^^^^^^^^
+     |
+     = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+     |
+1263 -                     2 => hp = v as u32,
+1263 +                     2 => hp = u32::try_from(v),
+     |
+
+error: casting `i64` to `u32` may lose the sign of the value
+    --> crates\rathena-script\src\parser.rs:1263:31
+     |
+1263 |                     2 => hp = v as u32,
+     |                               ^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: casting `i64` to `u8` may truncate the value
+    --> crates\rathena-script\src\parser.rs:1264:35
+     |
+1264 |                     3 => target = v as u8,
+     |                                   ^^^^^^^
+     |
+     = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+     |
+1264 -                     3 => target = v as u8,
+1264 +                     3 => target = u8::try_from(v),
+     |
+
+error: casting `i64` to `u8` may lose the sign of the value
+    --> crates\rathena-script\src\parser.rs:1264:35
+     |
+1264 |                     3 => target = v as u8,
+     |                                   ^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+    --> crates\rathena-script\src\parser.rs:1267:17
+     |
+1267 |                 field += 1;
+     |                 ^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+
+error: indexing may panic
+    --> crates\rathena-script\src\parser.rs:1312:37
+     |
+1312 |             if $cur < defs.len() && defs[$cur].text == "," {
+     |                                     ^^^^^^^^^^
+...
+1333 |     read_field_int!(cur, flag, u8);
+     |     ------------------------------ in this macro invocation
+     |
+     = help: consider using `.get(n)` or `.get_mut(n)` instead
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+     = note: this error originates in the macro `read_field_int` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+    --> crates\rathena-script\src\parser.rs:1313:17
+     |
+1313 |                 $cur += 1;
+     |                 ^^^^^^^^^
+...
+1333 |     read_field_int!(cur, flag, u8);
+     |     ------------------------------ in this macro invocation
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+     = note: this error originates in the macro `read_field_int` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: casting `i64` to `u8` may truncate the value
+    --> crates\rathena-script\src\parser.rs:1316:24
+     |
+1316 |                 $var = defs_int(defs, $cur)? as $ty;
+     |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1333 |     read_field_int!(cur, flag, u8);
+     |     ------------------------------ in this macro invocation
+     |
+     = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+     = note: this error originates in the macro `read_field_int` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: ... or use `try_from` and handle the error accordingly
+     |
+1316 -                 $var = defs_int(defs, $cur)? as $ty;
+1316 +                 $var = u8::try_from(defs_int(defs, $cur)?);
+     |
+
+error: casting `i64` to `u8` may lose the sign of the value
+    --> crates\rathena-script\src\parser.rs:1316:24
+     |
+1316 |                 $var = defs_int(defs, $cur)? as $ty;
+     |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1333 |     read_field_int!(cur, flag, u8);
+     |     ------------------------------ in this macro invocation
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+     = note: this error originates in the macro `read_field_int` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+    --> crates\rathena-script\src\parser.rs:1317:17
+     |
+1317 |                 $cur += 1;
+     |                 ^^^^^^^^^
+...
+1333 |     read_field_int!(cur, flag, u8);
+     |     ------------------------------ in this macro invocation
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+     = note: this error originates in the macro `read_field_int` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: indexing may panic
+    --> crates\rathena-script\src\parser.rs:1312:37
+     |
+1312 |             if $cur < defs.len() && defs[$cur].text == "," {
+     |                                     ^^^^^^^^^^
+...
+1334 |     read_field_int!(cur, r#type, u8);
+     |     -------------------------------- in this macro invocation
+     |
+     = help: consider using `.get(n)` or `.get_mut(n)` instead
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+     = note: this error originates in the macro `read_field_int` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+    --> crates\rathena-script\src\parser.rs:1313:17
+     |
+1313 |                 $cur += 1;
+     |                 ^^^^^^^^^
+...
+1334 |     read_field_int!(cur, r#type, u8);
+     |     -------------------------------- in this macro invocation
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+     = note: this error originates in the macro `read_field_int` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: casting `i64` to `u8` may truncate the value
+    --> crates\rathena-script\src\parser.rs:1316:24
+     |
+1316 |                 $var = defs_int(defs, $cur)? as $ty;
+     |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1334 |     read_field_int!(cur, r#type, u8);
+     |     -------------------------------- in this macro invocation
+     |
+     = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+     = note: this error originates in the macro `read_field_int` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: ... or use `try_from` and handle the error accordingly
+     |
+1316 -                 $var = defs_int(defs, $cur)? as $ty;
+1316 +                 $var = u8::try_from(defs_int(defs, $cur)?);
+     |
+
+error: casting `i64` to `u8` may lose the sign of the value
+    --> crates\rathena-script\src\parser.rs:1316:24
+     |
+1316 |                 $var = defs_int(defs, $cur)? as $ty;
+     |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1334 |     read_field_int!(cur, r#type, u8);
+     |     -------------------------------- in this macro invocation
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+     = note: this error originates in the macro `read_field_int` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+    --> crates\rathena-script\src\parser.rs:1317:17
+     |
+1317 |                 $cur += 1;
+     |                 ^^^^^^^^^
+...
+1334 |     read_field_int!(cur, r#type, u8);
+     |     -------------------------------- in this macro invocation
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+     = note: this error originates in the macro `read_field_int` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: indexing may panic
+    --> crates\rathena-script\src\parser.rs:1323:37
+     |
+1323 |             if $cur < defs.len() && defs[$cur].text == "," {
+     |                                     ^^^^^^^^^^
+...
+1335 |     read_field_str!(cur, dest_map);
+     |     ------------------------------ in this macro invocation
+     |
+     = help: consider using `.get(n)` or `.get_mut(n)` instead
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+     = note: this error originates in the macro `read_field_str` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+    --> crates\rathena-script\src\parser.rs:1324:17
+     |
+1324 |                 $cur += 1;
+     |                 ^^^^^^^^^
+...
+1335 |     read_field_str!(cur, dest_map);
+     |     ------------------------------ in this macro invocation
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+     = note: this error originates in the macro `read_field_str` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+    --> crates\rathena-script\src\parser.rs:1328:17
+     |
+1328 |                 $cur += 1;
+     |                 ^^^^^^^^^
+...
+1335 |     read_field_str!(cur, dest_map);
+     |     ------------------------------ in this macro invocation
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+     = note: this error originates in the macro `read_field_str` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: indexing may panic
+    --> crates\rathena-script\src\parser.rs:1312:37
+     |
+1312 |             if $cur < defs.len() && defs[$cur].text == "," {
+     |                                     ^^^^^^^^^^
+...
+1336 |     read_field_int!(cur, dx, i16);
+     |     ----------------------------- in this macro invocation
+     |
+     = help: consider using `.get(n)` or `.get_mut(n)` instead
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+     = note: this error originates in the macro `read_field_int` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+    --> crates\rathena-script\src\parser.rs:1313:17
+     |
+1313 |                 $cur += 1;
+     |                 ^^^^^^^^^
+...
+1336 |     read_field_int!(cur, dx, i16);
+     |     ----------------------------- in this macro invocation
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+     = note: this error originates in the macro `read_field_int` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: casting `i64` to `i16` may truncate the value
+    --> crates\rathena-script\src\parser.rs:1316:24
+     |
+1316 |                 $var = defs_int(defs, $cur)? as $ty;
+     |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1336 |     read_field_int!(cur, dx, i16);
+     |     ----------------------------- in this macro invocation
+     |
+     = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+     = note: this error originates in the macro `read_field_int` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: ... or use `try_from` and handle the error accordingly
+     |
+1316 -                 $var = defs_int(defs, $cur)? as $ty;
+1316 +                 $var = i16::try_from(defs_int(defs, $cur)?);
+     |
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+    --> crates\rathena-script\src\parser.rs:1317:17
+     |
+1317 |                 $cur += 1;
+     |                 ^^^^^^^^^
+...
+1336 |     read_field_int!(cur, dx, i16);
+     |     ----------------------------- in this macro invocation
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+     = note: this error originates in the macro `read_field_int` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: indexing may panic
+    --> crates\rathena-script\src\parser.rs:1312:37
+     |
+1312 |             if $cur < defs.len() && defs[$cur].text == "," {
+     |                                     ^^^^^^^^^^
+...
+1337 |     read_field_int!(cur, dy, i16);
+     |     ----------------------------- in this macro invocation
+     |
+     = help: consider using `.get(n)` or `.get_mut(n)` instead
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+     = note: this error originates in the macro `read_field_int` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+    --> crates\rathena-script\src\parser.rs:1313:17
+     |
+1313 |                 $cur += 1;
+     |                 ^^^^^^^^^
+...
+1337 |     read_field_int!(cur, dy, i16);
+     |     ----------------------------- in this macro invocation
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+     = note: this error originates in the macro `read_field_int` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: casting `i64` to `i16` may truncate the value
+    --> crates\rathena-script\src\parser.rs:1316:24
+     |
+1316 |                 $var = defs_int(defs, $cur)? as $ty;
+     |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1337 |     read_field_int!(cur, dy, i16);
+     |     ----------------------------- in this macro invocation
+     |
+     = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+     = note: this error originates in the macro `read_field_int` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: ... or use `try_from` and handle the error accordingly
+     |
+1316 -                 $var = defs_int(defs, $cur)? as $ty;
+1316 +                 $var = i16::try_from(defs_int(defs, $cur)?);
+     |
+
+error: arithmetic operation that can potentially result in unexpected side-effects
+    --> crates\rathena-script\src\parser.rs:1317:17
+     |
+1317 |                 $cur += 1;
+     |                 ^^^^^^^^^
+...
+1337 |     read_field_int!(cur, dy, i16);
+     |     ----------------------------- in this macro invocation
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#arithmetic_side_effects
+     = note: this error originates in the macro `read_field_int` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: casting `i64` to `u16` may truncate the value
+    --> crates\rathena-script\src\parser.rs:1367:18
+     |
+1367 |     let sprite = defs_int(defs, sprite_idx)? as u16;
+     |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+     |
+1367 -     let sprite = defs_int(defs, sprite_idx)? as u16;
+1367 +     let sprite = u16::try_from(defs_int(defs, sprite_idx)?);
+     |
+
+error: casting `i64` to `u16` may lose the sign of the value
+    --> crates\rathena-script\src\parser.rs:1367:18
+     |
+1367 |     let sprite = defs_int(defs, sprite_idx)? as u16;
+     |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: indexing may panic
+    --> crates\rathena-script\src\parser.rs:1372:12
+     |
+1372 |         if defs[cur].text == "," {
+     |            ^^^^^^^^^
+     |
+     = help: consider using `.get(n)` or `.get_mut(n)` instead
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#indexing_slicing
+
+error: this `map_or` can be simplified
+    --> crates\rathena-script\src\parser.rs:1411:23
+     |
+1411 |     let original = if defs.get(orig_idx).map_or(false, |t| t.text == "(") {
+     |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_map_or
+help: use `is_some_and` instead
+     |
+1411 -     let original = if defs.get(orig_idx).map_or(false, |t| t.text == "(") {
+1411 +     let original = if defs.get(orig_idx).is_some_and(|t| t.text == "(") {
+     |
+
+error: casting `i64` to `u16` may truncate the value
+    --> crates\rathena-script\src\parser.rs:1424:18
+     |
+1424 |     let sprite = defs_int(defs, sprite_idx)? as u16;
+     |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: if this is intentional allow the lint with `#[allow(clippy::cast_possible_truncation)]` ...
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_possible_truncation
+help: ... or use `try_from` and handle the error accordingly
+     |
+1424 -     let sprite = defs_int(defs, sprite_idx)? as u16;
+1424 +     let sprite = u16::try_from(defs_int(defs, sprite_idx)?);
+     |
+
+error: casting `i64` to `u16` may lose the sign of the value
+    --> crates\rathena-script\src\parser.rs:1424:18
+     |
+1424 |     let sprite = defs_int(defs, sprite_idx)? as u16;
+     |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#cast_sign_loss
+
+error: could not compile `rathena-script` (lib) due to 66 previous errors
+warning: build failed, waiting for other jobs to finish...
+Some errors have detailed explanations: E0603, E0609, E0614.
+For more information about an error, try `rustc --explain E0603`.
+error: could not compile `rathena-script` (lib test) due to 22 previous errors

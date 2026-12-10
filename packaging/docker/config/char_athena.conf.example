@@ -1,0 +1,26 @@
+# Char Server Configuration (char_athena.conf)
+# Yggdrasil rAthena Server - Character Server
+
+# Network settings
+bind_ip: "0.0.0.0"
+bind_port: 6901
+
+# Login server connection
+login_ip: "login-server"
+login_port: 6900
+
+# Database settings
+# WICHTIG: db_password vor Gebrauch ändern! Nie "ragnarok" in Produktion verwenden.
+db_hostname: "db"
+db_port: 3306
+db_username: "ragnarok"
+db_password: "changeme"
+db_database: "ragnarok"
+
+# Logging
+log_level: "info"
+log_file: "logs/char.log"
+
+# Character settings
+max_characters: 3
+start_zeny: 0

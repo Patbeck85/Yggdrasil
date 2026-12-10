@@ -1,0 +1,251 @@
+--- a/Source/Contents/Camera/Camera.h
++++ b/Source/Contents/Camera/Camera.h
+@@ -13,6 +13,7 @@
+ extern float g_cameraDistance;
+ extern float g_cameraMinDistance;
+ extern float g_cameraBaseDistance;
++extern float g_cameraMaxDistance;
+ extern float g_projectionScale;
+ extern float g_cameraPitch;
+ extern float g_indoorCameraPitch;
+
+--- a/Source/Client/Mode/GameMode.cpp
++++ b/Source/Client/Mode/GameMode.cpp
+@@ -6114,6 +6114,9 @@
+ // GLOBAL: gl_24576
+ float g_cameraBaseDistance = 300.0f;
+ 
++// GLOBAL: gl_25206 (CLIENT-2) extended zoom upper bound for view_area_size = 18
++float g_cameraMaxDistance = 1800.0f;
++
+ // GLOBAL: gl_25201
+ float g_cameraPitch = -45.0f;
+ 
+@@ -6164,7 +6167,7 @@
+   const bool indoor = g_session.IsIndoorMapName(this->mapName);
+   this->canRotateView = !indoor;
+   float pitchRange = 10.0f;
+-  float maxDistance = g_cameraBaseDistance;
++  float maxDistance = g_cameraMaxDistance;
+   float pitch;
+   float distance;
+   if (!indoor) {
+@@ -8245,7 +8248,7 @@
+ 
+     if (HIBYTE(GetAsyncKeyState(VK_CONTROL))) {
+       g_cameraDistance = this->camera->camera.desiredDistance - static_cast<float>((g_mouse.y - this->oldMouseY) / 2);
+-      float maxDistance = g_cameraBaseDistance;
++      float maxDistance = g_cameraMaxDistance;
+       if (this->canRotateView) {
+         maxDistance = g_serviceOptionJitterScale;
+       }
+@@ -8373,8 +8376,16 @@
+   }
+ 
+   const float step = g_mouse.wheel > 0 ? -24.3f : 24.3f;
+-  g_cameraDistance = this->camera->camera.desiredDistance - step;
+-  float maxDistance = this->canRotateView ? g_serviceOptionJitterScale : g_cameraBaseDistance;
++  // CLIENT-2: smooth mouse wheel interpolation - compute target, approach gradually
++  float targetDistance = this->camera->camera.desiredDistance - step;
++  float maxDistance = this->canRotateView ? g_serviceOptionJitterScale : g_cameraMaxDistance;
++  if (this->hasViewParameters) {
++    if (targetDistance < static_cast<float>(this->viewParameters[0])) {
++      targetDistance = static_cast<float>(this->viewParameters[0]);
++    }
++    maxDistance = static_cast<float>(this->viewParameters[1] + this->viewParameters[0]);
++  }
++  g_cameraDistance += (targetDistance - g_cameraDistance) * 0.30f;
+   CSkillInfo zoomSkill = g_session.m_skillBundle.Lookup(0x1B9);
+   bool extendedZoom = false;
+   if (this->hasViewParameters) {
+@@ -8395,22 +8406,14 @@
+   }
+ 
+   if (extendedZoom) {
+-    if (g_cameraDistance < g_cameraMinDistance) {
+-      g_cameraDistance = g_cameraMinDistance;
+-    }
+-    if (g_cameraDistance > maxDistance * 3.0f) {
+-      g_cameraDistance = maxDistance * 3.0f;
+-    }
++    if (g_cameraDistance < g_cameraMinDistance) g_cameraDistance = g_cameraMinDistance;
++    if (g_cameraDistance > maxDistance * 3.0f) g_cameraDistance = maxDistance * 3.0f;
+     if (g_cameraDistance > maxDistance && this->camera->camera.desiredPitch > -50.0f) {
+       this->camera->camera.desiredPitch = -50.0f;
+     }
+   } else {
+-    if (!this->hasViewParameters && g_cameraDistance < g_cameraMinDistance) {
+-      g_cameraDistance = g_cameraMinDistance;
+-    }
+-    if (g_cameraDistance > maxDistance) {
+-      g_cameraDistance = maxDistance;
+-    }
++    if (!this->hasViewParameters && g_cameraDistance < g_cameraMinDistance) g_cameraDistance = g_cameraMinDistance;
++    if (g_cameraDistance > maxDistance) g_cameraDistance = maxDistance;
+   }
+ 
+   this->camera->camera.desiredDistance = g_cameraDistance;
+
+--- a/Source/Render/DX7/RendererFogDX7.cpp
++++ b/Source/Render/DX7/RendererFogDX7.cpp
+@@ -101,7 +101,7 @@
+       identity._41 = identity._42 = identity._43 = 0.0f;
+     identity._11 = identity._22 = identity._33 = identity._44 = 1.0f;
+     D3DMATRIX projection;
+-    PerspectiveMatrixDX7(projection, 0.26179934f, this->viewport.aspect, 10.0f, 1500.0f);
++    PerspectiveMatrixDX7(projection, 0.26179934f, this->viewport.aspect, 10.0f, 1800.0f);
+     this->device->SetTransform(D3DTRANSFORMSTATE_WORLD, &identity);
+     this->device->SetTransform(D3DTRANSFORMSTATE_PROJECTION, &projection);
+     this->device->SetTransform(D3DTRANSFORMSTATE_VIEW, &identity);
+
+--- a/Source/Render/DX9/RendererFogDX9.cpp
++++ b/Source/Render/DX9/RendererFogDX9.cpp
+@@ -38,7 +38,7 @@
+       identity._41 = identity._42 = identity._43 = 0.0f;
+     identity._11 = identity._22 = identity._33 = identity._44 = 1.0f;
+     D3DMATRIX projection;
+-    D3DXMatrixPerspectiveFovLH(&projection, 0.2617994f, inverseAspect, 10.0f, 1500.0f);
++   D3DXMatrixPerspectiveFovLH(&projection, 0.2617994f, inverseAspect, 10.0f, 1800.0f);
+     this->nativeDevice->SetTransform(D3DTS_WORLD, &identity);
+     this->nativeDevice->SetTransform(D3DTS_PROJECTION, &projection);
+     this->nativeDevice->SetTransform(D3DTS_VIEW, &identity);
+
+--- a/Source/Client/Application/ApplicationWindow.cpp
++++ b/Source/Client/Application/ApplicationWindow.cpp
+@@ -23,6 +23,7 @@
+ #include <cstring>
+ #include <shellapi.h>
+ #include <string>
++#include <shellscalingapi.h>
+ 
+ // GLOBAL: gl_24399
+ HWND hWnd;
+@@ -47,6 +48,10 @@
+   return ClipCursor(nullptr);
+ }
+ 
++// CLIENT-2: DPI-Awareness aktivieren (4K/WQHD scharfe UI, keine System-Skalierung)
++// Wird vor Fenster-Erstellung aufgerufen.
++static bool g_dpiAwarenessSet = false;
++
+ // OFFSET: 0x00E5C430
+ // FUNCTION: fn_24372
+ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
+@@ -90,6 +95,15 @@
+ 
+   switch (message) {
+   case WM_CREATE:
++    if (!g_dpiAwarenessSet) {
++      // Per-Monitor DPI-Awareness: Fenster wird native gerendert, Windows skaliert nicht nach.
++      if (SetProcessDpiAwarenessContext) {
++        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE);
++      } else {
++        SetProcessDPIAware();
++      }
++      g_dpiAwarenessSet = true;
++    }
+     return 0;
+   case WM_MOVE:
+     if (g_isAppActive != 1 && !GetRenderSystemHolder()->IsWindowed()) {
+
+--- a/Source/Render/Text/FontCache.cpp
++++ b/Source/Render/Text/FontCache.cpp
+@@ -108,7 +108,7 @@
+   const int weight = this->bold ? FW_BOLD : FW_NORMAL;
+   this->font = CreateFontA(
+     this->height, 0, 0, 0, weight, italic, 0, 0, this->charset, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+-    NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face
++    CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face
+   );
+ }
+ 
+@@ -119,7 +119,7 @@
+   description.lfWeight = FW_NORMAL;
+   description.lfCharSet = DEFAULT_CHARSET;
+   description.lfOutPrecision = OUT_RASTER_PRECIS;
+-  description.lfQuality = PROOF_QUALITY;
++  description.lfQuality = CLEARTYPE_QUALITY;
+ 
+   if (family == 20) {
+     std::strcpy(description.lfFaceName, "RixSquirrel_10.eot");
+@@ -207,7 +207,7 @@
+     description.lfWeight = FW_NORMAL;
+     description.lfCharSet = DEFAULT_CHARSET;
+     description.lfOutPrecision = OUT_RASTER_PRECIS;
+-    description.lfQuality = PROOF_QUALITY;
++    description.lfQuality = CLEARTYPE_QUALITY;
+     std::strcpy(description.lfFaceName, "RixSquirrel_10.eot");
+     description.lfHeight = -MulDiv(13, 72, 72);
+     entry.font = CreateFontIndirectA(&description);
+@@ -216,7 +216,7 @@
+     description.lfWeight = FW_NORMAL;
+     description.lfCharSet = DEFAULT_CHARSET;
+     description.lfOutPrecision = OUT_RASTER_PRECIS;
+-    description.lfQuality = PROOF_QUALITY;
++    description.lfQuality = CLEARTYPE_QUALITY;
+     std::strcpy(description.lfFaceName, "RixLoveangel_10.eot");
+     description.lfHeight = -MulDiv(13, 72, 72);
+     entry.font = CreateFontIndirectA(&description);
+@@ -225,7 +225,7 @@
+     description.lfWeight = FW_NORMAL;
+     description.lfCharSet = DEFAULT_CHARSET;
+     description.lfOutPrecision = OUT_RASTER_PRECIS;
+-    description.lfQuality = PROOF_QUALITY;
++    description.lfQuality = CLEARTYPE_QUALITY;
+     std::strcpy(description.lfFaceName, "RixNHCgogo_10.eot");
+     description.lfHeight = -MulDiv(13, 72, 72);
+     entry.font = CreateFontIndirectA(&description);
+@@ -234,7 +234,7 @@
+     description.lfWeight = FW_NORMAL;
+     description.lfCharSet = DEFAULT_CHARSET;
+     description.lfOutPrecision = OUT_RASTER_PRECIS;
+-    description.lfQuality = PROOF_QUALITY;
++    description.lfQuality = CLEARTYPE_QUALITY;
+     std::strcpy(description.lfFaceName, "RixDiary_10.eot");
+     description.lfHeight = -MulDiv(13, 72, 72);
+     entry.font = CreateFontIndirectA(&description);
+@@ -243,7 +243,7 @@
+     description.lfWeight = FW_NORMAL;
+     description.lfCharSet = DEFAULT_CHARSET;
+     description.lfOutPrecision = OUT_RASTER_PRECIS;
+-    description.lfQuality = PROOF_QUALITY;
++    description.lfQuality = CLEARTYPE_QUALITY;
+     std::strcpy(description.lfFaceName, "RixMiniHeart_10.eot");
+     description.lfHeight = -MulDiv(13, 72, 72);
+     entry.font = CreateFontIndirectA(&description);
+@@ -252,7 +252,7 @@
+     description.lfWeight = FW_NORMAL;
+     description.lfCharSet = DEFAULT_CHARSET;
+     description.lfOutPrecision = OUT_RASTER_PRECIS;
+-    description.lfQuality = PROOF_QUALITY;
++    description.lfQuality = CLEARTYPE_QUALITY;
+     std::strcpy(description.lfFaceName, "RixFreshman_10.eot");
+     description.lfHeight = -MulDiv(13, 72, 72);
+     entry.font = CreateFontIndirectA(&description);
+@@ -261,7 +261,7 @@
+     description.lfWeight = FW_NORMAL;
+     description.lfCharSet = DEFAULT_CHARSET;
+     description.lfOutPrecision = OUT_RASTER_PRECIS;
+-    description.lfQuality = PROOF_QUALITY;
++    description.lfQuality = CLEARTYPE_QUALITY;
+     std::strcpy(description.lfFaceName, "RixKid_10.eot");
+     description.lfHeight = -MulDiv(13, 72, 72);
+     entry.font = CreateFontIndirectA(&description);
+@@ -270,7 +270,7 @@
+     description.lfWeight = FW_NORMAL;
+     description.lfCharSet = DEFAULT_CHARSET;
+     description.lfOutPrecision = OUT_RASTER_PRECIS;
+-    description.lfQuality = PROOF_QUALITY;
++    description.lfQuality = CLEARTYPE_QUALITY;
+     std::strcpy(description.lfFaceName, "RixMagic_10.eot");
+     description.lfHeight = -MulDiv(13, 72, 72);
+     entry.font = CreateFontIndirectA(&description);
+@@ -279,7 +279,7 @@
+     description.lfWeight = FW_NORMAL;
+     description.lfCharSet = DEFAULT_CHARSET;
+     description.lfOutPrecision = OUT_RASTER_PRECIS;
+-    description.lfQuality = PROOF_QUALITY;
++    description.lfQuality = CLEARTYPE_QUALITY;
+     std::strcpy(description.lfFaceName, "RixJJangu_10.eot");
+     description.lfHeight = -MulDiv(13, 72, 72);
+     entry.font = CreateFontIndirectA(&description);
