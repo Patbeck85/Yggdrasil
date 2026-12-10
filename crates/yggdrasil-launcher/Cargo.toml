@@ -30,6 +30,9 @@ tar = "0.4"
 # Directory walking
 walkdir = "2"
 
+# Windows Registry (klassische RO-Setup-Einstellungen)
+winreg = "0.50"
+
 [profile.release]
 opt-level = 3
 lto = true

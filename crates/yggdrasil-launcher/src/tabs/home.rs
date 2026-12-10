@@ -1,7 +1,7 @@
 //! Home / Play Tab: Server-Status, News, großer PLAY-Button.
 //! Kein unsafe / unwrap / expect / panic.
 
-use crate::settings::Settings;
+use crate::settings::{optional_vulkan_dll_path, Settings};
 use eframe::egui;
 use eframe::Frame;
 
@@ -33,6 +33,16 @@ pub fn render(ui: &mut egui::Ui, settings: &mut Settings, _frame: &mut Frame) {
                 ui.label("Server-Profile: Yggdrasil Local");
                 ui.label("Patch-Server: nicht erreichbar (übersprungen)");
                 ui.label("Einstellungen gespeichert.");
+
+                // DXVK-Status
+                let dvk_path = optional_vulkan_dll_path();
+                let dvk_installed = dvk_path.exists();
+                let dvk_label = if dvk_installed {
+                    "DXVK (d3d9.dll): installiert"
+                } else {
+                    "DXVK (d3d9.dll): nicht installiert"
+                };
+                ui.label(dvk_label);
             });
 
         ui.add_space(30.0);

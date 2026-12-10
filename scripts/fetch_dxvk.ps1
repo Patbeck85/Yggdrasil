@@ -69,8 +69,7 @@ try {
     exit 1
 }
 
-# Entpacken: nur x32/d3d9.dll extrahieren
-# tar kann .tar.gz direkt verarbeiten (Windows 10+ / PowerShell 5.1+)
+# Entpacken: Python tarfile (unterstützt .tar.gz zuverlässig auf Windows)
 $TempExtractDir = Join-Path $env:TEMP "dxvk_extract_$(Get-Random)"
 if (-not (Test-Path $TempExtractDir)) {
     New-Item -ItemType Directory -Path $TempExtractDir -Force | Out-Null
@@ -78,8 +77,15 @@ if (-not (Test-Path $TempExtractDir)) {
 
 Write-Host "[INFO] Entpacke nach: $TempExtractDir" -ForegroundColor Gray
 try {
-    # tar xfz auf Windows (native tar ab Win10 1809)
-    tar -xzf $TempTarGz -C $TempExtractDir
+    $env:DXVK_TAR = $TempTarGz
+    $env:DXVK_DIR = $TempExtractDir
+    & python3 -c "
+import tarfile, sys, os
+tar_path = os.environ.get('DXVK_TAR', '')
+extract_dir = os.environ.get('DXVK_DIR', '')
+with tarfile.open(tar_path, 'r:gz') as tf:
+    tf.extractall(extract_dir)
+"
 } catch {
     Write-Host "[FEHLER] Entpacken fehlgeschlagen: $($_.Exception.Message)" -ForegroundColor Red
     exit 1

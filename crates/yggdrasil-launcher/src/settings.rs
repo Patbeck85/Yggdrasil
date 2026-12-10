@@ -3,8 +3,11 @@
 //! Kein unwrap/expect/panic — alle Operationen liefern Result oder Default.
 
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
+use winreg::enums::*;
+use winreg::RegKey;
 
 // ---------------------------------------------------------------------------
 // Pfade (relativ neben Yggdrasil.exe / im Client-Verzeichnis)
@@ -25,11 +28,76 @@ fn ini_path() -> PathBuf {
     client_dir().join("yggdrasil_client.ini")
 }
 
-fn _clientinfo_path() -> PathBuf {
+fn clientinfo_path() -> PathBuf {
     client_dir().join("clientinfo.xml")
 }
 
+fn option_info_path() -> PathBuf {
+    client_dir().join("SaveData").join("OptionInfo.lua")
+}
+
+fn registry_key() -> Result<RegKey, String> {
+    RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey("Software\\Gravity\\RagnarokOnline")
+        .or_else(|_| {
+            RegKey::predef(HKEY_CURRENT_USER)
+                .create_subkey("Software\\Gravity\\RagnarokOnline")
+                .map(|(k, _)| k)
+        })
+        .map_err(|e| e.to_string())
+}
+
 // ---------------------------------------------------------------------------
+// Monitor-Auflösungen (PowerShell, kein unsafe)
+// ---------------------------------------------------------------------------
+
+/// Listet verfügbare Vollbild-Auflösungen über PowerShell auf.
+/// Gibt [(breite, hoehe), …] absteigend sortiert zurück.
+pub fn available_resolutions() -> Vec<(u32, u32)> {
+    let output = std::process::Command::new("powershell")
+        .arg("-NoProfile")
+        .arg("-Command")
+        .arg(
+            "Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; \
+             public class D { [DllImport(\"user32.dll\")] public static extern bool EnumDisplaySettingsA(IntPtr, int, ref DEVMODE); \
+             [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Ansi)] public struct DEVMODE { [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string dmDeviceName; public short dmSpecVersion; public short dmDriverVersion; public short dmSize; public short dmDriverExtra; public int dmFields; public short dmOrientation; public short dmPaperSize; public short dmPaperLength; public short dmPaperWidth; public short dmScale; public short dmCopies; public short dmDefaultSource; public short dmPrintQuality; public POINTL dmPosition; public int dmDisplayOrientation; public int dmDisplayFixedOutput; public short dmColor; public short dmDuplex; public short dmYResolution; public short dmTTOption; public short dmCollate; [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string dmFormName; public short dmLogPixels; public int dmBitsPerPel; public int dmPelsWidth; public int dmPelsHeight; public int dmDisplayFlags; public int dmDisplayFrequency; public int dmICMMethod; public int dmICMIntent; public int dmMediaType; public int dmDitherType; public int dmReserved1; public int dmReserved2; public int dmPanningWidth; public int dmPanningHeight; } public struct POINTL { public int x; public int y; }' -ErrorAction SilentlyContinue; \
+             $mode = [D+DEVMODE]::new(); $mode.dmSize = [System.Runtime.InteropServices.Marshal]::SizeOf($mode); \
+             $res = @(); $i = 0; while ([D+EnumDisplaySettingsA]([IntPtr]::Zero, $i, ref $mode)) { $res += @($mode.dmPelsWidth, $mode.dmPelsHeight); $i++; }; \
+             $res | Group-Object | Select-Object -ExpandProperty Name | Sort-Object -Descending",
+        )
+        .output();
+
+    let output = match output {
+        Ok(o) => o,
+        Err(_) => return vec![],
+    };
+
+    let stdout = match String::from_utf8(output.stdout) {
+        Ok(s) => s,
+        Err(_) => return vec![],
+    };
+
+    let mut resolutions: Vec<(u32, u32)> = vec![];
+    let mut seen = HashMap::new();
+    for line in stdout.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let parts: Vec<&str> = line.split(' ').collect();
+        if parts.len() >= 2 {
+            let w: u32 = parts[0].parse().unwrap_or(0);
+            let h: u32 = parts[1].parse().unwrap_or(0);
+            if w > 0 && h > 0 && !seen.contains_key(&(w, h)) {
+                seen.insert((w, h), true);
+                resolutions.push((w, h));
+            }
+        }
+    }
+
+    resolutions.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    resolutions
+}
 // Datenmodelle
 // ---------------------------------------------------------------------------
 
@@ -55,6 +123,11 @@ pub struct DisplaySettings {
     pub camera_smoothing: bool,   // Kamera-Smoothing AN/AUS
     pub effect_alpha: u8,         // 10–100
     pub screen_shake: bool,
+    pub fog: bool,           // Nebel
+    pub lightmap: bool,      // Lightmap
+    pub sprite_quality: u8,  // 0 = niedrig, 1 = mittel, 2 = hoch
+    pub texture_quality: u8, // 0 = niedrig, 1 = mittel, 2 = hoch
+    pub mouse_freedom: bool, // Maus-Freiheit
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -73,7 +146,8 @@ pub struct GameplaySettings {
     pub live_ping_fps_hud: bool, // Live-Ping & FPS HUD
     pub skill_input_queue: bool, // Smart Cast / Skill-Input-Queue
     pub multiclient: bool,
-    pub aura_level: u8, // 0–5
+    pub aura_level: u8,     // 0–5
+    pub camera_pitch: bool, // Erweiterter Kamera-Pitch
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -112,6 +186,11 @@ fn default_settings() -> Settings {
             camera_smoothing: true,
             effect_alpha: 100,
             screen_shake: true,
+            fog: true,
+            lightmap: true,
+            sprite_quality: 2,
+            texture_quality: 2,
+            mouse_freedom: true,
         },
         audio: AudioSettings {
             sound_on: true,
@@ -127,6 +206,7 @@ fn default_settings() -> Settings {
             skill_input_queue: true,
             multiclient: false,
             aura_level: 1,
+            camera_pitch: true,
         },
         network: NetworkSettings {
             server_ip: "127.0.0.1".to_string(),
@@ -237,6 +317,11 @@ fn apply_display(s: &mut DisplaySettings, key: &str, value: &str) {
         "camera_smoothing" => s.camera_smoothing = parse_bool(value),
         "effect_alpha" => s.effect_alpha = parse_u8(value),
         "screen_shake" => s.screen_shake = parse_bool(value),
+        "fog" => s.fog = parse_bool(value),
+        "lightmap" => s.lightmap = parse_bool(value),
+        "sprite_quality" => s.sprite_quality = parse_u8(value),
+        "texture_quality" => s.texture_quality = parse_u8(value),
+        "mouse_freedom" => s.mouse_freedom = parse_bool(value),
         _ => {}
     }
 }
@@ -260,6 +345,7 @@ fn apply_gameplay(s: &mut GameplaySettings, key: &str, value: &str) {
         "skill_input_queue" => s.skill_input_queue = parse_bool(value),
         "multiclient" => s.multiclient = parse_bool(value),
         "aura_level" => s.aura_level = parse_u8(value),
+        "camera_pitch" => s.camera_pitch = parse_bool(value),
         _ => {}
     }
 }
@@ -315,6 +401,14 @@ pub fn save_settings(settings: &Settings) -> Result<(), String> {
         "screen_shake = {}\n\n",
         bool_to_str(settings.display.screen_shake)
     ));
+    ini.push_str(&format!("fog = {}\n", bool_to_str(settings.display.fog)));
+    ini.push_str(&format!("lightmap = {}\n", bool_to_str(settings.display.lightmap)));
+    ini.push_str(&format!("sprite_quality = {}\n", settings.display.sprite_quality));
+    ini.push_str(&format!("texture_quality = {}\n", settings.display.texture_quality));
+    ini.push_str(&format!(
+        "mouse_freedom = {}\n\n",
+        bool_to_str(settings.display.mouse_freedom)
+    ));
 
     ini.push_str("[Audio]\n");
     ini.push_str(&format!("sound_on = {}\n", bool_to_str(settings.audio.sound_on)));
@@ -344,7 +438,11 @@ pub fn save_settings(settings: &Settings) -> Result<(), String> {
         "multiclient = {}\n",
         bool_to_str(settings.gameplay.multiclient)
     ));
-    ini.push_str(&format!("aura_level = {}\n\n", settings.gameplay.aura_level));
+    ini.push_str(&format!("aura_level = {}\n", settings.gameplay.aura_level));
+    ini.push_str(&format!(
+        "camera_pitch = {}\n\n",
+        bool_to_str(settings.gameplay.camera_pitch)
+    ));
 
     ini.push_str("[Network]\n");
     ini.push_str(&format!("server_ip = {}\n", settings.network.server_ip));
@@ -368,6 +466,173 @@ pub fn save_settings(settings: &Settings) -> Result<(), String> {
     fs::write(&path, ini).map_err(|e| e.to_string())
 }
 
+// ---------------------------------------------------------------------------
+// Windows Registry: klassische RO-Setup-Einstellungen
+// (HKEY_CURRENT_USER\Software\Gravity\RagnarokOnline)
+// ---------------------------------------------------------------------------
+
+fn registry_set_u32(key: &RegKey, name: &str, value: u32) -> Result<(), String> {
+    key.set_value(name, &value).map_err(|e| e.to_string())
+}
+
+fn registry_set_string(key: &RegKey, name: &str, value: &str) -> Result<(), String> {
+    key.set_value(name, &value.to_string()).map_err(|e| e.to_string())
+}
+
+/// Schreibt alle RO-Setup-Relevanten Werte in die Windows Registry.
+pub fn save_to_registry(settings: &Settings) -> Result<(), String> {
+    let key = registry_key()?;
+
+    // Auflösung / Display
+    registry_set_u32(&key, "WIDTH", settings.display.width as u32)?;
+    registry_set_u32(&key, "HEIGHT", settings.display.height as u32)?;
+    registry_set_u32(&key, "BITPERPIXEL", 32)?;
+    registry_set_u32(&key, "ISFULLSCREENMODE", settings.display.fullscreen as u32)?;
+    registry_set_u32(&key, "SPRITEMODE", settings.display.sprite_quality as u32)?;
+    registry_set_u32(&key, "TEXTUREMODE", settings.display.texture_quality as u32)?;
+
+    // Sound
+    registry_set_u32(&key, "Bgm_Volume", settings.audio.bgm_volume as u32)?;
+    registry_set_u32(&key, "Effect_Volume", settings.audio.sound_volume as u32)?;
+
+    // Kamera
+    registry_set_string(
+        &key,
+        "Outdoor_ViewDistance",
+        &settings.display.camera_max_distance.to_string(),
+    )?;
+    registry_set_u32(&key, "EffectAlpha", settings.display.effect_alpha as u32)?;
+
+    // QoL
+    registry_set_u32(&key, "ScreenShake", settings.display.screen_shake as u32)?;
+    registry_set_u32(&key, "Multiclient", settings.gameplay.multiclient as u32)?;
+    registry_set_u32(&key, "SkillQueue", settings.gameplay.skill_input_queue as u32)?;
+
+    Ok(())
+}
+
+/// Liest RO-Setup-Werte aus der Windows Registry (ergänzt Defaults).
+pub fn load_from_registry(settings: &mut Settings) {
+    let key = match registry_key() {
+        Ok(k) => k,
+        Err(_) => return,
+    };
+
+    if let Ok(v) = key.get_value::<u32, _>("WIDTH") {
+        settings.display.width = v as i32;
+    }
+    if let Ok(v) = key.get_value::<u32, _>("HEIGHT") {
+        settings.display.height = v as i32;
+    }
+    if let Ok(v) = key.get_value::<u32, _>("ISFULLSCREENMODE") {
+        settings.display.fullscreen = v != 0;
+    }
+    if let Ok(v) = key.get_value::<u32, _>("SPRITEMODE") {
+        settings.display.sprite_quality = v as u8;
+    }
+    if let Ok(v) = key.get_value::<u32, _>("TEXTUREMODE") {
+        settings.display.texture_quality = v as u8;
+    }
+    if let Ok(v) = key.get_value::<u32, _>("Bgm_Volume") {
+        settings.audio.bgm_volume = v as u8;
+    }
+    if let Ok(v) = key.get_value::<u32, _>("Effect_Volume") {
+        settings.audio.sound_volume = v as u8;
+    }
+    if let Ok(v) = key.get_value::<u32, _>("EffectAlpha") {
+        settings.display.effect_alpha = v as u8;
+    }
+    if let Ok(v) = key.get_value::<u32, _>("ScreenShake") {
+        settings.display.screen_shake = v != 0;
+    }
+    if let Ok(v) = key.get_value::<u32, _>("Multiclient") {
+        settings.gameplay.multiclient = v != 0;
+    }
+    if let Ok(v) = key.get_value::<u32, _>("SkillQueue") {
+        settings.gameplay.skill_input_queue = v != 0;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// SaveData/OptionInfo.lua (klassisches RO-Setup-Format)
+// ---------------------------------------------------------------------------
+
+/// Schreibt OptionInfo.lua im klassischen RO-Format.
+pub fn save_option_info_lua(settings: &Settings) -> Result<(), String> {
+    let path = option_info_path();
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+
+    let mut lua = String::new();
+    lua.push_str("-- Yggdrasil Launcher OptionInfo.lua\n");
+    lua.push_str("-- Geschrieben vom Yggdrasil-Launcher - nicht von Hand bearbeiten!\n\n");
+    lua.push_str(&format!("WIDTH = {}\n", settings.display.width));
+    lua.push_str(&format!("HEIGHT = {}\n", settings.display.height));
+    lua.push_str("BITPERPIXEL = 32\n");
+    lua.push_str(&format!(
+        "ISFULLSCREENMODE = {}\n",
+        bool_to_str(settings.display.fullscreen)
+    ));
+    lua.push_str(&format!("SPRITEMODE = {}\n", settings.display.sprite_quality));
+    lua.push_str(&format!("TEXTUREMODE = {}\n", settings.display.texture_quality));
+    lua.push_str(&format!("Bgm_Volume = {}\n", settings.audio.bgm_volume));
+    lua.push_str(&format!("Effect_Volume = {}\n", settings.audio.sound_volume));
+    lua.push_str(&format!(
+        "Outdoor_ViewDistance = {}\n",
+        settings.display.camera_max_distance
+    ));
+    lua.push_str("Outdoor_ViewLatitude = -45.0\n");
+    lua.push_str(&format!(
+        "Indoor_ViewDistance = {}\n",
+        settings.display.camera_max_distance
+    ));
+    lua.push_str("Indoor_ViewLatitude = -45.0\n");
+    lua.push_str(&format!("EffectAlpha = {}\n", settings.display.effect_alpha));
+    lua.push_str(&format!(
+        "ScreenShake = {}\n",
+        bool_to_str(settings.display.screen_shake)
+    ));
+    lua.push_str(&format!(
+        "Multiclient = {}\n",
+        bool_to_str(settings.gameplay.multiclient)
+    ));
+    lua.push_str(&format!(
+        "SkillQueue = {}\n",
+        bool_to_str(settings.gameplay.skill_input_queue)
+    ));
+    lua.push_str(&format!(
+        "MouseFreedom = {}\n",
+        bool_to_str(settings.display.mouse_freedom)
+    ));
+    lua.push_str(&format!("Fog = {}\n", bool_to_str(settings.display.fog)));
+    lua.push_str(&format!("Lightmap = {}\n", bool_to_str(settings.display.lightmap)));
+    lua.push_str(&format!(
+        "ExtendedZoom = {}\n",
+        bool_to_str(settings.gameplay.extended_zoom)
+    ));
+    lua.push_str(&format!(
+        "CameraPitch = {}\n",
+        bool_to_str(settings.gameplay.camera_pitch)
+    ));
+    lua.push_str(&format!(
+        "CameraSmoothing = {}\n",
+        bool_to_str(settings.display.camera_smoothing)
+    ));
+    lua.push_str(&format!(
+        "Anisotropic = {}\n",
+        bool_to_str(settings.display.anisotropic)
+    ));
+    lua.push_str(&format!("UIScale = {}\n", settings.display.ui_scale));
+    lua.push_str(&format!("AuraLevel = {}\n", settings.gameplay.aura_level));
+    lua.push_str(&format!(
+        "LivePingFpsHud = {}\n",
+        bool_to_str(settings.gameplay.live_ping_fps_hud)
+    ));
+
+    fs::write(&path, lua).map_err(|e| e.to_string())
+}
+
 fn bool_to_str(b: bool) -> &'static str {
     if b {
         "1"
@@ -382,8 +647,8 @@ fn bool_to_str(b: bool) -> &'static str {
 
 /// Aktualisiert den `<tls>`-Wert in `clientinfo.xml`.
 /// Erzeugt die Datei mit Default-Inhalt falls sie nicht existiert.
-pub fn _update_clientinfo_tls(tls_enabled: bool) -> Result<(), String> {
-    let path = _clientinfo_path();
+pub fn update_clientinfo_tls(tls_enabled: bool) -> Result<(), String> {
+    let path = clientinfo_path();
 
     let content = if path.exists() {
         match fs::read_to_string(&path) {
@@ -455,6 +720,27 @@ pub fn _update_clientinfo_tls(tls_enabled: bool) -> Result<(), String> {
 }
 
 // ---------------------------------------------------------------------------
+// Synchrones Speichern aller Ziele
+// ---------------------------------------------------------------------------
+
+/// Schreibt Settings in ALLE Ziele: yggdrasil_client.ini, clientinfo.xml,
+/// Windows Registry, SaveData/OptionInfo.lua.
+pub fn save_all(settings: &Settings) -> Result<(), String> {
+    save_settings(settings)?;
+    update_clientinfo_tls(settings.network.tls)?;
+    save_to_registry(settings)?;
+    save_option_info_lua(settings)?;
+    Ok(())
+}
+
+/// Lädt Settings aus yggdrasil_client.ini und ergänzt fehlende Werte aus der Registry.
+pub fn load_all() -> Settings {
+    let mut settings = load_settings();
+    load_from_registry(&mut settings);
+    settings
+}
+
+// ---------------------------------------------------------------------------
 // Yggdrasil.exe Pfad
 // ---------------------------------------------------------------------------
 
@@ -462,7 +748,7 @@ pub fn yggdrasil_exe_path() -> PathBuf {
     client_dir().join("Yggdrasil.exe")
 }
 
-pub fn _optional_vulkan_dll_path() -> PathBuf {
+pub fn optional_vulkan_dll_path() -> PathBuf {
     client_dir().join("optional-vulkan").join("d3d9.dll")
 }
 
@@ -481,6 +767,11 @@ mod tests {
         assert_eq!(s.network.web_port, 8888);
         assert_eq!(s.network.server_ip, "127.0.0.1");
         assert!(s.launcher.animations_enabled);
+        assert!(s.display.fog);
+        assert!(s.display.lightmap);
+        assert_eq!(s.display.sprite_quality, 2);
+        assert_eq!(s.display.texture_quality, 2);
+        assert!(s.display.mouse_freedom);
     }
 
     #[test]

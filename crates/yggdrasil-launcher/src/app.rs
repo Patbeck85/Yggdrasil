@@ -6,7 +6,7 @@ use crate::background::background_path;
 use crate::background::load_background_texture;
 use crate::gradient::paint_gradient_background;
 use crate::particles::ParticleSystem;
-use crate::settings::{load_settings, save_settings, Settings};
+use crate::settings::{load_all, save_all, Settings};
 use crate::tabs::{audio, gameplay, graphics, home, network};
 use egui::CentralPanel;
 use egui::Context;
@@ -49,7 +49,7 @@ impl Tab {
 
 impl MainApp {
     pub fn new() -> Self {
-        let settings = load_settings();
+        let settings = load_all();
         let bg_path = background_path();
         let mut particles = ParticleSystem::new(1280.0, 720.0);
         particles.set_enabled(settings.launcher.animations_enabled);
@@ -123,7 +123,7 @@ impl eframe::App for MainApp {
                     if ui.button(anim_label).clicked() {
                         self.settings.launcher.animations_enabled = !self.settings.launcher.animations_enabled;
                         self.particles.set_enabled(self.settings.launcher.animations_enabled);
-                        save_settings(&self.settings).ok();
+                        save_all(&self.settings).ok();
                     }
                 });
             });
@@ -140,7 +140,7 @@ impl eframe::App for MainApp {
             });
 
         // Einstellungen nach jeder Änderung speichern
-        save_settings(&self.settings).ok();
+        save_all(&self.settings).ok();
 
         // Bei aktivierter Animation: 60 FPS Repaint anfordern
         if self.settings.launcher.animations_enabled {

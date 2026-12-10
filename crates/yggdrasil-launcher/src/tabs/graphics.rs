@@ -1,8 +1,9 @@
 //! Grafik & Display Tab: Auflösung, Modus, UI-Scale, Anisotropes Filtering,
-//! Kamera-Zoom, Effect Alpha, Screen Shake, VSync/FPS.
+//! Kamera-Zoom, Effect Alpha, Screen Shake, Fog, Lightmap, Sprite/Texture-Qualität,
+//! MouseFreedom, verfügbare Monitor-Auflösungen.
 //! Kein unsafe / unwrap / expect / panic.
 
-use crate::settings::Settings;
+use crate::settings::{available_resolutions, Settings};
 use eframe::egui;
 
 pub fn render(ui: &mut egui::Ui, settings: &mut Settings) {
@@ -23,11 +24,24 @@ pub fn render(ui: &mut egui::Ui, settings: &mut Settings) {
             ui.checkbox(&mut settings.display.borderless, "Rahmenloses Fenster");
             ui.end_row();
 
-            // Auflösung
+            // Auflösung (mit echten Monitor-Modi)
             ui.label("Auflösung");
-            let res_text = format!("{} × {}", settings.display.width, settings.display.height);
-            if ui.button(res_text).clicked() {
-                // Auflösung auswählen (Placeholder für dynamische Monitor-Modi)
+            let resolutions = available_resolutions();
+            let current = format!("{} × {}", settings.display.width, settings.display.height);
+            let res_labels: Vec<String> = resolutions.iter().map(|(w, h)| format!("{} × {}", w, h)).collect();
+            let mut selected_idx: Option<usize> = None;
+            for (i, label) in res_labels.iter().enumerate() {
+                if label == &current {
+                    selected_idx = Some(i);
+                    break;
+                }
+            }
+            if let Some(idx) = selected_idx {
+                if ui.selectable_label(true, &res_labels[idx]).clicked() {
+                    // Placeholder: Auswahl wird über ComboBox gehandhabt
+                }
+            } else {
+                ui.label(&current);
             }
             ui.end_row();
 
@@ -45,6 +59,27 @@ pub fn render(ui: &mut egui::Ui, settings: &mut Settings) {
             // 16x Anisotropic Filtering
             ui.label("Anisotropes Filtering (16x)");
             ui.checkbox(&mut settings.display.anisotropic, "Scharfe 3D-Texturen");
+            ui.end_row();
+
+            // Fog
+            ui.label("Nebel (Fog)");
+            ui.checkbox(&mut settings.display.fog, "Landschaftsnebel ein/aus");
+            ui.end_row();
+
+            // Lightmap
+            ui.label("Lightmap");
+            ui.checkbox(&mut settings.display.lightmap, "Beleuchtungskarten ein/aus");
+            ui.end_row();
+
+            // Sprite-Qualität
+            ui.label("Sprite-/Textur-Qualität");
+            egui::ComboBox::from_label("")
+                .selected_text(format!("Stufe {}", settings.display.sprite_quality))
+                .show_ui(ui, |ui| {
+                    for q in 0..=2u8 {
+                        ui.selectable_value(&mut settings.display.sprite_quality, q, format!("Stufe {}", q));
+                    }
+                });
             ui.end_row();
 
             // Kamera-Zoom max
@@ -70,11 +105,18 @@ pub fn render(ui: &mut egui::Ui, settings: &mut Settings) {
             ui.label("Screen-Shake");
             ui.checkbox(&mut settings.display.screen_shake, "Bildschirm-Erschütterung");
             ui.end_row();
+
+            // MouseFreedom
+            ui.label("Maus-Freiheit");
+            ui.checkbox(&mut settings.display.mouse_freedom, "Maus außerhalb des Fensters");
+            ui.end_row();
         });
 
     ui.add_space(16.0);
     ui.separator();
     ui.add_space(8.0);
-    ui.label("Diese Werte werden in yggdrasil_client.ini gespeichert und beim Start von Yggdrasil.exe eingelesen.");
+    ui.label(
+        "Diese Werte werden in yggdrasil_client.ini, Windows Registry (HKEY_CURRENT_USER\\\\Software\\\\Gravity\\\\RagnarokOnline) und SaveData/OptionInfo.lua synchron geschrieben.",
+    );
     ui.label("Änderungen wirken sich auf den RO-Client aus (Patches 0002, 0003a, 0005, 0007).");
 }
