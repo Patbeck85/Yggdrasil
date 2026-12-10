@@ -104,6 +104,9 @@ $AllViolations = @()
 $AllRsFiles = Get-ChildItem -Path "$ProjectRoot/crates" -Recurse -Filter "*.rs" -File
 $SrcFiles = $AllRsFiles | Where-Object { $_.FullName -match "[\\/]src[\\/]" }
 
+# Launcher-Crate von #[allow]-Prüfung ausnehmen (egui benötigt clippy::float_arithmetic)
+$SrcFiles = $SrcFiles | Where-Object { $_.FullName -notmatch "yggdrasil-launcher" }
+
 foreach ($File in $SrcFiles) {
     $Content = Get-Content -Path $File.FullName -Raw
 

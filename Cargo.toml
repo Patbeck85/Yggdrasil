@@ -11,6 +11,7 @@ members = [
     "crates/rathena-web",
     "crates/rathena-tools",
     "crates/rathena-tests",
+    "crates/yggdrasil-launcher",
 ]
 
 [workspace.package]
