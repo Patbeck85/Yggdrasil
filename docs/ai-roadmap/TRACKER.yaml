@@ -158,7 +158,7 @@ work_packages:
   - { id: "NET-OPT-1", phase: 13, title: "NET-OPT-1 Rust-Server: cell-by-cell server walk stepping, ZC_NOTIFY_PLAYERMOVE (0x0087), ZC_NOTIFY_MOVE (0x0086), TCP_NODELAY, Re-Pathing ohne ZC_STOPMOVE, diagonal A* mit Corner-Cutting, E2E-Test", status: "done", blocked_reason: null, commit_sha: "2a59e4f" }
   - { id: "NET-OPT-2", phase: 13, title: "NET-OPT-2 Client: TCP_NODELAY, 1ms Timer, Pathfinder-Paritaet (Chebyshev) & Soft-Walk-Reconciliation (<= 1.5 Zellen, ~80ms Lerp) auf ZC_NOTIFY_PLAYERMOVE (0x0087) / ZC_STOPMOVE (0x0088)", status: "done", blocked_reason: null, commit_sha: "e81edae" }
   # Phase 14: Verbesserungen & Hardening (Bug-Hunt Ergebnis)
-  - { id: "WP-14.1", phase: 14, title: "DB-Resilience: Circuit Breaker + Reconnect-Queue für sqlx::MySqlPool bei MySQL-Neustart (B-04)", status: "open", blocked_reason: null }
+  - { id: "WP-14.1", phase: 14, title: "DB-Resilience: Circuit Breaker + Reconnect-Queue für sqlx::MySqlPool bei MySQL-Neustart (B-04)", status: "done", blocked_reason: null, commit_sha: "1171596" }
   - { id: "WP-14.2", phase: 14, title: "mTLS/HMAC Inter-Server Auth zwischen Login ↔ Char ↔ Map gegen Account-Spoofing (B-10)", status: "open", blocked_reason: null }
   - { id: "WP-14.3", phase: 14, title: "Rate Limiter pro IP/Account auf Login-Server (Brute-Force-Schutz)", status: "open", blocked_reason: null }
   - { id: "WP-14.4", phase: 14, title: "Graceful Shutdown ausbauen: Dirty-Save-Queue, sc_data + Regs atomar flushen vor Pool-Schluss", status: "open", blocked_reason: null }
