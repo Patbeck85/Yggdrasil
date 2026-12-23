@@ -24,6 +24,7 @@ argon2 = "0.5"
 blowfish = "0.10"
 cipher = "0.4"
 byteorder = "1.5"
+async-trait = "0.1"
 
 [dev-dependencies]
 proptest = "1"

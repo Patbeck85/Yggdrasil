@@ -161,7 +161,7 @@ work_packages:
   - { id: "WP-14.1", phase: 14, title: "DB-Resilience: Circuit Breaker + Reconnect-Queue für sqlx::MySqlPool bei MySQL-Neustart (B-04)", status: "done", blocked_reason: null, commit_sha: "1171596" }
   - { id: "WP-14.2", phase: 14, title: "mTLS/HMAC Inter-Server Auth zwischen Login ↔ Char ↔ Map gegen Account-Spoofing (B-10)", status: "done", blocked_reason: null, commit_sha: "ec2bfd9" }
   - { id: "WP-14.3", phase: 14, title: "Rate Limiter pro IP/Account auf Login-Server (Brute-Force-Schutz, realistische Limits)", status: "done", blocked_reason: null, commit_sha: "b926d0e" }
-  - { id: "WP-14.4", phase: 14, title: "Graceful Shutdown ausbauen: Dirty-Save-Queue, sc_data + Regs atomar flushen vor Pool-Schluss", status: "open", blocked_reason: null }
+  - { id: "WP-14.4", phase: 14, title: "Graceful Shutdown ausbauen: Dirty-Save-Queue, sc_data + Regs atomar flushen vor Pool-Schluss", status: "done", blocked_reason: null, commit_sha: "" }
   - { id: "WP-14.5", phase: 14, title: "Prometheus-Metriken ausbauen: aktive Sessions, DB-Query-Latenz, Script-VM-Gas, Packet-Fehler pro Opcode", status: "open", blocked_reason: null }
   - { id: "WP-14.6", phase: 14, title: "Packet-Validation: Strenger Bounds-Check für alle 20260219-Opcodes (Max-Größe, Mindestlänge) (B-06)", status: "open", blocked_reason: null }
   - { id: "WP-14.7", phase: 14, title: "WorldDirectory SlotMap-Sharding pro Map für bessere Cache-Lokalität bei vielen Spielern", status: "open", blocked_reason: null }

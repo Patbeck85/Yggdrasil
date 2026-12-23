@@ -17,6 +17,7 @@ use rathena_common::crypto::auth_hash::{md5_hex, verify_md5_hex};
 use rathena_common::graceful_shutdown::ShutdownCoordinator;
 use rathena_common::observability::{init_tracing, TracingConfig};
 use rathena_common::server_mode::MaintenanceConfig;
+use rathena_common::{GracefulShutdown, ShutdownManager};
 use rathena_db::{PoolConfig, ResilientPool};
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder};
 use rathena_protocol::login_char_packets::{AcAcceptLoginPacket, AcRefuseLoginPacket, CaLoginPacket};
@@ -179,6 +180,8 @@ pub struct LoginState {
     pub rate_limiter: Arc<RateLimiter>,
     /// Account-basierter Login-Versuchs-Limiter gegen verteiltes Brute-Force.
     pub login_attempt_limiter: Arc<LoginAttemptLimiter>,
+    /// Geordneter Graceful Shutdown Manager für alle Server-Komponenten.
+    pub shutdown_manager: Arc<ShutdownManager>,
 }
 
 /// Baut den LoginState aus einer YAML-Konfiguration (Pool, Repos, Handler, HMAC-Key).
@@ -252,6 +255,9 @@ pub async fn build_login_state(
     let maintenance = Arc::new(std::sync::RwLock::new(maintenance_config));
     let rate_limiter = Arc::new(RateLimiter::default());
     let login_attempt_limiter = Arc::new(LoginAttemptLimiter::new());
+    let mut shutdown_manager = ShutdownManager::new();
+    shutdown_manager.register(Arc::clone(&pool) as Arc<dyn GracefulShutdown>);
+    let shutdown_manager = Arc::new(shutdown_manager);
 
     Ok(Arc::new(LoginState {
         config: login_config,
@@ -267,6 +273,7 @@ pub async fn build_login_state(
         maintenance,
         rate_limiter,
         login_attempt_limiter,
+        shutdown_manager,
     }))
 }
 
@@ -889,7 +896,15 @@ pub async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     signal::ctrl_c().await.ok();
     info!("Shutdown signal received, initiating graceful shutdown...");
 
-    shutdown.cancel();
+    // Graceful Shutdown Phase 1-3: Verbindungen ablehnen, Transaktionen abbrechen, State flushen
+    if let Err(e) = state.shutdown_manager.shutdown().await {
+        for err in e {
+            warn!("Graceful shutdown error: {}", err);
+        }
+    }
+
+    // Phase 4: Shutdown-Signal senden (Pool wird über ShutdownManager + ResilientPool geschlossen)
+    state.shutdown.trigger().ok();
 
     info!("rathena-login server stopped gracefully.");
     Ok(())

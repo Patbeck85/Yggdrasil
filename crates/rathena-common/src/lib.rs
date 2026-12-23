@@ -226,6 +226,8 @@ pub mod health;
 
 pub mod graceful_shutdown;
 
+pub use graceful_shutdown::manager::{GracefulShutdown, GracefulShutdownError, ShutdownManager, ShutdownPhase};
+
 pub mod crypto;
 
 #[cfg(test)]

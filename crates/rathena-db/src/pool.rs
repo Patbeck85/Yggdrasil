@@ -618,6 +618,31 @@ pub struct PoolBuilder {
     config: PoolConfig,
 }
 
+/// GracefulShutdown: CloseResources Phase — schließt den Pool.
+#[async_trait::async_trait]
+impl rathena_common::GracefulShutdown for ResilientPool {
+    fn supported_phases(&self) -> Vec<rathena_common::ShutdownPhase> {
+        vec![rathena_common::ShutdownPhase::CloseResources]
+    }
+
+    async fn shutdown_phase(
+        &self,
+        phase: rathena_common::ShutdownPhase,
+    ) -> Result<(), rathena_common::GracefulShutdownError> {
+        match phase {
+            rathena_common::ShutdownPhase::CloseResources => {
+                self.shutdown().await;
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn name(&self) -> &str {
+        "ResilientPool"
+    }
+}
+
 impl PoolBuilder {
     /// Creates a new builder with default configuration.
     #[must_use]
