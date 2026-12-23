@@ -1,6 +1,8 @@
 //! Observability: tracing, metrics & health checks for rAthena.
 //! Reference: 01_ENTERPRISE_STANDARDS_AND_RUST_RULES.md — Observability, Security & Determinismus
 
+pub mod prometheus;
+
 use std::sync::atomic::{AtomicBool, Ordering};
 use tracing::Level;
 use tracing_subscriber::prelude::*;

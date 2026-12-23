@@ -17,7 +17,7 @@ use rathena_common::crypto::auth_hash::{md5_hex, verify_md5_hex};
 use rathena_common::graceful_shutdown::ShutdownCoordinator;
 use rathena_common::observability::{init_tracing, TracingConfig};
 use rathena_common::server_mode::MaintenanceConfig;
-use rathena_common::{GracefulShutdown, ShutdownManager};
+use rathena_common::{counter_inc, gauge_add, GracefulShutdown, ShutdownManager};
 use rathena_db::{PoolConfig, ResilientPool};
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder};
 use rathena_protocol::login_char_packets::{AcAcceptLoginPacket, AcRefuseLoginPacket, CaLoginPacket};
@@ -387,6 +387,7 @@ async fn client_accept_loop(
                             continue;
                         }
                         let peer_addr = stream.peer_addr().unwrap_or(addr);
+                        gauge_add("active_sessions", "currently active sessions", 1);
                         // TCP_NODELAY vor möglichem TLS-Handshake
                         let std_stream = match stream.into_std() {
                             Ok(s) => s,
@@ -665,6 +666,8 @@ async fn handle_client_login(
             let time_str = format!("{now}");
             time_buf[..time_str.len().min(24)].copy_from_slice(time_str.as_bytes());
 
+            counter_inc("login_success_total", "successful logins");
+
             Ok(encode_accept_login(
                 auth_code,
                 login_id1,
@@ -676,10 +679,12 @@ async fn handle_client_login(
             ))
         }
         Err(crate::account::AccountRepoError::NotFound) => {
+            counter_inc("login_failure_total", "failed logins");
             let _ = state.loginlog_service.log_failed_account(client_ip, &userid).await;
             Ok(encode_refuse_login(0))
         }
         Err(e) => {
+            counter_inc("login_failure_total", "failed logins");
             error!("Account lookup failed for {}: {}", userid, e);
             Ok(encode_refuse_login(1))
         }
@@ -687,7 +692,7 @@ async fn handle_client_login(
 }
 
 // ---------------------------------------------------------------------------
-// TCP client handler (client port) — generisch über Klartext-TcpStream oder
+// TCP client handler (client port) - generisch über Klartext-TcpStream oder
 // tokio_rustls::TlsStream<TcpStream> (wenn TLS aktiv).
 // ---------------------------------------------------------------------------
 
@@ -708,6 +713,7 @@ where
         match stream.read_buf(&mut buffer).await {
             Ok(0) => {
                 info!("Client disconnected: {}", peer_addr);
+                gauge_add("active_sessions", "currently active sessions", -1);
                 break;
             }
             Ok(n) => {
@@ -748,6 +754,7 @@ where
                             }
                             Ok(None) => break,
                             Err(e) => {
+                                counter_inc("packet_decode_errors_total", "packet decode errors");
                                 error!("Packet decode error from {}: {}", peer_addr, e);
                                 break;
                             }

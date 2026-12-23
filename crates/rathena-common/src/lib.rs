@@ -227,6 +227,9 @@ pub mod health;
 pub mod graceful_shutdown;
 
 pub use graceful_shutdown::manager::{GracefulShutdown, GracefulShutdownError, ShutdownManager, ShutdownPhase};
+pub use observability::prometheus::{
+    counter_inc, counter_inc_by, gauge_add, gauge_set, histogram_observe, measure_duration, PrometheusExporter,
+};
 
 pub mod crypto;
 
