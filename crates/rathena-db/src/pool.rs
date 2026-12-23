@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::time::sleep;
+use tracing::debug;
 
 /// Configuration for the database connection pool.
 #[derive(Debug, Clone)]
@@ -154,9 +155,13 @@ impl CircuitBreaker {
     }
 
     /// Records a successful call. Closes the circuit if in half-open state.
-    pub fn record_success(&mut self) {
+    /// Returns `true` if the circuit just transitioned from HalfOpen to Closed
+    /// (i.e. recovery succeeded), `false` otherwise.
+    pub fn record_success(&mut self) -> bool {
+        let was_half_open = matches!(self.state, CircuitBreakerState::HalfOpen { .. });
         self.consecutive_failures = 0;
         self.state = CircuitBreakerState::Closed;
+        was_half_open
     }
 
     /// Records a failed call. Trips the circuit if threshold is reached.
@@ -444,6 +449,9 @@ impl ResilientPool {
     /// Runs a health check on the pool.
     ///
     /// Executes a simple query to verify the connection is alive.
+    /// Wenn der Circuit Breaker dabei von HalfOpen auf Closed übergeht
+    /// (Erholung), werden die Pending-Operationen aus der Reconnect-Queue
+    /// zurückgespielt — ohne einen Mutex über .await zu halten.
     pub async fn health_check(&self) -> Result<(), DbError> {
         // Circuit breaker check — reject immediately if open
         {
@@ -464,7 +472,19 @@ impl ResilientPool {
 
             match sqlx::query("SELECT 1").execute(&self.inner).await {
                 Ok(_) => {
-                    self.circuit_breaker.lock().await.record_success();
+                    let mut cb = self.circuit_breaker.lock().await;
+                    let just_closed = cb.record_success();
+                    drop(cb);
+                    if just_closed {
+                        let pending = self.replay_pending().await;
+                        if !pending.is_empty() {
+                            debug!(
+                                count = pending.len(),
+                                "Health check recovery: {} pending operation(s) drained from reconnect queue",
+                                pending.len()
+                            );
+                        }
+                    }
                     return Ok(());
                 }
                 Err(e) => {
@@ -583,9 +603,39 @@ impl ResilientPool {
                 return Err(DbError::PoolShuttingDown);
             }
 
+            // Circuit breaker check — reject immediately if open
+            {
+                let mut cb = self.circuit_breaker.lock().await;
+                if cb.check().is_err() {
+                    return Err(DbError::CircuitBreakerOpen(
+                        "database temporarily unavailable (circuit breaker open)".to_string(),
+                    ));
+                }
+            }
+
             match op().await {
-                Ok(result) => return Ok(result),
+                Ok(result) => {
+                    let mut cb = self.circuit_breaker.lock().await;
+                    let just_closed = cb.record_success();
+                    drop(cb);
+                    if just_closed {
+                        let pending = self.replay_pending().await;
+                        if !pending.is_empty() {
+                            debug!(
+                                count = pending.len(),
+                                "Circuit breaker recovered, {} pending operation(s) drained from reconnect queue",
+                                pending.len()
+                            );
+                        }
+                    }
+                    return Ok(result);
+                }
                 Err(e) => {
+                    let mut cb = self.circuit_breaker.lock().await;
+                    cb.record_failure();
+                    let is_open = cb.is_open();
+                    drop(cb);
+
                     let db_err = DbError::Query(e.to_string());
                     let is_retryable = Self::is_retryable_error(&db_err);
 
@@ -594,6 +644,13 @@ impl ResilientPool {
                         let delay = self.calculate_backoff(attempt);
                         sleep(delay).await;
                         continue;
+                    }
+
+                    // Enqueue failed operation for replay after reconnect
+                    if !self.is_shutting_down() && is_open {
+                        let _ = self
+                            .enqueue_for_reconnect("run_with_retry".to_string(), format!("{db_err}"))
+                            .await;
                     }
 
                     return Err(db_err);

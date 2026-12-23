@@ -128,6 +128,8 @@ type HmacSha256 = Hmac<Sha256>;
 
 const INTER_AUTH_PACKET_ID: u16 = 0x2712;
 const INTER_AUTH_ACK: &[u8; 2] = &[0x12, 0x27];
+/// Map-Server-ID für Inter-Server-HMAC Binding (Char-Server akzeptiert Platzhalter 0 = alle).
+const MAP_SERVER_ID: u32 = 2;
 const TIMEOUT_SECS: u64 = 10;
 const TICK_INTERVAL_MS: u64 = 100;
 
@@ -1266,15 +1268,24 @@ async fn inter_client_task(
 
     let (mut read_half, mut write_half) = stream.into_split();
 
-    // Build HMAC auth packet (0x2712): [2B ID][2B TotalLen][Payload][MAC32].
-    let mut payload = BytesMut::new();
-    payload.put_slice(&INTER_AUTH_PACKET_ID.to_le_bytes());
-    payload.put_slice(&[0u8; 28]);
-    let payload_vec = payload.freeze().to_vec();
+    // Build HMAC auth packet (0x2712): [2B ID][2B TotalLen][ServerID: u32][Timestamp: u64][Payload][MAC32].
+    let server_id: u32 = MAP_SERVER_ID;
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+
+    let mut payload_body = BytesMut::new();
+    payload_body.put_slice(&server_id.to_le_bytes());
+    payload_body.put_slice(&now.to_le_bytes());
+    payload_body.put_slice(&[0u8; 28]);
+    let payload_vec = payload_body.freeze().to_vec();
 
     let mut mac = HmacSha256::new_from_slice(&state.hmac_key)
-        .map_err(|e| MapError::InterServer(format!("HMAC key invalid: {}", e)))?;
-    mac.update(&payload_vec);
+        .map_err(|e| MapError::InterServer(format!("HMAC key invalid: {e}")))?;
+    mac.update(&server_id.to_le_bytes());
+    mac.update(&now.to_le_bytes());
+    mac.update(&[0u8; 28]);
     let mac_bytes = mac.finalize().into_bytes();
 
     let total_len: u16 = u16::try_from(4usize.saturating_add(payload_vec.len()).saturating_add(mac_bytes.len()))

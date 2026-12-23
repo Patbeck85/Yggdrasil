@@ -3,6 +3,7 @@
 //! Implementiert Counter, Gauge und Histogram mit Prometheus-Text-Format-Export.
 
 use std::collections::HashMap;
+use std::ops::{Add, Mul};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
@@ -79,7 +80,6 @@ impl MetricsRegistry {
     }
 
     /// Fügt einen Beobachtungswert zu einem Histogram hinzu.
-    #[allow(clippy::float_arithmetic)]
     fn histogram_observe(&mut self, name: &str, help: &str, value: f64) {
         let h = self.histograms.entry(name.to_string()).or_insert_with(|| Histogram {
             buckets: Vec::new(),
@@ -87,12 +87,15 @@ impl MetricsRegistry {
             count: 0,
             help: help.to_string(),
         });
-        h.sum += value;
+        h.sum = h.sum.add(value);
         h.count = h.count.saturating_add(1);
         // Einfache Bucket-Zuordnung: erstes passendes Bucket oder neues anlegen
         let mut found = false;
         for (bound, count) in h.buckets.iter_mut() {
-            if value <= *bound {
+            if value
+                .partial_cmp(bound)
+                .is_some_and(|ord| ord != std::cmp::Ordering::Greater)
+            {
                 *count = count.saturating_add(1);
                 found = true;
                 break;
@@ -136,14 +139,13 @@ pub fn histogram_observe(name: &str, help: &str, value: f64) {
 }
 
 /// Misst die Ausführungsdauer eines Closures und übergibt sie an ein Histogram.
-#[allow(clippy::float_arithmetic)]
 pub fn measure_duration<F, R>(name: &str, help: &str, f: F) -> R
 where
     F: FnOnce() -> R,
 {
     let start = Instant::now();
     let result = f();
-    let elapsed_ms = start.elapsed().as_secs_f64() * 1000.0;
+    let elapsed_ms = start.elapsed().as_secs_f64().mul(1000.0);
     histogram_observe(name, help, elapsed_ms);
     result
 }

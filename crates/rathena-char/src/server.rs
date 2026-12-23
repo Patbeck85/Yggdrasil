@@ -1190,25 +1190,74 @@ async fn handle_inter_server_connection(
     Ok(())
 }
 
+fn verify_inter_server_hmac_payload(key: &[u8], server_id: u32, body: &[u8], now: u64, window: u64) -> bool {
+    const MIN_BODY_LEN: usize = 4 + 8 + 32; // ServerID + Timestamp + HMAC
+
+    if body.len() < MIN_BODY_LEN {
+        return false;
+    }
+
+    let (header, mac_and_payload) = body.split_at(12);
+    let payload_len = mac_and_payload.len().saturating_sub(32);
+    let (payload, expected_mac) = mac_and_payload.split_at(payload_len);
+
+    let received_server_id = u32::from_le_bytes([
+        header.first().copied().unwrap_or(0),
+        header.get(1).copied().unwrap_or(0),
+        header.get(2).copied().unwrap_or(0),
+        header.get(3).copied().unwrap_or(0),
+    ]);
+    let received_timestamp = u64::from_le_bytes([
+        header.get(4).copied().unwrap_or(0),
+        header.get(5).copied().unwrap_or(0),
+        header.get(6).copied().unwrap_or(0),
+        header.get(7).copied().unwrap_or(0),
+        header.get(8).copied().unwrap_or(0),
+        header.get(9).copied().unwrap_or(0),
+        header.get(10).copied().unwrap_or(0),
+        header.get(11).copied().unwrap_or(0),
+    ]);
+
+    // Server-ID muss übereinstimmen (Binding)
+    if received_server_id != server_id {
+        return false;
+    }
+
+    // Replay-Schutz: Timestamp darf nicht zu alt sein
+    let age = if now >= received_timestamp {
+        now.saturating_sub(received_timestamp)
+    } else {
+        return false;
+    };
+    if age > window {
+        return false;
+    }
+
+    // HMAC-SHA256 über [ServerID][Timestamp][Payload] verifizieren (constant-time)
+    use hmac::{Hmac, Mac};
+    use sha2::Sha256;
+    type HmacSha256 = Hmac<Sha256>;
+    let mut mac = match HmacSha256::new_from_slice(key) {
+        Ok(m) => m,
+        Err(_) => return false,
+    };
+    mac.update(&received_server_id.to_le_bytes());
+    mac.update(&received_timestamp.to_le_bytes());
+    mac.update(payload);
+    mac.verify_slice(expected_mac).is_ok()
+}
+
+// Old-style bool wrapper kept for call sites that still expect it.
+// Neue Implementierung nutzt verify_inter_server_hmac_payload mit Server-ID + Timestamp.
 fn verify_inter_server_hmac(state: &CharState, body: &[u8]) -> bool {
     if !state.hmac_required {
         return true;
     }
-    if body.len() < 32 {
-        return false;
-    }
-    use hmac::{Hmac, Mac};
-    use sha2::Sha256;
-    type HmacSha256 = Hmac<Sha256>;
-
-    let split_at = body.len().saturating_sub(32);
-    let (payload, expected_mac) = body.split_at(split_at);
-    let mut mac = match HmacSha256::new_from_slice(&state.hmac_key) {
-        Ok(m) => m,
-        Err(_) => return false,
-    };
-    mac.update(payload);
-    mac.verify_slice(expected_mac).is_ok()
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    verify_inter_server_hmac_payload(&state.hmac_key, 0, body, now, 300)
 }
 
 pub async fn register_with_login(
@@ -1227,27 +1276,37 @@ pub async fn register_with_login(
 
     let mut stream = stream;
 
-    let mut payload = bytes::BytesMut::new();
-    payload.put_slice(&0x2712u16.to_le_bytes());
-    payload.put_slice(&[0u8; 28]);
-    let payload_vec = payload.freeze().to_vec();
+    // HMAC Auth-Paket im Format [ServerID: u32 LE][Timestamp: u64 LE][Payload][HMAC: 32B]
+    let server_id: u32 = state.server_id;
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+
+    // Payload: ServerID + Timestamp + Dummy-Daten (28 Bytes, wie bisher)
+    let mut payload_body = bytes::BytesMut::new();
+    payload_body.put_slice(&server_id.to_le_bytes());
+    payload_body.put_slice(&now.to_le_bytes());
+    payload_body.put_slice(&[0u8; 28]);
+    let payload_vec = payload_body.freeze().to_vec();
 
     use hmac::{Hmac, Mac};
     use sha2::Sha256;
     type HmacSha256 = Hmac<Sha256>;
     let mut mac = HmacSha256::new_from_slice(&state.hmac_key).map_err(|e| e.to_string())?;
-    mac.update(&payload_vec);
+    mac.update(&server_id.to_le_bytes());
+    mac.update(&now.to_le_bytes());
+    mac.update(&[0u8; 28]); // Dummy-Payload, HMAC deckt [ServerID][Timestamp][Payload] ab
     let mac_bytes = mac.finalize().into_bytes();
 
-    let total_len: u16 = 4u16
-        .saturating_add(u16::try_from(payload_vec.len()).unwrap_or(0))
-        .saturating_add(u16::try_from(mac_bytes.len()).unwrap_or(0));
+    let total_len: u16 = u16::try_from(4usize.saturating_add(payload_vec.len()).saturating_add(mac_bytes.len()))
+        .map_err(|e| e.to_string())?;
 
     let mut wire = bytes::BytesMut::new();
-    wire.put_slice(&0x2712u16.to_le_bytes());
-    wire.put_slice(&total_len.to_le_bytes());
-    wire.extend_from_slice(&payload_vec);
-    wire.extend_from_slice(&mac_bytes);
+    wire.put_slice(&0x2712u16.to_le_bytes()); // Packet ID
+    wire.put_slice(&total_len.to_le_bytes()); // Total Length (Variable Format)
+    wire.extend_from_slice(&payload_vec); // [ServerID][Timestamp][Payload]
+    wire.extend_from_slice(&mac_bytes); // HMAC
 
     let _ = timeout(Duration::from_secs(10), stream.write_all(&wire.freeze()))
         .await

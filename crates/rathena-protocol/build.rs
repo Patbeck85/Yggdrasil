@@ -1,31 +1,57 @@
 //! Build script for rathena-protocol: generates packet registries from RODecomp sources.
 //! Reads PacketRegistrations.inc and PacketId.h to create C2S/S2C length registries.
+//! Wenn vendor/ nicht verfuegbar ist (z. B. auf GitHub, da .gitignore), fallt das
+//! Skript sauber ohne Fehler zurück und die bereits eingecheckte src/lengths.rs wird verwendet.
 
 use std::env;
 use std::fs;
 use std::path::PathBuf;
 
 fn main() {
-    println!("cargo:rerun-if-changed=../../vendor/rodecomp-ref/Source/Network/Packets/PacketRegistrations.inc");
-    println!("cargo:rerun-if-changed=../../vendor/rodecomp-ref/Source/Network/Packets/PacketId.h");
     println!("cargo:rerun-if-changed=build.rs");
 
-    let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("operation failed"));
-    let out_dir = PathBuf::from(env::var("OUT_DIR").expect("operation failed"));
+    let Ok(manifest_dir) = env::var("CARGO_MANIFEST_DIR") else {
+        return;
+    };
+    let Ok(out_dir) = env::var("OUT_DIR") else {
+        return;
+    };
+
+    let manifest_dir = PathBuf::from(manifest_dir);
+    let out_dir = PathBuf::from(out_dir);
     let rodecomp_root = manifest_dir.join("../../vendor/rodecomp-ref");
 
-    // Parse PacketId.h to get opcode -> name mapping and C2S/S2C classification
     let packet_id_path = rodecomp_root.join("Source/Network/Packets/PacketId.h");
-    let packet_id_content = fs::read_to_string(&packet_id_path).unwrap_or_else(|_| panic!("Failed to read PacketId.h"));
+    let reg_path = rodecomp_root.join("Source/Network/Packets/PacketRegistrations.inc");
+
+    // Wenn vendor/ nicht vorhanden ist (z. B. auf GitHub), sauber zurückfallen
+    // auf die bereits eingecheckte src/lengths.rs.
+    if !packet_id_path.exists() || !reg_path.exists() {
+        return;
+    }
+
+    let Ok(packet_id_content) = fs::read_to_string(&packet_id_path) else {
+        return;
+    };
+    let Ok(reg_content) = fs::read_to_string(&reg_path) else {
+        return;
+    };
+
+    // Parse PacketId.h to get opcode -> name mapping and C2S/S2C classification
+    let Ok(re) = regex::Regex::new(r#"ID_([A-Z_]+)\s*=\s*(0x[0-9a-fA-F]+)"#) else {
+        return;
+    };
 
     let mut id_to_name = std::collections::HashMap::new();
     let mut c2s_ids = std::collections::HashSet::new();
     let mut s2c_ids = std::collections::HashSet::new();
 
-    let re = regex::Regex::new(r#"ID_([A-Z_]+)\s*=\s*(0x[0-9a-fA-F]+)"#).expect("operation failed");
     for cap in re.captures_iter(&packet_id_content) {
         let name = cap[1].to_string();
-        let id = u16::from_str_radix(&cap[2][2..], 16).expect("operation failed");
+        let id = match u16::from_str_radix(&cap[2][2..], 16) {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
         id_to_name.insert(id, name.clone());
 
         if name.starts_with("CZ_") || name.starts_with("C_") {
@@ -50,23 +76,29 @@ fn main() {
     }
 
     // Parse PacketRegistrations.inc
-    let reg_path = rodecomp_root.join("Source/Network/Packets/PacketRegistrations.inc");
-    let reg_content =
-        fs::read_to_string(&reg_path).unwrap_or_else(|_| panic!("Failed to read PacketRegistrations.inc"));
-
-    let reg_re =
-        regex::Regex::new(r#"\{\s*(\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(\d+)\s*\}"#).expect("operation failed");
+    let Ok(reg_re) = regex::Regex::new(r#"\{\s*(\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(\d+)\s*\}"#) else {
+        return;
+    };
 
     let mut c2s_entries = Vec::new();
     let mut s2c_entries = Vec::new();
     let mut all_entries = Vec::new();
 
     for cap in reg_re.captures_iter(&reg_content) {
-        let recorded = cap[1].parse::<u8>().expect("operation failed") != 0;
-        let fixed_len = cap[2].parse::<i32>().expect("operation failed");
-        let _variable = cap[3].parse::<i32>().expect("operation failed");
-        let packet_id = cap[4].parse::<u16>().expect("operation failed");
+        let Ok(recorded) = cap[1].parse::<u8>() else {
+            continue;
+        };
+        let Ok(fixed_len) = cap[2].parse::<i32>() else {
+            continue;
+        };
+        let Ok(_variable) = cap[3].parse::<i32>() else {
+            continue;
+        };
+        let Ok(packet_id) = cap[4].parse::<u16>() else {
+            continue;
+        };
 
+        let recorded = recorded != 0;
         let kind = if _variable == -1 {
             "PacketLengthKind::Variable".to_string()
         } else {
@@ -92,25 +124,19 @@ fn main() {
     all_entries.sort_by_key(|e| e.0);
 
     let c2s_registry = generate_registry("C2sPacketLengthRegistry", &c2s_entries);
-    fs::write(out_dir.join("c2s_registry.rs"), c2s_registry)
-        .unwrap_or_else(|_| panic!("Failed to write c2s_registry.rs"));
+    let _ = fs::write(out_dir.join("c2s_registry.rs"), c2s_registry);
 
     let s2c_registry = generate_registry("S2cPacketLengthRegistry", &s2c_entries);
-    fs::write(out_dir.join("s2c_registry.rs"), s2c_registry)
-        .unwrap_or_else(|_| panic!("Failed to write s2c_registry.rs"));
+    let _ = fs::write(out_dir.join("s2c_registry.rs"), s2c_registry);
 
     let combined_registry = generate_registry("PacketLengthRegistry", &all_entries);
-    fs::write(out_dir.join("combined_registry.rs"), combined_registry)
-        .unwrap_or_else(|_| panic!("Failed to write combined_registry.rs"));
+    let _ = fs::write(out_dir.join("combined_registry.rs"), combined_registry);
 
     let c2s_enum = generate_enum("C2sPacketId", &c2s_entries, &id_to_name);
-    fs::write(out_dir.join("c2s_enum.rs"), c2s_enum).unwrap_or_else(|_| panic!("Failed to write c2s_enum.rs"));
+    let _ = fs::write(out_dir.join("c2s_enum.rs"), c2s_enum);
 
     let s2c_enum = generate_enum("S2cPacketId", &s2c_entries, &id_to_name);
-    fs::write(out_dir.join("s2c_enum.rs"), s2c_enum).unwrap_or_else(|_| panic!("Failed to write s2c_enum.rs"));
-
-    println!("cargo:rustc-env=C2S_COUNT={}", c2s_entries.len());
-    println!("cargo:rustc-env=S2C_COUNT={}", s2c_entries.len());
+    let _ = fs::write(out_dir.join("s2c_enum.rs"), s2c_enum);
 }
 
 fn generate_registry(struct_name: &str, entries: &[(u16, String, bool)]) -> String {
@@ -225,7 +251,9 @@ impl "#,
 "#,
     );
 
-    let fixed_re = regex::Regex::new(r"Fixed\((\d+)\)").expect("operation failed");
+    let Ok(fixed_re) = regex::Regex::new(r"Fixed\((\d+)\)") else {
+        return s + "        }\n    }\n}\n";
+    };
 
     for (id, entry_str, _) in entries {
         let name = id_to_name
@@ -252,13 +280,7 @@ impl "#,
         s.push_str(",\n");
     }
 
-    s.push_str(
-        r#"        }
-    }
-}
-"#,
-    );
-
+    s.push_str("        }\n    }\n}\n");
     s
 }
 
@@ -269,9 +291,9 @@ fn sanitize_variant_name(name: &str) -> String {
         if !part.is_empty() {
             let mut chars = part.chars();
             if let Some(first) = chars.next() {
-                result.push(first.to_uppercase().next().expect("operation failed"));
+                result.push(first.to_uppercase().next().unwrap_or('_'));
                 for c in chars {
-                    result.push(c.to_lowercase().next().expect("operation failed"));
+                    result.push(c.to_lowercase().next().unwrap_or(c));
                 }
             }
         }

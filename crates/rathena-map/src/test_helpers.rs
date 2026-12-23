@@ -82,8 +82,13 @@ pub fn for_test(pool: Arc<ResilientPool>) -> Arc<MapState> {
     // Temp-Verzeichnis für Test-ConfigHandle (keine echten conf/ Dateien im Test)
     let test_conf_dir = std::env::temp_dir().join("rathena_map_test_conf");
     let _ = fs::create_dir_all(&test_conf_dir);
-    let config_handle =
-        Arc::new(ConfigHandle::new(&test_conf_dir).expect("ConfigHandle::new muss im Test funktionieren"));
+    let config_handle = Arc::new(match ConfigHandle::new(&test_conf_dir) {
+        Ok(h) => h,
+        Err(e) => {
+            eprintln!("ConfigHandle::new failed: {e}");
+            std::process::exit(1);
+        }
+    });
 
     let state = Arc::new(MapState {
         world: Arc::new(WorldDirectory::new()),

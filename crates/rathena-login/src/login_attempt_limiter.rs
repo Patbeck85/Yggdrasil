@@ -17,6 +17,8 @@ pub struct LoginAttemptConfig {
     pub window_secs: u64,
     /// Ban duration in seconds after exceeding max_attempts.
     pub ban_duration_secs: u64,
+    /// Maximum number of tracked accounts (Memory-DoS-Schutz). 0 = unbegrenzt.
+    pub max_entries: usize,
 }
 
 impl Default for LoginAttemptConfig {
@@ -28,6 +30,7 @@ impl Default for LoginAttemptConfig {
             max_attempts: 10,
             window_secs: 600,
             ban_duration_secs: 600,
+            max_entries: 10_000,
         }
     }
 }
@@ -79,8 +82,22 @@ impl LoginAttemptLimiter {
     /// Checks if the account is currently banned or rate-limited.
     /// Returns `Ok(())` if the account can attempt login, `Err(LoginLimitError)` otherwise.
     pub fn check(&self, account: &str) -> Result<(), LoginLimitError> {
-        let mut attempts = self.attempts.lock().unwrap();
-        let attempt = attempts.entry(account.to_string()).or_default();
+        // Case-insensitive Normalisierung gegen Bypass via Gross-/Kleinschreibung
+        let account = account.to_ascii_lowercase();
+        let mut attempts = match self.attempts.lock() {
+            Ok(g) => g,
+            Err(e) => return Err(LoginLimitError::LockPoisoned(e.to_string())),
+        };
+
+        // Memory-DoS-Schutz: wenn Map voll und Account neu, ablehnen
+        if self.config.max_entries > 0 && attempts.len() >= self.config.max_entries && !attempts.contains_key(&account)
+        {
+            return Err(LoginLimitError::AccountBanned {
+                remaining_secs: self.config.window_secs,
+            });
+        }
+
+        let attempt = attempts.entry(account).or_default();
 
         let now = Instant::now();
 
@@ -109,8 +126,22 @@ impl LoginAttemptLimiter {
     /// Records a failed login attempt for the account.
     /// Returns `Ok(())` if still allowed, `Err(LoginLimitError)` if now banned.
     pub fn record_failure(&self, account: &str) -> Result<(), LoginLimitError> {
-        let mut attempts = self.attempts.lock().unwrap();
-        let attempt = attempts.entry(account.to_string()).or_default();
+        // Case-insensitive Normalisierung
+        let account = account.to_ascii_lowercase();
+        let mut attempts = match self.attempts.lock() {
+            Ok(g) => g,
+            Err(e) => return Err(LoginLimitError::LockPoisoned(e.to_string())),
+        };
+
+        // Memory-DoS-Schutz: wenn Map voll und Account neu, ablehnen
+        if self.config.max_entries > 0 && attempts.len() >= self.config.max_entries && !attempts.contains_key(&account)
+        {
+            return Err(LoginLimitError::AccountBanned {
+                remaining_secs: self.config.ban_duration_secs,
+            });
+        }
+
+        let attempt = attempts.entry(account.clone()).or_default();
 
         let now = Instant::now();
 
@@ -148,18 +179,24 @@ impl LoginAttemptLimiter {
 
     /// Resets the attempt counter for an account (called on successful login).
     pub fn reset(&self, account: &str) {
-        let mut attempts = self.attempts.lock().unwrap();
-        if let Some(attempt) = attempts.get_mut(account) {
-            attempt.failed_count = 0;
-            attempt.window_start = Instant::now();
-            attempt.banned_until = None;
+        let account = account.to_ascii_lowercase();
+        if let Ok(mut attempts) = self.attempts.lock() {
+            if let Some(attempt) = attempts.get_mut(&account) {
+                attempt.failed_count = 0;
+                attempt.window_start = Instant::now();
+                attempt.banned_until = None;
+            }
         }
     }
 
     /// Returns the number of failed attempts for an account (for observability).
     pub fn failed_count(&self, account: &str) -> u32 {
-        let attempts = self.attempts.lock().unwrap();
-        match attempts.get(account) {
+        let account = account.to_ascii_lowercase();
+        let attempts = match self.attempts.lock() {
+            Ok(g) => g,
+            Err(_) => return 0,
+        };
+        match attempts.get(&account) {
             Some(a) => {
                 let now = Instant::now();
                 // Wenn das Zeitfenster abgelaufen ist, ist der Counter zurückgesetzt
@@ -174,8 +211,12 @@ impl LoginAttemptLimiter {
 
     /// Returns whether the account is currently banned.
     pub fn is_banned(&self, account: &str) -> bool {
-        let attempts = self.attempts.lock().unwrap();
-        match attempts.get(account) {
+        let account = account.to_ascii_lowercase();
+        let attempts = match self.attempts.lock() {
+            Ok(g) => g,
+            Err(_) => return false,
+        };
+        match attempts.get(&account) {
             Some(a) => {
                 let now = Instant::now();
                 // Wenn das Zeitfenster abgelaufen ist, ist der Ban auch aufgehoben
@@ -193,8 +234,12 @@ impl LoginAttemptLimiter {
 
     /// Returns remaining ban seconds for an account, or 0 if not banned.
     pub fn remaining_ban_secs(&self, account: &str) -> u64 {
-        let attempts = self.attempts.lock().unwrap();
-        match attempts.get(account) {
+        let account = account.to_ascii_lowercase();
+        let attempts = match self.attempts.lock() {
+            Ok(g) => g,
+            Err(_) => return 0,
+        };
+        match attempts.get(&account) {
             Some(a) => {
                 let now = Instant::now();
                 // Wenn das Zeitfenster abgelaufen ist, kein Rest-Ban
@@ -212,21 +257,25 @@ impl LoginAttemptLimiter {
 
     /// Returns the number of tracked accounts.
     pub fn tracked_accounts(&self) -> usize {
-        self.attempts.lock().unwrap().len()
+        match self.attempts.lock() {
+            Ok(g) => g.len(),
+            Err(_) => 0,
+        }
     }
 
     /// Cleans up expired entries (call periodically).
     pub fn cleanup(&self) {
-        let mut attempts = self.attempts.lock().unwrap();
-        let now = Instant::now();
-        attempts.retain(|_, attempt| {
-            // Keep if banned (even if expired, we need to check)
-            if attempt.banned_until.is_some() {
-                return true;
-            }
-            // Keep if recent activity within window
-            now.duration_since(attempt.window_start) < Duration::from_secs(self.config.window_secs)
-        });
+        if let Ok(mut attempts) = self.attempts.lock() {
+            let now = Instant::now();
+            attempts.retain(|_, attempt| {
+                // Keep if banned (even if expired, we need to check)
+                if attempt.banned_until.is_some() {
+                    return true;
+                }
+                // Keep if recent activity within window
+                now.duration_since(attempt.window_start) < Duration::from_secs(self.config.window_secs)
+            });
+        }
     }
 }
 
@@ -235,6 +284,8 @@ impl LoginAttemptLimiter {
 pub enum LoginLimitError {
     #[error("Account temporarily banned: try again in {remaining_secs} seconds")]
     AccountBanned { remaining_secs: u64 },
+    #[error("Mutex lock poisoned: {0}")]
+    LockPoisoned(String),
 }
 
 #[cfg(test)]
@@ -291,6 +342,7 @@ mod tests {
             max_attempts: 3,
             window_secs: 300,
             ban_duration_secs: 60,
+            max_entries: 10_000,
         };
         let limiter = LoginAttemptLimiter::with_config(config);
 
@@ -315,6 +367,7 @@ mod tests {
             max_attempts: 2,
             window_secs: 300,
             ban_duration_secs: 1, // 1 second ban for testing
+            max_entries: 10_000,
         };
         let limiter = LoginAttemptLimiter::with_config(config);
 
@@ -350,6 +403,7 @@ mod tests {
             max_attempts: 2,
             window_secs: 1, // 1 second window
             ban_duration_secs: 60,
+            max_entries: 10_000,
         };
         let limiter = LoginAttemptLimiter::with_config(config);
 
@@ -370,6 +424,7 @@ mod tests {
             max_attempts: 10,
             window_secs: 1, // 1 second window
             ban_duration_secs: 60,
+            max_entries: 10_000,
         };
         let limiter = LoginAttemptLimiter::with_config(config);
 
