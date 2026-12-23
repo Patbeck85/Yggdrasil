@@ -67,15 +67,15 @@ fn main() {
         let _variable = cap[3].parse::<i32>().expect("operation failed");
         let packet_id = cap[4].parse::<u16>().expect("operation failed");
 
-        let kind = if fixed_len == -1 {
+        let kind = if _variable == -1 {
             "PacketLengthKind::Variable".to_string()
         } else {
             format!("PacketLengthKind::Fixed({})", fixed_len)
         };
 
         let entry = format!(
-            "PacketLengthEntry {{ packet_id: 0x{:04X}, kind: {}, recorded: {} }}",
-            packet_id, kind, recorded
+            "PacketLengthEntry {{ packet_id: 0x{:04X}, kind: {}, recorded: {}, min_length: {} }}",
+            packet_id, kind, recorded, fixed_len as u16
         );
 
         all_entries.push((packet_id, entry.clone(), recorded));

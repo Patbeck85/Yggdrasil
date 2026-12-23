@@ -299,151 +299,181 @@ impl LoginCharPacketRegistry {
             packet_id: 0x2710,
             kind: PacketLengthKind::Fixed(86),
             recorded: true,
+            min_length: 86,
         }, // CharConnect
         PacketLengthEntry {
             packet_id: 0x2711,
             kind: PacketLengthKind::Fixed(3),
             recorded: true,
+            min_length: 3,
         }, // ConnectAck
         PacketLengthEntry {
             packet_id: 0x2713,
             kind: PacketLengthKind::Fixed(21),
             recorded: true,
+            min_length: 21,
         }, // AuthReqAck
         PacketLengthEntry {
             packet_id: 0x2714,
             kind: PacketLengthKind::Fixed(6),
             recorded: true,
+            min_length: 6,
         }, // UserCount
         PacketLengthEntry {
             packet_id: 0x2716,
             kind: PacketLengthKind::Fixed(6),
             recorded: true,
+            min_length: 6,
         }, // ReqAccData
         PacketLengthEntry {
             packet_id: 0x2717,
             kind: PacketLengthKind::Fixed(75),
             recorded: true,
+            min_length: 75,
         }, // AccData
         PacketLengthEntry {
             packet_id: 0x2718,
             kind: PacketLengthKind::Fixed(2),
             recorded: true,
+            min_length: 2,
         }, // KeepAlive
         PacketLengthEntry {
             packet_id: 0x2719,
             kind: PacketLengthKind::Fixed(2),
             recorded: true,
+            min_length: 2,
         }, // Ping
         PacketLengthEntry {
             packet_id: 0x2720,
             kind: PacketLengthKind::Fixed(18),
             recorded: true,
+            min_length: 18,
         }, // ReqAccInfo
         PacketLengthEntry {
             packet_id: 0x2721,
             kind: PacketLengthKind::Variable,
             recorded: true,
+            min_length: 4,
         }, // AccInfoAck (variable)
         PacketLengthEntry {
             packet_id: 0x2723,
             kind: PacketLengthKind::Fixed(7),
             recorded: true,
+            min_length: 7,
         }, // AckChangeSex
         PacketLengthEntry {
             packet_id: 0x2724,
             kind: PacketLengthKind::Fixed(10),
             recorded: true,
+            min_length: 10,
         }, // AccountBlock
         PacketLengthEntry {
             packet_id: 0x2725,
             kind: PacketLengthKind::Fixed(10),
             recorded: true,
+            min_length: 10,
         }, // AccountBan
         PacketLengthEntry {
             packet_id: 0x2726,
             kind: PacketLengthKind::Variable,
             recorded: true,
+            min_length: 4,
         }, // GlobalAccRegAck
         PacketLengthEntry {
             packet_id: 0x2727,
             kind: PacketLengthKind::Fixed(6),
             recorded: true,
+            min_length: 6,
         }, // ChangeCharSex
         PacketLengthEntry {
             packet_id: 0x2728,
             kind: PacketLengthKind::Variable,
             recorded: true,
+            min_length: 4,
         }, // UpdGlobalAccReg
         PacketLengthEntry {
             packet_id: 0x272a,
             kind: PacketLengthKind::Fixed(6),
             recorded: true,
+            min_length: 6,
         }, // UnbanAccount
         PacketLengthEntry {
             packet_id: 0x272b,
             kind: PacketLengthKind::Fixed(6),
             recorded: true,
+            min_length: 6,
         }, // SetAccOnline
         PacketLengthEntry {
             packet_id: 0x272c,
             kind: PacketLengthKind::Fixed(6),
             recorded: true,
+            min_length: 6,
         }, // SetAccOffline
         PacketLengthEntry {
             packet_id: 0x272d,
             kind: PacketLengthKind::Variable,
             recorded: true,
+            min_length: 4,
         }, // SendAccList
         PacketLengthEntry {
             packet_id: 0x272e,
             kind: PacketLengthKind::Fixed(10),
             recorded: true,
+            min_length: 10,
         }, // ReqAccReg2
         PacketLengthEntry {
             packet_id: 0x2731,
             kind: PacketLengthKind::Fixed(11),
             recorded: true,
+            min_length: 11,
         }, // AccBanNotification
         PacketLengthEntry {
             packet_id: 0x2734,
             kind: PacketLengthKind::Fixed(6),
             recorded: true,
+            min_length: 6,
         }, // AskKick
         PacketLengthEntry {
             packet_id: 0x2735,
             kind: PacketLengthKind::Fixed(2),
             recorded: true,
+            min_length: 2,
         }, // UpdIp
         PacketLengthEntry {
             packet_id: 0x2736,
             kind: PacketLengthKind::Fixed(6),
             recorded: true,
+            min_length: 6,
         }, // UpdCharIp
         PacketLengthEntry {
             packet_id: 0x2737,
             kind: PacketLengthKind::Fixed(2),
             recorded: true,
+            min_length: 2,
         }, // SetAllAccOffline
         PacketLengthEntry {
             packet_id: 0x2738,
             kind: PacketLengthKind::Variable,
             recorded: true,
+            min_length: 4,
         }, // PincodeNotifyUpdate
         PacketLengthEntry {
             packet_id: 0x2739,
             kind: PacketLengthKind::Fixed(6),
             recorded: true,
+            min_length: 6,
         }, // PincodeNotifyError
         PacketLengthEntry {
             packet_id: 0x2742,
             kind: PacketLengthKind::Fixed(15),
             recorded: true,
+            min_length: 15,
         }, // ReqVipData
         PacketLengthEntry {
             packet_id: 0x2743,
             kind: PacketLengthKind::Variable,
             recorded: true,
+            min_length: 4,
         }, // VipPack
     ];
 
@@ -474,252 +504,302 @@ impl CharMapPacketRegistry {
             packet_id: 0x2af9,
             kind: PacketLengthKind::Fixed(3),
             recorded: true,
+            min_length: 3,
         }, // ConnectAck
         PacketLengthEntry {
             packet_id: 0x2afb,
             kind: PacketLengthKind::Variable,
             recorded: true,
+            min_length: 4,
         }, // SendMisc
         PacketLengthEntry {
             packet_id: 0x2afc,
             kind: PacketLengthKind::Fixed(10),
             recorded: true,
+            min_length: 10,
         }, // AskScData
         PacketLengthEntry {
             packet_id: 0x2afe,
             kind: PacketLengthKind::Fixed(4),
             recorded: true,
+            min_length: 4,
         }, // GetUserCount
         PacketLengthEntry {
             packet_id: 0x2aff,
             kind: PacketLengthKind::Variable,
             recorded: true,
+            min_length: 4,
         }, // RegMapUser
         // 0x2bxx range
         PacketLengthEntry {
             packet_id: 0x2b00,
             kind: PacketLengthKind::Fixed(6),
             recorded: true,
+            min_length: 6,
         }, // PlayerCount
         PacketLengthEntry {
             packet_id: 0x2b01,
             kind: PacketLengthKind::Variable,
             recorded: true,
+            min_length: 4,
         }, // ReqSaveChar
         PacketLengthEntry {
             packet_id: 0x2b02,
             kind: PacketLengthKind::Fixed(18),
             recorded: true,
+            min_length: 18,
         }, // AuthOk
         PacketLengthEntry {
             packet_id: 0x2b03,
             kind: PacketLengthKind::Fixed(7),
             recorded: true,
+            min_length: 7,
         }, // CharSelRes
         PacketLengthEntry {
             packet_id: 0x2b04,
             kind: PacketLengthKind::Variable,
             recorded: true,
+            min_length: 4,
         }, // MapInfo
         PacketLengthEntry {
             packet_id: 0x2b05,
             kind: PacketLengthKind::Variable,
             recorded: true,
+            min_length: 4,
         }, // ReqChangeMapServ
         PacketLengthEntry {
             packet_id: 0x2b06,
             kind: PacketLengthKind::Variable,
             recorded: true,
+            min_length: 4,
         }, // ChangeMapServAck
         PacketLengthEntry {
             packet_id: 0x2b07,
             kind: PacketLengthKind::Fixed(10),
             recorded: true,
+            min_length: 10,
         }, // AskRemoveFriend
         PacketLengthEntry {
             packet_id: 0x2b08,
             kind: PacketLengthKind::Fixed(6),
             recorded: true,
+            min_length: 6,
         }, // ReqCharName
         PacketLengthEntry {
             packet_id: 0x2b09,
             kind: PacketLengthKind::Fixed(30),
             recorded: true,
+            min_length: 30,
         }, // CharNameResponse
         PacketLengthEntry {
             packet_id: 0x2b0a,
             kind: PacketLengthKind::Fixed(10),
             recorded: true,
+            min_length: 10,
         }, // ReqSkillCooldown
         PacketLengthEntry {
             packet_id: 0x2b0b,
             kind: PacketLengthKind::Variable,
             recorded: true,
+            min_length: 4,
         }, // SkillCooldownData
         PacketLengthEntry {
             packet_id: 0x2b0c,
             kind: PacketLengthKind::Fixed(86),
             recorded: true,
+            min_length: 86,
         }, // ReqNewEmail
         PacketLengthEntry {
             packet_id: 0x2b0d,
             kind: PacketLengthKind::Fixed(7),
             recorded: true,
+            min_length: 7,
         }, // SexChangeNotify
         PacketLengthEntry {
             packet_id: 0x2b0e,
             kind: PacketLengthKind::Fixed(44),
             recorded: true,
+            min_length: 44,
         }, // FwLogChangeStatus
         PacketLengthEntry {
             packet_id: 0x2b0f,
             kind: PacketLengthKind::Fixed(34),
             recorded: true,
+            min_length: 34,
         }, // ChangeStatusResult
         PacketLengthEntry {
             packet_id: 0x2b10,
             kind: PacketLengthKind::Fixed(11),
             recorded: true,
+            min_length: 11,
         }, // UpdFameList
         PacketLengthEntry {
             packet_id: 0x2b11,
             kind: PacketLengthKind::Fixed(10),
             recorded: true,
+            min_length: 10,
         }, // ReqDivorce
         PacketLengthEntry {
             packet_id: 0x2b12,
             kind: PacketLengthKind::Fixed(11),
             recorded: true,
+            min_length: 11,
         }, // AckDivorce (sent by char)
         PacketLengthEntry {
             packet_id: 0x2b13,
             kind: PacketLengthKind::Fixed(6),
             recorded: true,
+            min_length: 6,
         }, // UpdMapIp
         PacketLengthEntry {
             packet_id: 0x2b14,
             kind: PacketLengthKind::Fixed(11),
             recorded: true,
+            min_length: 11,
         }, // BanNotification
         PacketLengthEntry {
             packet_id: 0x2b15,
             kind: PacketLengthKind::Variable,
             recorded: true,
+            min_length: 4,
         }, // ReqSaveSkillCooldown
         PacketLengthEntry {
             packet_id: 0x2b17,
             kind: PacketLengthKind::Fixed(6),
             recorded: true,
+            min_length: 6,
         }, // SetCharOffline
         PacketLengthEntry {
             packet_id: 0x2b18,
             kind: PacketLengthKind::Fixed(2),
             recorded: true,
+            min_length: 2,
         }, // SetAllOffline
         PacketLengthEntry {
             packet_id: 0x2b19,
             kind: PacketLengthKind::Fixed(10),
             recorded: true,
+            min_length: 10,
         }, // SetCharOnline
         PacketLengthEntry {
             packet_id: 0x2b1a,
             kind: PacketLengthKind::Fixed(2),
             recorded: true,
+            min_length: 2,
         }, // ReqFameList
         PacketLengthEntry {
             packet_id: 0x2b1b,
             kind: PacketLengthKind::Variable,
             recorded: true,
+            min_length: 4,
         }, // SendFameList
         PacketLengthEntry {
             packet_id: 0x2b1c,
             kind: PacketLengthKind::Variable,
             recorded: true,
+            min_length: 4,
         }, // SaveScData
         PacketLengthEntry {
             packet_id: 0x2b1d,
             kind: PacketLengthKind::Variable,
             recorded: true,
+            min_length: 4,
         }, // ScData
         PacketLengthEntry {
             packet_id: 0x2b1e,
             kind: PacketLengthKind::Fixed(2),
             recorded: true,
+            min_length: 2,
         }, // IpSync
         PacketLengthEntry {
             packet_id: 0x2b1f,
             kind: PacketLengthKind::Variable,
             recorded: false,
+            min_length: 4,
         }, // Reserved
         PacketLengthEntry {
             packet_id: 0x2b20,
             kind: PacketLengthKind::Variable,
             recorded: true,
+            min_length: 4,
         }, // MapServerDisconnect
         PacketLengthEntry {
             packet_id: 0x2b21,
             kind: PacketLengthKind::Fixed(10),
             recorded: true,
+            min_length: 10,
         }, // SaveAck
         PacketLengthEntry {
             packet_id: 0x2b22,
             kind: PacketLengthKind::Fixed(8),
             recorded: true,
+            min_length: 8,
         }, // UpdateFameList
         PacketLengthEntry {
             packet_id: 0x2b23,
             kind: PacketLengthKind::Fixed(2),
             recorded: true,
+            min_length: 2,
         }, // KeepAlive
         PacketLengthEntry {
             packet_id: 0x2b24,
             kind: PacketLengthKind::Fixed(2),
             recorded: true,
+            min_length: 2,
         }, // KeepAliveResponse
         PacketLengthEntry {
             packet_id: 0x2b26,
             kind: PacketLengthKind::Fixed(20),
             recorded: true,
+            min_length: 20,
         }, // ReqAuth
         PacketLengthEntry {
             packet_id: 0x2b27,
             kind: PacketLengthKind::Fixed(19),
             recorded: true,
+            min_length: 19,
         }, // AuthFailed
         PacketLengthEntry {
             packet_id: 0x2b28,
             kind: PacketLengthKind::Variable,
             recorded: true,
+            min_length: 4,
         }, // ReqCharBan
         PacketLengthEntry {
             packet_id: 0x2b2a,
             kind: PacketLengthKind::Variable,
             recorded: true,
+            min_length: 4,
         }, // ReqCharUnban
         PacketLengthEntry {
             packet_id: 0x2b2b,
             kind: PacketLengthKind::Fixed(15),
             recorded: true,
+            min_length: 15,
         }, // VipAck
         PacketLengthEntry {
             packet_id: 0x2b2d,
             kind: PacketLengthKind::Fixed(6),
             recorded: true,
+            min_length: 6,
         }, // BonusScriptGet
         PacketLengthEntry {
             packet_id: 0x2b2e,
             kind: PacketLengthKind::Variable,
             recorded: true,
+            min_length: 4,
         }, // BonusScriptSave
         PacketLengthEntry {
             packet_id: 0x2b2f,
             kind: PacketLengthKind::Variable,
             recorded: true,
+            min_length: 4,
         }, // BonusScriptData
         PacketLengthEntry {
             packet_id: 0x2afd,
             kind: PacketLengthKind::Variable,
             recorded: true,
+            min_length: 4,
         }, // AuthResponse (with mmo_charstatus)
     ];
 

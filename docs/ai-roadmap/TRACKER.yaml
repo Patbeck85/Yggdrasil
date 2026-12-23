@@ -163,7 +163,7 @@ work_packages:
   - { id: "WP-14.3", phase: 14, title: "Rate Limiter pro IP/Account auf Login-Server (Brute-Force-Schutz, realistische Limits)", status: "done", blocked_reason: null, commit_sha: "b926d0e" }
   - { id: "WP-14.4", phase: 14, title: "Graceful Shutdown ausbauen: Dirty-Save-Queue, sc_data + Regs atomar flushen vor Pool-Schluss", status: "done", blocked_reason: null, commit_sha: "5132223" }
   - { id: "WP-14.5", phase: 14, title: "Prometheus-Metriken ausbauen: aktive Sessions, DB-Query-Latenz, Script-VM-Gas, Packet-Fehler pro Opcode", status: "done", blocked_reason: null, commit_sha: "23398c4" }
-  - { id: "WP-14.6", phase: 14, title: "Packet-Validation: Strenger Bounds-Check für alle 20260219-Opcodes (Max-Größe, Mindestlänge) (B-06)", status: "open", blocked_reason: null }
+  - { id: "WP-14.6", phase: 14, title: "Packet-Validation: Strenger Bounds-Check für alle 20260219-Opcodes (Max-Größe, Mindestlänge) (B-06)", status: "in_progress", blocked_reason: null }
   - { id: "WP-14.7", phase: 14, title: "WorldDirectory SlotMap-Sharding pro Map für bessere Cache-Lokalität bei vielen Spielern", status: "open", blocked_reason: null }
   - { id: "WP-14.8", phase: 14, title: "Strukturierte JSON-Logs mit Korrelations-ID über Session-Grenzen hinweg", status: "open", blocked_reason: null }
   - { id: "WP-14.9", phase: 14, title: "Hot-Reload von conf/ ohne Server-Neustart (battle_conf, item_db etc.)", status: "open", blocked_reason: null }

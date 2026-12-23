@@ -189,6 +189,13 @@ impl PacketDecoder {
                         "variable packet 0x{packet_id:04X} length {total_len} out of range [4, {MAX_PACKET_SIZE}]"
                     )));
                 }
+                // B-06: Enforce per-opcode minimum length from rodecomp-ref registry
+                if total_len < length_info.min_length as usize {
+                    return Err(CodecError::InvalidLength(format!(
+                        "variable packet 0x{packet_id:04X} length {total_len} below minimum {min_length}",
+                        min_length = length_info.min_length
+                    )));
+                }
                 (total_len, 4) // 4-byte header (ID + Length) on wire
             }
             // UNKNOWN: assume variable, need 4 bytes minimum
@@ -482,6 +489,13 @@ impl Default for PacketEncoder {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::mut_mut
+)]
 mod tests {
     use super::*;
     // use crate::lengths::{C2SPacketLengthRegistry, S2CPacketLengthRegistry};
@@ -769,5 +783,101 @@ mod tests {
             result.is_ok(),
             "decode_next_s2c Fuzz (10.000 Streams) nicht panic-frei / Buffer-Cap verletzt"
         );
+    }
+
+    // ============================================================================
+    // B-06: Packet Bounds-Check Tests
+    // Verhindert Use-After-Free / Buffer-Overread durch manipulierte Paketlängen
+    // ============================================================================
+
+    /// 0x0096 is C2S Variable with min_length=28 per vendor/rodecomp-ref
+    #[test]
+    fn test_variable_packet_above_min_length_accepted() {
+        let mut decoder = PacketDecoder::new();
+        let _buffer = BytesMut::new();
+
+        // Wire: [0x96, 0x00][0x1C, 0x00][24 bytes body] = total_len 28 >= min_length 28
+        let mut body = vec![0u8; 24];
+        body[0] = 0xAA;
+        let mut wire = Vec::new();
+        wire.extend_from_slice(&0x0096u16.to_le_bytes());
+        wire.extend_from_slice(&28u16.to_le_bytes());
+        wire.extend_from_slice(&body);
+
+        decoder.buffer_mut().extend_from_slice(&wire);
+        let result = decoder.decode_next_c2s().expect("decode_next_c2s failed");
+        assert!(result.is_some());
+        let frame = result.expect("decode_next_c2s returned Some");
+        assert_eq!(frame.packet_id, 0x0096);
+        assert_eq!(frame.body.len(), 24);
+    }
+
+    /// 0x0096 is C2S Variable with min_length=28 per vendor/rodecomp-ref
+    #[test]
+    fn test_variable_packet_exactly_min_length_accepted() {
+        let mut decoder = PacketDecoder::new();
+        let _buffer = BytesMut::new();
+
+        // Wire: [0x96, 0x00][0x1C, 0x00][24 bytes body] = total_len 28 == min_length 28
+        let body = vec![0u8; 24];
+        let mut wire = Vec::new();
+        wire.extend_from_slice(&0x0096u16.to_le_bytes());
+        wire.extend_from_slice(&28u16.to_le_bytes());
+        wire.extend_from_slice(&body);
+
+        decoder.buffer_mut().extend_from_slice(&wire);
+        let result = decoder.decode_next_c2s().expect("decode_next_c2s failed");
+        assert!(result.is_some());
+    }
+
+    /// 0x0096 is C2S Variable with min_length=28 per vendor/rodecomp-ref
+    /// Length 27 < min_length 28 must be rejected.
+    #[test]
+    fn test_variable_packet_below_min_length_rejected() {
+        let mut decoder = PacketDecoder::new();
+        let _buffer = BytesMut::new();
+
+        // Wire: [0x96, 0x00][0x1B, 0x00][23 bytes body] = total_len 27 < min_length 28
+        let mut body = vec![0u8; 23];
+        body[0] = 0xAA;
+        let mut wire = Vec::new();
+        wire.extend_from_slice(&0x0096u16.to_le_bytes());
+        wire.extend_from_slice(&27u16.to_le_bytes());
+        wire.extend_from_slice(&body);
+
+        decoder.buffer_mut().extend_from_slice(&wire);
+        let result = decoder.decode_next_c2s();
+        assert!(result.is_err());
+        let err = result.expect_err("expected Err");
+        match err {
+            CodecError::InvalidLength(msg) => {
+                assert!(
+                    msg.contains("below minimum"),
+                    "Expected 'below minimum' in error, got: {}",
+                    msg
+                );
+            }
+            other => unreachable!("Expected InvalidLength, got {:?}", other),
+        }
+    }
+
+    /// 0x0064 is C2S Fixed with length=55 per vendor/rodecomp-ref
+    #[test]
+    fn test_fixed_packet_valid_length_accepted() {
+        let mut decoder = PacketDecoder::new();
+        let _buffer = BytesMut::new();
+
+        // Wire: [0x64, 0x00][53 bytes body] = total_len 55 = fixed length
+        let body = vec![0u8; 53];
+        let mut wire = Vec::new();
+        wire.extend_from_slice(&0x0064u16.to_le_bytes());
+        wire.extend_from_slice(&body);
+
+        decoder.buffer_mut().extend_from_slice(&wire);
+        let result = decoder.decode_next_c2s().expect("decode_next_c2s failed");
+        assert!(result.is_some());
+        let frame = result.expect("decode_next_c2s returned Some");
+        assert_eq!(frame.packet_id, 0x0064);
+        assert_eq!(frame.body.len(), 53);
     }
 }
