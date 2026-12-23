@@ -127,6 +127,7 @@ pub fn build_login_config(
             max_lifetime: Duration::from_secs(1800),
             sqlx_offline: false,
             retry: rathena_db::RetryConfig::default(),
+            circuit_breaker: rathena_db::CircuitBreakerConfig::default(),
         },
         vip_enabled: yaml.vip_enabled.unwrap_or(false),
         vip_group: 5,

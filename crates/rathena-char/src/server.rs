@@ -4,7 +4,7 @@ use bytes::BufMut;
 use parking_lot::RwLock;
 use rathena_common::graceful_shutdown::ShutdownCoordinator;
 use rathena_db::repositories::{CharacterRepository, LogRepository, NewCharLog, NewCharacter};
-use rathena_db::{PoolConfig, ResilientPool, RetryConfig};
+use rathena_db::{CircuitBreakerConfig, PoolConfig, ResilientPool, RetryConfig};
 use rathena_login::account::{AccountRepository, SqlAccountRepository};
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder};
 use rathena_protocol::login_char_packets::{
@@ -162,6 +162,7 @@ pub async fn build_char_state(
             max_lifetime: Duration::from_secs(1800),
             sqlx_offline: false,
             retry: RetryConfig::default(),
+            circuit_breaker: CircuitBreakerConfig::default(),
         })
         .await?,
     );

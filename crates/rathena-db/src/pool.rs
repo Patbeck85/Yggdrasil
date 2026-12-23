@@ -1,10 +1,11 @@
 use crate::error::{DbError, DbResult};
 use sqlx::mysql::{MySqlPool, MySqlPoolOptions};
 use sqlx::MySql;
+use std::collections::VecDeque;
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::time::sleep;
 
 /// Configuration for the database connection pool.
@@ -26,6 +27,8 @@ pub struct PoolConfig {
     pub sqlx_offline: bool,
     /// Retry configuration for transient errors.
     pub retry: RetryConfig,
+    /// Circuit breaker configuration.
+    pub circuit_breaker: CircuitBreakerConfig,
 }
 
 impl Default for PoolConfig {
@@ -39,6 +42,7 @@ impl Default for PoolConfig {
             max_lifetime: Duration::from_secs(1800),
             sqlx_offline: false,
             retry: RetryConfig::default(),
+            circuit_breaker: CircuitBreakerConfig::default(),
         }
     }
 }
@@ -68,6 +72,168 @@ impl Default for RetryConfig {
     }
 }
 
+/// Configuration for the circuit breaker.
+#[derive(Debug, Clone)]
+pub struct CircuitBreakerConfig {
+    /// Number of consecutive failures before the circuit trips.
+    pub failure_threshold: u32,
+    /// Cooldown period before attempting half-open state.
+    pub cooldown: Duration,
+    /// Maximum number of operations to allow in half-open state before deciding.
+    pub half_open_max_calls: u32,
+    /// Maximum size of the reconnect queue (0 = unbounded).
+    pub reconnect_queue_max_size: usize,
+}
+
+impl Default for CircuitBreakerConfig {
+    fn default() -> Self {
+        Self {
+            failure_threshold: 5,
+            cooldown: Duration::from_secs(30),
+            half_open_max_calls: 3,
+            reconnect_queue_max_size: 1000,
+        }
+    }
+}
+
+/// State of the circuit breaker.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CircuitBreakerState {
+    /// Normal operation — requests pass through.
+    Closed,
+    /// Circuit tripped — requests are rejected immediately.
+    Open { until: Instant },
+    /// Testing recovery — limited requests allowed.
+    HalfOpen { calls: u32 },
+}
+
+/// Circuit breaker: trips after N consecutive failures, blocks for cooldown,
+/// then allows limited test calls in half-open state.
+#[derive(Debug)]
+pub struct CircuitBreaker {
+    config: CircuitBreakerConfig,
+    state: CircuitBreakerState,
+    consecutive_failures: u32,
+}
+
+impl CircuitBreaker {
+    pub fn new(config: CircuitBreakerConfig) -> Self {
+        Self {
+            config,
+            state: CircuitBreakerState::Closed,
+            consecutive_failures: 0,
+        }
+    }
+
+    /// Checks if a request is allowed to proceed. Returns `Ok` if allowed,
+    /// `Err` with remaining cooldown if the circuit is open.
+    pub fn check(&mut self) -> Result<(), Duration> {
+        match self.state {
+            CircuitBreakerState::Closed => Ok(()),
+            CircuitBreakerState::Open { until } => {
+                let now = Instant::now();
+                if now >= until {
+                    self.state = CircuitBreakerState::HalfOpen { calls: 0 };
+                    self.consecutive_failures = 0;
+                    Ok(())
+                } else {
+                    Err(until.saturating_duration_since(now))
+                }
+            }
+            CircuitBreakerState::HalfOpen { calls } => {
+                if calls < self.config.half_open_max_calls {
+                    self.state = CircuitBreakerState::HalfOpen {
+                        calls: calls.saturating_add(1),
+                    };
+                    Ok(())
+                } else {
+                    Err(self.config.cooldown)
+                }
+            }
+        }
+    }
+
+    /// Records a successful call. Closes the circuit if in half-open state.
+    pub fn record_success(&mut self) {
+        self.consecutive_failures = 0;
+        self.state = CircuitBreakerState::Closed;
+    }
+
+    /// Records a failed call. Trips the circuit if threshold is reached.
+    pub fn record_failure(&mut self) {
+        self.consecutive_failures = self.consecutive_failures.saturating_add(1);
+        if self.consecutive_failures >= self.config.failure_threshold {
+            self.state = CircuitBreakerState::Open {
+                until: Instant::now()
+                    .checked_add(self.config.cooldown)
+                    .unwrap_or(Instant::now()),
+            };
+        }
+    }
+
+    /// Returns whether the circuit is currently open (blocking).
+    pub fn is_open(&self) -> bool {
+        matches!(self.state, CircuitBreakerState::Open { .. })
+    }
+}
+
+/// A pending database operation waiting to be replayed after reconnect.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingOperation {
+    /// Human-readable operation name (e.g. "UPDATE char_regs").
+    pub operation: String,
+    /// SQL query to execute.
+    pub sql: String,
+    /// When the operation was enqueued.
+    pub enqueued_at: Instant,
+}
+
+/// Bounded queue of failed operations to replay when the database recovers.
+#[derive(Debug)]
+pub struct ReconnectQueue {
+    queue: VecDeque<PendingOperation>,
+    max_size: usize,
+}
+
+impl ReconnectQueue {
+    pub fn new(max_size: usize) -> Self {
+        Self {
+            queue: VecDeque::new(),
+            max_size,
+        }
+    }
+
+    /// Enqueues an operation for later replay. Returns false if the queue is full.
+    pub fn enqueue(&mut self, op: PendingOperation) -> bool {
+        if self.max_size > 0 && self.queue.len() >= self.max_size {
+            return false;
+        }
+        self.queue.push_back(op);
+        true
+    }
+
+    /// Returns the number of pending operations.
+    pub fn len(&self) -> usize {
+        self.queue.len()
+    }
+
+    /// Returns true if the queue is empty.
+    pub fn is_empty(&self) -> bool {
+        self.queue.is_empty()
+    }
+
+    /// Drains all pending operations into a vector.
+    pub fn drain(&mut self) -> Vec<PendingOperation> {
+        self.queue.drain(..).collect()
+    }
+}
+
+impl Default for ReconnectQueue {
+    fn default() -> Self {
+        Self::new(1000)
+    }
+}
+
 /// A resilient MySQL connection pool with automatic reconnection and deadlock retry.
 ///
 /// This pool wraps `sqlx::MySqlPool` and provides:
@@ -80,6 +246,8 @@ pub struct ResilientPool {
     pub inner: MySqlPool,
     config: PoolConfig,
     shutdown: Arc<AtomicBool>,
+    circuit_breaker: Arc<tokio::sync::Mutex<CircuitBreaker>>,
+    reconnect_queue: Arc<tokio::sync::Mutex<ReconnectQueue>>,
 }
 
 impl ResilientPool {
@@ -98,10 +266,15 @@ impl ResilientPool {
             .await
             .map_err(|e| DbError::PoolCreation(format!("Failed to create pool: {e}")))?;
 
+        let circuit_breaker_config = config.circuit_breaker.clone();
+        let reconnect_queue_max_size = circuit_breaker_config.reconnect_queue_max_size;
+
         Ok(Self {
             inner: pool,
             config,
             shutdown: Arc::new(AtomicBool::new(false)),
+            circuit_breaker: Arc::new(tokio::sync::Mutex::new(CircuitBreaker::new(circuit_breaker_config))),
+            reconnect_queue: Arc::new(tokio::sync::Mutex::new(ReconnectQueue::new(reconnect_queue_max_size))),
         })
     }
 
@@ -133,7 +306,6 @@ impl ResilientPool {
     }
 
     /// Executes a read-only operation with automatic reconnection retry.
-    ///
     /// Suitable for SELECT queries.
     pub async fn query_with_retry<F, Fut, T>(&self, mut f: F) -> Result<T, DbError>
     where
@@ -141,6 +313,16 @@ impl ResilientPool {
         Fut: Future<Output = Result<T, DbError>> + Send,
         T: Send,
     {
+        // Circuit breaker check — reject immediately if open
+        {
+            let mut cb = self.circuit_breaker.lock().await;
+            if cb.check().is_err() {
+                return Err(DbError::CircuitBreakerOpen(
+                    "database temporarily unavailable (circuit breaker open)".to_string(),
+                ));
+            }
+        }
+
         let mut attempt = 0;
 
         loop {
@@ -149,8 +331,12 @@ impl ResilientPool {
             }
 
             match f().await {
-                Ok(result) => return Ok(result),
+                Ok(result) => {
+                    self.circuit_breaker.lock().await.record_success();
+                    return Ok(result);
+                }
                 Err(e) => {
+                    self.circuit_breaker.lock().await.record_failure();
                     let is_retryable = Self::is_retryable_error(&e);
 
                     if is_retryable && attempt < self.config.retry.max_attempts {
@@ -168,6 +354,16 @@ impl ResilientPool {
 
     /// Acquires a connection from the pool with retry logic.
     pub async fn acquire(&self) -> Result<sqlx::pool::PoolConnection<MySql>, DbError> {
+        // Circuit breaker check — reject immediately if open
+        {
+            let mut cb = self.circuit_breaker.lock().await;
+            if cb.check().is_err() {
+                return Err(DbError::CircuitBreakerOpen(
+                    "database temporarily unavailable (circuit breaker open)".to_string(),
+                ));
+            }
+        }
+
         let mut attempt = 0;
 
         loop {
@@ -176,8 +372,12 @@ impl ResilientPool {
             }
 
             match self.inner.acquire().await {
-                Ok(conn) => return Ok(conn),
+                Ok(conn) => {
+                    self.circuit_breaker.lock().await.record_success();
+                    return Ok(conn);
+                }
                 Err(e) => {
+                    self.circuit_breaker.lock().await.record_failure();
                     let is_retryable = Self::is_retryable_error(&DbError::ConnectionAcquire(e.to_string()));
 
                     if is_retryable && attempt < self.config.retry.max_attempts {
@@ -245,6 +445,16 @@ impl ResilientPool {
     ///
     /// Executes a simple query to verify the connection is alive.
     pub async fn health_check(&self) -> Result<(), DbError> {
+        // Circuit breaker check — reject immediately if open
+        {
+            let mut cb = self.circuit_breaker.lock().await;
+            if cb.check().is_err() {
+                return Err(DbError::CircuitBreakerOpen(
+                    "database temporarily unavailable (circuit breaker open)".to_string(),
+                ));
+            }
+        }
+
         let mut attempt = 0;
 
         loop {
@@ -253,8 +463,12 @@ impl ResilientPool {
             }
 
             match sqlx::query("SELECT 1").execute(&self.inner).await {
-                Ok(_) => return Ok(()),
+                Ok(_) => {
+                    self.circuit_breaker.lock().await.record_success();
+                    return Ok(());
+                }
                 Err(e) => {
+                    self.circuit_breaker.lock().await.record_failure();
                     let is_retryable = Self::is_retryable_error(&DbError::Query(e.to_string()));
 
                     if is_retryable && attempt < self.config.retry.max_attempts {
@@ -268,6 +482,42 @@ impl ResilientPool {
                 }
             }
         }
+    }
+
+    /// Enqueues a failed operation for replay when the database recovers.
+    ///
+    /// Returns `false` if the reconnect queue is full.
+    pub async fn enqueue_for_reconnect(&self, operation: String, sql: String) -> bool {
+        let mut queue = self.reconnect_queue.lock().await;
+        queue.enqueue(PendingOperation {
+            operation,
+            sql,
+            enqueued_at: Instant::now(),
+        })
+    }
+
+    /// Drains and returns all pending reconnect operations.
+    ///
+    /// Call this after the circuit breaker transitions to Closed to replay
+    /// failed writes.
+    pub async fn replay_pending(&self) -> Vec<PendingOperation> {
+        let mut queue = self.reconnect_queue.lock().await;
+        queue.drain()
+    }
+
+    /// Returns the current circuit breaker state.
+    pub async fn circuit_breaker_state(&self) -> CircuitBreakerState {
+        self.circuit_breaker.lock().await.state.clone()
+    }
+
+    /// Returns the number of pending operations in the reconnect queue.
+    pub async fn reconnect_queue_len(&self) -> usize {
+        self.reconnect_queue.lock().await.len()
+    }
+
+    /// Returns true if the circuit breaker is currently open.
+    pub async fn is_circuit_breaker_open(&self) -> bool {
+        self.circuit_breaker.lock().await.is_open()
     }
 
     /// Returns pool statistics for monitoring.
@@ -533,5 +783,128 @@ mod tests {
     fn not_retryable_shutdown() {
         let err = DbError::PoolShuttingDown;
         assert!(!ResilientPool::is_retryable_error(&err));
+    }
+
+    #[test]
+    fn circuit_breaker_closed_allows_requests() {
+        let mut cb = CircuitBreaker::new(CircuitBreakerConfig::default());
+        assert_eq!(cb.check(), Ok(()));
+        assert!(!cb.is_open());
+    }
+
+    #[test]
+    fn circuit_breaker_trips_after_threshold() {
+        let mut cb = CircuitBreaker::new(CircuitBreakerConfig {
+            failure_threshold: 3,
+            ..Default::default()
+        });
+        assert_eq!(cb.check(), Ok(()));
+        cb.record_failure();
+        assert_eq!(cb.check(), Ok(()));
+        cb.record_failure();
+        assert_eq!(cb.check(), Ok(()));
+        cb.record_failure();
+        assert!(cb.is_open());
+        assert!(cb.check().is_err());
+    }
+
+    #[test]
+    fn circuit_breaker_half_open_allows_limited_calls() {
+        let mut cb = CircuitBreaker::new(CircuitBreakerConfig {
+            failure_threshold: 1,
+            cooldown: Duration::from_nanos(1), // immediately expired
+            half_open_max_calls: 1,
+            ..Default::default()
+        });
+        cb.record_failure(); // trip immediately
+        assert!(cb.is_open());
+
+        // Wait for cooldown (1 ns is effectively instant)
+        std::thread::sleep(Duration::from_nanos(10));
+        assert_eq!(cb.check(), Ok(())); // Open → HalfOpen transition
+        assert_eq!(cb.check(), Ok(())); // first half-open call consumed
+        assert_eq!(cb.check(), Err(Duration::from_nanos(1))); // half-open limit reached
+    }
+
+    #[test]
+    fn circuit_breaker_record_success_closes() {
+        let mut cb = CircuitBreaker::new(CircuitBreakerConfig {
+            failure_threshold: 1,
+            cooldown: Duration::from_nanos(1),
+            half_open_max_calls: 1,
+            ..Default::default()
+        });
+        cb.record_failure();
+        assert!(cb.is_open());
+
+        std::thread::sleep(Duration::from_nanos(10));
+        assert_eq!(cb.check(), Ok(())); // half-open
+        cb.record_success();
+        assert!(!cb.is_open());
+        assert_eq!(cb.check(), Ok(())); // closed again
+    }
+
+    #[test]
+    fn reconnect_queue_enqueue_and_drain() {
+        let mut q = ReconnectQueue::new(10);
+        assert!(q.is_empty());
+        assert_eq!(q.len(), 0);
+
+        let enqueued_at = Instant::now();
+        assert!(q.enqueue(PendingOperation {
+            operation: "UPDATE char_regs".to_string(),
+            sql: "UPDATE char_regs SET value = 1 WHERE account_id = 42".to_string(),
+            enqueued_at,
+        }));
+        assert_eq!(q.len(), 1);
+        assert!(!q.is_empty());
+
+        let drained = q.drain();
+        assert_eq!(drained.len(), 1);
+        assert_eq!(
+            drained.first(),
+            Some(&PendingOperation {
+                operation: "UPDATE char_regs".to_string(),
+                sql: "UPDATE char_regs SET value = 1 WHERE account_id = 42".to_string(),
+                enqueued_at,
+            })
+        );
+        assert!(q.is_empty());
+        assert_eq!(q.len(), 0);
+    }
+
+    #[test]
+    fn reconnect_queue_respects_max_size() {
+        let mut q = ReconnectQueue::new(2);
+        assert!(q.enqueue(PendingOperation {
+            operation: "op1".to_string(),
+            sql: "SELECT 1".to_string(),
+            enqueued_at: Instant::now(),
+        }));
+        assert!(q.enqueue(PendingOperation {
+            operation: "op2".to_string(),
+            sql: "SELECT 2".to_string(),
+            enqueued_at: Instant::now(),
+        }));
+        // Queue full (max_size=2)
+        assert!(!q.enqueue(PendingOperation {
+            operation: "op3".to_string(),
+            sql: "SELECT 3".to_string(),
+            enqueued_at: Instant::now(),
+        }));
+        assert_eq!(q.len(), 2);
+    }
+
+    #[test]
+    fn reconnect_queue_zero_max_size_is_unbounded() {
+        let mut q = ReconnectQueue::new(0);
+        for i in 0..100 {
+            assert!(q.enqueue(PendingOperation {
+                operation: format!("op{i}"),
+                sql: format!("SELECT {i}"),
+                enqueued_at: Instant::now(),
+            }));
+        }
+        assert_eq!(q.len(), 100);
     }
 }

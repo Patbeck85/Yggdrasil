@@ -35,6 +35,10 @@ pub enum DbError {
     #[error("Pool is shutting down")]
     PoolShuttingDown,
 
+    /// Circuit breaker is open — database is temporarily unavailable.
+    #[error("Circuit breaker open: {0}")]
+    CircuitBreakerOpen(String),
+
     /// SQLx error wrapper.
     #[error("SQLx error: {0}")]
     Sqlx(#[from] sqlx::Error),
