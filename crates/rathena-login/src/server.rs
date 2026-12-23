@@ -769,15 +769,28 @@ async fn handle_inter_server_connection(
                                 match decoder.decode_next_c2s() {
                                     Ok(Some(frame)) => {
                                         if !authenticated {
-                                            if frame.packet_id == 0x2712 {
-                                                if verify_inter_server_hmac(&state, &frame.body) {
-                                                    authenticated = true;
-                                                    let ack: Vec<u8> = vec![0x12, 0x27, 0x00, 0x00];
-                                                    let _ = write_half.write_all(&ack).await;
-                                                    info!("Inter-server authenticated: {}", peer_addr);
-                                                } else {
-                                                    warn!("Inter-server HMAC failed from {}", peer_addr);
-                                                    break;
+                                            if frame.packet_id == 0x2710 || frame.packet_id == 0x2712 {
+                                                let now = SystemTime::now()
+                                                    .duration_since(UNIX_EPOCH)
+                                                    .unwrap_or_default()
+                                                    .as_secs();
+                                                match verify_inter_server_hmac_payload(
+                                                    &state.hmac_key,
+                                                    0, // Login-Server-ID (Platzhalter, aus Config zukünftig)
+                                                    &frame.body,
+                                                    now,
+                                                    300, // 5-Minuten-Replay-Fenster
+                                                ) {
+                                                    Ok(()) => {
+                                                        authenticated = true;
+                                                        let ack: Vec<u8> = vec![0x12, 0x27, 0x00, 0x00];
+                                                        let _ = write_half.write_all(&ack).await;
+                                                        info!("Inter-server authenticated: {}", peer_addr);
+                                                    }
+                                                    Err(e) => {
+                                                        warn!("Inter-server HMAC failed from {}: {}", peer_addr, e);
+                                                        break;
+                                                    }
                                                 }
                                             } else {
                                                 warn!("Unauthenticated packet 0x{:04X} from {}", frame.packet_id, peer_addr);
@@ -827,29 +840,6 @@ async fn handle_inter_server_connection(
     Ok(())
 }
 
-fn verify_inter_server_hmac(state: &LoginState, body: &[u8]) -> bool {
-    if !state.hmac_required {
-        return true;
-    }
-    if body.len() < 32 {
-        eprintln!("[SERVER DEBUG] body too short: {} bytes", body.len());
-        return false;
-    }
-
-    use hmac::{Hmac, Mac};
-    use sha2::Sha256;
-    type HmacSha256 = Hmac<Sha256>;
-
-    // body = [Payload][HMAC-SHA256(key, Payload)] (letzte 32 Bytes sind der MAC)
-    let (payload, expected_mac) = body.split_at(body.len() - 32);
-    let mut mac = match HmacSha256::new_from_slice(&state.hmac_key) {
-        Ok(m) => m,
-        Err(_) => return false,
-    };
-    mac.update(payload);
-    mac.verify_slice(expected_mac).is_ok()
-}
-
 // ---------------------------------------------------------------------------
 // main() entry point for the binary
 // ---------------------------------------------------------------------------
@@ -880,4 +870,181 @@ pub async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     info!("rathena-login server stopped gracefully.");
     Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Inter-Server Auth (B-10): HMAC-SHA256 mit Replay-Schutz & Server-ID-Binding
+// ---------------------------------------------------------------------------
+
+/// Fehler bei der Inter-Server-HMAC-Authentifizierung.
+#[derive(Debug, thiserror::Error)]
+pub enum InterServerAuthError {
+    #[error("HMAC not required (disabled)")]
+    HmacNotRequired,
+    #[error("Body too short: {0} bytes (minimum {1})")]
+    BodyTooShort(usize, usize),
+    #[error("Timestamp outside replay window: age={0}s, max={1}s")]
+    TimestampOutsideWindow(i64, u64),
+    #[error("HMAC verification failed")]
+    HmacInvalid,
+    #[error("Failed to create HMAC context")]
+    HmacContext,
+}
+
+/// Berechnet den HMAC-SHA256 für ein Inter-Server-Paket.
+/// Format: [ServerID: u32 LE][Timestamp: u64 LE][Payload][HMAC: 32B]
+pub(crate) fn compute_inter_server_hmac(key: &[u8], server_id: u32, timestamp: u64, payload: &[u8]) -> [u8; 32] {
+    use hmac::{Hmac, Mac};
+    use sha2::Sha256;
+    type HmacSha256 = Hmac<Sha256>;
+
+    let mut mac = HmacSha256::new_from_slice(key).expect("HMAC key invalid");
+    mac.update(&server_id.to_le_bytes());
+    mac.update(&timestamp.to_le_bytes());
+    mac.update(payload);
+    mac.finalize().into_bytes().into()
+}
+
+/// Verifiziert ein Inter-Server-Paket mit HMAC-SHA256, Replay-Schutz und Server-ID-Binding.
+///
+/// `body` muss das Format [ServerID: u32 LE][Timestamp: u64 LE][Payload][HMAC: 32B] haben.
+/// `now` ist der aktuelle Unix-Timestamp in Sekunden.
+/// `window` ist das maximale Alter in Sekunden (Replay-Fenster).
+pub(crate) fn verify_inter_server_hmac_payload(
+    key: &[u8],
+    server_id: u32,
+    body: &[u8],
+    now: u64,
+    window: u64,
+) -> Result<(), InterServerAuthError> {
+    const MIN_BODY_LEN: usize = 4 + 8 + 32; // ServerID + Timestamp + HMAC
+
+    if body.len() < MIN_BODY_LEN {
+        return Err(InterServerAuthError::BodyTooShort(body.len(), MIN_BODY_LEN));
+    }
+
+    let (header, mac_and_payload) = body.split_at(12);
+    let (payload, expected_mac) = mac_and_payload.split_at(mac_and_payload.len() - 32);
+
+    let received_server_id = u32::from_le_bytes([header[0], header[1], header[2], header[3]]);
+    let received_timestamp = u64::from_le_bytes([
+        header[4], header[5], header[6], header[7], header[8], header[9], header[10], header[11],
+    ]);
+
+    // Server-ID muss übereinstimmen (Binding)
+    if received_server_id != server_id {
+        return Err(InterServerAuthError::HmacInvalid);
+    }
+
+    // Replay-Schutz: Timestamp darf nicht zu alt sein
+    let age = if now >= received_timestamp {
+        now - received_timestamp
+    } else {
+        return Err(InterServerAuthError::TimestampOutsideWindow(-1, window));
+    };
+    if age > window {
+        return Err(InterServerAuthError::TimestampOutsideWindow(age as i64, window));
+    }
+
+    // HMAC-SHA256 über [ServerID][Timestamp][Payload] verifizieren
+    let computed = compute_inter_server_hmac(key, received_server_id, received_timestamp, payload);
+    if computed.as_slice() != expected_mac {
+        return Err(InterServerAuthError::HmacInvalid);
+    }
+
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Tests (Test-First: Inter-Server HMAC Auth)
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TEST_KEY: &[u8] = b"test_key_32_bytes_long!!";
+    const TEST_SERVER_ID: u32 = 1;
+    const TEST_TIMESTAMP: u64 = 1_700_000_000;
+    const TEST_WINDOW: u64 = 300;
+
+    fn build_body(server_id: u32, timestamp: u64, payload: &[u8], key: &[u8]) -> Vec<u8> {
+        let mac = compute_inter_server_hmac(key, server_id, timestamp, payload);
+        let mut body = Vec::new();
+        body.extend_from_slice(&server_id.to_le_bytes());
+        body.extend_from_slice(&timestamp.to_le_bytes());
+        body.extend_from_slice(payload);
+        body.extend_from_slice(&mac);
+        body
+    }
+
+    #[test]
+    fn test_verify_valid_hmac_ok() {
+        let body = build_body(TEST_SERVER_ID, TEST_TIMESTAMP, b"Hello Inter-Server", TEST_KEY);
+        let result =
+            verify_inter_server_hmac_payload(TEST_KEY, TEST_SERVER_ID, &body, TEST_TIMESTAMP + 10, TEST_WINDOW);
+        assert!(result.is_ok(), "expected Ok but got {:?}", result);
+    }
+
+    #[test]
+    fn test_verify_invalid_mac() {
+        let mut body = build_body(TEST_SERVER_ID, TEST_TIMESTAMP, b"Hello", TEST_KEY);
+        let last_idx = body.len() - 1;
+        body[last_idx] ^= 0xFF;
+        let result =
+            verify_inter_server_hmac_payload(TEST_KEY, TEST_SERVER_ID, &body, TEST_TIMESTAMP + 10, TEST_WINDOW);
+        assert!(matches!(result, Err(InterServerAuthError::HmacInvalid)));
+    }
+
+    #[test]
+    fn test_verify_body_too_short() {
+        let body = vec![0u8; 10];
+        let result =
+            verify_inter_server_hmac_payload(TEST_KEY, TEST_SERVER_ID, &body, TEST_TIMESTAMP + 10, TEST_WINDOW);
+        assert!(matches!(result, Err(InterServerAuthError::BodyTooShort(10, 44))));
+    }
+
+    #[test]
+    fn test_verify_timestamp_outside_window() {
+        let body = build_body(TEST_SERVER_ID, TEST_TIMESTAMP, b"Hello", TEST_KEY);
+        let now = TEST_TIMESTAMP + 400;
+        let result = verify_inter_server_hmac_payload(TEST_KEY, TEST_SERVER_ID, &body, now, TEST_WINDOW);
+        assert!(matches!(
+            result,
+            Err(InterServerAuthError::TimestampOutsideWindow(400, 300))
+        ));
+    }
+
+    #[test]
+    fn test_verify_wrong_server_id() {
+        let body = build_body(TEST_SERVER_ID, TEST_TIMESTAMP, b"Hello", TEST_KEY);
+        let result = verify_inter_server_hmac_payload(TEST_KEY, 999, &body, TEST_TIMESTAMP + 10, TEST_WINDOW);
+        assert!(matches!(result, Err(InterServerAuthError::HmacInvalid)));
+    }
+
+    #[test]
+    fn test_verify_different_payload_rejected() {
+        let body1 = build_body(TEST_SERVER_ID, TEST_TIMESTAMP, b"Payload A", TEST_KEY);
+        let body2 = build_body(TEST_SERVER_ID, TEST_TIMESTAMP, b"Payload B", TEST_KEY);
+        let mut mixed = body1.clone();
+        mixed.truncate(mixed.len() - 32);
+        mixed.extend_from_slice(&body2[body2.len() - 32..]);
+        let result =
+            verify_inter_server_hmac_payload(TEST_KEY, TEST_SERVER_ID, &mixed, TEST_TIMESTAMP + 10, TEST_WINDOW);
+        assert!(matches!(result, Err(InterServerAuthError::HmacInvalid)));
+    }
+
+    #[test]
+    fn test_compute_hmac_deterministic() {
+        let mac1 = compute_inter_server_hmac(TEST_KEY, TEST_SERVER_ID, TEST_TIMESTAMP, b"test");
+        let mac2 = compute_inter_server_hmac(TEST_KEY, TEST_SERVER_ID, TEST_TIMESTAMP, b"test");
+        assert_eq!(mac1, mac2);
+    }
+
+    #[test]
+    fn test_compute_hmac_different_key() {
+        let mac1 = compute_inter_server_hmac(TEST_KEY, TEST_SERVER_ID, TEST_TIMESTAMP, b"test");
+        let mac2 = compute_inter_server_hmac(b"different_key_32_bytes!!!", TEST_SERVER_ID, TEST_TIMESTAMP, b"test");
+        assert_ne!(mac1, mac2);
+    }
 }
