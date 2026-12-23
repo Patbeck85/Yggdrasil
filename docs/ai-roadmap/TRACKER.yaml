@@ -13,7 +13,7 @@ enterprise_policy:
   require_sqlx_offline_sync: true
 
 comp_roadmap:
-  current_active_wp: "100%_COMPLETED_READY_FOR_GITHUB"
+  current_active_wp: "WP-14.10"
   items:
     - id: "COMP-1"
       title: "Widescreen AOI (view_area_size getrennt von gameplay_area_size), Cooldown/Guild-Log Tabellen verdrahten, E2E-Test comp1_aoi_events_tables"
@@ -28,7 +28,7 @@ comp_roadmap:
       status: "done"
       blocked_reason: null
 
-current_active_wp: "100%_COMPLETED_READY_FOR_GITHUB"
+current_active_wp: "WP-14.10"
 
 remediation_plan:
   - id: "REM-1"
@@ -69,7 +69,7 @@ remediation_plan:
 
 
 p100_roadmap:
-  current_active_wp: "100%_COMPLETED_READY_FOR_GITHUB"
+  current_active_wp: "WP-14.10"
   items:
     - id: "P100-1"
       title: "GitHub-Sicherheit & Port-Hardening, vollständiges Auto-Save/Logout-Save, IpRateLimiter, CH_DELETE_CHAR + Pincode, Tests & Commit"
@@ -158,12 +158,12 @@ work_packages:
   - { id: "NET-OPT-1", phase: 13, title: "NET-OPT-1 Rust-Server: cell-by-cell server walk stepping, ZC_NOTIFY_PLAYERMOVE (0x0087), ZC_NOTIFY_MOVE (0x0086), TCP_NODELAY, Re-Pathing ohne ZC_STOPMOVE, diagonal A* mit Corner-Cutting, E2E-Test", status: "done", blocked_reason: null, commit_sha: "2a59e4f" }
   - { id: "NET-OPT-2", phase: 13, title: "NET-OPT-2 Client: TCP_NODELAY, 1ms Timer, Pathfinder-Paritaet (Chebyshev) & Soft-Walk-Reconciliation (<= 1.5 Zellen, ~80ms Lerp) auf ZC_NOTIFY_PLAYERMOVE (0x0087) / ZC_STOPMOVE (0x0088)", status: "done", blocked_reason: null, commit_sha: "e81edae" }
   # Phase 14: Verbesserungen & Hardening (Bug-Hunt Ergebnis)
-  - { id: "WP-14.1", phase: 14, title: "DB-Resilience: Circuit Breaker + Reconnect-Queue für sqlx::MySqlPool bei MySQL-Neustart (B-04)", status: "done", blocked_reason: null, commit_sha: "1171596" }
-  - { id: "WP-14.2", phase: 14, title: "mTLS/HMAC Inter-Server Auth zwischen Login ↔ Char ↔ Map gegen Account-Spoofing (B-10)", status: "done", blocked_reason: null, commit_sha: "ec2bfd9" }
-  - { id: "WP-14.3", phase: 14, title: "Rate Limiter pro IP/Account auf Login-Server (Brute-Force-Schutz, realistische Limits)", status: "done", blocked_reason: null, commit_sha: "b926d0e" }
+  - { id: "WP-14.1", phase: 14, title: "DB-Resilience: Circuit Breaker + Reconnect-Queue für sqlx::MySqlPool bei MySQL-Neustart (B-04)", status: "done", blocked_reason: null, commit_sha: "c58e842" }
+  - { id: "WP-14.2", phase: 14, title: "mTLS/HMAC Inter-Server Auth zwischen Login ↔ Char ↔ Map gegen Account-Spoofing (B-10)", status: "done", blocked_reason: null, commit_sha: "c58e842" }
+  - { id: "WP-14.3", phase: 14, title: "Rate Limiter pro IP/Account auf Login-Server (Brute-Force-Schutz, realistische Limits)", status: "done", blocked_reason: null, commit_sha: "c58e842" }
   - { id: "WP-14.4", phase: 14, title: "Graceful Shutdown ausbauen: Dirty-Save-Queue, sc_data + Regs atomar flushen vor Pool-Schluss", status: "done", blocked_reason: null, commit_sha: "5132223" }
   - { id: "WP-14.5", phase: 14, title: "Prometheus-Metriken ausbauen: aktive Sessions, DB-Query-Latenz, Script-VM-Gas, Packet-Fehler pro Opcode", status: "done", blocked_reason: null, commit_sha: "23398c4" }
-  - { id: "WP-14.6", phase: 14, title: "Packet-Validation: Strenger Bounds-Check für alle 20260219-Opcodes (Max-Größe, Mindestlänge) (B-06)", status: "done", blocked_reason: null, commit_sha: "649a00f" }
+  - { id: "WP-14.6", phase: 14, title: "Packet-Validation: Strenger Bounds-Check für alle 20260219-Opcodes (Max-Größe, Mindestlänge) (B-06)", status: "done", blocked_reason: null, commit_sha: "c58e842" }
   - { id: "WP-14.7", phase: 14, title: "WorldDirectory SlotMap-Sharding pro Map für bessere Cache-Lokalität bei vielen Spielern", status: "done", blocked_reason: null, commit_sha: "df6fb4b" }
   - { id: "WP-14.8", phase: 14, title: "Strukturierte JSON-Logs mit Korrelations-ID über Session-Grenzen hinweg", status: "done", blocked_reason: null, commit_sha: "c5ff0e6" }
   - { id: "WP-14.9", phase: 14, title: "Hot-Reload von conf/ ohne Server-Neustart (battle_conf, item_db etc.)", status: "done", blocked_reason: null, commit_sha: "f89d5e8" }
