@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
+use tracing::warn;
 
 /// Fehler beim Laden oder Parsen von Konfigurationsdateien.
 #[derive(Error, Debug, Clone, PartialEq, Eq)]
@@ -287,7 +288,13 @@ impl ConfigLoader {
             let entry = entry.map_err(|e| ConfigError::IoError(self.conf_dir.clone(), e.to_string()))?;
             let path = entry.path();
             if path.is_file() && path.extension().is_some_and(|ext| ext == "conf") {
-                self.load_file(&path)?;
+                if let Err(e) = self.load_file(&path) {
+                    warn!(
+                        "Config-Datei uebersprungen (kein valides YAML): {}: {e}",
+                        path.display()
+                    );
+                    continue;
+                }
             }
         }
 
@@ -300,7 +307,13 @@ impl ConfigLoader {
                 let entry = entry.map_err(|e| ConfigError::IoError(battle_dir.clone(), e.to_string()))?;
                 let path = entry.path();
                 if path.is_file() && path.extension().is_some_and(|ext| ext == "conf") {
-                    self.load_file(&path)?;
+                    if let Err(e) = self.load_file(&path) {
+                        warn!(
+                            "Config-Datei uebersprungen (kein valides YAML): {}: {e}",
+                            path.display()
+                        );
+                        continue;
+                    }
                 }
             }
         }
@@ -314,7 +327,13 @@ impl ConfigLoader {
                 let entry = entry.map_err(|e| ConfigError::IoError(import_dir.clone(), e.to_string()))?;
                 let path = entry.path();
                 if path.is_file() && path.extension().is_some_and(|ext| ext == "conf") {
-                    self.load_file(&path)?;
+                    if let Err(e) = self.load_file(&path) {
+                        warn!(
+                            "Config-Datei uebersprungen (kein valides YAML): {}: {e}",
+                            path.display()
+                        );
+                        continue;
+                    }
                 }
             }
             // Auch battle/import/ falls vorhanden
@@ -326,7 +345,13 @@ impl ConfigLoader {
                     let entry = entry.map_err(|e| ConfigError::IoError(battle_import_dir.clone(), e.to_string()))?;
                     let path = entry.path();
                     if path.is_file() && path.extension().is_some_and(|ext| ext == "conf") {
-                        self.load_file(&path)?;
+                        if let Err(e) = self.load_file(&path) {
+                            warn!(
+                                "Config-Datei uebersprungen (kein valides YAML): {}: {e}",
+                                path.display()
+                            );
+                            continue;
+                        }
                     }
                 }
             }

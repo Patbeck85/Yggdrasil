@@ -15,6 +15,7 @@ use bytes::{BufMut, Bytes, BytesMut};
 use hmac::{Hmac, Mac};
 use rand_chacha::ChaCha20Rng;
 use rathena_common::battle_conf::BattleRates;
+use rathena_common::hot_reload::ConfigHandle;
 use rathena_common::{server_mode::ServerStatus, CharId, EntityId, GridCoord, MapId};
 use rathena_db::log_batcher::LogBatcherHandle;
 use rathena_db::{
@@ -373,11 +374,15 @@ pub struct MapState {
     /// Mob-AI-Controller — verwaltet alle Mobs auf der Map (HP, AI, Damage-Log).
     pub mob_ai: Arc<tokio::sync::Mutex<MobAiController>>,
     /// Mob-Datenbank — Basiswerte (HP, EXP) pro Mob-ID aus mob_db.yml.
-    pub mob_db: Arc<MobDb>,
+    /// Hinter RwLock, damit @reload mobdb den inneren Arc auch unter voller Last
+    /// (Tick-Loop, HTTP-Server, Sessions halten weitere Arc<MapState>) tauschen kann.
+    pub mob_db: RwLock<Arc<MobDb>>,
     /// Mob Skill Database — Skills pro Mob-ID aus mob_skill_db.txt
     pub mob_skill_db: Arc<MobSkillDbStatic>,
     /// Item-Datenbank — alle Items aus item_db.yml
-    pub item_db: Arc<ItemDb>,
+    /// Hinter RwLock, damit @reload itemdb den inneren Arc auch unter voller Last
+    /// (Tick-Loop, HTTP-Server, Sessions halten weitere Arc<MapState>) tauschen kann.
+    pub item_db: RwLock<Arc<ItemDb>>,
     /// Combos-Datenbank — Skill-Combos aus item_combos.yml
     pub combos_db: Arc<CombosDb>,
     /// Refine-Datenbank — Aufwertungs-Chancen aus refine.yml
@@ -397,6 +402,8 @@ pub struct MapState {
     /// EXP/Drop-Raten aus conf/import/battle_conf.txt — ueber POST /__admin_reload_battleconf
     /// ohne Neustart neu ladbar.
     pub battle_conf_rates: Arc<RwLock<BattleRates>>,
+    /// ConfigHandle für Hot-Reload aller conf/ Dateien (battle_conf.txt, server_mode.yml, etc.)
+    pub config_handle: Arc<ConfigHandle>,
     /// Server-Status nach dem Boot (Modus + aktive Maps/Mobs/Skills/NPCs).
     pub server_status: Arc<tokio::sync::RwLock<ServerStatus>>,
     /// Broadcast-Kanal für Admin-Nachrichten an alle verbundenen Clients (ADMIN-4).

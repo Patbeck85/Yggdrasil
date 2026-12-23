@@ -4,6 +4,7 @@
 
 use rathena_common::battle_conf::BattleRates;
 use rathena_common::config::ConfigLoader;
+use rathena_common::hot_reload::{ConfigHandle, HotReloadTask};
 use rathena_db::static_db::item_db::ItemDb;
 use rathena_db::static_db::mob_db::MobDb;
 use rathena_db::{
@@ -73,7 +74,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let item_db = Arc::new(ItemDb::load("db").unwrap_or_else(|_| ItemDb::empty()));
     let battle_rates = Arc::new(RwLock::new(BattleRates::load("conf/import/battle_conf.txt")));
 
-    // 3b. Bounded RAM-Cache für GET /emblem/download und GET /api/mob_info (PERF-2).
+    // === Hot-Reload Infrastruktur (WP-14.9) ===
+    let config_handle = Arc::new(ConfigHandle::new("conf").map_err(|e| format!("Failed to create ConfigHandle: {e}"))?);
+    info!("ConfigHandle initialisiert (conf/ Hot-Reload aktiv)");
+    let hot_reload_task = HotReloadTask::new(Arc::clone(&config_handle), 5000);
+    tokio::spawn(async move { hot_reload_task.run().await });
+    info!("HotReloadTask gestartet (Poll-Intervall: 5000ms)");
     let cache = Arc::new(Mutex::new(HashMap::new()));
 
     // 3. Web state for client-facing server (port 8888).
@@ -84,6 +90,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         battle_rates,
         item_db,
         cache: cache.clone(),
+        config_handle: Arc::clone(&config_handle),
     });
 
     // 4. Admin state for GM-99 control panel (port 8890).
@@ -107,6 +114,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         mail_repo,
         regs_repo,
         cache: cache.clone(),
+        config_handle: Arc::clone(&config_handle),
     });
 
     // 5. Shared shutdown token for both servers.

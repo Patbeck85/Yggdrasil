@@ -3,6 +3,7 @@
 //! sends real HTTP requests over TCP. No #[ignore], no silent skip.
 
 use rathena_common::battle_conf::BattleRates;
+use rathena_common::hot_reload::ConfigHandle;
 use rathena_db::static_db::item_db::ItemDb;
 use rathena_db::static_db::mob_db::MobDb;
 use rathena_db::{pool::PoolBuilder, SchemaManager};
@@ -198,9 +199,12 @@ async fn web_integration_round_trip() {
         .expect("build pool2");
     setup_db(&pool2).await;
 
+    let config_handle =
+        Arc::new(ConfigHandle::new("../../conf").expect("ConfigHandle::new muss im Test funktionieren"));
     let state = Arc::new(WebState {
         pool: pool2,
         config: WebServerConfig::default(),
+        config_handle: Arc::clone(&config_handle),
         mob_db: Arc::new(MobDb::empty()),
         battle_rates: Arc::new(RwLock::new(BattleRates::defaults())),
         item_db: Arc::new(ItemDb::empty()),

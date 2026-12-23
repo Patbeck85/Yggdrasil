@@ -38,6 +38,8 @@ pub use admin_handlers::LoginRateLimiter;
 pub use admin_session::AdminSessionStore;
 pub use server::{start_web_server, CancellationToken, WebState};
 
+use rathena_common::hot_reload::ConfigHandle;
+
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
@@ -88,6 +90,8 @@ pub struct AppState {
     pub regs_repo: Arc<RegsRepository>,
     /// Shared bounded RAM-Cache (PERF-2) — gleiche Instanz wie in WebState.
     pub cache: Arc<Mutex<HashMap<String, Vec<u8>>>>,
+    /// ConfigHandle für Hot-Reload aller conf/ Dateien (WP-14.9).
+    pub config_handle: Arc<ConfigHandle>,
 }
 
 /// Web server configuration

@@ -3,6 +3,7 @@
 use bytes::BufMut;
 use parking_lot::RwLock;
 use rathena_common::graceful_shutdown::ShutdownCoordinator;
+use rathena_common::hot_reload::ConfigHandle;
 use rathena_db::repositories::{CharacterRepository, LogRepository, NewCharLog, NewCharacter};
 use rathena_db::{CircuitBreakerConfig, PoolConfig, ResilientPool, RetryConfig};
 use rathena_login::account::{AccountRepository, SqlAccountRepository};
@@ -135,6 +136,8 @@ pub struct CharState {
     pub db_pool: Arc<ResilientPool>,
     /// Optional TLS-Acceptor für Client-Verbindungen (wenn tls_enabled).
     pub tls_acceptor: Option<Arc<TlsAcceptor>>,
+    /// ConfigHandle für Hot-Reload aller conf/ Dateien (WP-14.9).
+    pub config_handle: Arc<ConfigHandle>,
 }
 
 /// Baut den CharState aus einer YAML-Konfiguration.
@@ -204,6 +207,12 @@ pub async fn build_char_state(
         None
     };
 
+    let conf_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("conf");
+    let config_handle = Arc::new(ConfigHandle::new(&conf_dir)?);
+
     Ok(Arc::new(CharState {
         account_repo,
         character_repo,
@@ -219,6 +228,7 @@ pub async fn build_char_state(
         pincodes,
         db_pool: Arc::clone(&pool),
         tls_acceptor,
+        config_handle: Arc::clone(&config_handle),
     }))
 }
 

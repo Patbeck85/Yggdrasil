@@ -52,7 +52,7 @@ pub(crate) async fn handle_cz_req_style_change_v3(
         inventory_repo: Some(Arc::clone(&state.inventory_repo)),
         storage_repo: Some(Arc::clone(&state.storage_repo)),
         db_pool: Some(Arc::clone(&state.db_pool)),
-        item_db: Some(Arc::clone(&state.item_db)),
+        item_db: Some(Arc::clone(&*state.item_db.read().await)),
         mob_skill_db: Some(Arc::clone(&state.mob_skill_db)),
         combos_db: Some(Arc::clone(&state.combos_db)),
         refine_db: Some(Arc::clone(&state.refine_db)),

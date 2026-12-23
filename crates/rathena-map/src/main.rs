@@ -5,6 +5,7 @@ use axum::{extract::State, http::StatusCode, response::IntoResponse, routing::ge
 use rand::SeedableRng;
 use rand_chacha::ChaCha20Rng;
 use rathena_common::battle_conf::BattleRates;
+use rathena_common::hot_reload::{ConfigHandle, HotReloadTask};
 use rathena_common::{
     observability::{init_tracing, TracingConfig},
     server_mode::{ServerConfig, ServerStatus},
@@ -99,6 +100,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         ..Default::default()
     };
     info!("Battle-Formeln: Renewal={}", battle_config.renewal);
+
+    // === Hot-Reload Infrastruktur (WP-14.9) ===
+    let config_handle = Arc::new(ConfigHandle::new("conf").map_err(|e| format!("Failed to create ConfigHandle: {e}"))?);
+    info!("ConfigHandle initialisiert (conf/ Hot-Reload aktiv)");
+
+    let hot_reload_task = HotReloadTask::new(Arc::clone(&config_handle), 5000);
+    tokio::spawn(async move {
+        hot_reload_task.run().await;
+    });
+    info!("HotReloadTask gestartet (Poll-Intervall: 5000ms)");
 
     // Mob-Datenbank laden — NUR mob_db.yml aus den Layern pre-re/re/import.
     // (andere mob_*.yml ohne Id-Feld, z. B. mob_chat_db.yml, werden nicht mitgeladen
@@ -534,9 +545,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         npc_scripts: Arc::new(RwLock::new(HashMap::new())),
         skill_registry,
         mob_ai,
-        mob_db,
+        mob_db: RwLock::new(mob_db),
         mob_skill_db,
-        item_db,
+        item_db: RwLock::new(item_db),
         combos_db,
         refine_db,
         enchantgrade_db,
@@ -546,6 +557,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         laphine_upgrade_db,
         battle_config: battle_config.clone(),
         battle_conf_rates: Arc::new(RwLock::new(BattleRates::load("conf/import/battle_conf.txt"))),
+        config_handle: Arc::clone(&config_handle),
         server_status: Arc::new(tokio::sync::RwLock::new(ServerStatus {
             mode: server_config.mode,
             active_maps: 0, // wird nach der Karten-Registrierung gesetzt
@@ -608,7 +620,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         inventory_repo: Some(Arc::clone(&state.inventory_repo)),
         storage_repo: Some(Arc::clone(&state.storage_repo)),
         db_pool: Some(Arc::clone(&state.db_pool)),
-        item_db: Some(Arc::clone(&state.item_db)),
+        item_db: Some(Arc::clone(&*state.item_db.read().await)),
         mob_skill_db: Some(Arc::clone(&state.mob_skill_db)),
         combos_db: Some(Arc::clone(&state.combos_db)),
         refine_db: Some(Arc::clone(&state.refine_db)),
@@ -724,7 +736,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         spawn_dir: mob_spawn_dir,
         world: Arc::clone(&state.world),
         mob_ai: Arc::clone(&state.mob_ai),
-        mob_db: Arc::clone(&state.mob_db),
+        mob_db: Arc::clone(&*state.mob_db.read().await),
         map_script_host: Some(Arc::clone(&npc_loader_host)),
         encoder,
         server_mode: server_config.mode,

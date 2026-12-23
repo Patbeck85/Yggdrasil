@@ -2,6 +2,7 @@
 //! Ruft direkt rathena_login::server::start_login_listeners() auf.
 
 use axum::{extract::State, http::StatusCode, response::IntoResponse, routing::get, routing::post, Json, Router};
+use rathena_common::hot_reload::HotReloadTask;
 use rathena_common::observability::{init_tracing, TracingConfig};
 use rathena_login::server::{build_login_state, load_config, start_login_listeners, LoginState};
 use serde::{Deserialize, Serialize};
@@ -88,6 +89,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     info!("Configuration loaded from {}", config_path);
 
     let state = build_login_state(yaml_config).await?;
+
+    // === Hot-Reload Infrastruktur (WP-14.9) ===
+    // Ein einziger ConfigHandle: build_login_state verankert ihn bereits im State;
+    // der HotReloadTask teilt sich diesen Handle (keine zweite Instanz, kein get_mut).
+    let config_handle = state.config_handle.clone();
+    info!("ConfigHandle initialisiert (conf/ Hot-Reload aktiv)");
+    let hot_reload_task = HotReloadTask::new(Arc::clone(&config_handle), 5000);
+    tokio::spawn(async move { hot_reload_task.run().await });
+    info!("HotReloadTask gestartet (Poll-Intervall: 5000ms)");
     let shutdown = CancellationToken::new();
 
     let client_addr: SocketAddr = "127.0.0.1:6900".parse()?;

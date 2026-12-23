@@ -8,6 +8,7 @@
 
 use rustc_hash::FxHashMap;
 use std::collections::HashMap;
+use std::fs;
 use std::sync::Arc;
 
 use crate::battle_formula::BattleConfig;
@@ -27,6 +28,7 @@ use crate::world_directory::WorldDirectory;
 use crate::{ElementalController, HomunculusController, MercenaryController, PetController};
 use rand::SeedableRng;
 use rand_chacha::ChaCha20Rng;
+use rathena_common::hot_reload::ConfigHandle;
 use rathena_common::server_mode::ServerMode;
 use rathena_common::{battle_conf::BattleRates, server_mode::ServerStatus, MapId};
 use rathena_db::log_batcher::LogBatcher;
@@ -77,6 +79,12 @@ pub fn for_test(pool: Arc<ResilientPool>) -> Arc<MapState> {
     let mob_ai = Arc::new(Mutex::new(MobAiController::new()));
     let social_systems = Arc::new(Mutex::new(SocialSystemsController::default()));
 
+    // Temp-Verzeichnis für Test-ConfigHandle (keine echten conf/ Dateien im Test)
+    let test_conf_dir = std::env::temp_dir().join("rathena_map_test_conf");
+    let _ = fs::create_dir_all(&test_conf_dir);
+    let config_handle =
+        Arc::new(ConfigHandle::new(&test_conf_dir).expect("ConfigHandle::new muss im Test funktionieren"));
+
     let state = Arc::new(MapState {
         world: Arc::new(WorldDirectory::new()),
         character_repo,
@@ -104,9 +112,9 @@ pub fn for_test(pool: Arc<ResilientPool>) -> Arc<MapState> {
         npc_scripts: Arc::new(RwLock::new(HashMap::new())),
         skill_registry,
         mob_ai,
-        mob_db: Arc::new(MobDb::empty()),
+        mob_db: RwLock::new(Arc::new(MobDb::empty())),
         mob_skill_db: Arc::new(MobSkillDbStatic::empty()),
-        item_db: Arc::new(ItemDb::empty()),
+        item_db: RwLock::new(Arc::new(ItemDb::empty())),
         combos_db: Arc::new(CombosDb::empty()),
         refine_db: Arc::new(ReformDb::empty()),
         enchantgrade_db: Arc::new(EnchantGradeDb::empty()),
@@ -116,6 +124,7 @@ pub fn for_test(pool: Arc<ResilientPool>) -> Arc<MapState> {
         laphine_upgrade_db: Arc::new(ReformDb::empty()),
         battle_config: BattleConfig::default(),
         battle_conf_rates: Arc::new(RwLock::new(BattleRates::default())),
+        config_handle: Arc::clone(&config_handle),
         tls_acceptor: None,
         server_status: Arc::new(tokio::sync::RwLock::new(ServerStatus {
             mode: ServerMode::PreRenewal,

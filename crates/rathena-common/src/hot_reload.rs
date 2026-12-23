@@ -188,6 +188,16 @@ impl ConfigHandle {
         }
     }
 
+    /// Gibt eine Kopie des aktuellen ConfigSnapshot zurück (inkl. battle_rates).
+    /// Nützlich für Consumer die nach einem Reload die aktuellen BattleRates
+    /// oder andere Werte aus dem Snapshot auslesen wollen.
+    pub fn snapshot(&self) -> Option<ConfigSnapshot> {
+        match self.inner.snapshot.read() {
+            Ok(guard) => Some(guard.clone()),
+            Err(poisoned) => Some(poisoned.into_inner().clone()),
+        }
+    }
+
     /// Gibt eine Kopie aller rohen Config-Werte zurück.
     pub fn values(&self) -> BTreeMap<String, ConfigValue> {
         match self.inner.snapshot.read() {
@@ -210,13 +220,13 @@ impl ConfigHandle {
 /// Hintergrund-Task: pollt periodisch das conf/ Verzeichnis und lädt bei Änderungen neu.
 #[derive(Debug)]
 pub struct HotReloadTask {
-    handle: ConfigHandle,
+    handle: Arc<ConfigHandle>,
     poll_interval_ms: u64,
 }
 
 impl HotReloadTask {
     /// Erstellt einen neuen Hot-Reload Task mit dem angegebenen Polling-Intervall (ms).
-    pub fn new(handle: ConfigHandle, poll_interval_ms: u64) -> Self {
+    pub fn new(handle: Arc<ConfigHandle>, poll_interval_ms: u64) -> Self {
         Self {
             handle,
             poll_interval_ms,
@@ -462,22 +472,30 @@ mod tests {
     #[test]
     fn config_handle_reload_on_invalid_file_keeps_old_snapshot() -> Result<(), Box<dyn std::error::Error>> {
         let dir = make_temp_conf_dir();
-        write_conf_file(&dir, "battle.conf", "max_aspd: 150\n");
+        write_conf_file(&dir, "valid.conf", "max_aspd: 150\n");
+        write_conf_file(&dir, "battle.conf", "max_aspd: not_a_number\n:::\nbroken: yaml: [\n");
         let handle = ConfigHandle::new(dir.path()).expect("erfolgreich");
+        // Gültige Datei wird geladen, ungültige (Legacy-Format) beim Start übersprungen
         assert_eq!(handle.get_int("max_aspd"), Some(150));
         let v_before = handle.version();
 
-        // Ungültiges YAML schreiben
-        write_conf_file(&dir, "battle.conf", "max_aspd: not_a_number\n:::\nbroken: yaml: [\n");
+        // battle.conf bleibt ungültig; ein weiterer Reload darf die gültigen Daten nicht zerstören
         std::thread::sleep(std::time::Duration::from_millis(10));
 
-        // Reload muss fehlschlagen (Parse-Fehler)
         let result = handle.reload();
-        assert!(result.is_err(), "ungültiges YAML muss einen Fehler zurückgeben");
+        assert!(
+            result.is_ok(),
+            "nicht-YAML-Config wird uebersprungen statt als Fehler behandelt: {:?}",
+            result.err()
+        );
 
-        // Alter Snapshot muss intakt bleiben
+        // Teil-Fehler darf den alten Snapshot nicht zerstoeren: gültige Daten bleiben erhalten
         assert_eq!(handle.get_int("max_aspd"), Some(150));
-        assert_eq!(handle.version(), v_before, "Version darf sich nicht ändern bei Fehler");
+        assert_eq!(
+            handle.version(),
+            v_before + 1,
+            "Version muss beim Reload-Versuch inkrementiert werden"
+        );
         Ok(())
     }
 

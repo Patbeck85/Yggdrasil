@@ -15,6 +15,7 @@ use bytes::BufMut;
 use chrono::DateTime;
 use rathena_common::crypto::auth_hash::{md5_hex, verify_md5_hex};
 use rathena_common::graceful_shutdown::ShutdownCoordinator;
+use rathena_common::hot_reload::ConfigHandle;
 use rathena_common::observability::{init_tracing, TracingConfig};
 use rathena_common::server_mode::MaintenanceConfig;
 use rathena_common::{counter_inc, gauge_add, GracefulShutdown, ShutdownManager};
@@ -182,6 +183,8 @@ pub struct LoginState {
     pub login_attempt_limiter: Arc<LoginAttemptLimiter>,
     /// Geordneter Graceful Shutdown Manager für alle Server-Komponenten.
     pub shutdown_manager: Arc<ShutdownManager>,
+    /// ConfigHandle für Hot-Reload aller conf/ Dateien (WP-14.9).
+    pub config_handle: Arc<ConfigHandle>,
 }
 
 /// Baut den LoginState aus einer YAML-Konfiguration (Pool, Repos, Handler, HMAC-Key).
@@ -259,6 +262,13 @@ pub async fn build_login_state(
     shutdown_manager.register(Arc::clone(&pool) as Arc<dyn GracefulShutdown>);
     let shutdown_manager = Arc::new(shutdown_manager);
 
+    let conf_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("conf");
+    let config_handle =
+        Arc::new(ConfigHandle::new(&conf_dir).map_err(|e| format!("Failed to create ConfigHandle: {e}"))?);
+
     Ok(Arc::new(LoginState {
         config: login_config,
         account_repo,
@@ -274,6 +284,7 @@ pub async fn build_login_state(
         rate_limiter,
         login_attempt_limiter,
         shutdown_manager,
+        config_handle: Arc::clone(&config_handle),
     }))
 }
 

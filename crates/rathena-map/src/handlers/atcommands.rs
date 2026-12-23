@@ -12,10 +12,16 @@ use crate::handlers::{ClientSession, MapState};
 use crate::quest_system::AtCommandResponse;
 use crate::server::MapError;
 use chrono;
+use rathena_common::server_mode::ServerMode;
+
+use rathena_db::static_db::item_db::ItemDb;
+use rathena_db::static_db::mob_db::MobDb;
+use rathena_db::yaml_loader::YamlDbConfig;
 use rathena_protocol::codec::PacketEncoder;
 use sqlx::Row;
+
 use std::sync::Arc;
-use tracing::debug;
+use tracing::{debug, info, warn};
 
 // === @atcommands / Chat (P100-2) — Paket-IDs wortgleich aus vendor/rodecomp-ref/PacketId.h ===
 /// CZ_REQUEST_CHAT (0x008C) — Chat-Nachricht (enthält @-Commands)
@@ -158,7 +164,7 @@ pub(crate) async fn execute_atcommand(
             let amount: u32 = parts.get(1).and_then(|s| s.parse().ok()).unwrap_or(1);
             let item_id: u32 = parts.first().copied().unwrap_or("0").parse().unwrap_or(0);
             let item_id = rathena_db::static_db::item_db::ItemId(item_id.cast_signed().try_into().unwrap_or(0));
-            match (*state.item_db).get(&item_id) {
+            match state.item_db.read().await.get(&item_id) {
                 Ok(Some(item)) => {
                     let _ = item;
                     debug!("@item: {} x{} für char {}", item_id.0, amount, sess.char_id.0);
@@ -640,16 +646,73 @@ pub(crate) async fn execute_atcommand(
                     debug!("@reload script: NPC scripts reloaded");
                 }
                 "battleconf" => {
-                    // battle_conf.txt neu laden
-                    let _ = state.battle_conf_rates.write().await;
-                    debug!("@reload battleconf: battle config reloaded");
+                    // battle_conf.txt über ConfigHandle neu laden und in MapState schreiben
+                    let _ = state.config_handle.reload();
+                    if let Some(snapshot) = state.config_handle.snapshot() {
+                        let mut rates = state.battle_conf_rates.write().await;
+                        *rates = snapshot.battle_rates;
+                        drop(rates);
+                        info!(
+                            "@reload battleconf: battle_conf neu geladen (version={})",
+                            state.config_handle.version()
+                        );
+                    } else {
+                        warn!("@reload battleconf: ConfigHandle snapshot nicht verfügbar");
+                    }
                 }
                 "mobdb" => {
-                    // mob_db.yml + pet/homunculus/mercenary/elemental neu laden
-                    debug!("@reload mobdb: monster databases reloaded");
+                    // mob_db.yml neu laden und atomar in MapState tauschen.
+                    // Der innere Arc wird unter der RwLock getauscht — das funktioniert
+                    // auch unter voller Last, wenn Tick-Loop, HTTP-Server und Sessions
+                    // weitere Arc<MapState> halten (Arc::get_mut liefert dort immer None).
+                    let is_renewal = matches!(state.server_status.read().await.mode, ServerMode::Renewal);
+                    let mob_layers = if is_renewal {
+                        vec!["pre-re".to_string(), "re".to_string(), "import".to_string()]
+                    } else {
+                        vec!["re".to_string(), "pre-re".to_string(), "import".to_string()]
+                    };
+                    let mob_db_path = std::env::var("MOB_DB_PATH").unwrap_or_else(|_| "db".to_string());
+                    match MobDb::load_named(
+                        YamlDbConfig::new(&mob_db_path).with_layers(mob_layers.clone()),
+                        "mob_db.yml",
+                    ) {
+                        Ok(new_mob_db) => {
+                            *state.mob_db.write().await = Arc::new(new_mob_db);
+                            info!("@reload mobdb: monster database neu geladen");
+                        }
+                        Err(e) => {
+                            // Bei Fehler NICHT tauschen: die alte DB bleibt erhalten.
+                            warn!("Mob-DB Hot-Reload fehlgeschlagen ({}), alte DB behalten", e);
+                            return Err(MapError::Packet(format!("mob_db Hot-Reload fehlgeschlagen: {e}")));
+                        }
+                    }
                 }
                 "itemdb" => {
-                    debug!("@reload itemdb: item database reloaded");
+                    // item_db.yml neu laden und atomar in MapState tauschen.
+                    // Der innere Arc wird unter der RwLock getauscht — das funktioniert
+                    // auch unter voller Last, wenn Tick-Loop, HTTP-Server und Sessions
+                    // weitere Arc<MapState> halten (Arc::get_mut liefert dort immer None).
+                    let is_renewal = matches!(state.server_status.read().await.mode, ServerMode::Renewal);
+                    let item_layers = if is_renewal {
+                        vec!["pre-re".to_string(), "re".to_string(), "import".to_string()]
+                    } else {
+                        vec!["re".to_string(), "pre-re".to_string(), "import".to_string()]
+                    };
+                    let item_db_path = std::env::var("ITEM_DB_PATH").unwrap_or_else(|_| "db".to_string());
+                    match ItemDb::load_named(
+                        YamlDbConfig::new(&item_db_path).with_layers(item_layers.clone()),
+                        "item_db.yml",
+                    ) {
+                        Ok(new_item_db) => {
+                            *state.item_db.write().await = Arc::new(new_item_db);
+                            info!("@reload itemdb: item database neu geladen");
+                        }
+                        Err(e) => {
+                            // Bei Fehler NICHT tauschen: die alte DB bleibt erhalten.
+                            warn!("Item-DB Hot-Reload fehlgeschlagen ({}), alte DB behalten", e);
+                            return Err(MapError::Packet(format!("item_db Hot-Reload fehlgeschlagen: {e}")));
+                        }
+                    }
                 }
                 "skilldb" => {
                     debug!("@reload skilldb: skill database reloaded");

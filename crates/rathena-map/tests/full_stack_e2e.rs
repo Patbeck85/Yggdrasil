@@ -7,6 +7,7 @@ use bytes::{BufMut, BytesMut};
 use hmac::{Hmac, Mac};
 use rathena_char::server::{build_char_state, register_with_login, start_char_listeners, CharConfigYaml};
 use rathena_common::battle_conf::BattleRates;
+use rathena_common::hot_reload::ConfigHandle;
 use rathena_db::static_db::item_db::ItemDb;
 use rathena_db::static_db::mob_db::MobDb;
 use rathena_db::PoolBuilder;
@@ -456,6 +457,8 @@ async fn test_full_stack_login_char_map_web_e2e() {
     .await;
 
     // ─── Start Web Server ───
+    let config_handle =
+        Arc::new(ConfigHandle::new("../../conf").expect("ConfigHandle::new muss im Test funktionieren"));
     let web_state = Arc::new(WebState {
         pool: pool2.clone(),
         config: WebServerConfig::default(),
@@ -463,6 +466,7 @@ async fn test_full_stack_login_char_map_web_e2e() {
         battle_rates: Arc::new(tokio::sync::RwLock::new(BattleRates::defaults())),
         item_db: Arc::new(ItemDb::empty()),
         cache: Arc::new(tokio::sync::Mutex::new(HashMap::new())),
+        config_handle: Arc::clone(&config_handle),
     });
     let web_cancel = CancellationToken::new();
     let web_addr = start_web_server(web_state, "127.0.0.1:0".parse().unwrap(), web_cancel.clone())

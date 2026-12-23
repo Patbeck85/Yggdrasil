@@ -11,6 +11,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use http::StatusCode;
 use rathena_common::battle_conf::BattleRates;
+use rathena_common::hot_reload::ConfigHandle;
 use rathena_db::static_db::item_db::ItemDb;
 use rathena_db::static_db::mob_db::{MobData, MobDb};
 use rathena_db::ResilientPool;
@@ -39,6 +40,7 @@ pub struct WebState {
     /// Bounded RAM-Cache für GET /emblem/download und GET /api/mob_info (PERF-2).
     /// Wird bei POST /emblem/upload sowie Admin-POSTs (/admin/modes, /admin/rates, /admin/reload) invalidiert.
     pub cache: Arc<Mutex<HashMap<String, Vec<u8>>>>,
+    pub config_handle: Arc<ConfigHandle>,
 }
 
 /// Errors returned by the web server layer.
