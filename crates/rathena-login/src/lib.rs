@@ -9,6 +9,7 @@
 pub mod account;
 pub mod account_reg;
 pub mod ipban;
+pub mod login_attempt_limiter;
 pub mod loginchrif;
 pub mod loginclif;
 pub mod loginlog;

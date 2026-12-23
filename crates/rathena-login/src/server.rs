@@ -4,6 +4,7 @@
 use crate::{
     account::{AccountRepository, SqlAccountRepository},
     ipban::IpBanService,
+    login_attempt_limiter::{LoginAttemptLimiter, LoginLimitError},
     loginchrif::LoginCharHandler,
     loginclif::LoginClifHandler,
     loginlog::LoginLogService,
@@ -176,6 +177,8 @@ pub struct LoginState {
     pub maintenance: Arc<std::sync::RwLock<MaintenanceConfig>>,
     /// Per-IP Rate Limiter (Token-Bucket) für Accept- und Packet-Loops.
     pub rate_limiter: Arc<RateLimiter>,
+    /// Account-basierter Login-Versuchs-Limiter gegen verteiltes Brute-Force.
+    pub login_attempt_limiter: Arc<LoginAttemptLimiter>,
 }
 
 /// Baut den LoginState aus einer YAML-Konfiguration (Pool, Repos, Handler, HMAC-Key).
@@ -248,6 +251,7 @@ pub async fn build_login_state(
     });
     let maintenance = Arc::new(std::sync::RwLock::new(maintenance_config));
     let rate_limiter = Arc::new(RateLimiter::default());
+    let login_attempt_limiter = Arc::new(LoginAttemptLimiter::new());
 
     Ok(Arc::new(LoginState {
         config: login_config,
@@ -262,6 +266,7 @@ pub async fn build_login_state(
         hmac_required,
         maintenance,
         rate_limiter,
+        login_attempt_limiter,
     }))
 }
 
@@ -552,6 +557,19 @@ async fn handle_client_login(
         return Ok(encode_refuse_login(1));
     }
 
+    // 2a. Account-based rate limit check (distributed brute-force protection)
+    match state.login_attempt_limiter.check(&userid) {
+        Ok(()) => {}
+        Err(LoginLimitError::AccountBanned { remaining_secs }) => {
+            warn!("Account {} rate-limited: try again in {}s", userid, remaining_secs);
+            let _ = state
+                .loginlog_service
+                .log(client_ip, &userid, 0, "account rate-limited")
+                .await;
+            return Ok(encode_refuse_login(1));
+        }
+    }
+
     // 3. Look up account by userid
     match state.account_repo.load_str(&userid).await {
         Ok(account) => {
@@ -575,6 +593,8 @@ async fn handle_client_login(
             if !password_valid {
                 let _ = state.ipban_service.log_failure(client_ip).await;
                 let _ = state.loginlog_service.log_failed_password(client_ip, &userid).await;
+                // Account-basiertes Rate Limiting: fehlgeschlagener Versuch registrieren
+                let _ = state.login_attempt_limiter.record_failure(&userid);
                 return Ok(encode_refuse_login(1));
             }
 
@@ -608,6 +628,9 @@ async fn handle_client_login(
             let _ = state.account_repo.save(&updated_account, false).await;
 
             let _ = state.loginlog_service.log_success(client_ip, &userid).await;
+
+            // Reset account attempt counter on successful login
+            state.login_attempt_limiter.reset(&userid);
 
             // 6. Generate auth code and login IDs
             let auth_code: u32 = rand::random();
