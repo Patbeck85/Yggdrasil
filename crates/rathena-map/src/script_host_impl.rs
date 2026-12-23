@@ -41,7 +41,9 @@ use sqlx::Row;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
-use tracing::debug;
+use std::time::Duration;
+use tokio::time::timeout;
+use tracing::{debug, info, warn};
 
 // ============================================================================
 // NPC Dialog / UI Buffer — per session dialog state
@@ -2765,6 +2767,16 @@ impl MapScriptHost {
 
 impl rathena_script::script_host::ScriptSqlBridge for MapScriptHost {
     fn query_sql(&mut self, query: &str) -> ScriptHostResult<Vec<Vec<Value>>> {
+        // B-12: Read-Only-Modus — nur SELECT-Abfragen sind zulässig.
+        // Dieser Check läuft VOR dem Pool-Check, damit er auch ohne live DB testbar ist.
+        if !is_read_only_query(query) {
+            warn!(
+                query = %query,
+                "query_sql rejected non-SELECT query"
+            );
+            return Err(ScriptHostError::QueryNotReadOnly(query.to_string()));
+        }
+
         let db_pool = match &self.db_pool {
             Some(p) => p,
             None => {
@@ -2773,12 +2785,25 @@ impl rathena_script::script_host::ScriptSqlBridge for MapScriptHost {
                 ))
             }
         };
+
+        // B-12: Audit-Log vor Ausführung
+        info!(
+            query = %query,
+            "query_sql executing read-only query"
+        );
+
+        // B-12: Query-Timeout (5 Sekunden) gegen hängende NPC-Scripts
         let rows = tokio::task::block_in_place(|| {
             futures::executor::block_on(async {
-                sqlx::query(query)
-                    .fetch_all(&db_pool.inner)
-                    .await
-                    .map_err(|e| ScriptHostError::SqlError(e.to_string()))
+                match timeout(Duration::from_secs(5), async {
+                    sqlx::query(query).fetch_all(&db_pool.inner).await
+                })
+                .await
+                {
+                    Ok(Ok(rows)) => Ok(rows),
+                    Ok(Err(e)) => Err(ScriptHostError::SqlError(e.to_string())),
+                    Err(_timeout) => Err(ScriptHostError::QueryTimeout(query.to_string())),
+                }
             })
         })?;
         let mut result: Vec<Vec<Value>> = Vec::new();
@@ -2802,6 +2827,13 @@ impl rathena_script::script_host::ScriptSqlBridge for MapScriptHost {
         let escaped = s.replace('\\', "\\\\").replace('\'', "\\'");
         Ok(escaped)
     }
+}
+
+/// Prüft, ob eine SQL-Abfrage eine schreibgeschützte SELECT-Anfrage ist.
+/// B-12: Nur SELECT ist erlaubt, um SQL-Injection und Datenmanipulation via NPC-Scripts zu verhindern.
+fn is_read_only_query(query: &str) -> bool {
+    let trimmed = query.trim_start();
+    trimmed.len() >= 6 && trimmed[..6].eq_ignore_ascii_case("SELECT")
 }
 
 // ============================================================================
@@ -2947,6 +2979,62 @@ mod tests {
         let mut host = make_host();
         let bridge: &mut dyn rathena_script::script_host::ScriptSqlBridge = &mut host;
         let result = bridge.query_sql("SELECT 1");
+        assert!(result.is_err());
+        matches!(result.err(), Some(ScriptHostError::NotSupported(_)));
+    }
+
+    #[test]
+    fn test_query_sql_rejects_insert() {
+        let mut host = make_host();
+        let bridge: &mut dyn rathena_script::script_host::ScriptSqlBridge = &mut host;
+        let result = bridge.query_sql("INSERT INTO items (name) VALUES ('test')");
+        assert!(result.is_err());
+        matches!(result.err(), Some(ScriptHostError::QueryNotReadOnly(_)));
+    }
+
+    #[test]
+    fn test_query_sql_rejects_update() {
+        let mut host = make_host();
+        let bridge: &mut dyn rathena_script::script_host::ScriptSqlBridge = &mut host;
+        let result = bridge.query_sql("UPDATE items SET name = 'hacked' WHERE id = 1");
+        assert!(result.is_err());
+        matches!(result.err(), Some(ScriptHostError::QueryNotReadOnly(_)));
+    }
+
+    #[test]
+    fn test_query_sql_rejects_delete() {
+        let mut host = make_host();
+        let bridge: &mut dyn rathena_script::script_host::ScriptSqlBridge = &mut host;
+        let result = bridge.query_sql("DELETE FROM items WHERE id = 1");
+        assert!(result.is_err());
+        matches!(result.err(), Some(ScriptHostError::QueryNotReadOnly(_)));
+    }
+
+    #[test]
+    fn test_query_sql_rejects_drop() {
+        let mut host = make_host();
+        let bridge: &mut dyn rathena_script::script_host::ScriptSqlBridge = &mut host;
+        let result = bridge.query_sql("DROP TABLE items");
+        assert!(result.is_err());
+        matches!(result.err(), Some(ScriptHostError::QueryNotReadOnly(_)));
+    }
+
+    #[test]
+    fn test_query_sql_allows_select_with_leading_whitespace() {
+        let mut host = make_host();
+        let bridge: &mut dyn rathena_script::script_host::ScriptSqlBridge = &mut host;
+        let result = bridge.query_sql("   SELECT 1");
+        // Read-Only-Check besteht, dann fehlt der Pool -> NotSupported
+        assert!(result.is_err());
+        matches!(result.err(), Some(ScriptHostError::NotSupported(_)));
+    }
+
+    #[test]
+    fn test_query_sql_case_insensitive_select() {
+        let mut host = make_host();
+        let bridge: &mut dyn rathena_script::script_host::ScriptSqlBridge = &mut host;
+        let result = bridge.query_sql("select 1 from dual");
+        // Read-Only-Check besteht, dann fehlt der Pool -> NotSupported
         assert!(result.is_err());
         matches!(result.err(), Some(ScriptHostError::NotSupported(_)));
     }

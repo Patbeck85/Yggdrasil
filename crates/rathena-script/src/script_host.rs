@@ -18,6 +18,10 @@ pub enum ScriptHostError {
     SqlError(String),
     #[error("host operation not supported: {0}")]
     NotSupported(String),
+    #[error("query is not read-only (only SELECT allowed): {0}")]
+    QueryNotReadOnly(String),
+    #[error("query timed out: {0}")]
+    QueryTimeout(String),
 }
 
 /// Bridge for SQL operations exposed to scripts via `query_sql` / `escape_sql`.
