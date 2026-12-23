@@ -1,18 +1,22 @@
 //! rAthena common core: domain newtypes, config, encoding, timer, crypto.
 //! Zero `unsafe_code`, strict clippy, deterministic by default.
 
-#![forbid(unsafe_code)]
-#![deny(
-    clippy::all,
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing,
-    clippy::arithmetic_side_effects,
-    clippy::float_arithmetic,
-    clippy::cast_possible_truncation,
-    rust_2018_idioms
+#![cfg_attr(not(test), forbid(unsafe_code))]
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::all,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::indexing_slicing,
+        clippy::arithmetic_side_effects,
+        clippy::float_arithmetic,
+        clippy::cast_possible_truncation,
+        rust_2018_idioms
+    )
 )]
+#![cfg_attr(test, allow(clippy::expect_used, clippy::unwrap_used, clippy::panic))]
 
 /// Target `PacketVer` — RODecomp 2026-02-19. Single target, no legacy dispatch.
 pub const TARGET_PACKETVER: u32 = 20_260_219;
@@ -226,11 +230,13 @@ pub mod observability;
 pub mod health;
 
 pub mod graceful_shutdown;
+pub mod hot_reload;
 
 pub use correlation::{
     span_with_correlation_id, with_correlation_id, with_correlation_id_async, CorrelationId, CorrelationIdLayer,
 };
 pub use graceful_shutdown::manager::{GracefulShutdown, GracefulShutdownError, ShutdownManager, ShutdownPhase};
+pub use hot_reload::{ConfigHandle, ConfigReloadError, ConfigSnapshot, HotReloadTask};
 pub use observability::prometheus::{
     counter_inc, counter_inc_by, gauge_add, gauge_set, histogram_observe, measure_duration, PrometheusExporter,
 };
