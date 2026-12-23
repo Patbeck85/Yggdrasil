@@ -220,16 +220,21 @@ pub mod rng;
 
 pub mod timer;
 
+pub mod correlation;
 pub mod observability;
 
 pub mod health;
 
 pub mod graceful_shutdown;
 
+pub use correlation::{
+    span_with_correlation_id, with_correlation_id, with_correlation_id_async, CorrelationId, CorrelationIdLayer,
+};
 pub use graceful_shutdown::manager::{GracefulShutdown, GracefulShutdownError, ShutdownManager, ShutdownPhase};
 pub use observability::prometheus::{
     counter_inc, counter_inc_by, gauge_add, gauge_set, histogram_observe, measure_duration, PrometheusExporter,
 };
+pub use observability::{init_tracing, init_tracing_with_correlation, TracingConfig};
 
 pub mod crypto;
 
