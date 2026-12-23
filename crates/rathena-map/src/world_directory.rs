@@ -226,8 +226,127 @@ impl WorldDirectory {
         }
     }
 }
+
+// ============================================================================
+// ShardedWorldDirectory — sharded map directory for reduced lock contention
+// ============================================================================
+
+/// Number of shards — each shard has its own HashMap + RwLock.
+/// Maps are distributed across shards by hash(MapId) to avoid
+/// a single global lock becoming a contention point when many maps
+/// and many players are active simultaneously.
+const SHARD_COUNT: usize = 16;
+
+/// One shard of the WorldDirectory — owns a subset of maps with its own lock.
+#[derive(Debug)]
+struct WorldMapShard {
+    maps: RwLock<FxHashMap<MapId, Arc<WorldMap>>>,
+}
+
+impl WorldMapShard {
+    fn new() -> Self {
+        Self {
+            maps: RwLock::new(FxHashMap::default()),
+        }
+    }
+
+    fn shard_index(map_id: MapId) -> usize {
+        // Simple multiplicative hash (golden ratio) for good distribution.
+        let h = map_id.0.wrapping_mul(0x9E37u16);
+        (h as usize) % SHARD_COUNT
+    }
+}
+
+/// Sharded version of WorldDirectory — each shard guards its own subset of maps,
+/// reducing lock contention when many maps and players are active concurrently.
+#[derive(Debug)]
+pub struct ShardedWorldDirectory {
+    shards: [WorldMapShard; SHARD_COUNT],
+}
+
+impl Default for ShardedWorldDirectory {
+    fn default() -> Self {
+        Self {
+            shards: std::array::from_fn(|_| WorldMapShard::new()),
+        }
+    }
+}
+
+impl ShardedWorldDirectory {
+    /// Create a new empty sharded directory.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Returns the shard responsible for the given map_id.
+    fn shard(&self, map_id: MapId) -> &WorldMapShard {
+        &self.shards[WorldMapShard::shard_index(map_id)]
+    }
+
+    /// Register a new map — goes to the shard responsible for map_id.
+    pub async fn register_map(&self, config: MapConfig) -> Arc<WorldMap> {
+        let map_id = config.map_id;
+        let map = Arc::new(WorldMap::new(config));
+        self.shard(map_id).maps.write().await.insert(map_id, Arc::clone(&map));
+        info!(
+            "ShardedWorldDirectory: registered map {} ({}) on shard {}",
+            map_id.0,
+            map.config.name,
+            WorldMapShard::shard_index(map_id)
+        );
+        map
+    }
+
+    /// Get a map by MapId — only locks the responsible shard.
+    pub async fn get_map(&self, map_id: MapId) -> Option<Arc<WorldMap>> {
+        self.shard(map_id).maps.read().await.get(&map_id).cloned()
+    }
+
+    /// Check if a map exists — only locks the responsible shard.
+    pub async fn map_exists(&self, map_id: MapId) -> bool {
+        self.get_map(map_id).await.is_some()
+    }
+
+    /// Remove a map — only locks the responsible shard.
+    pub async fn remove_map(&self, map_id: MapId) -> Option<Arc<WorldMap>> {
+        self.shard(map_id).maps.write().await.remove(&map_id)
+    }
+
+    /// Get all map IDs — must read-lock every shard.
+    pub async fn map_ids(&self) -> Vec<MapId> {
+        let mut ids = Vec::new();
+        for shard in &self.shards {
+            let maps = shard.maps.read().await;
+            ids.extend(maps.keys().copied());
+        }
+        ids
+    }
+
+    /// Get the number of registered maps — must read-lock every shard.
+    pub async fn map_count(&self) -> usize {
+        let mut count = 0;
+        for shard in &self.shards {
+            let maps = shard.maps.read().await;
+            count += maps.len();
+        }
+        count
+    }
+
+    /// Iterate over all maps — must read-lock every shard.
+    pub async fn iter_maps<F>(&self, mut f: F)
+    where
+        F: FnMut(MapId, Arc<WorldMap>),
+    {
+        for shard in &self.shards {
+            let maps = shard.maps.read().await;
+            for (map_id, map) in maps.iter() {
+                f(*map_id, Arc::clone(map));
+            }
+        }
+    }
+}
+
 #[cfg(test)]
-#[allow(clippy::unwrap_used, unused_imports)]
 mod tests {
     use super::*;
     use rathena_common::{CharId, EntityId, GridCoord, MapId};
@@ -413,5 +532,111 @@ mod tests {
         assert!(map.config.save_point);
         assert_eq!(map.actor_count().await, 0);
         assert!(map.is_empty().await);
+    }
+
+    #[cfg(test)]
+    mod sharded_tests {
+        use super::*;
+
+        #[tokio::test]
+        async fn test_sharded_register_and_get() {
+            let dir = ShardedWorldDirectory::new();
+            let config = MapConfig {
+                map_id: MapId(1),
+                name: "prontera".to_string(),
+                ..Default::default()
+            };
+            let map = dir.register_map(config).await;
+            assert_eq!(map.config.map_id.0, 1);
+            assert_eq!(map.config.name, "prontera");
+
+            let retrieved = dir.get_map(MapId(1)).await;
+            assert!(retrieved.is_some());
+            assert_eq!(retrieved.unwrap().config.map_id.0, 1);
+
+            assert!(dir.map_exists(MapId(1)).await);
+            assert!(!dir.map_exists(MapId(999)).await);
+        }
+
+        #[tokio::test]
+        async fn test_sharded_maps_spread_across_shards() {
+            let dir = ShardedWorldDirectory::new();
+            // Register maps across many different IDs to exercise different shards.
+            for i in 1u32..=SHARD_COUNT as u32 * 3 {
+                dir.register_map(MapConfig {
+                    map_id: MapId(i as u16),
+                    name: format!("map_{}", i),
+                    ..Default::default()
+                })
+                .await;
+            }
+            assert_eq!(dir.map_count().await, SHARD_COUNT * 3);
+            let ids = dir.map_ids().await;
+            assert_eq!(ids.len(), SHARD_COUNT * 3);
+            for i in 1u32..=SHARD_COUNT as u32 * 3 {
+                assert!(ids.contains(&MapId(i as u16)), "map {} should exist", i);
+            }
+        }
+
+        #[tokio::test]
+        async fn test_sharded_remove_map() {
+            let dir = ShardedWorldDirectory::new();
+            dir.register_map(MapConfig {
+                map_id: MapId(1),
+                name: "m1".to_string(),
+                ..Default::default()
+            })
+            .await;
+
+            assert!(dir.map_exists(MapId(1)).await);
+            let removed = dir.remove_map(MapId(1)).await;
+            assert!(removed.is_some());
+            assert!(!dir.map_exists(MapId(1)).await);
+            assert_eq!(dir.map_count().await, 0);
+        }
+
+        #[tokio::test]
+        async fn test_sharded_iter_maps() {
+            let dir = ShardedWorldDirectory::new();
+            dir.register_map(MapConfig {
+                map_id: MapId(1),
+                name: "m1".to_string(),
+                ..Default::default()
+            })
+            .await;
+            dir.register_map(MapConfig {
+                map_id: MapId(2),
+                name: "m2".to_string(),
+                ..Default::default()
+            })
+            .await;
+
+            let mut count = 0;
+            dir.iter_maps(|_id, _map| {
+                count += 1;
+            })
+            .await;
+            assert_eq!(count, 2);
+        }
+
+        #[tokio::test]
+        async fn test_sharded_actor_on_map() {
+            let dir = ShardedWorldDirectory::new();
+            let config = MapConfig {
+                map_id: MapId(42),
+                name: "test".to_string(),
+                ..Default::default()
+            };
+            let map = dir.register_map(config).await;
+
+            let actor = MapActor::new_player(EntityId(1), MapId(42), CharId(7), "Hero".to_string());
+            map.add_actor(actor).await;
+
+            let retrieved = dir.get_map(MapId(42)).await;
+            assert!(retrieved.is_some());
+            let retrieved_actor = retrieved.unwrap().get_actor(EntityId(1)).await;
+            assert!(retrieved_actor.is_some());
+            assert_eq!(retrieved_actor.unwrap().name, "Hero");
+        }
     }
 }
