@@ -141,14 +141,31 @@ Source: `crates/rathena-web/src/server.rs:1184-1239`; B-01 row above.
 
 ### 4.1 Client-side Schannel TLS (RODecomp client, PACKETVER 20260219)
 
-The client-side Schannel TLS integration in `patches/rodecomp/0005-client4b-tls-moblexicon.patch` is a **development stub**, not a production-grade TLS implementation:
+The client-side Schannel TLS integration in `patches/rodecomp/0005-client4b-tls-moblexicon.patch` was a **development stub**. The following fixes have been applied:
 
-* `CRagConnection::CheckConnectionRuntime()` returns hard `true` — no actual Schannel handshake, no certificate verification, no trust-chain validation, no revocation checking.
-* `Schannel() const` uses `unordered_map::at(this)` on a raw `this`-pointer side-map → `std::terminate` on missing entry.
-* WinHTTP handles (`hSession`, `hConnect`, `hRequest`) in `UIMobLexiconWnd::StartMobLookup()` are never closed on the success path (handle leak).
-* Mob-lookup connects to `http://127.0.0.1:8888` over **plaintext HTTP** (loopback only).
+* `CRagConnection::CheckConnectionRuntime()` now returns `false` by default (fail-closed) — no connection without explicit opt-in via `SetSchannelVerificationEnabled(true)` from Launcher/Config
+* `CheckConnectionRuntime()` still performs the ws2_32.dll function-pointer integrity check when enabled
+* New public API: `SetSchannelVerificationEnabled(bool)` / `IsSchannelVerificationEnabled()` in `Connection.h`
+* WinHTTP-Handle-Leak in `UIMobLexiconWnd::StartMobLookup()` fixed: `hConnect` closed immediately, `hSession` stored as member and closed in `WinHttpCallback` (both `REQUEST_COMPLETE` and `ERROR` paths) and destructor
+* `hRequest` closed in callback (was already the case)
 
-**Dev vs. Prod:** In development this stub is acceptable (loopback-only, no external CA). For production, a real Schannel handshake with certificate pinning and/or a custom CA provided via Launcher/Config is required. This is a **documented residual risk** — not silently presented as secure.
+**Remaining residual risk:** A real Schannel certificate verification (`CertVerifyCertificateChainPolicy`, pinning, custom CA) is not implemented. The fail-closed default prevents connections in production until the Launcher/Config enables verification. This is a **documented residual risk** — not silently presented as secure.
+
+Source: `.build-client/Source/Network/Connection/Connection.cpp:119-150`, `.build-client/Source/Network/Connection/Connection.h:72-76`, `patches/rodecomp/UIMobLexiconWnd.cpp`, `patches/rodecomp/UIMobLexiconWnd.h`.
+
+### 4.1b Client Packet-Buffer Bounds-Check (WP-14.11)
+
+The C++ client receive path was hardened against oversized/truncated/manipulated packets:
+
+* `CConnection::ReadPacket()` validates decoded packet length against plausibility rules:
+  * Fixed packets: size must match `GetPacketSize(id)` from the packet table exactly, range [2 .. MAX_PACKET_SIZE]
+  * Variable packets: size from header bytes 2-3 must be in range [4 .. MAX_PACKET_SIZE]
+  * `MAX_PACKET_SIZE = 0x0FFF` (4095 Byte, exceeds any known RO packet)
+  * Invalid length → `Close()` (clean disconnect) instead of OOB-Read/-Write
+* `CConnection::Receive()` limits a single `recv()` call to `MAX_RECV_BYTES = 0x0FFF` — larger receives trigger disconnect
+* `CPacketQueue::InsertData()` guards against `int` overflow in `m_write + bytes` and `GetSize() + bytes` — early return instead of buffer corruption
+
+Source: `.build-client/Source/Network/Connection/Connection.cpp:214-250, 345-375`, `.build-client/Source/Network/Connection/PacketQueue.cpp:33-55`.
 
 ### 4.2 Inter-Server HMAC (ports 6901 Login, 6122 Char)
 

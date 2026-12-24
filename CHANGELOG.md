@@ -17,6 +17,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - rathena-web: audit_log_with_cid() for state-changing GM actions with correlation_id
 - rathena-web: Admin integration tests for CSRF, security headers, audit correlation_id
 - docs/adr/WP-14.11-notes.md: Verified client hardening findings (TLS stub, WinHTTP handle leak, ParseMobJson stub, unsafe=0, ephemeral obfuscation seeds)
+- docs/adr/WP-14.11-cpp-notes.md: C++ client hardening findings and fixes (Schannel fail-closed, packet buffer bounds-check, integer overflow protection, WinHTTP handle leak)
+
+### Fixed
+
+- cpp-client: `CheckConnectionRuntime()` no longer returns hard `true` — fail-closed default, explicit opt-in via `SetSchannelVerificationEnabled()`
+- cpp-client: `ReadPacket()` validates packet length against packet-table bounds — disconnect instead of OOB-Read/-Write
+- cpp-client: `Receive()` limits single `recv()` to 4095 bytes — larger receives trigger disconnect
+- cpp-client: `PacketQueue::InsertData()` guards against `int` overflow in buffer operations
+- cpp-client: `UIMobLexiconWnd` WinHTTP handles (`hSession`, `hConnect`, `hRequest`) closed in all paths — no handle leak
+
 
 ### Changed
 

@@ -79,6 +79,9 @@ private:
   int m_window_y = 100;
   int m_window_w = 320;
   int m_window_h = 420;
+
+  // CLIENT-4b: WinHTTP-Session-Handle für sauberes Schließen im Callback
+  HINTERNET m_hSession = nullptr;
 };
 
 #endif // UIMOBLEXICONWND_H

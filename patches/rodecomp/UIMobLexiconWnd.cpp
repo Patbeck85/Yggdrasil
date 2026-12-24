@@ -12,7 +12,11 @@
 UIMobLexiconWnd::UIMobLexiconWnd() : CUIFrameWnd() {}
 
 UIMobLexiconWnd::~UIMobLexiconWnd() {
-  // Alle offenen WinHTTP-Handles sind im Callback bereits geschlossen
+  // CLIENT-4b: Offene WinHTTP-Session sicher schließen (Handle-Leak vermeiden)
+  if (m_hSession) {
+    WinHttpCloseHandle(m_hSession);
+    m_hSession = nullptr;
+  }
 }
 
 bool UIMobLexiconWnd::Create() {
@@ -63,19 +67,22 @@ bool UIMobLexiconWnd::ParseMobJson(const std::string& json, MobLexiconEntry& out
 }
 
 void UIMobLexiconWnd::StartMobLookup(uint32_t mob_id) {
-  // WinHTTP asynchrone Anfrage an http://<web_host>:8888/api/mob_info/<mob_id>
-  // Timeout 2s, Non-Blocking
-  // Ergebnis kommt über WinHttpCallback in m_pending_queue
+  // CLIENT-4b: Vorhandene Session schließen falls noch offen (kein Leak bei mehrfachen Aufrufen)
+  if (m_hSession) {
+    WinHttpCloseHandle(m_hSession);
+    m_hSession = nullptr;
+  }
+
   HINTERNET hSession = WinHttpOpen(L"Yggdrasil/1.0",
     WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
     WINHTTP_NO_PROXY_NAME,
     WINHTTP_NO_PROXY_BYPASS, 0);
   if (!hSession) return;
+  m_hSession = hSession; // für Callback-Freigabe speichern
 
   std::wstring url = L"http://127.0.0.1:8888/api/mob_info/" + std::to_wstring(mob_id);
   HINTERNET hConnect = WinHttpCrackUrl(url.c_str(), (DWORD)url.size(), 0, nullptr);
-  // Vereinfacht: Direkte URL-Nutzung
-  (void)hConnect;
+  if (hConnect) WinHttpCloseHandle(hConnect); // sofort freigeben, nicht weiter benötigt
 
   HINTERNET hRequest = WinHttpOpenRequest(hSession, L"GET", url.c_str(),
     nullptr, WINHTTP_NO_REFERER,
@@ -83,23 +90,23 @@ void UIMobLexiconWnd::StartMobLookup(uint32_t mob_id) {
     WINHTTP_FLAG_ASYNC, 0);
   if (!hRequest) {
     WinHttpCloseHandle(hSession);
+    m_hSession = nullptr;
     return;
   }
 
-  // Callback setzen
   WinHttpSetStatusCallback(hRequest, UIMobLexiconWnd::WinHttpCallback,
     WINHTTP_CALLBACK_FLAG_ALL_COMPLETIONS, 0);
 
-  // senden
   if (!WinHttpSendRequest(hRequest, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
     WINHTTP_NO_REQUEST_DATA, 0, 0, (DWORD_PTR)this)) {
     WinHttpCloseHandle(hRequest);
     WinHttpCloseHandle(hSession);
+    m_hSession = nullptr;
     return;
   }
 
-  // Handles bleiben offen bis Callback kommt (WinHTTP verwaltet Lebensdauer)
-  // In Produktion: Handle-Tracking für sauberes Schließen
+  // hSession (über m_hSession) und hRequest (über hInternet im Callback)
+  // bleiben offen bis der WinHTTP-Callback kommt und sie dort schließt.
 }
 
 void WINAPI UIMobLexiconWnd::WinHttpCallback(
@@ -129,11 +136,20 @@ void WINAPI UIMobLexiconWnd::WinHttpCallback(
       }
     }
     WinHttpCloseHandle(hInternet);
+    // CLIENT-4b: Session-Handle ebenfalls freigeben (kein Handle-Leak)
+    if (pWnd->m_hSession) {
+      WinHttpCloseHandle(pWnd->m_hSession);
+      pWnd->m_hSession = nullptr;
+    }
     break;
   }
   case WINHTTP_CALLBACK_STATUS_ERROR:
-    // Fehler: still ignorieren (Server möglicherweise nicht erreichbar)
+    // Fehler: Verbindung abbrechen und Handles freigeben
     WinHttpCloseHandle(hInternet);
+    if (pWnd->m_hSession) {
+      WinHttpCloseHandle(pWnd->m_hSession);
+      pWnd->m_hSession = nullptr;
+    }
     break;
   default:
     break;
