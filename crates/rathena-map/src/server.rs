@@ -16,7 +16,9 @@ use hmac::{Hmac, Mac};
 use rand_chacha::ChaCha20Rng;
 use rathena_common::battle_conf::BattleRates;
 use rathena_common::hot_reload::ConfigHandle;
-use rathena_common::{server_mode::ServerStatus, CharId, EntityId, GridCoord, MapId, ShutdownManager};
+use rathena_common::{
+    gauge_set, histogram_observe, server_mode::ServerStatus, CharId, EntityId, GridCoord, MapId, ShutdownManager,
+};
 use rathena_db::log_batcher::LogBatcherHandle;
 use rathena_db::{
     repositories::{MailRepository, RegsRepository, StorageRepository},
@@ -35,7 +37,7 @@ use sha2::Sha256;
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use thiserror::Error;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -1366,6 +1368,7 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
     loop {
         tokio::select! {
             _ = interval.tick() => {
+                let tick_instant = Instant::now();
                 let now_ms = SystemTime::now()
                     .duration_since(UNIX_EPOCH)
                     .map(|d| u64::try_from(d.as_millis()).unwrap_or(0))
@@ -1561,6 +1564,19 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
                         let mut instances = state.instance_manager.instances.write().await;
                         instances.remove(&instance_id);
                     }
+                }
+
+                // --- WP-14.5 Observability: Tick-Dauer, aktive Spieler, DB-Latenz ---
+                let tick_duration_ms = tick_instant.elapsed().as_secs_f64() * 1000.0;
+                histogram_observe("tick_duration_ms", "map server tick duration in ms", tick_duration_ms);
+                let active_players = state.sessions.read().await.len() as i64;
+                gauge_set("active_players", "currently active players on map server", active_players);
+
+                // DB-Latenz per Health Check messen und als Histogram aufzeichnen.
+                let db_start = Instant::now();
+                if state.db_pool.health_check().await.is_ok() {
+                    let db_latency_seconds = db_start.elapsed().as_secs_f64();
+                    histogram_observe("db_query_latency_seconds", "database query latency in seconds", db_latency_seconds);
                 }
             }
             _ = shutdown.cancelled() => {

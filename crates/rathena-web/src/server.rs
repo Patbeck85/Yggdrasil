@@ -5,7 +5,8 @@
 //! Note: Response type is large (axum::body::Body).
 //! result_large_err is avoided by boxing large Responses where needed.
 
-use axum::extract::{Multipart, Path, Query, State};
+use axum::extract::{Multipart, Path, Query, Request, State};
+use axum::middleware::{from_fn, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -13,7 +14,7 @@ use http::{HeaderValue, StatusCode};
 use rathena_common::battle_conf::BattleRates;
 use rathena_common::hot_reload::ConfigHandle;
 use rathena_common::observability::MetricsExporter;
-use rathena_common::PrometheusExporter;
+use rathena_common::{span_with_correlation_id, with_correlation_id_async, CorrelationId, PrometheusExporter};
 use rathena_db::static_db::item_db::ItemDb;
 use rathena_db::static_db::mob_db::{MobData, MobDb};
 use rathena_db::ResilientPool;
@@ -25,7 +26,7 @@ use std::sync::Arc;
 use tokio::net::TcpListener;
 use tokio::sync::{Mutex, RwLock};
 use tokio::task::JoinHandle;
-use tracing::{error, info, warn};
+use tracing::{error, info, warn, Instrument};
 
 use crate::WebServerConfig;
 
@@ -179,6 +180,7 @@ pub fn build_router(state: Arc<WebState>) -> Router {
         // Mob/Drop Lexikon (Read-Only, öffentlich, rate-limitiert)
         .route("/api/mob_info/:mob_id", get(mob_info_handler))
         .route("/api/mob_search", get(mob_search_handler))
+        .route_layer(from_fn(correlation_middleware))
         .with_state(state)
 }
 
@@ -247,16 +249,20 @@ async fn auth_check(state: &WebState, token: &str) -> Result<u32, WebResponseErr
     if token.is_empty() {
         return Err(json_error(StatusCode::UNAUTHORIZED, "missing authentication token"));
     }
-    let row: Option<(u32,)> = sqlx::query_as(
-        "SELECT `account_id` FROM `login` WHERE `web_auth_token` = ? AND `web_auth_token_enabled` = 1 LIMIT 1",
-    )
-    .bind(token)
-    .fetch_optional(&state.pool.inner)
-    .await
-    .map_err(|e| {
-        error!("auth db query failed: {e}");
-        json_error(StatusCode::INTERNAL_SERVER_ERROR, "database error")
-    })?;
+    let cid = CorrelationId::new();
+    let row: Option<(u32,)> = with_correlation_id_async(cid, async {
+        sqlx::query_as(
+            "SELECT `account_id` FROM `login` WHERE `web_auth_token` = ? AND `web_auth_token_enabled` = 1 LIMIT 1",
+        )
+        .bind(token)
+        .fetch_optional(&state.pool.inner)
+        .await
+        .map_err(|e| {
+            error!("auth db query failed: {e}");
+            json_error(StatusCode::INTERNAL_SERVER_ERROR, "database error")
+        })
+    })
+    .await?;
     match row {
         Some((account_id,)) => Ok(account_id),
         None => Err(json_error(StatusCode::UNAUTHORIZED, "invalid or expired token")),
@@ -438,6 +444,16 @@ async fn metrics() -> impl IntoResponse {
         HeaderValue::from_static("text/plain; version=0.0.4; charset=utf-8"),
     );
     response
+}
+
+/// Axum-Middleware: legt pro Request eine Korrelations-ID an und zeichnet sie
+/// in den Tracing-Span auf (erscheint automatisch im JSON-Log-Ausgang).
+/// Wird auf alle Routen des Web-Servers angewendet (WP-14.8).
+async fn correlation_middleware(request: Request, next: Next) -> Result<Response, StatusCode> {
+    let cid = CorrelationId::new();
+    let span = span_with_correlation_id(cid);
+    let response = next.run(request).instrument(span).await;
+    Ok(response)
 }
 
 // ============================================================================
