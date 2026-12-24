@@ -305,3 +305,37 @@ impl GracefulShutdown for SaveSender {
         "SaveWorker"
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adaptive_batch_size_idle_queue_returns_zero() {
+        assert_eq!(SaveWorker::adaptive_batch_size(0, 2), 0);
+    }
+
+    #[test]
+    fn adaptive_batch_size_normal_queue_uses_config_batch() {
+        // queue_depth <= config * 20 → config.min(queue_depth)
+        assert_eq!(SaveWorker::adaptive_batch_size(5, 2), 2);
+        assert_eq!(SaveWorker::adaptive_batch_size(2, 2), 2);
+        assert_eq!(SaveWorker::adaptive_batch_size(1, 2), 1);
+        assert_eq!(SaveWorker::adaptive_batch_size(40, 2), 2);
+    }
+
+    #[test]
+    fn adaptive_batch_size_high_backlog_scales_to_max() {
+        // queue_depth > config * 20 → MAX_BATCH_PER_TICK
+        assert_eq!(SaveWorker::adaptive_batch_size(50, 2), MAX_BATCH_PER_TICK); // 50 > 40
+        assert_eq!(SaveWorker::adaptive_batch_size(101, 5), MAX_BATCH_PER_TICK);
+        // 101 > 100
+    }
+
+    #[test]
+    fn adaptive_batch_size_never_exceeds_queue_depth() {
+        assert_eq!(SaveWorker::adaptive_batch_size(3, 10), 3);
+        assert_eq!(SaveWorker::adaptive_batch_size(3, 100), 3);
+        assert_eq!(SaveWorker::adaptive_batch_size(1, MAX_BATCH_PER_TICK), 1);
+    }
+}
