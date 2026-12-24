@@ -1,0 +1,35 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- rathena-protocol: Unit tests for truncated/oversized/manipulated C2S+S2C packets (WP-14.11 bounds-check edge cases)
+- rathena-protocol: Deterministic fuzz tests for corrupt C2S/S2C byte slices (Phase D)
+- rathena-script: Deterministic fuzz tests for bytecode VM with gas-limit enforcement (Phase D)
+- rathena-web: CSRF middleware (Double-Submit-Cookie) for admin panel mutating endpoints
+- rathena-web: Security headers middleware (X-Content-Type-Options, X-Frame-Options, CSP)
+- rathena-web: audit_log_with_cid() for state-changing GM actions with correlation_id
+- rathena-web: Admin integration tests for CSRF, security headers, audit correlation_id
+- docs/adr/WP-14.11-notes.md: Verified client hardening findings (TLS stub, WinHTTP handle leak, ParseMobJson stub, unsafe=0, ephemeral obfuscation seeds)
+
+### Changed
+
+- rathena-char: verify_inter_server_hmac() now passes state.server_id instead of hardcoded 0 (server-ID binding fix)
+- rathena-web: audit_log() call sites for set_mode, toggle_map, maintenance, save, set_rates, reload, npcs_reload, create_account, set_account_state, create_ipban, delete_ipban, rescue_player, broadcast, login_ok, logout now use audit_log_with_cid()
+- docs/SECURITY_AND_COMPLIANCE.md: Section 4 (Client & Inter-Server Security Notes) with Schannel TLS dev-stub disclosure, inter-server HMAC, admin panel security, fuzzing
+
+### Fixed
+
+- rathena-char: Inter-server HMAC server-ID binding was hardcoded to 0, allowing cross-server impersonation
+
+### Security
+
+- Client-side Schannel TLS documented as development stub (no certificate verification, no revocation checking) — documented residual risk, not silently presented as secure
+- Admin panel default bind 127.0.0.1:8890 (fail-closed)
+- Inter-server listeners (Login 6901, Char 6122) bind to 127.0.0.1 by default

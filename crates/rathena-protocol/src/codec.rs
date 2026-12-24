@@ -1032,3 +1032,84 @@ mod tests {
         Ok(())
     }
 }
+
+// ============================================================================
+// Phase D: Fuzz-Harness für rathena-protocol (WP-14.14)
+// Zufällige/korrupte C2S- und S2C-Byte-Slices dürfen nie paniken oder
+// unwrap/expect-crashen; der Decoder muss strikt CodecError zurückgeben.
+// ============================================================================
+#[cfg(test)]
+mod fuzz_tests {
+    use super::*;
+
+    /// Deterministischer Fuzz-Test: C2S-Edge-Case-Muster dürfen nie paniken.
+    #[test]
+    fn fuzz_c2s_edge_cases_no_panic() {
+        let patterns: Vec<Vec<u8>> = vec![
+            vec![],
+            vec![0x00],
+            vec![0xFF],
+            vec![0x00, 0x00],
+            vec![0xFF, 0xFF],
+            vec![0x85, 0x00],                                                // CZRequestMove ID only
+            vec![0x85, 0x00, 0x01, 0x02, 0x03],                              // truncated body
+            vec![0x00, 0x00, 0x00, 0x00],                                    // zero header
+            vec![0xFF, 0xFF, 0xFF, 0xFF],                                    // max header
+            (0..2000).map(|i| u8::try_from(i % 256).unwrap_or(0)).collect(), // repeating pattern
+            vec![0xFFu8; 500],                                               // all 0xFF
+            vec![0x00u8; 500],                                               // all 0x00
+        ];
+        for data in patterns {
+            let mut decoder = PacketDecoder::new();
+            let _ = decoder.feed(&data);
+            let _ = decoder.decode_next_c2s();
+            let _ = decoder.decode_next_s2c();
+        }
+    }
+
+    /// Deterministischer Fuzz-Test: S2C-Edge-Case-Muster dürfen nie paniken.
+    #[test]
+    fn fuzz_s2c_edge_cases_no_panic() {
+        let patterns: Vec<Vec<u8>> = vec![
+            vec![],
+            vec![0x86, 0x00],       // ZCNotifyChat ID only
+            vec![0x86, 0x00, 0x01], // 1 byte body
+            vec![0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09],
+            vec![0xFFu8; 1000],
+            (0..1500).rev().map(|i| u8::try_from(i % 256).unwrap_or(0)).collect(),
+        ];
+        for data in patterns {
+            let mut decoder = PacketDecoder::new();
+            let _ = decoder.feed(&data);
+            let _ = decoder.decode_next_s2c();
+        }
+    }
+
+    /// Deterministischer Fuzz-Test: Inkrementale Fütterung darf nie paniken.
+    #[test]
+    fn fuzz_incremental_feed_no_panic() {
+        let data: Vec<u8> = (0..2000).map(|i| u8::try_from((i * 7) % 256).unwrap_or(0)).collect();
+        let mut decoder = PacketDecoder::new();
+        for chunk in data.chunks(13) {
+            let _ = decoder.feed(chunk);
+            let _ = decoder.decode_next_c2s();
+            let _ = decoder.decode_next_s2c();
+        }
+    }
+
+    /// Überlange Feeds müssen TooLarge zurückgeben, nicht paniken.
+    #[test]
+    fn test_feed_ceiling_rejected() {
+        let mut decoder = PacketDecoder::new();
+        let large_data = vec![0xFFu8; MAX_BUFFER_SIZE + 1];
+        let result = decoder.feed(&large_data);
+        assert!(
+            matches!(
+                result,
+                Err(CodecError::TooLarge { size, max })
+                    if max == MAX_BUFFER_SIZE && size > max
+            ),
+            "oversized feed must return TooLarge with correct size/max"
+        );
+    }
+}

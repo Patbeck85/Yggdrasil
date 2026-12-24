@@ -161,6 +161,22 @@ All inter-server links use HMAC-SHA256 with constant-time verification:
 
 Source: `crates/rathena-char/src/server.rs:1203-1270`, `crates/rathena-char/src/server.rs:1262-1270`.
 
+### 4.3 Admin Panel GM-99 (port 8890)
+
+* Default bind: `127.0.0.1:8890` (fail-closed, kein versehentliches `0.0.0.0`) — `crates/rathena-web/src/lib.rs:127`
+* Auth: `group_id >= 99` gegen MariaDB `login` table, Argon2id password verification — `crates/rathena-web/src/admin_auth.rs:54-90`
+* Rate limiting: 5 fehlgeschlagene Logins pro IP → 5-min Lockout (HTTP 429) — `crates/rathena-web/src/admin_handlers.rs:256-267`
+* CSRF protection (Double-Submit-Cookie): Mutating requests (POST/DELETE/PUT/PATCH) müssen das `admin_session` Cookie als `X-CSRF-TOKEN` Header zurücksenden. API-Clients mit Bearer-Token sind weiterhin kompatibel. `GET /admin/login` ist ausgenommen (Entry-Point) — `crates/rathena-web/src/admin_server.rs:30-80`
+* Security headers auf jeder Antwort: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Content-Security-Policy: default-src 'self'` — `crates/rathena-web/src/admin_server.rs:60-77`
+* Cookie-Flags: `HttpOnly; SameSite=Strict`. `Secure` kann bei Klartext-Loopback nicht gesetzt werden (Browser-Einschränkung) — dokumentiert als konzeptionelles Limit
+* Audit-Log `logs/admin_audit.log`: Jede schreibende GM-Aktion (kick, broadcast, rates, mode, account state, IP ban, item/player intervention, backup, maintenance, save, reload, npcs_reload, login_ok, logout) protokolliert mit `account_id | ip | ACTION | correlation_id | details` — `crates/rathena-web/src/admin_handlers.rs:180-205`
+* Integrationstests: `admin_csrf_403_without_token`, `admin_csrf_403_with_wrong_token`, `admin_csrf_200_with_valid_token`, `admin_security_headers_present`, `admin_audit_log_contains_correlation_id` — `crates/rathena-web/tests/admin_integration_test.rs`
+
+### 4.4 Fuzzing (rathena-protocol & rathena-script)
+
+* `rathena-protocol`: Deterministische Fuzz-Tests für überlange, abgeschnittene und manipulierte C2S/S2C-Byte-Slices (PACKETVER 20260219). Ziel: 0 Panics, 0 Unwrap-Crashes, striktes `CodecError`-Handling. `MAX_BUFFER_SIZE` = 128 KB Slowloris-Schutz — `crates/rathena-protocol/src/codec.rs`
+* `rathena-script`: Deterministische Fuzz-Tests für Parser/Bytecode-VM mit manipuliertem Bytecode-Input und Gas-Limit-Prüfung. Ziel: keine Endlosschleife, kein Panic, `GasExhausted` bei Erschöpfung — `crates/rathena-script/src/lib.rs`
+
 ---
 
 ## 3. Compliance notes
