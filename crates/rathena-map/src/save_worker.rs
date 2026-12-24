@@ -9,6 +9,7 @@
 
 use crate::server::{save_character_full, MapError, MapState};
 use rathena_common::{CharId, EntityId, GracefulShutdown, GracefulShutdownError, ShutdownPhase};
+use std::ops::DerefMut;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
@@ -20,6 +21,8 @@ use tracing::{debug, error, info};
 const REGULAR_BATCH_PER_TICK: usize = 2;
 /// Tick-Intervall des Save-Workers.
 const SAVE_TICK_MS: u64 = 100;
+/// Max. Wiederholungen einer Batch-Transaktion bei Deadlock / Lock-Wait-Timeout.
+const MAX_BATCH_RETRY_ATTEMPTS: u32 = 3;
 
 /// Eine sofort auszuführende Prioritäts-Save-Anfrage (kritisches Event).
 pub struct PrioritySave {
@@ -146,25 +149,95 @@ impl SaveWorker {
         Ok(())
     }
 
-    /// Schreibt bis zu `REGULAR_BATCH_PER_TICK` schmutzige, nicht-AFK-Spieler in die DB.
+    /// Schreibt bis zu `REGULAR_BATCH_PER_TICK` schmutzige, nicht-AFK-Spieler in EINER
+    /// MariaDB-Transaktion in die DB. Die Charaktere werden nach `char_id` sortiert
+    /// gespeichert, um eine deterministische Lock-Reihenfolge und Deadlock-Vermeidung
+    /// bei Batch-Transactions zu gewährleisten. Bei Deadlock (1213) / Lock-Wait-Timeout
+    /// (1205) wird die gesamte Transaktion bis zu `MAX_BATCH_RETRY_ATTEMPTS` mal wiederholt.
     async fn save_regular_batch(&self) -> Result<(), MapError> {
         let ids = self.state.player_manager.dirty_non_afk_ids().await;
-        for entity_id in ids.into_iter().take(REGULAR_BATCH_PER_TICK) {
-            let session = {
-                let sessions = self.state.sessions.read().await;
-                sessions.get(&entity_id).cloned()
-            };
-            let Some(s) = session else {
-                continue;
-            };
-            if let Err(e) = save_character_full(Arc::clone(&self.state), s.char_id, &s.character).await {
-                error!("Regulärer Dirty-Save für char_id={} fehlgeschlagen: {e}", s.char_id.0);
-                continue;
-            }
-            self.state.player_manager.clear_dirty(entity_id).await;
-            debug!("Regulärer Dirty-Save für char_id={} abgeschlossen", s.char_id.0);
+        let ids: Vec<EntityId> = ids.into_iter().take(REGULAR_BATCH_PER_TICK).collect();
+        if ids.is_empty() {
+            return Ok(());
         }
-        Ok(())
+
+        // Sessions einmalig kopieren (Leselock vor dem .await droppen).
+        let sessions: Vec<_> = {
+            let sessions = self.state.sessions.read().await;
+            ids.iter()
+                .filter_map(|eid| sessions.get(eid).map(|s| (*eid, s.clone())))
+                .collect()
+        };
+        if sessions.is_empty() {
+            return Ok(());
+        }
+
+        // Deterministische Lock-Reihenfolge: sortiert nach char_id.
+        let mut sessions = sessions;
+        sessions.sort_by_key(|(_, s)| s.char_id);
+
+        let mut attempt: u32 = 0;
+        loop {
+            let mut tx = self
+                .state
+                .db_pool
+                .inner
+                .begin()
+                .await
+                .map_err(|e| MapError::Db(e.to_string()))?;
+
+            let mut all_ok = true;
+            for (_, s) in &sessions {
+                if let Err(e) = self
+                    .state
+                    .character_repo
+                    .update_full_in_tx(tx.deref_mut(), s.char_id.0 as u64, &s.character)
+                    .await
+                {
+                    error!("Regulärer Batch-Save für char_id={} fehlgeschlagen: {e}", s.char_id.0);
+                    all_ok = false;
+                    break;
+                }
+            }
+
+            if all_ok {
+                match tx.commit().await {
+                    Ok(_) => {
+                        // Dirty-Flags erst nach erfolgreichem Commit löschen.
+                        for (entity_id, _) in &sessions {
+                            let _ = self.state.player_manager.clear_dirty(*entity_id).await;
+                        }
+                        debug!("Regulärer Batch-Save abgeschlossen: {} Charaktere", sessions.len());
+                        return Ok(());
+                    }
+                    Err(e) => {
+                        if Self::is_deadlock_error(&e) && attempt < MAX_BATCH_RETRY_ATTEMPTS {
+                            attempt = attempt.saturating_add(1);
+                            tokio::time::sleep(Self::batch_backoff(attempt)).await;
+                            continue;
+                        }
+                        return Err(MapError::Db(e.to_string()));
+                    }
+                }
+            } else {
+                return Err(MapError::Db(
+                    "Batch-Save: Charakter-Update fehlgeschlagen (kein Retry)".into(),
+                ));
+            }
+        }
+    }
+
+    /// Prüft, ob ein sqlx-Fehler einen wiederholbaren Deadlock bzw. Lock-Wait-Timeout
+    /// (MariaDB 1213 / 1205) darstellt.
+    fn is_deadlock_error(e: &sqlx::Error) -> bool {
+        let msg = e.to_string().to_lowercase();
+        msg.contains("1213") || msg.contains("1205") || msg.contains("deadlock") || msg.contains("lock wait timeout")
+    }
+
+    /// Exponentialer Backoff für Batch-Transaktions-Wiederholungen (10 ms * 2^(n-1), capped 2 s).
+    fn batch_backoff(attempt: u32) -> std::time::Duration {
+        let ms = 10u64.saturating_mul(2u64.saturating_pow(attempt.saturating_sub(1)));
+        std::time::Duration::from_millis(ms.min(2000))
     }
 
     /// Schreibt ALLE Spieler-Sessions in die DB (nicht nur schmutzige) —
