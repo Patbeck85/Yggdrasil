@@ -277,6 +277,7 @@ pub(crate) async fn execute_atcommand(
                     .execute(&state.db_pool.inner)
                     .await;
                 sess.character.zeny = zeny;
+                let _ = state.player_manager.mark_dirty(sess.entity_id).await;
                 let zenylog = rathena_db::repositories::NewZenyLog {
                     char_id: sess.character.char_id,
                     src_id: sess.account_id,
@@ -383,6 +384,7 @@ pub(crate) async fn execute_atcommand(
                 }
             }
             sess.character.job_exp = 0;
+            let _ = state.player_manager.mark_dirty(sess.entity_id).await;
             let _ =
                 sqlx::query("UPDATE `char` SET `job_level` = ?, `skill_point` = ?, `job_exp` = ? WHERE `char_id` = ?")
                     .bind(sess.character.job_level.cast_signed())
