@@ -192,6 +192,30 @@ pub fn audit_log(account_id: Option<u32>, ip: &str, action: &str, details: impl 
         .and_then(|mut f| f.write_all(line.as_bytes()));
 }
 
+/// Append one audit-log line with an explicit correlation ID for request tracing.
+/// Used for every state-changing GM action (kick, broadcast, rates, mode, account
+/// state, IP ban, item/player intervention, backup, maintenance, save, reload).
+pub fn audit_log_with_cid(
+    account_id: Option<u32>,
+    ip: &str,
+    action: &str,
+    details: impl Into<String>,
+    correlation_id: &str,
+) {
+    let ts = now_iso8601();
+    let account = account_id.map(|a| a.to_string()).unwrap_or_else(|| "-".to_string());
+    let details = details.into();
+    let line = format!(
+        "{} | account_id={} | ip={} | ACTION={} | correlation_id={} | {}\n",
+        ts, account, ip, action, correlation_id, details
+    );
+    let _ = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(AUDIT_LOG_PATH)
+        .and_then(|mut f| f.write_all(line.as_bytes()));
+}
+
 // ============================================================================
 // Helpers
 // ============================================================================
@@ -367,7 +391,14 @@ pub async fn admin_login(
     // Create a separate admin session (NOT touching login.web_auth_token).
     let token = state.session_store.create_session(account_id);
 
-    audit_log(Some(account_id), &client_ip, "login_ok", "admin session created");
+    let correlation_id = Uuid::new_v4().to_string();
+    audit_log_with_cid(
+        Some(account_id),
+        &client_ip,
+        "login_ok",
+        "admin session created",
+        &correlation_id,
+    );
     Ok(Json(LoginResponse { token, account_id }).into_response())
 }
 
@@ -382,12 +413,14 @@ pub async fn admin_logout(
     let token =
         extract_token(&headers).ok_or_else(|| admin_error(StatusCode::UNAUTHORIZED, "missing authentication token"))?;
     let account_id = require_admin(&headers, &state).await?;
+    let correlation_id = Uuid::new_v4().to_string();
     state.session_store.remove_session(&token);
-    audit_log(
+    audit_log_with_cid(
         Some(account_id),
         &client_ip_from_headers(&headers),
         "logout",
         "session removed",
+        &correlation_id,
     );
     Ok(StatusCode::OK.into_response())
 }
@@ -620,12 +653,14 @@ pub async fn admin_set_mode(
     // Mark pending reload so the UI shows the yellow banner.
     state.pending_reload.store(true, Ordering::Release);
 
+    let correlation_id = Uuid::new_v4().to_string();
     info!("Server mode switched to {mode} by account_id={account_id}");
-    audit_log(
+    audit_log_with_cid(
         Some(account_id),
         &client_ip_from_headers(&headers),
         "set_mode",
         format!("mode={mode}"),
+        &correlation_id,
     );
     // Cache invalidieren nach Admin-Modus-Änderung (PERF-2)
     let mut cache = state.cache.lock().await;
@@ -756,12 +791,14 @@ pub async fn admin_toggle_map(
 
     state.pending_reload.store(true, Ordering::Release);
 
+    let correlation_id = Uuid::new_v4().to_string();
     info!("Map {safe_name} enabled={} by account_id={account_id}", payload.enabled);
-    audit_log(
+    audit_log_with_cid(
         Some(account_id),
         &client_ip_from_headers(&headers),
         "toggle_map",
         format!("map={safe_name} enabled={}", payload.enabled),
+        &correlation_id,
     );
     Ok(Json(json!({ "status": "ok", "map": safe_name, "enabled": payload.enabled })).into_response())
 }
@@ -824,15 +861,17 @@ pub async fn admin_maintenance(
 
     state.pending_reload.store(true, Ordering::Release);
 
+    let correlation_id = Uuid::new_v4().to_string();
     info!(
         "Maintenance mode {} by account_id={account_id}",
         if payload.enabled { "enabled" } else { "disabled" }
     );
-    audit_log(
+    audit_log_with_cid(
         Some(account_id),
         &client_ip_from_headers(&headers),
         "maintenance",
         format!("enabled={}", payload.enabled),
+        &correlation_id,
     );
 
     Ok(Json(MaintenanceResponse {
@@ -949,12 +988,14 @@ pub async fn admin_save(headers: HeaderMap, State(state): State<Arc<AppState>>) 
 
     state.pending_reload.store(true, Ordering::Release);
 
+    let correlation_id = Uuid::new_v4().to_string();
     info!("server_mode.yml saved atomically by account_id={account_id}");
-    audit_log(
+    audit_log_with_cid(
         Some(account_id),
         &client_ip_from_headers(&headers),
         "save",
         "server_mode.yml written",
+        &correlation_id,
     );
     Ok(Json(SaveResponse {
         status: "saved".to_string(),
@@ -1060,8 +1101,9 @@ pub async fn admin_set_rates(
 
     state.pending_reload.store(true, Ordering::Release);
 
+    let correlation_id = Uuid::new_v4().to_string();
     info!("Battle-Raten geaendert von account_id={account_id}");
-    audit_log(
+    audit_log_with_cid(
         Some(account_id),
         &client_ip_from_headers(&headers),
         "set_rates",
@@ -1077,6 +1119,7 @@ pub async fn admin_set_rates(
             rates.item_rate_mvp,
             rates.max_lv
         ),
+        &correlation_id,
     );
 
     // Cache invalidieren nach Rates-Änderung (PERF-2)
@@ -1128,14 +1171,16 @@ pub async fn admin_reload(
     // Notify map server via HTTP POST to its reload hook (best-effort).
     let reload_notified = notify_map_server_reload().await;
 
+    let correlation_id = Uuid::new_v4().to_string();
     if reload_notified {
         state.pending_reload.store(false, Ordering::Release);
         info!("Map server reload notified by account_id={account_id}");
-        audit_log(
+        audit_log_with_cid(
             Some(account_id),
             &client_ip_from_headers(&headers),
             "reload",
             "map server reload notified",
+            &correlation_id,
         );
         // Cache invalidieren nach Reload (PERF-2)
         let mut cache = state.cache.lock().await;
@@ -1147,11 +1192,12 @@ pub async fn admin_reload(
         .into_response())
     } else {
         warn!("Map server reload notification failed (server may not be running or lacks /__admin_reload hook)");
-        audit_log(
+        audit_log_with_cid(
             Some(account_id),
             &client_ip_from_headers(&headers),
             "reload",
             "map server reload NOT notified",
+            &correlation_id,
         );
         // Cache invalidieren nach Reload (PERF-2)
         let mut cache = state.cache.lock().await;
@@ -1577,15 +1623,17 @@ pub async fn admin_create_account(
     let new_id = u32::try_from(result.last_insert_id())
         .map_err(|e| admin_error(StatusCode::INTERNAL_SERVER_ERROR, format!("id overflow: {e}")))?;
 
+    let correlation_id = Uuid::new_v4().to_string();
     info!(
         "Account created: userid={} account_id={} by actor={}",
         payload.userid, new_id, actor_id
     );
-    audit_log(
+    audit_log_with_cid(
         Some(actor_id),
         &client_ip_from_headers(&headers),
         "create_account",
         format!("userid={} account_id={}", payload.userid, new_id),
+        &correlation_id,
     );
 
     Ok(Json(json!({ "status": "ok", "account_id": new_id, "userid": payload.userid })).into_response())
@@ -1673,8 +1721,9 @@ pub async fn admin_set_account_state(
             })?;
     }
 
+    let correlation_id = Uuid::new_v4().to_string();
     info!("Account state updated: account_id={} by actor={}", account_id, actor_id);
-    audit_log(
+    audit_log_with_cid(
         Some(actor_id),
         &client_ip_from_headers(&headers),
         "set_account_state",
@@ -1686,6 +1735,7 @@ pub async fn admin_set_account_state(
             payload.password.is_some(),
             payload.group_id
         ),
+        &correlation_id,
     );
 
     Ok(Json(json!({ "status": "ok", "account_id": account_id })).into_response())
@@ -1772,11 +1822,12 @@ pub async fn admin_create_ipban(
         admin_error(StatusCode::INTERNAL_SERVER_ERROR, "database error")
     })?;
 
+    let correlation_id = Uuid::new_v4().to_string();
     info!(
         "IP ban created: ip={} subnet={} duration={}min by actor={}",
         payload.ip, subnet_pattern, duration, actor_id
     );
-    audit_log(
+    audit_log_with_cid(
         Some(actor_id),
         &client_ip_from_headers(&headers),
         "create_ipban",
@@ -1784,6 +1835,7 @@ pub async fn admin_create_ipban(
             "ip={} subnet={} duration={}min reason={}",
             payload.ip, subnet_pattern, duration, reason
         ),
+        &correlation_id,
     );
 
     Ok(
@@ -1838,12 +1890,14 @@ pub async fn admin_delete_ipban(
         deleted = deleted.saturating_add(result.rows_affected());
     }
 
+    let correlation_id = Uuid::new_v4().to_string();
     info!("IP ban deleted: ip={} deleted={} by actor={}", ip, deleted, actor_id);
-    audit_log(
+    audit_log_with_cid(
         Some(actor_id),
         &client_ip_from_headers(&headers),
         "delete_ipban",
         format!("ip={} deleted={}", ip, deleted),
+        &correlation_id,
     );
 
     Ok(Json(json!({ "status": "ok", "ip": ip, "deleted": deleted })).into_response())
@@ -1981,11 +2035,12 @@ pub async fn admin_rescue_player(
 
     let kick_notified = notify_map_server_kick(char_id).await;
 
+    let correlation_id = Uuid::new_v4().to_string();
     info!(
         "Player rescued: char_id={} map=prontera x=156 y=191 by actor={}",
         char_id, actor_id
     );
-    audit_log(
+    audit_log_with_cid(
         Some(actor_id),
         &client_ip_from_headers(&headers),
         "rescue_player",
@@ -1993,6 +2048,7 @@ pub async fn admin_rescue_player(
             "char_id={} map=prontera x=156 y=191 kick_notified={}",
             char_id, kick_notified
         ),
+        &correlation_id,
     );
 
     Ok(Json(json!({
@@ -2053,15 +2109,17 @@ pub async fn admin_broadcast(
 
     let notified = notify_map_server_broadcast(&payload.message).await;
 
+    let correlation_id = Uuid::new_v4().to_string();
     info!(
         "Broadcast sent: message='{}' notified={} by actor={}",
         payload.message, notified, actor_id
     );
-    audit_log(
+    audit_log_with_cid(
         Some(actor_id),
         &client_ip_from_headers(&headers),
         "broadcast",
         format!("message='{}' notified={}", payload.message, notified),
+        &correlation_id,
     );
 
     Ok(Json(json!({ "status": "ok", "message": payload.message, "notified": notified })).into_response())
@@ -2642,8 +2700,15 @@ pub async fn admin_npcs_reload(
     State(_state): State<Arc<AppState>>,
 ) -> Result<Response, AdminResponseErr> {
     let _account_id = require_admin(&headers, &_state).await?;
+    let correlation_id = Uuid::new_v4().to_string();
     let notified = notify_map_server_reload_scripts().await;
-    audit_log(None, "unknown", "npcs_reload", format!("notified={}", notified));
+    audit_log_with_cid(
+        None,
+        "unknown",
+        "npcs_reload",
+        format!("notified={}", notified),
+        &correlation_id,
+    );
     Ok(Json(json!({ "status": "ok", "notified": notified })).into_response())
 }
 

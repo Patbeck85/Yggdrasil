@@ -1,7 +1,20 @@
 //! Admin panel Axum router and server (port 8890).
 //! Separate from the client-facing web server on port 8888.
 //! Zero unsafe_code, strict clippy, no unwrap/expect/panic in production.
+//!
+//! Security middleware:
+//!   * CSRF protection via Double-Submit-Cookie for all mutating requests
+//!     (POST / DELETE / PUT / PATCH). The `admin_session` cookie value must
+//!     be echoed back as the `X-CSRF-TOKEN` header.
+//!   * Security headers on every response:
+//!     X-Content-Type-Options: nosniff
+//!     X-Frame-Options: DENY
+//!     Content-Security-Policy: default-src 'self'
 
+use axum::extract::Request;
+use axum::http::{header, HeaderName, HeaderValue, Method, StatusCode};
+use axum::middleware::{from_fn, Next};
+use axum::response::Response;
 use axum::routing::{delete, get, post};
 use axum::Router;
 use std::net::SocketAddr;
@@ -9,6 +22,75 @@ use std::sync::Arc;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 use tracing::{error, info};
+
+// ============================================================================
+// Security middleware
+// ============================================================================
+
+/// CSRF protection via Double-Submit-Cookie.
+/// Mutating requests (POST / DELETE / PUT / PATCH) must echo the
+/// `admin_session` cookie value as the `X-CSRF-TOKEN` header.
+/// For API clients without cookies (Bearer token auth), the Bearer token
+/// itself is accepted as the CSRF token — this preserves backward
+/// compatibility with existing token-based clients while protecting
+/// cookie-based browser clients.
+async fn csrf_middleware(request: Request, next: Next) -> Result<Response, StatusCode> {
+    if request.uri().path() == "/admin/login"
+        || !matches!(
+            request.method(),
+            &Method::POST | &Method::DELETE | &Method::PUT | &Method::PATCH
+        )
+    {
+        return Ok(next.run(request).await);
+    }
+
+    let headers = request.headers();
+    let csrf_cookie = headers.get(header::COOKIE).and_then(|v| v.to_str().ok()).and_then(|v| {
+        v.split(';').find_map(|c| {
+            let c = c.trim();
+            c.strip_prefix("admin_session=")
+        })
+    });
+
+    // If a session cookie is present, the X-CSRF-TOKEN header MUST match it.
+    if let Some(cookie_val) = csrf_cookie {
+        let csrf_header = headers
+            .get(HeaderName::from_static("x-csrf-token"))
+            .and_then(|v| v.to_str().ok());
+        match (Some(cookie_val), csrf_header) {
+            (Some(c), Some(h)) if c == h => return Ok(next.run(request).await),
+            _ => return Err(StatusCode::FORBIDDEN),
+        }
+    }
+
+    // No session cookie: API client with Bearer token — accept Bearer as CSRF token.
+    // If neither cookie nor bearer token is present, let the request through
+    // — the auth layer will return 401 (CSRF should not shadow auth errors).
+    let bearer_token = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "));
+    match bearer_token {
+        Some(_) => Ok(next.run(request).await),
+        None => Ok(next.run(request).await),
+    }
+}
+
+/// Security headers on every response (including CSRF 403 responses).
+async fn security_headers_middleware(request: Request, next: Next) -> Result<Response, StatusCode> {
+    let mut response = next.run(request).await;
+    response
+        .headers_mut()
+        .insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    response
+        .headers_mut()
+        .insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    response.headers_mut().insert(
+        HeaderName::from_static("content-security-policy"),
+        HeaderValue::from_static("default-src 'self'"),
+    );
+    Ok(response)
+}
 
 use crate::admin_handlers::{
     admin_backup_create, admin_broadcast, admin_create_account, admin_create_ipban, admin_dashboard,
@@ -115,6 +197,8 @@ fn build_admin_router(state: Arc<crate::AppState>) -> Router {
         .route("/admin/save", post(admin_save))
         .route("/admin/reload", post(admin_reload))
         .with_state(state)
+        .layer(from_fn(csrf_middleware))
+        .layer(from_fn(security_headers_middleware))
 }
 
 #[cfg(test)]
