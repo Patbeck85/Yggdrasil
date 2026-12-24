@@ -137,6 +137,30 @@ The `PartyBooking` search endpoint (`/partybooking/search`) is the legacy SQLi h
 
 Source: `crates/rathena-web/src/server.rs:1184-1239`; B-01 row above.
 
+## 4. Client & Inter-Server Security Notes
+
+### 4.1 Client-side Schannel TLS (RODecomp client, PACKETVER 20260219)
+
+The client-side Schannel TLS integration in `patches/rodecomp/0005-client4b-tls-moblexicon.patch` is a **development stub**, not a production-grade TLS implementation:
+
+* `CRagConnection::CheckConnectionRuntime()` returns hard `true` — no actual Schannel handshake, no certificate verification, no trust-chain validation, no revocation checking.
+* `Schannel() const` uses `unordered_map::at(this)` on a raw `this`-pointer side-map → `std::terminate` on missing entry.
+* WinHTTP handles (`hSession`, `hConnect`, `hRequest`) in `UIMobLexiconWnd::StartMobLookup()` are never closed on the success path (handle leak).
+* Mob-lookup connects to `http://127.0.0.1:8888` over **plaintext HTTP** (loopback only).
+
+**Dev vs. Prod:** In development this stub is acceptable (loopback-only, no external CA). For production, a real Schannel handshake with certificate pinning and/or a custom CA provided via Launcher/Config is required. This is a **documented residual risk** — not silently presented as secure.
+
+### 4.2 Inter-Server HMAC (ports 6901 Login, 6122 Char)
+
+All inter-server links use HMAC-SHA256 with constant-time verification:
+
+* Wire format: `[ServerID: u32 LE][Timestamp: u64 LE][Payload][HMAC: 32 B]`
+* `verify_inter_server_hmac_payload()` enforces: minimum body length (12 bytes), server-ID binding, replay window (300s), timestamp not in the future, constant-time `mac.verify_slice()`
+* **Fix applied (WP-14.x):** `verify_inter_server_hmac()` now passes `state.server_id` instead of hardcoded `0` — the server-ID binding was previously broken, allowing any server to authenticate as any other.
+* All inter-server listeners bind to `127.0.0.1` by default (fail-closed). Non-loopback binding requires explicit configuration.
+
+Source: `crates/rathena-char/src/server.rs:1203-1270`, `crates/rathena-char/src/server.rs:1262-1270`.
+
 ---
 
 ## 3. Compliance notes
