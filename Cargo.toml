@@ -1,0 +1,57 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/rathena-common",
+    "crates/rathena-protocol",
+    "crates/rathena-db",
+    "crates/rathena-script",
+    "crates/rathena-login",
+    "crates/rathena-char",
+    "crates/rathena-map",
+    "crates/rathena-web",
+    "crates/rathena-tools",
+    "crates/rathena-tests",
+    "crates/yggdrasil-launcher",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[workspace.dependencies]
+# Core
+tokio = { version = "1", features = ["full"] }
+socket2 = "0.5"
+tracing = "0.1"
+tracing-subscriber = "0.3"
+metrics = "0.20"
+num-traits = "0.1"
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+anyhow = "1"
+bytes = "1"
+bitflags = "2"
+slotmap = "1"
+uuid = { version = "1", features = ["v4"] }
+encoding_rs = "0.8"
+sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "mysql"] }
+chrono = { version = "0.4", features = ["serde"] }
+
+# Testing
+proptest = "1"
+tokio-test = "0.3"
+criterion = "0.5"
+
+# Security: override vulnerable url 2.5.8 -> 2.5.9+ (RUSTSEC-2026-0592)
+url = "2.5.9"
+
+# Linting is done via clippy component in CI
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[profile.dev]
+opt-level = 1

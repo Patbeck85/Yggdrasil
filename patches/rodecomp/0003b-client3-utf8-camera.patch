@@ -1,0 +1,112 @@
+--- a/Source/Contents/Camera/Camera.h
++++ b/Source/Contents/Camera/Camera.h
+@@ -17,6 +17,7 @@
+ extern float g_cameraPitch;
+ extern float g_indoorCameraPitch;
+ extern float g_indoorCameraDistance;
++extern bool g_screenShakeEnabled;
+ extern float g_outdoorCameraPitch;
+ extern float g_outdoorCameraDistance;
+ 
+
+--- a/Source/Client/Input/Language.cpp
++++ b/Source/Client/Input/Language.cpp
+@@ -427,7 +427,7 @@
+       candidateStorage(), text(), cursor(0), anchor(0), composition(), candidate(),
+       language(static_cast<std::uint16_t>(reinterpret_cast<std::uintptr_t>(GetKeyboardLayout(0)))), underlineStart(0),
+       underlineEnd(0), servicePrefix("") {
+-  this->codePage = g_inlineCharset ? LanguageCodePage(this->language) : g_textCodePage;
++  this->codePage = CP_UTF8; // Durchgaengiges UTF-8 für Chat & Input
+ 
+   switch (static_cast<std::uint16_t>(GetUserDefaultLangID() & 0x3FF)) {
+   case LANG_ITALIAN:
+
+--- a/Source/Client/Input/ImeInput.cpp
++++ b/Source/Client/Input/ImeInput.cpp
+@@ -16,7 +16,7 @@
+   case WM_INPUTLANGCHANGE: {
+     const auto language = static_cast<std::uint16_t>(flags);
+     this->language = language;
+-    this->codePage = g_inlineCharset ? LanguageCodePage(language) : g_textCodePage;
++    this->codePage = CP_UTF8; // Durchgaengiges UTF-8 für IME-Eingabe
+     break;
+   }
+   case WM_IME_STARTCOMPOSITION:
+
+--- a/Source/Contents/Camera/CameraShake.cpp
++++ b/Source/Contents/Camera/CameraShake.cpp
+@@ -50,6 +50,10 @@
+ // OFFSET: 0x00ADC7A0
+ // FUNCTION: fn_17931
+ void CView::Apply() {
++  if (!g_screenShakeEnabled) {
++    return; // Screen-Shake deaktiviert (Konfig oder /shake)
++  }
++
+   if (!this->shake.enabled) {
+     return;
+   }
+
+--- a/Source/Contents/Configuration/ServiceOptions.cpp
++++ b/Source/Contents/Configuration/ServiceOptions.cpp
+@@ -1395,6 +1395,7 @@
+   this->m_showSkillDescription = this->GetOptionInteger("Show_SkillDescript", 0);
+   g_windowMgr.chatModeChanged = this->GetOptionInteger("ChangeChatMode", 1) != 0;
+   this->m_lockMouse = this->GetOptionInteger("LockMouse", 0) != 0;
++  g_screenShakeEnabled = this->GetOptionInteger("ScreenShake_On_Off", 1) != 0;
+   this->m_channelCopId = this->GetOptionInteger("ChannelCopID", 0);
+ 
+   g_outdoorCameraPitch = this->GetOptionFloat("Outdoor_ViewLatitude", -45.0f);
+@@ -1403,10 +1404,10 @@
+   g_indoorCameraDistance = this->GetOptionFloat("Indoor_ViewDistance", 300.0f);
+   const float maxIndoorDistance = g_cameraBaseDistance;
+ 
+-  if (g_indoorCameraPitch < -55.0f) {
+-    g_indoorCameraPitch = -55.0f;
+-  } else if (g_indoorCameraPitch > -35.0f) {
+-    g_indoorCameraPitch = -35.0f;
++  if (g_indoorCameraPitch < -85.0f) {
++    g_indoorCameraPitch = -85.0f;
++  } else if (g_indoorCameraPitch > -5.0f) {
++    g_indoorCameraPitch = -5.0f;
+   }
+ 
+   if (g_indoorCameraDistance < g_cameraMinDistance) {
+@@ -1421,10 +1422,10 @@
+   ::SetOption(LookupMessage(MSI_EXPAND_SIGHT), this->GetOptionInteger(LookupMessage(MSI_EXPAND_SIGHT), 0) != 0);
+   g_serviceOptionJitterScale = g_serviceOptions.Get(TT_EXPAND_SIGHT_ON_OFF) ? 730.0f : g_jitterDistanceScale;
+ 
+-  if (g_outdoorCameraPitch < -65.0f) {
+-    g_outdoorCameraPitch = -65.0f;
+-  } else if (g_outdoorCameraPitch > -25.0f) {
+-    g_outdoorCameraPitch = -25.0f;
++  if (g_outdoorCameraPitch < -85.0f) {
++    g_outdoorCameraPitch = -85.0f;
++  } else if (g_outdoorCameraPitch > -5.0f) {
++    g_outdoorCameraPitch = -5.0f;
+   }
+ 
+   if (g_outdoorCameraDistance < g_cameraMinDistance) {
+@@ -1564,6 +1565,7 @@
+   this->WriteOptionInteger(output, "AutoOpen1to1Window_Friend", this->m_autoOpenFriendWhisperWindow);
+   this->WriteOptionInteger(output, "PlaySound_Open1to1Window", this->m_whisperOpenSound);
+   this->WriteOptionFloat(output, "Outdoor_ViewLatitude", g_outdoorCameraPitch);
++  this->WriteOptionInteger(output, "ScreenShake_On_Off", g_screenShakeEnabled ? 1 : 0);
+   this->WriteOptionFloat(output, "Outdoor_ViewDistance", g_outdoorCameraDistance);
+   this->WriteOptionFloat(output, "Indoor_ViewLatitude", g_indoorCameraPitch);
+   this->WriteOptionFloat(output, "Indoor_ViewDistance", g_indoorCameraDistance);
+
+--- a/Source/Client/Session/Session.cpp
++++ b/Source/Client/Session/Session.cpp
+@@ -1346,6 +1346,11 @@
+   } else if (tokenizer[0] == "/quake") {
+     *talkType = TT_QUAKE_ON_OFF;
+     return -1;
++  } else if (tokenizer[0] == "/shake") {
++    extern bool g_screenShakeEnabled;
++    g_screenShakeEnabled = !g_screenShakeEnabled;
++    g_windowMgr.SendNotice(UIM_PUSHINTOCHATHISTORY, reinterpret_cast<std::intptr_t>(g_screenShakeEnabled ? "Screen-Shake an" : "Screen-Shake aus"), 0x64FFFF, 0, 0, 0);
++    return -1;
+   } else if (tokenizer[0] == "/매크로등록" || tokenizer[0] == "/macro_register" || tokenizer[0] == "/mr") {
+     *talkType = TT_MACRO_REGISTER;
+     return -1;

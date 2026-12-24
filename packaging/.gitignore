@@ -1,0 +1,32 @@
+# Yggdrasil Packaging - .gitignore
+
+# Build-Ausgaben
+*.exe
+*.msi
+*.cab
+*.wixobj
+*.wixpdb
+
+# Konfiguration mit echten Werten (nicht committen!)
+*.conf
+*.env
+*.sql
+
+# Logs
+*.log
+logs/
+
+# Daten
+data/
+maps/
+
+# Temporäre Dateien
+*.tmp
+*.temp
+*.bak
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo

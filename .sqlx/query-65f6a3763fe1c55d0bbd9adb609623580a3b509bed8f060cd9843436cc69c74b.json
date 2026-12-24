@@ -1,0 +1,54 @@
+{
+  "db_name": "MySQL",
+  "query": "SELECT `index` as `group`, `item_id`, `level` as `rate`, `amount` as `qty` FROM `db_roulette` ORDER BY `index`, `level`",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "group",
+        "type_info": {
+          "type": "Long",
+          "flags": "NOT_NULL | PRIMARY_KEY",
+          "max_size": 11
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "item_id",
+        "type_info": {
+          "type": "Long",
+          "flags": "NOT_NULL | UNSIGNED | NO_DEFAULT_VALUE",
+          "max_size": 10
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "rate",
+        "type_info": {
+          "type": "Short",
+          "flags": "NOT_NULL | UNSIGNED | NO_DEFAULT_VALUE",
+          "max_size": 5
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "qty",
+        "type_info": {
+          "type": "Short",
+          "flags": "NOT_NULL | UNSIGNED",
+          "max_size": 5
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "65f6a3763fe1c55d0bbd9adb609623580a3b509bed8f060cd9843436cc69c74b"
+}

@@ -1,0 +1,108 @@
+--- a/Source/Contents/Actors/RenderObjectState.h
++++ b/Source/Contents/Actors/RenderObjectState.h
+@@ -148,10 +148,6 @@
+   /* 0124 */ std::uint32_t blendFlags;
+   /* 0128 */ std::int64_t hoverOffset;
+   /* 0130 */ unsigned char translucentOther[8];
+-  // Animations-Akkumulator: entkoppelt von der Monitor-Refresh-Rate,
+-  // feste 24-ms-Tick-Auflösung (keine Frame-Sprünge bei 120/144/240 Hz).
+-  std::uint32_t m_animLastTick = 0;
+-  float m_animRemainderMs = 0.0f;
+-  int m_animWholeFrame = 0;
+ };
+ 
+ #if defined(_WIN32) && !defined(_WIN64)
+-static_assert(sizeof(RenderObjectState) == 308);
++static_assert(sizeof(RenderObjectState) == 296);
+ static_assert(offsetof(RenderObjectState, savedTintColor) == 0x80);
+ static_assert(offsetof(RenderObjectState, savedTintChannels) == 0x80);
+ static_assert(offsetof(RenderObjectState, targetTintColor) == 0x84);
+--- a/Source/Contents/Actors/RenderObject.h
++++ b/Source/Contents/Actors/RenderObject.h
+@@ -38,6 +38,7 @@
+   virtual void SetTlvert(float x, float y);
+   virtual void SetAction(unsigned animation, int motion, int repeat);
+   virtual void ProcessMotion();
++  float ComputeAnimationFrame();
+   virtual bool PrepareSprite(
+     int layer, int index, float distanceScale, const SpriteFrameCell& cell, float x, float y, const float* position, float scale,
+     float* bottomRhw, float* topRhw, const SpriteRleImage* image, SpriteQuad* quad, tagRECT* box, std::uint32_t* color, int offsetX, int offsetY,
+--- a/Source/Contents/Actors/RenderObject.cpp
++++ b/Source/Contents/Actors/RenderObject.cpp
+@@ -178,13 +178,48 @@
+   return false;
+ }
+ 
++// ---------------------------------------------------------------------------
++// CLIENT-1: Side-Map für Animations-Zustand (vergrößert KEIN Struct-Layout).
++// Key: this-Pointer des CRenderObject. Keine stat_assert-geprüfte Struct
++// wird dadurch verändert.
++// ---------------------------------------------------------------------------
++namespace {
++struct AnimTimingState {
++  std::uint32_t m_animLastTick = 0;
++  float m_animRemainderMs = 0.0f;
++  int m_animWholeFrame = 0;
++};
++
++std::unordered_map<const void*, AnimTimingState> g_animTimingMap;
++} // namespace
++
++float CRenderObject::ComputeAnimationFrame() {
++  // FRAMERATE-UNAABHÄNGIGER ANIMATIONS-AKKUMULATOR (FIX CLIENT-1).
++  // Der Akkumulator schreitet in festen 24-ms-Ticks fort, ungeachtet davon,
++  // wie oft ProcessMotion pro Sekunde (Monitor-Refresh-Rate) aufgerufen wird.
++  // timeGetTime()-Quantisierung wird geglättet; bei 120/144/240 Hz entstehen
++  // weder Frame-Sprünge noch Sprite-Vergrößerungen.
++  const std::uint32_t now = timeGetTime();
++  AnimTimingState& state = g_animTimingMap[this];
++  float dt = 0.0f;
++  if (state.m_animLastTick != 0) {
++    dt = static_cast<float>(static_cast<double>(now - state.m_animLastTick));
++  }
++  state.m_animLastTick = now;
++
++  float remainder = state.m_animRemainderMs + dt;
++  if (remainder > 100.0f) {  // Spiral-of-Death bei Lag / Pause vermeiden
++    remainder = 100.0f;
++  }
++  int wholeTicks = 0;
++  while (remainder >= 24.0f) {
++    remainder -= 24.0f;
++    ++wholeTicks;
++  }
++  state.m_animWholeFrame += wholeTicks;
++  state.m_animRemainderMs = remainder;
++
++  return static_cast<float>(state.m_animWholeFrame) + (remainder / 24.0f);
++}
++
++// Aufräumen: Side-Map-Eintrag beim Zerstören entfernen (kein Speicherleck).
++~CRenderObject() {
++  g_animTimingMap.erase(this);
++}
++
+ // OFFSET: 0x00CB0500
+ // FUNCTION: fn_21094
+ void CRenderObject::ProcessMotion() {
+   const int direction = this->Get8Dir(this->render.angle);
+   this->render.previousAnimation = this->render.animation + direction;
+   g_modeMgr.GetGameMode();
+-  const float frame = static_cast<float>(static_cast<double>(timeGetTime() - this->render.motionStartTime) / 24.0);
++  const float frame = this->ComputeAnimationFrame();
+   CActRes* action = this->render.action;
+   if (this->render.state == ST_AB_SPECIAL) {
+     action = static_cast<CActRes*>(ResourceMgr::Instance().Load("인간족\\몸통\\여\\아크비숍_여2.Act"));
+@@ -550,6 +585,11 @@
+   this->render.frameSequenceActive = 0;
+   this->render.animationSequenceActive = 0;
+   this->render.timedSequenceActive = 0;
+ 
++  // Akkumulator für neue Action zurücksetzen, damit die Animation bei Frame 0 startet.
++  AnimTimingState& state = g_animTimingMap[this];
++  state.m_animWholeFrame = 0;
++  state.m_animRemainderMs = 0.0f;
++  state.m_animLastTick = timeGetTime();
+ }
+ 
+ // OFFSET: 0x00CBFC00

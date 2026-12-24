@@ -1,0 +1,500 @@
+diff '--exclude=.git' -u -r -N a/data/compile.json b/data/compile.json
+--- a/data/compile.json	2026-12-09 21:48:57.310055200 +0100
++++ b/data/compile.json	2026-12-09 21:48:59.296529100 +0100
+@@ -1239,6 +1239,8 @@
+   "ThirdParty/zlib/inftrees.c": 6,
+   "ThirdParty/zlib/trees.c": 6,
+   "ThirdParty/zlib/uncompr.c": 6,
+-  "ThirdParty/zlib/zutil.c": 6
+- }
++  "ThirdParty/zlib/zutil.c": 6,
++  "Source/Utility/LruCache.cpp": 0,
++  "Source/Utility/GrfPreload.cpp": 1
++}
+ }
+\ No newline at end of file
+diff '--exclude=.git' -u -r -N a/Source/Render/DX9/DeviceOwnerDX9.cpp b/Source/Render/DX9/DeviceOwnerDX9.cpp
+--- a/Source/Render/DX9/DeviceOwnerDX9.cpp	2026-12-09 21:48:57.387448400 +0100
++++ b/Source/Render/DX9/DeviceOwnerDX9.cpp	2026-12-09 21:48:57.558156800 +0100
+@@ -340,6 +340,10 @@
+     }
+     this->SetInitialStates();
+     this->UpdateMipmapFiltering();
++    // CLIENT-6: DX9-State-Shadowing nach Geräte-Reset sauber
++    // resynchronisieren, damit gecachte RenderState/SamplerState/Texture
++    // nicht veraltet bleiben.
++    this->state.Initialize(this->device);
+   } else if (coop == D3DERR_DEVICELOST) {
+     return coop;
+   }
+diff '--exclude=.git' -u -r -N a/Source/Resource/ResourcePreload.cpp b/Source/Resource/ResourcePreload.cpp
+--- a/Source/Resource/ResourcePreload.cpp	2026-12-09 21:48:55.964759400 +0100
++++ b/Source/Resource/ResourcePreload.cpp	2026-12-09 21:48:57.685257900 +0100
+@@ -2,6 +2,7 @@
+ #include "Resource/ResourcePreload.h"
+ #include "Resource/Resource.h"
+ #include "Resource/ResourceMgr.h"
++#include "Utility/GrfPreload.h"
+ 
+ // GLOBAL: gl_25068
+ int g_spriteHalfWidth;
+@@ -46,4 +47,11 @@
+ 
+   g_spriteHalfWidth = halfWidth;
+   g_spriteHalfHeight = halfHeight;
++
++  // CLIENT-6: Häufige .spr/.act/Texturen asynchron in den 256-MB-RAM-LRU-Cache
++  // vorladen (Worker-Thread, kein IDirect3DDevice9).
++  GrfPreload::Preload("shadow.act");
++  GrfPreload::Preload("shadow.spr");
++  GrfPreload::Preload("cursors.act");
++  GrfPreload::Preload("cursors.spr");
+ }
+diff '--exclude=.git' -u -r -N a/Source/Utility/GrfPreload.cpp b/Source/Utility/GrfPreload.cpp
+--- a/Source/Utility/GrfPreload.cpp	1970-01-01 01:00:00.000000000 +0100
++++ b/Source/Utility/GrfPreload.cpp	2026-12-09 21:48:58.276016500 +0100
+@@ -0,0 +1,201 @@
++#include "Utility/GrfPreload.h"
++#include "Utility/LruCache.h"
++#include "Utility/Zlib.h"
++#include "Archive/PakRegistry.h"
++
++#include <zlib.h>
++
++#include <atomic>
++#include <condition_variable>
++#include <cstdint>
++#include <cstring>
++#include <deque>
++#include <memory>
++#include <mutex>
++#include <string>
++#include <thread>
++#include <vector>
++
++namespace {
++
++// Kapazitaet des RAM-LRU-Caches: 256 MB. Passt problemlos in den durch
++// LARGEADDRESSAWARE eroeffneten 4-GB-Adressraum des x86-Clients.
++constexpr std::size_t kCacheCapacityBytes = 256ull * 1024ull * 1024ull;
++
++// Alle mutablen Zustande des Workers/Caches leben hier (in der .cpp, nicht
++// in einem static_assert-gepraefen Struct).
++struct GrfPreloadCore {
++  LruCache cache;
++  std::thread worker;
++  std::mutex queue_mutex;
++  std::condition_variable queue_cv;
++  std::deque<std::string> queue;
++  std::atomic<bool> stop{false};
++  std::atomic<bool> started{false};
++};
++
++GrfPreloadCore& GetCore() {
++  static GrfPreloadCore core;
++  return core;
++}
++
++// zlib-Dekompression im Worker. Liefert die entpackten Daten oder (falls die
++// Quelle bereits entpackt / kein zlib-Stream ist) eine Kopie der Rohdaten.
++// Nie nullptr, sofern src != nullptr und src_len > 0.
++std::shared_ptr<std::vector<std::uint8_t>> DecompressOrCopy(
++    const std::uint8_t* src, std::uint32_t src_len) {
++  std::size_t cap = static_cast<std::size_t>(src_len) * 2ull + 64ull;
++  for (;;) {
++    auto out = std::make_shared<std::vector<std::uint8_t>>(cap);
++    uLongf out_len = static_cast<uLongf>(cap);
++    const int rc =
++        uncompress(out->data(), &out_len, src, static_cast<uLong>(src_len));
++    if (rc == Z_OK) {
++      out->resize(static_cast<std::size_t>(out_len));
++      return out;
++    }
++    if (rc == Z_BUF_ERROR) {
++      cap *= 2ull;
++      if (cap > (1ull << 30)) { // Sicherheits-Obergrenze 1 GB pro Eintrag
++        cap = 1ull << 30;
++      }
++      continue;
++    }
++    // Z_DATA_ERROR / Z_MEM_ERROR: keine zlib-Daten -> Rohdaten 1:1 cachen.
++    auto raw = std::make_shared<std::vector<std::uint8_t>>(src_len);
++    if (src_len > 0) {
++      std::memcpy(raw->data(), src, src_len);
++    }
++    return raw;
++  }
++}
++
++void WorkerMain() {
++  GrfPreloadCore& core = GetCore();
++  while (true) {
++    std::string path;
++    {
++      std::unique_lock<std::mutex> lock(core.queue_mutex);
++      core.queue_cv.wait(lock, [&] {
++        return core.stop.load(std::memory_order_acquire) ||
++               !core.queue.empty();
++      });
++      if (core.stop.load(std::memory_order_acquire) && core.queue.empty()) {
++        return;
++      }
++      path = std::move(core.queue.front());
++      core.queue.pop_front();
++    }
++
++    if (path.empty()) {
++      continue;
++    }
++
++    // GRF-Read (inkl. GRF-interner zlib-Dekompression via CGPak::Extract)
++    // laeuft ausschließlich im Worker — niemals IDirect3DDevice9 hier!
++    std::uint32_t size = 0;
++    void* buffer = g_pakRegistry.Read(path.c_str(), &size, 0);
++    if (!buffer || size == 0) {
++      if (buffer) {
++        g_pakRegistry.Free(buffer);
++      }
++      continue;
++    }
++
++    const auto blob = DecompressOrCopy(static_cast<const std::uint8_t*>(buffer), size);
++    g_pakRegistry.Free(buffer);
++
++    if (blob) {
++      core.cache.Put(path, blob);
++    }
++  }
++}
++
++bool& AtexitRegisteredRef() {
++  static bool registered = false;
++  return registered;
++}
++
++void EnsureWorker() {
++  GrfPreloadCore& core = GetCore();
++  if (core.started.load(std::memory_order_acquire)) {
++    return;
++  }
++  bool expected = false;
++  if (!core.started.compare_exchange_strong(expected, true,
++                                            std::memory_order_acq_rel)) {
++    return; // ein anderer Thread hat den Worker bereits gestartet
++  }
++  if (!AtexitRegisteredRef()) {
++    AtexitRegisteredRef() = true;
++    std::atexit(GrfPreload::Shutdown);
++  }
++  core.worker = std::thread(WorkerMain);
++}
++
++} // namespace
++
++void GrfPreload::Initialize() { EnsureWorker(); }
++
++void GrfPreload::Shutdown() {
++  GrfPreloadCore& core = GetCore();
++  if (!core.started.load(std::memory_order_acquire)) {
++    return;
++  }
++  {
++    std::lock_guard<std::mutex> lock(core.queue_mutex);
++    core.stop.store(true, std::memory_order_release);
++  }
++  core.queue_cv.notify_all();
++  if (core.worker.joinable()) {
++    core.worker.join();
++  }
++  core.started.store(false, std::memory_order_release);
++}
++
++bool GrfPreload::IsInitialized() {
++  GrfPreloadCore& core = GetCore();
++  return core.started.load(std::memory_order_acquire);
++}
++
++void GrfPreload::Preload(const char* path) {
++  if (!path || path[0] == '\0') {
++    return;
++  }
++  EnsureWorker();
++  GrfPreloadCore& core = GetCore();
++  {
++    std::lock_guard<std::mutex> lock(core.queue_mutex);
++    core.queue.emplace_back(path);
++  }
++  core.queue_cv.notify_one();
++}
++
++bool GrfPreload::TryGet(
++    const char* path, std::shared_ptr<std::vector<std::uint8_t>>& out) {
++  if (!path) {
++    return false;
++  }
++  GrfPreloadCore& core = GetCore();
++  const auto blob = core.cache.Get(path);
++  if (!blob) {
++    return false;
++  }
++  out = blob;
++  return true;
++}
++
++std::size_t GrfPreload::CacheSizeBytes() {
++  GrfPreloadCore& core = GetCore();
++  return core.cache.SizeBytes();
++}
++
++std::size_t GrfPreload::CacheCapacityBytes() {
++  GrfPreloadCore& core = GetCore();
++  return core.cache.CapacityBytes();
++}
++
++void GrfPreload::SetCacheCapacityBytes(std::size_t bytes) {
++  GrfPreloadCore& core = GetCore();
++  core.cache.SetCapacityBytes(bytes);
++}
+diff '--exclude=.git' -u -r -N a/Source/Utility/GrfPreload.h b/Source/Utility/GrfPreload.h
+--- a/Source/Utility/GrfPreload.h	1970-01-01 01:00:00.000000000 +0100
++++ b/Source/Utility/GrfPreload.h	2026-12-09 21:48:58.275018300 +0100
+@@ -0,0 +1,43 @@
++#ifndef YGGDRASIL_SOURCE_UTILITY_GRFPRELOAD_H
++#define YGGDRASIL_SOURCE_UTILITY_GRFPRELOAD_H
++
++#include <cstddef>
++#include <cstdint>
++#include <memory>
++#include <string>
++#include <vector>
++
++// Asynchroner GRF-Vorlade-Worker mit thread-sicherem 256-MB-RAM-LRU-Cache.
++//
++// Design-Regeln (CLIENT-6):
++//   * Nur GRF-Read und Zlib-Dekompression laufen im Worker-Thread.
++//   * IDirect3DDevice9 / GPU-Upload bleibt zu 100 % auf dem Main-Thread.
++//   * Worker wird sauber beendet (join) bei Exit.
++//
++// Die oeffentliche API ist thread-sicher und kann vom Main-Thread aufgerufen
++// werden (Preload einreihen, TryGet zum Abholen vorgepregelter Blobs).
++namespace GrfPreload {
++
++// Startet den asynchronen Vorlade-Worker-Thread (idempotent).
++// Wird automatisch ueber atexit bei Prozess-Exit sauber beendet (join).
++void Initialize();
++// Fordernder Shutdown: Worker wird signalisiert und joined (idempotent).
++void Shutdown();
++bool IsInitialized();
++
++// Main-Thread: Ressourcen-Pfad zur asynchronen Vorladung in den Cache einreihen.
++// Der Worker entpackt die GRF-Ressource und dekomprimiert (Zlib) im RAM.
++void Preload(const char* path);
++
++// Main-Thread: Vorgepregelte Daten aus dem LRU-Cache holen.
++// Rueckgabe false bei Cache-Miss. GPU-Upload bleibt Main-Thread!
++bool TryGet(const char* path,
++            std::shared_ptr<std::vector<std::uint8_t>>& out);
++
++std::size_t CacheSizeBytes();
++std::size_t CacheCapacityBytes();
++void SetCacheCapacityBytes(std::size_t bytes);
++
++} // namespace GrfPreload
++
++#endif // YGGDRASIL_SOURCE_UTILITY_GRFPRELOAD_H
+diff '--exclude=.git' -u -r -N a/Source/Utility/LruCache.cpp b/Source/Utility/LruCache.cpp
+--- a/Source/Utility/LruCache.cpp	1970-01-01 01:00:00.000000000 +0100
++++ b/Source/Utility/LruCache.cpp	2026-12-09 21:48:58.261507200 +0100
+@@ -0,0 +1,139 @@
++#include "Utility/LruCache.h"
++
++#include <cstddef>
++#include <cstdint>
++#include <list>
++#include <memory>
++#include <mutex>
++#include <string>
++#include <unordered_map>
++#include <utility>
++#include <vector>
++
++namespace {
++
++constexpr std::size_t kDefaultCapacityBytes = 256ull * 1024ull * 1024ull; // 256 MB
++
++struct LruEntry {
++  std::shared_ptr<std::vector<std::uint8_t>> blob;
++  std::size_t size_bytes = 0;
++};
++
++} // namespace
++
++struct LruCache::Impl {
++  std::mutex mutex;
++  std::size_t capacity_bytes = kDefaultCapacityBytes;
++  std::size_t size_bytes = 0;
++  // front() = zuletzt verwendet (MRU), back() = laengst nicht verwendet (LRU).
++  std::list<std::string> lru;
++  std::unordered_map<std::string,
++                     std::pair<std::list<std::string>::iterator, LruEntry>>
++      map;
++};
++
++LruCache::LruCache() : m_impl(std::make_unique<Impl>()) {}
++
++LruCache::~LruCache() = default;
++
++void LruCache::SetCapacityBytes(std::size_t bytes) {
++  std::lock_guard<std::mutex> lock(m_impl->mutex);
++  m_impl->capacity_bytes = bytes;
++  // Bei Verkleinerung sofort evicten, bis unter die neue Kapazitaet.
++  while (!m_impl->lru.empty() && m_impl->size_bytes > m_impl->capacity_bytes) {
++    const std::string& key = m_impl->lru.back();
++    const auto it = m_impl->map.find(key);
++    if (it != m_impl->map.end()) {
++      m_impl->size_bytes -= it->second.second.size_bytes;
++      m_impl->map.erase(it);
++    }
++    m_impl->lru.pop_back();
++  }
++}
++
++std::size_t LruCache::CapacityBytes() const {
++  std::lock_guard<std::mutex> lock(m_impl->mutex);
++  return m_impl->capacity_bytes;
++}
++
++std::size_t LruCache::SizeBytes() const {
++  std::lock_guard<std::mutex> lock(m_impl->mutex);
++  return m_impl->size_bytes;
++}
++
++std::size_t LruCache::EntryCount() const {
++  std::lock_guard<std::mutex> lock(m_impl->mutex);
++  return m_impl->map.size();
++}
++
++std::shared_ptr<std::vector<std::uint8_t>> LruCache::Get(const std::string& key) {
++  std::lock_guard<std::mutex> lock(m_impl->mutex);
++  auto it = m_impl->map.find(key);
++  if (it == m_impl->map.end()) {
++    return nullptr;
++  }
++  // Zum MRU verschieben.
++  m_impl->lru.splice(m_impl->lru.begin(), m_impl->lru, it->second.first);
++  return it->second.second.blob;
++}
++
++void LruCache::Put(const std::string& key,
++                   std::shared_ptr<std::vector<std::uint8_t>> value) {
++  if (!value || value->empty()) {
++    return;
++  }
++  const std::size_t value_size = value->size();
++
++  std::lock_guard<std::mutex> lock(m_impl->mutex);
++
++  auto it = m_impl->map.find(key);
++  if (it != m_impl->map.end()) {
++    // Ueberschreiben: alte Belegung abziehen, an MRU setzen.
++    m_impl->size_bytes -= it->second.second.size_bytes;
++    it->second.second.blob = std::move(value);
++    it->second.second.size_bytes = value_size;
++    m_impl->size_bytes += value_size;
++    m_impl->lru.splice(m_impl->lru.begin(), m_impl->lru, it->second.first);
++  } else {
++    // Neu: an MRU setzen und in Map aufnehmen.
++    m_impl->lru.push_front(key);
++    auto list_it = m_impl->lru.begin();
++    m_impl->map.emplace(key, std::pair<decltype(list_it), LruEntry>{
++                                 list_it, LruEntry{std::move(value), value_size}});
++    m_impl->size_bytes += value_size;
++  }
++
++  // Kapazitaet durchsetzen: aelteste Eintraege evicten.
++  while (!m_impl->lru.empty() && m_impl->size_bytes > m_impl->capacity_bytes) {
++    const std::string& evict_key = m_impl->lru.back();
++    auto evict_it = m_impl->map.find(evict_key);
++    if (evict_it != m_impl->map.end()) {
++      m_impl->size_bytes -= evict_it->second.second.size_bytes;
++      m_impl->map.erase(evict_it);
++    }
++    m_impl->lru.pop_back();
++  }
++}
++
++void LruCache::Erase(const std::string& key) {
++  std::lock_guard<std::mutex> lock(m_impl->mutex);
++  auto it = m_impl->map.find(key);
++  if (it == m_impl->map.end()) {
++    return;
++  }
++  m_impl->size_bytes -= it->second.second.size_bytes;
++  m_impl->lru.erase(it->second.first);
++  m_impl->map.erase(it);
++}
++
++bool LruCache::Contains(const std::string& key) const {
++  std::lock_guard<std::mutex> lock(m_impl->mutex);
++  return m_impl->map.find(key) != m_impl->map.end();
++}
++
++void LruCache::Clear() {
++  std::lock_guard<std::mutex> lock(m_impl->mutex);
++  m_impl->map.clear();
++  m_impl->lru.clear();
++  m_impl->size_bytes = 0;
++}
+diff '--exclude=.git' -u -r -N a/Source/Utility/LruCache.h b/Source/Utility/LruCache.h
+--- a/Source/Utility/LruCache.h	1970-01-01 01:00:00.000000000 +0100
++++ b/Source/Utility/LruCache.h	2026-12-09 21:48:58.262507500 +0100
+@@ -0,0 +1,49 @@
++#ifndef YGGDRASIL_SOURCE_UTILITY_LRUCACHE_H
++#define YGGDRASIL_SOURCE_UTILITY_LRUCACHE_H
++
++#include <cstddef>
++#include <cstdint>
++#include <memory>
++#include <string>
++#include <vector>
++
++// Thread-sicherer RAM-LRU-Cache mit festem Byte-Kapazitaets-Limit.
++//
++// Alle oeffentlichen Methoden sind mutex-geschuetzt. Der asynchrone
++// GRF-Vorlade-Worker schreibt in den Cache, der Main-Thread liest ihn zum
++// GPU-Upload heraus. Es gibt keinerlei Data Race auf den Cache-Zustand oder
++// auf die (nach Put unveränderlichen) Blob-Inhalte.
++//
++// Kein bestehender static_assert-gepruefter Struct wird veraendert; der
++// gesamte Cache-Zustand lebt im Impl (also in der .cpp).
++class LruCache {
++public:
++  LruCache();
++  ~LruCache();
++
++  LruCache(const LruCache&) = delete;
++  LruCache& operator=(const LruCache&) = delete;
++
++  void SetCapacityBytes(std::size_t bytes);
++  std::size_t CapacityBytes() const;
++  std::size_t SizeBytes() const;   // aktuell belegter Cache-Speicher in Bytes
++  std::size_t EntryCount() const;
++
++  // Liefert nullptr bei Cache-Miss. Der Handle teilt sich das Eigentum am
++  // Blob (immutable nach Put -> kein Data Race zwischen Worker und Main).
++  std::shared_ptr<std::vector<std::uint8_t>> Get(const std::string& key);
++
++  // Fuegt ein bzw. ueberschreibt einen Eintrag. Bei Ueberschreitung der
++  // Kapazitaet werden staendig die aeltesten (LRU) Eintraege evicted.
++  void Put(const std::string& key, std::shared_ptr<std::vector<std::uint8_t>> value);
++
++  void Erase(const std::string& key);
++  bool Contains(const std::string& key) const;
++  void Clear();
++
++private:
++  struct Impl;
++  std::unique_ptr<Impl> m_impl;
++};
++
++#endif // YGGDRASIL_SOURCE_UTILITY_LRUCACHE_H

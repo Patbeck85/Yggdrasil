@@ -1,0 +1,98 @@
+diff --git a/Source/UI/Edit/UIEditCtrl.cpp b/Source/UI/Edit/UIEditCtrl.cpp
+index 8f7e3a1..b480bbf 100644
+--- a/Source/UI/Edit/UIEditCtrl.cpp
++++ b/Source/UI/Edit/UIEditCtrl.cpp
+@@ -1168,6 +1168,16 @@ void UIItemStoreFindWnd::OnRBtnDown(int x, int y) {
+       if (g_windowMgr.itemWnd) {
+         mode->SendMsg(MM_MOVE_ITEM_TO_PERSONAL, static_cast<int>(item.identity[1]), item.quantity, 0, 0);
+       }
++    } else if (HIBYTE(GetAsyncKeyState(VK_CONTROL))) {
++      if (g_windowMgr.itemWnd) {
++        if (mode->inventoryChanged) {
++          mode->inventoryChanged = 0;
++          mode->SendMsg(MM_MOVE_ITEM_FROM_STORE_TO_BODY, static_cast<int>(item.identity[1]), item.quantity, 0, 0);
++        }
++      } else if (g_windowMgr.merchantItemWnd && mode->inventoryChanged) {
++        mode->inventoryChanged = 0;
++        mode->SendMsg(MM_MOVE_ITEM_FROM_STORE_TO_CART, static_cast<int>(item.identity[1]), item.quantity, 0, 0);
++      }
+     } else {
+       g_windowMgr.EnsureWindow(WID_ITEMCOLLECTIONWND)->SendMsg(nullptr, UM_ITEMEXPLANATION, reinterpret_cast<std::intptr_t>(&item), 0, 0, 0);
+     }
+@@ -1196,6 +1206,16 @@ void UIItemStoreSubWnd::OnRBtnDown(int x, int y) {
+       if (g_windowMgr.itemWnd) {
+         mode->SendMsg(MM_MOVE_ITEM_TO_PERSONAL, static_cast<int>(item.identity[1]), item.quantity, 0, 0);
+       }
++    } else if (HIBYTE(GetAsyncKeyState(VK_CONTROL))) {
++      if (g_windowMgr.itemWnd) {
++        if (mode->inventoryChanged) {
++          mode->inventoryChanged = 0;
++          mode->SendMsg(MM_MOVE_ITEM_FROM_STORE_TO_BODY, static_cast<int>(item.identity[1]), item.quantity, 0, 0);
++        }
++      } else if (g_windowMgr.merchantItemWnd && mode->inventoryChanged) {
++        mode->inventoryChanged = 0;
++        mode->SendMsg(MM_MOVE_ITEM_FROM_STORE_TO_CART, static_cast<int>(item.identity[1]), item.quantity, 0, 0);
++      }
+     } else {
+       g_windowMgr.EnsureWindow(WID_ITEMCOLLECTIONWND)->SendMsg(nullptr, UM_ITEMEXPLANATION, reinterpret_cast<std::intptr_t>(&item), 0, 0, 0);
+     }
+@@ -1222,6 +1242,16 @@ void UIItemStoreWnd::OnRBtnDown(int x, int y) {
+       }
+     } else if (HIBYTE(GetAsyncKeyState(VK_SHIFT))) {
+       mode->SendMsg(MM_MOVE_ITEM_TO_PERSONAL, static_cast<int>(item.identity[1]), item.quantity, 0, 0);
++    } else if (HIBYTE(GetAsyncKeyState(VK_CONTROL))) {
++      if (g_windowMgr.itemWnd) {
++        if (mode->inventoryChanged) {
++          mode->inventoryChanged = 0;
++          mode->SendMsg(MM_MOVE_ITEM_FROM_STORE_TO_BODY, static_cast<int>(item.identity[1]), item.quantity, 0, 0);
++        }
++      } else if (g_windowMgr.merchantItemWnd && mode->inventoryChanged) {
++        mode->inventoryChanged = 0;
++        mode->SendMsg(MM_MOVE_ITEM_FROM_STORE_TO_CART, static_cast<int>(item.identity[1]), item.quantity, 0, 0);
++      }
+     } else {
+       g_windowMgr.EnsureWindow(WID_ITEMCOLLECTIONWND)->SendMsg(nullptr, UM_ITEMEXPLANATION, reinterpret_cast<std::intptr_t>(&item), 0, 0, 0);
+     }
+@@ -1366,6 +1396,18 @@ void UIMerchantItemWnd::OnRBtnDown(int x, int y) {
+       if (g_windowMgr.itemWnd) {
+         mode->SendMsg(MM_MOVE_ITEM_TO_PERSONAL_FROM_STORAGE, static_cast<int>(item.identity[1]), item.quantity, 0, 0);
+       }
++    } else if (HIBYTE(GetAsyncKeyState(VK_CONTROL))) {
++      if (!g_windowMgr.LookupWindow(WID_EXCHANGEUI) && !g_windowMgr.merchantShopMakeWnd) {
++        if (g_windowMgr.itemStoreWnd) {
++          if (mode->inventoryChanged) {
++            mode->inventoryChanged = 0;
++            mode->SendMsg(MM_MOVE_ITEM_FROM_CART_TO_STORE, static_cast<int>(item.identity[1]), item.quantity, 0, 0);
++          }
++        } else if (g_windowMgr.itemWnd && mode->inventoryChanged) {
++          mode->inventoryChanged = 0;
++          mode->SendMsg(MM_MOVE_ITEM_FROM_CART_TO_BODY, static_cast<int>(item.identity[1]), item.quantity, 0, 0);
++        }
++      }
+     } else {
+       g_windowMgr.EnsureWindow(WID_ITEMCOLLECTIONWND)->SendMsg(nullptr, UM_ITEMEXPLANATION, reinterpret_cast<std::intptr_t>(&item), 0, 0, 0);
+     }
+diff --git a/Source/UI/Acceptance/UIChooseSellBuyWnd.cpp b/Source/UI/Acceptance/UIChooseSellBuyWnd.cpp
+index fe3a7e1..b480bbf 100644
+--- a/Source/UI/Acceptance/UIChooseSellBuyWnd.cpp
++++ b/Source/UI/Acceptance/UIChooseSellBuyWnd.cpp
+@@ -7146,8 +7146,17 @@ void UIExchangeWnd::OnRBtnDown(int x, int y) {
+ void UIExchangeWnd::OnRBtnDown(int x, int y) {
+   ITEM_INFO item = this->ItemAt(x, y);
+   if (item.identity[1] > 0) {
+-    if (UIWindow* window = g_windowMgr.EnsureWindow(WID_ITEMCOLLECTIONWND)) {
+-      window->SendMsg(nullptr, UM_ITEMEXPLANATION, reinterpret_cast<std::intptr_t>(&item), 0, 0, 0);
++    CGameMode* mode = g_modeMgr.GetGameMode();
++
++    if (HIBYTE(GetAsyncKeyState(VK_MENU)) || HIBYTE(GetAsyncKeyState(VK_CONTROL))) {
++      if (mode->inventoryChanged) {
++        mode->inventoryChanged = 0;
++        mode->SendMsg(MM_ADD_EXCHANGE_ITEM, static_cast<int>(item.identity[1]), item.quantity, 0, 0);
++      }
++    } else {
++      if (UIWindow* window = g_windowMgr.EnsureWindow(WID_ITEMCOLLECTIONWND)) {
++        window->SendMsg(nullptr, UM_ITEMEXPLANATION, reinterpret_cast<std::intptr_t>(&item), 0, 0, 0);
++      }
+     }
+   }
+ }
