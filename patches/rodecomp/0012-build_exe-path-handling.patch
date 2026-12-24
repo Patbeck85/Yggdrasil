@@ -1,0 +1,38 @@
+--- a/scripts/exe/build_exe.py
++++ b/scripts/exe/build_exe.py
+@@ -129,7 +129,10 @@ class Toolchain:
+ 
+     def path(self, p):
+         if self.kind == "native":
+-            return str(p)
++            s = str(p)
++            if ' ' in s and not (s.startswith('"') and s.endswith('"')):
++                return f'"{s}"'
++            return s
+         return subprocess.run(["winepath", "-w", str(p)], capture_output=True, text=True, check=True).stdout.strip()
+ 
+     def lib_env(self):
+@@ -138,6 +141,11 @@ def lib_env(self):
+ 
+     def run(self, tool, args, env=None, cwd=None):
+         exe = str(self.bin / tool)
++        # Auf Windows muss der Pfad in Anführungszeichen gesetzt werden,
++        # wenn er Leerzeichen enthält, da subprocess.run die Liste intern
++        # in einen Befehlszeilen-String umwandelt.
++        if self.kind == "native" and ' ' in exe:
++            exe = f'"{exe}"'
+         command = [exe, *args] if self.kind == "native" else ["wine", exe, *args]
+         return subprocess.run(command, env=env or self.env, cwd=cwd, capture_output=True, text=True, errors="replace")
+ 
+@@ -150,7 +158,13 @@ def run(self, tool, args, env=None, cwd=None):
+ def _layout(root, kind, origin, env=None):
+     """td's single-root layout: <root>/VC and <root>/Program Files/Windows Kits/10."""
+     root = Path(root)
+-    return Toolchain(root / "VC", root / "Program Files" / "Windows Kits" / "10", kind, origin, env)
++    # Support both td layout (Program Files/Windows Kits/10) and clean layout (Kits/10.0.19041.0)
++    kits_candidates = [
++        root / "Program Files" / "Windows Kits" / "10",
++        root / "Kits" / "10.0.19041.0",
++    ]
++    kits = next((c for c in kits_candidates if c.exists()), kits_candidates[0])
++    return Toolchain(root / "VC", kits, kind, origin, env)
