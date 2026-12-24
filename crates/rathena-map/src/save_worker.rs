@@ -23,6 +23,9 @@ const REGULAR_BATCH_PER_TICK: usize = 2;
 const SAVE_TICK_MS: u64 = 100;
 /// Max. Wiederholungen einer Batch-Transaktion bei Deadlock / Lock-Wait-Timeout.
 const MAX_BATCH_RETRY_ATTEMPTS: u32 = 3;
+/// Obergrenze der Batch-Größe pro Tick, damit der DB-Pool auch bei starkem
+/// Backlog nicht überlastet wird (bei 100-ms-Tick = max. 100 Writes/s).
+const MAX_BATCH_PER_TICK: usize = 10;
 
 /// Eine sofort auszuführende Prioritäts-Save-Anfrage (kritisches Event).
 pub struct PrioritySave {
@@ -155,11 +158,22 @@ impl SaveWorker {
     /// bei Batch-Transactions zu gewährleisten. Bei Deadlock (1213) / Lock-Wait-Timeout
     /// (1205) wird die gesamte Transaktion bis zu `MAX_BATCH_RETRY_ATTEMPTS` mal wiederholt.
     async fn save_regular_batch(&self) -> Result<(), MapError> {
-        let ids = self.state.player_manager.dirty_non_afk_ids().await;
-        let ids: Vec<EntityId> = ids.into_iter().take(REGULAR_BATCH_PER_TICK).collect();
-        if ids.is_empty() {
+        let dirty_ids = self.state.player_manager.dirty_non_afk_ids().await;
+        let queue_depth = dirty_ids.len();
+        if queue_depth == 0 {
             return Ok(());
         }
+
+        // Konfigurierte Basis-Batch-Größe aus conf/ (Hot-Reload fähig via ConfigHandle).
+        let config_batch = self
+            .state
+            .config_handle
+            .get_int("save_worker_batch_per_tick")
+            .map(|v| v.clamp(1, MAX_BATCH_PER_TICK as i64) as usize)
+            .unwrap_or(REGULAR_BATCH_PER_TICK);
+
+        let batch_size = Self::adaptive_batch_size(queue_depth, config_batch);
+        let ids: Vec<EntityId> = dirty_ids.into_iter().take(batch_size).collect();
 
         // Sessions einmalig kopieren (Leselock vor dem .await droppen).
         let sessions: Vec<_> = {
@@ -238,6 +252,20 @@ impl SaveWorker {
     fn batch_backoff(attempt: u32) -> std::time::Duration {
         let ms = 10u64.saturating_mul(2u64.saturating_pow(attempt.saturating_sub(1)));
         std::time::Duration::from_millis(ms.min(2000))
+    }
+
+    /// Berechnet die tatsächliche Batch-Größe für den regulären Save-Tick anhand der
+    /// Dirty-Queue-Tiefe und der konfigurierten Basis-Größe. Bei starkem Backlog
+    /// (> 20x Basis) wird bis `MAX_BATCH_PER_TICK` hochgeskaliert, damit der Backlog
+    /// bei Lastspitzen nicht unbegrenzt wächst. Im Leerlauf bleibt es bei der Basis.
+    fn adaptive_batch_size(queue_depth: usize, config_batch: usize) -> usize {
+        if queue_depth == 0 {
+            return 0;
+        }
+        if queue_depth > config_batch.saturating_mul(20) {
+            return MAX_BATCH_PER_TICK.min(queue_depth);
+        }
+        config_batch.min(queue_depth)
     }
 
     /// Schreibt ALLE Spieler-Sessions in die DB (nicht nur schmutzige) —
