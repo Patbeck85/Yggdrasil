@@ -155,7 +155,8 @@ pub struct NetworkSettings {
     pub server_ip: String,
     pub server_port: u16,
     pub web_port: u16,
-    pub tls: bool, // TLS 1.3 <tls>1/0</tls>
+    pub tls: bool,                   // TLS 1.3 <tls>1/0</tls>
+    pub schannel_verification: bool, // Schannel Zertifikatsprüfung für RO-Protokoll (Dev-Opt-In)
     pub patch_url: String,
 }
 
@@ -213,6 +214,7 @@ fn default_settings() -> Settings {
             server_port: 6900,
             web_port: 8888,
             tls: false,
+            schannel_verification: false,
             patch_url: "https://patch.yggdrasil.example/manifest.json".to_string(),
         },
         vulkan: VulkanSettings { optional_vulkan: false },
@@ -356,6 +358,7 @@ fn apply_network(s: &mut NetworkSettings, key: &str, value: &str) {
         "server_port" => s.server_port = parse_u16(value),
         "web_port" => s.web_port = parse_u16(value),
         "tls" => s.tls = parse_bool(value),
+        "schannel_verification" => s.schannel_verification = parse_bool(value),
         "patch_url" => s.patch_url = value.to_string(),
         _ => {}
     }
@@ -449,6 +452,10 @@ pub fn save_settings(settings: &Settings) -> Result<(), String> {
     ini.push_str(&format!("server_port = {}\n", settings.network.server_port));
     ini.push_str(&format!("web_port = {}\n", settings.network.web_port));
     ini.push_str(&format!("tls = {}\n", bool_to_str(settings.network.tls)));
+    ini.push_str(&format!(
+        "schannel_verification = {}\n",
+        bool_to_str(settings.network.schannel_verification)
+    ));
     ini.push_str(&format!("patch_url = {}\n\n", settings.network.patch_url));
 
     ini.push_str("[Vulkan]\n");
