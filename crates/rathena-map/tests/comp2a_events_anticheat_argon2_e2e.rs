@@ -14,7 +14,7 @@ use rathena_common::{CharId, EntityId, GridCoord, MapId};
 use rathena_db::PoolBuilder;
 use rathena_login::password::{is_argon2id_hash, verify_password};
 use rathena_map::map_actor::MapActor;
-use rathena_map::world_directory::WorldDirectory;
+use rathena_map::world_directory::ShardedWorldDirectory;
 use rathena_map::MapConfig;
 use std::env;
 use std::time::Duration;
@@ -53,7 +53,7 @@ async fn test_comp2a_events_anticheat_argon2() {
     }
 
     // --- WorldDirectory für Anti-Cheat Distanz-Test ---
-    let world = WorldDirectory::new();
+    let world = ShardedWorldDirectory::new();
     let map_config = MapConfig {
         map_id: MapId(1),
         name: "prontera".to_string(),
@@ -212,7 +212,7 @@ async fn test_comp2a_events_anticheat_argon2() {
 
 /// Hilfsfunktion für Distanzprüfung (dupliziert aus server.rs für Test-Zwecke)
 async fn crate_check_distance(
-    world: &WorldDirectory,
+    world: &ShardedWorldDirectory,
     map_id: MapId,
     src_id: EntityId,
     target_id: EntityId,

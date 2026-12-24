@@ -14,7 +14,7 @@ use rathena_db::{
 };
 use rathena_map::{
     mob_ai::{MobAiController, MobData, MobSkillState},
-    MobSpawnLoader, MobSpawnLoaderConfig, WorldDirectory,
+    MobSpawnLoader, MobSpawnLoaderConfig, ShardedWorldDirectory,
 };
 use rathena_protocol::codec::PacketEncoder;
 use std::collections::HashSet;
@@ -78,7 +78,7 @@ async fn final1_mob_spawn_prt_fild08() {
     let mob_db = create_test_mob_db();
     let mob_ai = Arc::new(Mutex::new(MobAiController::new()));
     let encoder = Arc::new(PacketEncoder::new());
-    let world = Arc::new(WorldDirectory::new());
+    let world = Arc::new(ShardedWorldDirectory::new());
 
     // Registriere prt_fild08 Map
     let map_id = MapId(108);

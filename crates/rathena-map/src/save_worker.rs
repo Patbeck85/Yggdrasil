@@ -8,7 +8,7 @@
 //! den Prioritäts-Kanal (`SaveSender::request_priority_save`) und werden sofort gespeichert.
 
 use crate::server::{save_character_full, MapError, MapState};
-use rathena_common::{CharId, EntityId};
+use rathena_common::{CharId, EntityId, GracefulShutdown, GracefulShutdownError, ShutdownPhase};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
@@ -32,11 +32,15 @@ pub struct PrioritySave {
 #[derive(Debug, Clone)]
 pub struct SaveSender {
     priority_tx: mpsc::UnboundedSender<PrioritySave>,
+    flush_tx: mpsc::UnboundedSender<tokio::sync::oneshot::Sender<Result<(), MapError>>>,
 }
 
 impl SaveSender {
-    pub fn new(priority_tx: mpsc::UnboundedSender<PrioritySave>) -> Self {
-        Self { priority_tx }
+    pub fn new(
+        priority_tx: mpsc::UnboundedSender<PrioritySave>,
+        flush_tx: mpsc::UnboundedSender<tokio::sync::oneshot::Sender<Result<(), MapError>>>,
+    ) -> Self {
+        Self { priority_tx, flush_tx }
     }
 
     /// Fordert einen sofortigen Charakter-Save an und wartet auf Abschluss.
@@ -54,6 +58,18 @@ impl SaveSender {
             .await
             .map_err(|_| MapError::Db("Save-Worker-Antwort-Kanal geschlossen".into()))?
     }
+
+    /// Flusht alle Spieler-Sessions in die DB (Graceful-Shutdown Phase FlushState).
+    /// Leitet den Flush an den Save-Worker weiter und wartet auf dessen Abschluss.
+    pub async fn flush_all(&self) -> Result<(), MapError> {
+        let (reply_tx, reply_rx) = tokio::sync::oneshot::channel();
+        self.flush_tx
+            .send(reply_tx)
+            .map_err(|_| MapError::Db("Save-Worker-Flush-Kanal geschlossen".into()))?;
+        reply_rx
+            .await
+            .map_err(|_| MapError::Db("Save-Worker-Flush-Antwort-Kanal geschlossen".into()))?
+    }
 }
 
 /// Save-Worker-Task. Wird einmal pro Map-Server gestartet.
@@ -61,18 +77,21 @@ pub struct SaveWorker {
     state: Arc<MapState>,
     shutdown: CancellationToken,
     priority_rx: mpsc::UnboundedReceiver<PrioritySave>,
+    flush_rx: mpsc::UnboundedReceiver<tokio::sync::oneshot::Sender<Result<(), MapError>>>,
 }
 
 impl SaveWorker {
     pub fn new(state: Arc<MapState>, shutdown: CancellationToken) -> (Self, SaveSender) {
         let (priority_tx, priority_rx) = mpsc::unbounded_channel();
+        let (flush_tx, flush_rx) = mpsc::unbounded_channel();
         (
             Self {
                 state,
                 shutdown,
                 priority_rx,
+                flush_rx,
             },
-            SaveSender { priority_tx },
+            SaveSender { priority_tx, flush_tx },
         )
     }
 
@@ -91,6 +110,9 @@ impl SaveWorker {
                 Some(req) = self.priority_rx.recv() => {
                     let _ = self.save_one(req.entity_id, req.char_id).await;
                     let _ = req.reply.send(Ok(()));
+                }
+                Some(reply_tx) = self.flush_rx.recv() => {
+                    let _ = reply_tx.send(self.flush_all_state().await);
                 }
                 _ = tick.tick() => {
                     if let Err(e) = self.save_regular_batch().await {
@@ -143,5 +165,42 @@ impl SaveWorker {
             debug!("Regulärer Dirty-Save für char_id={} abgeschlossen", s.char_id.0);
         }
         Ok(())
+    }
+
+    /// Schreibt ALLE Spieler-Sessions in die DB (nicht nur schmutzige) —
+    /// Graceful-Shutdown Phase FlushState, solange der DB-Pool noch offen ist.
+    async fn flush_all_state(&self) -> Result<(), MapError> {
+        let ids = self.state.player_manager.get_all_entity_ids().await;
+        for entity_id in ids {
+            let session = {
+                let sessions = self.state.sessions.read().await;
+                sessions.get(&entity_id).cloned()
+            };
+            if let Some(s) = session {
+                let _ = save_character_full(Arc::clone(&self.state), s.char_id, &s.character).await;
+                let _ = self.state.player_manager.clear_dirty(entity_id).await;
+            }
+        }
+        Ok(())
+    }
+}
+
+#[async_trait::async_trait]
+impl GracefulShutdown for SaveSender {
+    fn supported_phases(&self) -> Vec<ShutdownPhase> {
+        vec![ShutdownPhase::FlushState]
+    }
+
+    async fn shutdown_phase(&self, phase: ShutdownPhase) -> Result<(), GracefulShutdownError> {
+        match phase {
+            ShutdownPhase::FlushState => self.flush_all().await.map_err(|e| {
+                GracefulShutdownError::ComponentFailed("SaveWorker".into(), ShutdownPhase::FlushState, e.to_string())
+            }),
+            _ => Ok(()),
+        }
+    }
+
+    fn name(&self) -> &str {
+        "SaveWorker"
     }
 }

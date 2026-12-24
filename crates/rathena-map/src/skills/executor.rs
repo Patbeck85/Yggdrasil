@@ -7,7 +7,7 @@ use crate::{
     map_actor::MapActor,
     sc_data::{ScDataManager, ScEntry},
     skills::behavior::{ExecuteResult, SkillEffect},
-    world_directory::WorldDirectory,
+    world_directory::ShardedWorldDirectory,
 };
 use rathena_common::{EntityId, GridCoord, MapId};
 use rathena_db::error::DbError;
@@ -15,14 +15,14 @@ use tracing::debug;
 
 /// Wendet die Effekte eines ausgeführten Skills auf die Spielwelt an.
 pub struct SkillExecutor<'a> {
-    world: &'a WorldDirectory,
+    world: &'a ShardedWorldDirectory,
     sc_data: &'a ScDataManager,
     map_id: MapId,
 }
 
 impl<'a> SkillExecutor<'a> {
     /// Erstellt einen Executor für eine bestimmte Map.
-    pub fn new(world: &'a WorldDirectory, sc_data: &'a ScDataManager, map_id: MapId) -> Self {
+    pub fn new(world: &'a ShardedWorldDirectory, sc_data: &'a ScDataManager, map_id: MapId) -> Self {
         Self { world, sc_data, map_id }
     }
 

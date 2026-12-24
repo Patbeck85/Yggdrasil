@@ -7,7 +7,7 @@ use bytes::{BufMut, BytesMut};
 use hmac::{Hmac, Mac};
 use rathena_char::server::{build_char_state, register_with_login, start_char_listeners, CharConfigYaml};
 use rathena_common::battle_conf::BattleRates;
-use rathena_common::hot_reload::ConfigHandle;
+use rathena_common::{hot_reload::ConfigHandle, ShutdownManager};
 use rathena_db::static_db::item_db::ItemDb;
 use rathena_db::static_db::mob_db::MobDb;
 use rathena_db::PoolBuilder;
@@ -352,7 +352,7 @@ async fn test_full_stack_login_char_map_web_e2e() {
         tls_key_path: None,
     };
 
-    let login_state = build_login_state(login_yaml)
+    let login_state = build_login_state(login_yaml, Arc::new(ShutdownManager::new()))
         .await
         .expect("LoginState Aufbau fehlgeschlagen");
     let login_cancel = TokioCancellationToken::new();
@@ -392,7 +392,7 @@ async fn test_full_stack_login_char_map_web_e2e() {
         tls_key_path: None,
     };
 
-    let char_state = build_char_state(char_yaml)
+    let char_state = build_char_state(char_yaml, Arc::new(ShutdownManager::new()))
         .await
         .expect("CharState Aufbau fehlgeschlagen");
     let char_cancel = TokioCancellationToken::new();
@@ -469,7 +469,7 @@ async fn test_full_stack_login_char_map_web_e2e() {
         config_handle: Arc::clone(&config_handle),
     });
     let web_cancel = CancellationToken::new();
-    let web_addr = start_web_server(web_state, "127.0.0.1:0".parse().unwrap(), web_cancel.clone())
+    let (web_addr, _web_handle) = start_web_server(web_state, "127.0.0.1:0".parse().unwrap(), web_cancel.clone())
         .await
         .expect("start_web_server fehlgeschlagen");
     info!("Web server: {}", web_addr);

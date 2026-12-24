@@ -24,13 +24,13 @@ use crate::server::{MapState, ShutdownCoordinator};
 use crate::skills::registry::SkillRegistry;
 use crate::social_systems::{GuildController, PartyController, SocialSystemsController};
 use crate::status_change_engine::StatusChangeEngine;
-use crate::world_directory::WorldDirectory;
+use crate::world_directory::ShardedWorldDirectory;
 use crate::{ElementalController, HomunculusController, MercenaryController, PetController};
 use rand::SeedableRng;
 use rand_chacha::ChaCha20Rng;
 use rathena_common::hot_reload::ConfigHandle;
 use rathena_common::server_mode::ServerMode;
-use rathena_common::{battle_conf::BattleRates, server_mode::ServerStatus, MapId};
+use rathena_common::{battle_conf::BattleRates, server_mode::ServerStatus, MapId, ShutdownManager};
 use rathena_db::log_batcher::LogBatcher;
 use rathena_db::{
     repositories::{
@@ -55,7 +55,8 @@ pub fn for_test(pool: Arc<ResilientPool>) -> Arc<MapState> {
     // Platzhalter-Sender für den Save-Worker (PERF-2); Kanal wird nie benutzt,
     // da der echte Sender sofort danach eingesetzt wird.
     let (placeholder_tx, _placeholder_rx) = mpsc::unbounded_channel();
-    let placeholder_save_sender = Arc::new(SaveSender::new(placeholder_tx));
+    let (_flush_tx, _flush_rx) = mpsc::unbounded_channel();
+    let placeholder_save_sender = Arc::new(SaveSender::new(placeholder_tx, _flush_tx));
 
     // Platzhalter-LogBatcher für PERF-2 (Worker wird in Tests nicht gestartet;
     // Einträge sammeln sich im Channel, werden nicht verarbeitet).
@@ -91,7 +92,8 @@ pub fn for_test(pool: Arc<ResilientPool>) -> Arc<MapState> {
     });
 
     let state = Arc::new(MapState {
-        world: Arc::new(WorldDirectory::new()),
+        world: Arc::new(ShardedWorldDirectory::new()),
+        shutdown_manager: Arc::new(tokio::sync::RwLock::new(ShutdownManager::new())),
         character_repo,
         inventory_repo,
         storage_repo,

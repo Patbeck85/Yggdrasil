@@ -16,7 +16,7 @@ use rathena_map::test_helpers::for_test;
 use rathena_map::{
     item_bonus_engine::{AggregateBonuses, ItemBonus, ItemBonusEngine, ItemBonusSet},
     mob_ai::{MobAiController, MobData, MobSkillState},
-    MobSpawnLoader, MobSpawnLoaderConfig, WorldDirectory,
+    MobSpawnLoader, MobSpawnLoaderConfig, ShardedWorldDirectory,
 };
 use serde::Deserialize;
 use sqlx::{query, Row};
@@ -160,7 +160,7 @@ async fn verify_2a_mob_spawn_loader_real_mobs() {
 
     let pool = create_pool().await;
     let state = for_test(Arc::clone(&pool));
-    let world = Arc::new(WorldDirectory::new());
+    let world = Arc::new(ShardedWorldDirectory::new());
     let map_id = MapId(108);
     world
         .register_map(rathena_map::MapConfig {

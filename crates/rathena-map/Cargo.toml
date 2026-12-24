@@ -6,6 +6,7 @@ license = "MIT"
 edition = "2021"
 
 [dependencies]
+async-trait = "0.1"
 rathena-common = { path = "../rathena-common" }
 rathena-protocol = { path = "../rathena-protocol" }
 rathena-db = { path = "../rathena-db" }

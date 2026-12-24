@@ -11,7 +11,7 @@
 use rathena_common::{CharId, EntityId, GridCoord, MapId};
 use rathena_db::PoolBuilder;
 use rathena_map::map_actor::MapActor;
-use rathena_map::world_directory::WorldDirectory;
+use rathena_map::world_directory::ShardedWorldDirectory;
 use rathena_map::MapConfig;
 use std::env;
 use std::time::Duration;
@@ -63,7 +63,7 @@ async fn test_comp1_aoi_events_tables() {
         .expect("guild_expulsion Cleanup fehlgeschlagen");
     info!("Testdaten-Cleanup durchgeführt");
 
-    let world = WorldDirectory::new();
+    let world = ShardedWorldDirectory::new();
     let map_config = MapConfig {
         map_id: MapId(1),
         name: "prontera".to_string(),

@@ -10,7 +10,7 @@ use crate::{
     quest_system::QuestController,
     regs::RegsManager,
     social_systems::{GuildController, PartyController},
-    world_directory::{MapConfig, WorldDirectory},
+    world_directory::{MapConfig, ShardedWorldDirectory},
     MapScriptHost,
 };
 use rathena_common::server_mode::ServerMode;
@@ -102,7 +102,7 @@ pub struct MapflagEntry {
 // ============================================================================
 
 pub struct NpcLoader {
-    world: Arc<WorldDirectory>,
+    world: Arc<ShardedWorldDirectory>,
     map_script_host: Arc<MapScriptHost>,
     _player_manager: Arc<PlayerManager>,
     _regs: Arc<RegsManager>,
@@ -122,7 +122,7 @@ pub struct NpcLoader {
 
 #[derive(Clone)]
 pub struct NpcLoaderParams {
-    pub world: Arc<WorldDirectory>,
+    pub world: Arc<ShardedWorldDirectory>,
     pub map_script_host: Arc<MapScriptHost>,
     pub player_manager: Arc<PlayerManager>,
     pub regs: Arc<RegsManager>,
@@ -613,8 +613,8 @@ mod tests {
     use crate::script_host_impl::MapScriptHostParams;
     use std::path::Path;
 
-    fn test_loader() -> (NpcLoader, Arc<WorldDirectory>, Arc<MapScriptHost>) {
-        let world = Arc::new(WorldDirectory::new());
+    fn test_loader() -> (NpcLoader, Arc<ShardedWorldDirectory>, Arc<MapScriptHost>) {
+        let world = Arc::new(ShardedWorldDirectory::new());
         let host = MapScriptHost::new(MapScriptHostParams {
             world: Arc::clone(&world),
             character_repo: None,

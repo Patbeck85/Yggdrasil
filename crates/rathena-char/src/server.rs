@@ -4,6 +4,7 @@ use bytes::BufMut;
 use parking_lot::RwLock;
 use rathena_common::graceful_shutdown::ShutdownCoordinator;
 use rathena_common::hot_reload::ConfigHandle;
+use rathena_common::{AcceptLoopStopper, GracefulShutdown, ShutdownManager};
 use rathena_db::repositories::{CharacterRepository, LogRepository, NewCharLog, NewCharacter};
 use rathena_db::{CircuitBreakerConfig, PoolConfig, ResilientPool, RetryConfig};
 use rathena_login::account::{AccountRepository, SqlAccountRepository};
@@ -134,6 +135,8 @@ pub struct CharState {
     pub pincodes: Arc<tokio::sync::RwLock<HashMap<u32, [u8; 4]>>>,
     /// Datenbank-Pool für Repositories und Logging (z. B. charlog).
     pub db_pool: Arc<ResilientPool>,
+    /// Geordneter Graceful Shutdown Manager für alle Server-Komponenten (WP-14.4).
+    pub shutdown_manager: Arc<ShutdownManager>,
     /// Optional TLS-Acceptor für Client-Verbindungen (wenn tls_enabled).
     pub tls_acceptor: Option<Arc<TlsAcceptor>>,
     /// ConfigHandle für Hot-Reload aller conf/ Dateien (WP-14.9).
@@ -143,6 +146,7 @@ pub struct CharState {
 /// Baut den CharState aus einer YAML-Konfiguration.
 pub async fn build_char_state(
     yaml: CharConfigYaml,
+    mut shutdown_manager: Arc<ShutdownManager>,
 ) -> Result<Arc<CharState>, Box<dyn std::error::Error + Send + Sync>> {
     let db_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
         format!(
@@ -170,6 +174,11 @@ pub async fn build_char_state(
         .await?,
     );
     info!("Database pool created");
+
+    // DB-Pool in den Shutdown-Manager einhängen (Phase CloseResources — laeuft nach FlushState).
+    if let Some(m) = Arc::get_mut(&mut shutdown_manager) {
+        m.register(Arc::clone(&pool) as Arc<dyn GracefulShutdown>);
+    }
 
     let account_repo = Arc::new(SqlAccountRepository::new(Arc::clone(&pool), false, 5));
     account_repo.init().await?;
@@ -229,6 +238,7 @@ pub async fn build_char_state(
         db_pool: Arc::clone(&pool),
         tls_acceptor,
         config_handle: Arc::clone(&config_handle),
+        shutdown_manager,
     }))
 }
 
@@ -1328,16 +1338,24 @@ pub async fn register_with_login(
 // ---------------------------------------------------------------------------
 
 pub async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let _ = rathena_common::observability::init_tracing(rathena_common::observability::TracingConfig::default());
+    let _ = rathena_common::observability::init_tracing_with_correlation(
+        rathena_common::observability::TracingConfig::default(),
+    );
     info!("Starting rathena-char server...");
 
     let config_path = std::env::var("CHAR_CONFIG_PATH").unwrap_or_else(|_| "conf/char_athena.conf".to_string());
     let yaml_config = load_config(&config_path)?;
     info!("Configuration loaded from {}", config_path);
 
-    let state = build_char_state(yaml_config).await?;
+    // Shutdown-Token + Phase-1-Stopper (WP-14.4).
     let shutdown = CancellationToken::new();
+    let mut shutdown_manager = ShutdownManager::new();
+    shutdown_manager.register(Arc::new(AcceptLoopStopper::new("char_accept_loop", {
+        let shutdown = shutdown.clone();
+        move || shutdown.cancel()
+    })));
 
+    let state = build_char_state(yaml_config, Arc::new(shutdown_manager)).await?;
     let client_addr: SocketAddr = "127.0.0.1:6121".parse()?;
     let inter_addr: SocketAddr = "127.0.0.1:6122".parse()?;
 
@@ -1346,11 +1364,19 @@ pub async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     info!("rathena-char server started: client={}, inter={}", c_addr, i_addr);
     info!("Press Ctrl+C to stop.");
 
-    tokio::signal::ctrl_c().await.ok();
-    info!("Shutdown signal received, initiating graceful shutdown...");
+    let shutdown_handle = tokio::spawn(async move {
+        tokio::signal::ctrl_c().await.ok();
+        info!("Shutdown signal received, initiating graceful shutdown...");
+        if let Err(e) = state.shutdown_manager.shutdown().await {
+            for err in e {
+                warn!("Graceful shutdown error: {}", err);
+            }
+        }
+        state.shutdown.trigger().ok();
+    });
 
-    shutdown.cancel();
-
+    // ... (HTTP server would be awaited here in the binary; this entry point only models the flow)
+    let _ = shutdown_handle.await;
     info!("rathena-char server stopped gracefully.");
     Ok(())
 }

@@ -5,7 +5,7 @@
 
 use crate::{
     mob_ai::{MobAiController, MobBossType, MobClass, MobData, MobSize},
-    world_directory::{MapConfig, WorldDirectory},
+    world_directory::{MapConfig, ShardedWorldDirectory},
     MapScriptHost,
 };
 use rathena_common::{EntityId, GridCoord, MapId};
@@ -37,7 +37,7 @@ pub struct MobSpawnLoader {
     /// Verzeichnis mit Spawn-Dateien (z. B. "npc/mobs/")
     spawn_dir: PathBuf,
     /// Welt-Verzeichnis für Map-Zugriff
-    world: Arc<WorldDirectory>,
+    world: Arc<ShardedWorldDirectory>,
     /// Mob-AI-Controller
     mob_ai: Arc<tokio::sync::Mutex<MobAiController>>,
     /// Mob-Datenbank für HP/Stats
@@ -57,7 +57,7 @@ pub struct MobSpawnLoader {
 /// Configuration for creating a MobSpawnLoader
 pub struct MobSpawnLoaderConfig {
     pub spawn_dir: PathBuf,
-    pub world: Arc<WorldDirectory>,
+    pub world: Arc<ShardedWorldDirectory>,
     pub mob_ai: Arc<tokio::sync::Mutex<MobAiController>>,
     pub mob_db: Arc<MobDb>,
     pub map_script_host: Option<Arc<MapScriptHost>>,

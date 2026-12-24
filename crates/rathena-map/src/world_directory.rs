@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::sync::RwLock as StdRwLock;
 use tokio::sync::RwLock;
-use tracing::{debug, info, warn};
+use tracing::{debug, info};
 
 /// Map configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -160,73 +160,6 @@ impl WorldMap {
     }
 }
 
-/// WorldDirectory — manages all WorldMap instances
-#[derive(Debug, Clone, Default)]
-pub struct WorldDirectory {
-    maps: Arc<RwLock<FxHashMap<MapId, Arc<WorldMap>>>>,
-}
-
-impl WorldDirectory {
-    /// Create a new empty WorldDirectory
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Register a new map
-    pub async fn register_map(&self, config: MapConfig) -> Arc<WorldMap> {
-        let map_id = config.map_id;
-        let map = Arc::new(WorldMap::new(config));
-        let mut maps = self.maps.write().await;
-        maps.insert(map_id, Arc::clone(&map));
-        info!("WorldDirectory: registered map {} ({})", map_id.0, map.config.name);
-        map
-    }
-
-    /// Get a map by MapId
-    pub async fn get_map(&self, map_id: MapId) -> Option<Arc<WorldMap>> {
-        let maps = self.maps.read().await;
-        maps.get(&map_id).cloned()
-    }
-
-    /// Check if a map exists
-    pub async fn map_exists(&self, map_id: MapId) -> bool {
-        self.get_map(map_id).await.is_some()
-    }
-
-    /// Remove a map (and all its actors)
-    pub async fn remove_map(&self, map_id: MapId) -> Option<Arc<WorldMap>> {
-        let mut maps = self.maps.write().await;
-        if let Some(map) = maps.remove(&map_id) {
-            warn!("WorldDirectory: removed map {}", map_id.0);
-            return Some(map);
-        }
-        None
-    }
-
-    /// Get all map IDs
-    pub async fn map_ids(&self) -> Vec<MapId> {
-        let maps = self.maps.read().await;
-        maps.keys().copied().collect()
-    }
-
-    /// Get the number of registered maps
-    pub async fn map_count(&self) -> usize {
-        let maps = self.maps.read().await;
-        maps.len()
-    }
-
-    /// Iterate over all maps
-    pub async fn iter_maps<F>(&self, mut f: F)
-    where
-        F: FnMut(MapId, Arc<WorldMap>),
-    {
-        let maps = self.maps.read().await;
-        for (map_id, map) in maps.iter() {
-            f(*map_id, Arc::clone(map));
-        }
-    }
-}
-
 // ============================================================================
 // ShardedWorldDirectory — sharded map directory for reduced lock contention
 // ============================================================================
@@ -363,7 +296,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_world_directory_register_and_get() {
-        let dir = WorldDirectory::new();
+        let dir = ShardedWorldDirectory::new();
         let config = MapConfig {
             map_id: MapId(1),
             name: "prontera".to_string(),
@@ -383,7 +316,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_add_and_get_actor() {
-        let dir = WorldDirectory::new();
+        let dir = ShardedWorldDirectory::new();
         let config = MapConfig {
             map_id: MapId(1),
             name: "test".to_string(),
@@ -401,7 +334,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_remove_actor() {
-        let dir = WorldDirectory::new();
+        let dir = ShardedWorldDirectory::new();
         let config = MapConfig {
             map_id: MapId(1),
             name: "test".to_string(),
@@ -420,7 +353,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_get_actors_in_radius() {
-        let dir = WorldDirectory::new();
+        let dir = ShardedWorldDirectory::new();
         let config = MapConfig {
             map_id: MapId(1),
             name: "test".to_string(),
@@ -451,7 +384,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_map_count_and_ids() {
-        let dir = WorldDirectory::new();
+        let dir = ShardedWorldDirectory::new();
         assert_eq!(dir.map_count().await, 0);
         assert!(dir.map_ids().await.is_empty());
 
@@ -476,7 +409,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_remove_map() {
-        let dir = WorldDirectory::new();
+        let dir = ShardedWorldDirectory::new();
         dir.register_map(MapConfig {
             map_id: MapId(1),
             name: "m1".to_string(),
@@ -493,7 +426,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_iter_maps() {
-        let dir = WorldDirectory::new();
+        let dir = ShardedWorldDirectory::new();
         dir.register_map(MapConfig {
             map_id: MapId(1),
             name: "m1".to_string(),

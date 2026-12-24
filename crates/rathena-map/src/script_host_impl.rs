@@ -15,7 +15,7 @@ use crate::{
     quest_system::QuestController,
     regs::RegsManager,
     social_systems::{GuildController, PartyController},
-    world_directory::WorldDirectory,
+    world_directory::ShardedWorldDirectory,
 };
 use rathena_common::{EntityId, GridCoord, MapId};
 use rathena_db::{
@@ -129,7 +129,7 @@ pub struct WaitingRoomState {
 
 pub struct MapScriptHost {
     attached_rid: u32,
-    world: Arc<WorldDirectory>,
+    world: Arc<ShardedWorldDirectory>,
     character_repo: Option<Arc<rathena_db::CharacterRepository>>,
     inventory_repo: Option<Arc<rathena_db::InventoryRepository>>,
     storage_repo: Option<Arc<rathena_db::StorageRepository>>,
@@ -235,7 +235,7 @@ impl std::fmt::Debug for MapScriptHost {
 
 #[derive(Clone)]
 pub struct MapScriptHostParams {
-    pub world: Arc<WorldDirectory>,
+    pub world: Arc<ShardedWorldDirectory>,
     pub character_repo: Option<Arc<rathena_db::CharacterRepository>>,
     pub inventory_repo: Option<Arc<rathena_db::InventoryRepository>>,
     pub storage_repo: Option<Arc<rathena_db::StorageRepository>>,
@@ -2855,7 +2855,7 @@ mod tests {
     };
 
     fn make_host() -> MapScriptHost {
-        let world = Arc::new(WorldDirectory::new());
+        let world = Arc::new(ShardedWorldDirectory::new());
         // Map "prontera" (MapId 1) registrieren, damit spawn_monster die Map finden kann
         futures::executor::block_on(world.register_map(crate::world_directory::MapConfig {
             map_id: rathena_common::MapId(1),

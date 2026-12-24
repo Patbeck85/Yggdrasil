@@ -37,7 +37,7 @@ use rathena_map::server::start_map_server;
 use rathena_map::skills::behavior::{ExecuteResult, SkillBehavior, SkillEffect};
 use rathena_map::skills::registry::SkillRegistry;
 use rathena_map::test_helpers::for_test;
-use rathena_map::{MobAiController, WorldDirectory};
+use rathena_map::{MobAiController, ShardedWorldDirectory};
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder};
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -334,7 +334,7 @@ async fn depth2_special_skills_mvp_e2e() {
     let _ = (_inventory_repo, character.base_exp, character.job_exp);
 
     // --- MapState (wie test_helpers::for_test, aber mit befüllter SkillRegistry) ---
-    let world = Arc::new(WorldDirectory::new());
+    let world = Arc::new(ShardedWorldDirectory::new());
     let map_config = rathena_map::world_directory::MapConfig {
         map_id: MapId(1),
         name: "prontera".to_string(),

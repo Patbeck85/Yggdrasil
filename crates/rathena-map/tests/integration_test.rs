@@ -6,7 +6,7 @@
 use bytes::{BufMut, BytesMut};
 use hmac::{Hmac, Mac};
 use rathena_char::server::{build_char_state, start_char_listeners, CharConfigYaml};
-use rathena_common::MapId;
+use rathena_common::{MapId, ShutdownManager};
 use rathena_db::PoolBuilder;
 use rathena_map::server::start_map_server;
 use rathena_map::test_helpers::for_test;
@@ -253,7 +253,7 @@ async fn test_map_tcp_mariadb_integration() {
         tls_key_path: None,
     };
 
-    let char_state = build_char_state(char_yaml)
+    let char_state = build_char_state(char_yaml, Arc::new(ShutdownManager::new()))
         .await
         .expect("CharState Aufbau fehlgeschlagen");
     let char_cancel = CancellationToken::new();

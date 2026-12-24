@@ -9,14 +9,14 @@ use crate::{
     item_bonus_engine::ItemBonusEngine, status_change_engine::StatusChangeEngine, ElementalController, GuildController,
     HomunculusController, InstanceManager, MapConfig, MapScriptHost, MarketplaceController, MercenaryController,
     MobAiController, PartyController, PetController, PlayerManager, QuestController, RegsManager,
-    SocialSystemsController, WarpEntry, WorldDirectory,
+    ShardedWorldDirectory, SocialSystemsController, WarpEntry,
 };
 use bytes::{BufMut, Bytes, BytesMut};
 use hmac::{Hmac, Mac};
 use rand_chacha::ChaCha20Rng;
 use rathena_common::battle_conf::BattleRates;
 use rathena_common::hot_reload::ConfigHandle;
-use rathena_common::{server_mode::ServerStatus, CharId, EntityId, GridCoord, MapId};
+use rathena_common::{server_mode::ServerStatus, CharId, EntityId, GridCoord, MapId, ShutdownManager};
 use rathena_db::log_batcher::LogBatcherHandle;
 use rathena_db::{
     repositories::{MailRepository, RegsRepository, StorageRepository},
@@ -341,7 +341,7 @@ pub struct MapConfigYaml {
 
 /// Shared server state for the map server.
 pub struct MapState {
-    pub world: Arc<WorldDirectory>,
+    pub world: Arc<ShardedWorldDirectory>,
     pub character_repo: Arc<CharacterRepository>,
     pub inventory_repo: Arc<rathena_db::InventoryRepository>,
     pub storage_repo: Arc<StorageRepository>,
@@ -361,6 +361,8 @@ pub struct MapState {
     pub map_id: MapId,
     pub char_inter_port: u16,
     pub shutdown: Arc<ShutdownCoordinator>,
+    /// Geordneter Graceful-Shutdown-Manager für alle Map-Komponenten (WP-14.4).
+    pub shutdown_manager: Arc<tokio::sync::RwLock<ShutdownManager>>,
     /// Handle zum gestaffelten Save-Worker (Prioritäts-Saves bei kritischen Events).
     pub save_worker: Arc<SaveSender>,
     /// NPC-Timer-Zustand (initnpctimer/startnpctimer/setnpctimer). Dient der

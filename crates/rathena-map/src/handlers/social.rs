@@ -1113,8 +1113,9 @@ pub async fn handle_cz_battle_field_list(
     _body: &[u8],
     encoder: &Arc<PacketEncoder>,
 ) -> Result<Option<Vec<u8>>, MapError> {
-    // ZC_BATTLE_FIELD_LIST: Body ist leer (keine BGs registriert)
-    let body: [u8; 0] = [];
+    // ZC_BATTLE_FIELD_LIST: Leere Battleground-Liste (keine BGs registriert).
+    // Body muss mindestens 8 Bytes haben (Registry: Variable, min_length 8 für 0x07EB).
+    let body: [u8; 8] = [0; 8];
     let packet = encoder
         .encode_s2c(ID_ZC_BATTLE_FIELD_LIST, &body)
         .map_err(|e| MapError::Codec(e.to_string()))?;

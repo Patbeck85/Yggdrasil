@@ -9,9 +9,11 @@ use axum::extract::{Multipart, Path, Query, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use http::StatusCode;
+use http::{HeaderValue, StatusCode};
 use rathena_common::battle_conf::BattleRates;
 use rathena_common::hot_reload::ConfigHandle;
+use rathena_common::observability::MetricsExporter;
+use rathena_common::PrometheusExporter;
 use rathena_db::static_db::item_db::ItemDb;
 use rathena_db::static_db::mob_db::{MobData, MobDb};
 use rathena_db::ResilientPool;
@@ -22,6 +24,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::net::TcpListener;
 use tokio::sync::{Mutex, RwLock};
+use tokio::task::JoinHandle;
 use tracing::{error, info, warn};
 
 use crate::WebServerConfig;
@@ -115,11 +118,13 @@ impl CancellationToken {
 }
 
 /// Start the Axum HTTP server with graceful shutdown.
+/// Gibt die JoinHandle des Serve-Tasks zurueck, damit der Aufrufer auf das
+/// vollstaendige Herunterfahren warten kann.
 pub async fn start_web_server(
     state: Arc<WebState>,
     addr: SocketAddr,
     shutdown: CancellationToken,
-) -> Result<SocketAddr, WebError> {
+) -> Result<(SocketAddr, JoinHandle<()>), WebError> {
     let listener = TcpListener::bind(addr)
         .await
         .map_err(|e| WebError::Bind(e.to_string()))?;
@@ -133,7 +138,7 @@ pub async fn start_web_server(
         info!("Received shutdown signal");
     };
 
-    tokio::spawn(async move {
+    let handle = tokio::spawn(async move {
         if let Err(e) = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
             .with_graceful_shutdown(shutdown_future)
             .await
@@ -143,7 +148,7 @@ pub async fn start_web_server(
         info!("Web server shut down gracefully");
     });
 
-    Ok(local_addr)
+    Ok((local_addr, handle))
 }
 
 /// Build the Axum router with all routes and state.
@@ -424,17 +429,15 @@ async fn readiness_check(State(state): State<Arc<WebState>>) -> Result<Response,
     .into_response())
 }
 
-#[derive(Serialize)]
-struct MetricsResponse {
-    status: String,
-    endpoints: u32,
-}
-
+/// Exportiert alle registrierten Prometheus-Metriken als Text (WP-14.5).
 async fn metrics() -> impl IntoResponse {
-    Json(MetricsResponse {
-        status: "ok".into(),
-        endpoints: 13,
-    })
+    let body = PrometheusExporter::new().export();
+    let mut response = Response::new(axum::body::Body::from(body));
+    response.headers_mut().insert(
+        axum::http::header::CONTENT_TYPE,
+        HeaderValue::from_static("text/plain; version=0.0.4; charset=utf-8"),
+    );
+    response
 }
 
 // ============================================================================

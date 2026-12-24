@@ -7,6 +7,7 @@ use axum::Router;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::net::TcpListener;
+use tokio::task::JoinHandle;
 use tracing::{error, info};
 
 use crate::admin_handlers::{
@@ -26,11 +27,12 @@ pub struct AdminServerState {
 }
 
 /// Start the admin Axum HTTP server with graceful shutdown.
+/// Gibt die JoinHandle des Serve-Tasks zurueck.
 pub async fn start_admin_server(
     state: Arc<crate::AppState>,
     addr: SocketAddr,
     shutdown: crate::CancellationToken,
-) -> Result<SocketAddr, WebError> {
+) -> Result<(SocketAddr, JoinHandle<()>), WebError> {
     let listener = TcpListener::bind(addr)
         .await
         .map_err(|e| WebError::Bind(e.to_string()))?;
@@ -44,7 +46,7 @@ pub async fn start_admin_server(
         info!("Received admin shutdown signal");
     };
 
-    tokio::spawn(async move {
+    let handle = tokio::spawn(async move {
         if let Err(e) = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
             .with_graceful_shutdown(shutdown_future)
             .await
@@ -54,7 +56,7 @@ pub async fn start_admin_server(
         info!("Admin server shut down gracefully");
     });
 
-    Ok(local_addr)
+    Ok((local_addr, handle))
 }
 
 /// Build the admin Axum router with all routes and state.

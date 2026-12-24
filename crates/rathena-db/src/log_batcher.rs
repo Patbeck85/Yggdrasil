@@ -10,6 +10,7 @@ use crate::error::{DbError, DbResult};
 use crate::pool::ResilientPool;
 use crate::repositories::{NewAtCommandLog, NewPickLog, NewZenyLog};
 use chrono::Utc;
+use rathena_common::{GracefulShutdown, GracefulShutdownError, ShutdownPhase};
 use sqlx::MySql;
 use sqlx::QueryBuilder;
 use tokio::sync::mpsc;
@@ -28,6 +29,7 @@ pub struct LogBatcherHandle {
     picklog_tx: mpsc::UnboundedSender<NewPickLog>,
     zenylog_tx: mpsc::UnboundedSender<NewZenyLog>,
     atcommandlog_tx: mpsc::UnboundedSender<NewAtCommandLog>,
+    flush_tx: mpsc::UnboundedSender<tokio::sync::oneshot::Sender<DbResult<()>>>,
 }
 
 impl LogBatcherHandle {
@@ -51,6 +53,19 @@ impl LogBatcherHandle {
             .send(log)
             .map_err(|_| DbError::Query("LogBatcher atcommandlog channel closed".into()))
     }
+
+    /// Flusht alle verbleibenden Log-Einträge in die DB und wartet auf Abschluss.
+    /// Wird in der Graceful-Shutdown Phase `FlushState` aufgerufen, solange der
+    /// DB-Pool noch offen ist.
+    pub async fn flush_all(&self) -> DbResult<()> {
+        let (reply_tx, reply_rx) = tokio::sync::oneshot::channel();
+        self.flush_tx
+            .send(reply_tx)
+            .map_err(|_| DbError::Query("LogBatcher flush channel closed".into()))?;
+        reply_rx
+            .await
+            .map_err(|_| DbError::Query("LogBatcher flush reply channel closed".into()))?
+    }
 }
 
 /// LogBatcher-Worker. Wird einmal pro Map-Server gestartet.
@@ -59,6 +74,7 @@ pub struct LogBatcher {
     picklog_rx: mpsc::UnboundedReceiver<NewPickLog>,
     zenylog_rx: mpsc::UnboundedReceiver<NewZenyLog>,
     atcommandlog_rx: mpsc::UnboundedReceiver<NewAtCommandLog>,
+    flush_rx: mpsc::UnboundedReceiver<tokio::sync::oneshot::Sender<DbResult<()>>>,
 }
 
 impl LogBatcher {
@@ -66,6 +82,7 @@ impl LogBatcher {
         let (picklog_tx, picklog_rx) = mpsc::unbounded_channel();
         let (zenylog_tx, zenylog_rx) = mpsc::unbounded_channel();
         let (atcommandlog_tx, atcommandlog_rx) = mpsc::unbounded_channel();
+        let (flush_tx, flush_rx) = mpsc::unbounded_channel();
 
         (
             Self {
@@ -73,11 +90,13 @@ impl LogBatcher {
                 picklog_rx,
                 zenylog_rx,
                 atcommandlog_rx,
+                flush_rx,
             },
             LogBatcherHandle {
                 picklog_tx,
                 zenylog_tx,
                 atcommandlog_tx,
+                flush_tx,
             },
         )
     }
@@ -143,6 +162,9 @@ impl LogBatcher {
                         }
                     }
                 }
+                Some(reply_tx) = self.flush_rx.recv() => {
+                    let _ = reply_tx.send(self.flush_all().await);
+                }
                 _ = shutdown.cancelled() => {
                     info!("LogBatcher fährt herunter — finaler Flush");
                     let _ = self.flush_all().await;
@@ -181,8 +203,6 @@ impl LogBatcher {
         Ok(())
     }
 
-    // --- Batch-Flush Methoden ---
-
     async fn flush_picklog_batch(&self, logs: Vec<NewPickLog>) -> DbResult<()> {
         if logs.is_empty() {
             return Ok(());
@@ -190,10 +210,10 @@ impl LogBatcher {
         let now = Utc::now().naive_utc();
 
         let mut query_builder: QueryBuilder<'_, MySql> = QueryBuilder::new(
-            "INSERT INTO `picklog` (`time`, `char_id`, `type`, `nameid`, `amount`, `refine`, \
-             `card0`, `card1`, `card2`, `card3`, `option_id0`, `option_val0`, `option_parm0`, \
-             `option_id1`, `option_val1`, `option_parm1`, `option_id2`, `option_val2`, \
-             `option_parm2`, `option_id3`, `option_val3`, `option_parm3`, `option_id4`, \
+            "INSERT INTO `picklog` (`time`, `char_id`, `type`, `nameid`, `amount`, `refine`, \\
+             `card0`, `card1`, `card2`, `card3`, `option_id0`, `option_val0`, `option_parm0`, \\
+             `option_id1`, `option_val1`, `option_parm1`, `option_id2`, `option_val2`, \\
+             `option_parm2`, `option_id3`, `option_val3`, `option_parm3`, `option_id4`, \\
              `option_val4`, `option_parm4`, `unique_id`, `map`, `bound`, `enchantgrade`) VALUES ",
         );
 
@@ -295,5 +315,25 @@ impl LogBatcher {
 
         debug!("Atcommandlog-Batch geschrieben: {} Einträge", logs.len());
         Ok(())
+    }
+}
+
+#[async_trait::async_trait]
+impl GracefulShutdown for LogBatcherHandle {
+    fn supported_phases(&self) -> Vec<ShutdownPhase> {
+        vec![ShutdownPhase::FlushState]
+    }
+
+    async fn shutdown_phase(&self, phase: ShutdownPhase) -> Result<(), GracefulShutdownError> {
+        match phase {
+            ShutdownPhase::FlushState => self.flush_all().await.map_err(|e| {
+                GracefulShutdownError::ComponentFailed("LogBatcher".into(), ShutdownPhase::FlushState, e.to_string())
+            }),
+            _ => Ok(()),
+        }
+    }
+
+    fn name(&self) -> &str {
+        "LogBatcher"
     }
 }

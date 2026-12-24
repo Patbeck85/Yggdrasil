@@ -15,6 +15,7 @@
 use bytes::{BufMut, BytesMut};
 use dotenvy::dotenv;
 use hmac::{Hmac, Mac};
+use rathena_common::ShutdownManager;
 use rathena_db::PoolBuilder;
 use rathena_login::server::{build_login_state, start_login_listeners, LoginConfigYaml};
 use sha2::Sha256;
@@ -239,7 +240,9 @@ async fn test_login_tcp_mariadb_integration() {
         tls_key_path: None,
     };
 
-    let state = build_login_state(yaml).await.expect("LoginState Aufbau fehlgeschlagen");
+    let state = build_login_state(yaml, Arc::new(ShutdownManager::new()))
+        .await
+        .expect("LoginState Aufbau fehlgeschlagen");
     let cancel = CancellationToken::new();
 
     let (c_addr, i_addr) = start_login_listeners(

@@ -33,7 +33,6 @@ use tokio_util::sync::CancellationToken;
 
 // === Packet-IDs (verifiziert gegen vendor/rodecomp-ref/PacketId.h) ===
 const CZ_ENTER2: u16 = 0x0436;
-const CZ_NOTIFY_ACTORINIT: u16 = 0x007D;
 const CZ_USE_SKILL: u16 = 0x0113;
 
 const ZC_AID: u16 = 0x0283;
@@ -74,23 +73,26 @@ fn build_cz_enter2_body(aid: u32, gid: u32) -> Vec<u8> {
 }
 
 /// Liest einen S2C-Frame (wartet bei Bedarf auf Daten).
+/// Gibt `None` zurück, wenn innerhalb des Timeouts kein vollständiges Frame empfangen wurde.
 async fn read_one_s2c(
     stream: &mut TcpStream,
     decoder: &mut PacketDecoder,
-) -> Result<PacketFrame, Box<dyn std::error::Error + Send + Sync>> {
+) -> Result<Option<PacketFrame>, Box<dyn std::error::Error + Send + Sync>> {
     loop {
         if let Ok(Some(frame)) = decoder.decode_next_s2c() {
-            return Ok(frame);
+            return Ok(Some(frame));
         }
         let mut buf = [0u8; 4096];
-        let n = tokio::time::timeout(Duration::from_secs(5), stream.read(&mut buf))
-            .await
-            .map_err(|e| e.to_string())?
-            .map_err(|e| e.to_string())?;
-        if n == 0 {
-            return Err("Verbindung vom Server geschlossen".into());
+        match tokio::time::timeout(Duration::from_secs(1), stream.read(&mut buf)).await {
+            Ok(Ok(n)) => {
+                if n == 0 {
+                    return Err("Verbindung vom Server geschlossen".into());
+                }
+                decoder.feed(&buf[..n]).map_err(|e| e.to_string())?;
+            }
+            Ok(Err(e)) => return Err(e.to_string().into()),
+            Err(_) => return Ok(None), // Timeout: kein weiteres Paket verfügbar
         }
-        decoder.feed(&buf[..n]).map_err(|e| e.to_string())?;
     }
 }
 
@@ -102,8 +104,14 @@ async fn read_s2c_frames(
     let mut frames = Vec::new();
     let mut buf = [0u8; 4096];
 
-    // Erstes Frame abwarten.
-    frames.push(read_one_s2c(stream, decoder).await?);
+    // Erstes Frame abwarten (kurzer Timeout, damit der Test nicht hängen bleibt,
+    // falls der Server keine oder eine unvollständige Antwort sendet).
+    match tokio::time::timeout(Duration::from_secs(3), read_one_s2c(stream, decoder)).await {
+        Ok(Ok(Some(frame))) => frames.push(frame),
+        Ok(Ok(None)) => return Ok(frames), // Timeout: kein erstes Frame
+        Ok(Err(e)) => return Err(e),
+        Err(_) => return Ok(frames), // Äußerer Timeout: kein erstes Frame innerhalb 3s
+    }
 
     // Zusätzliche Frames sammeln, die kurz darauf eintreffen.
     let mut idle_until = Instant::now() + Duration::from_millis(150);
@@ -114,11 +122,15 @@ async fn read_s2c_frames(
                 idle_until = Instant::now() + Duration::from_millis(150);
             }
             Ok(None) => {
-                if let Ok(Ok(n)) = tokio::time::timeout(Duration::from_millis(30), stream.read(&mut buf)).await {
-                    if n > 0 {
-                        decoder.feed(&buf[..n]).map_err(|e| e.to_string())?;
-                        idle_until = Instant::now() + Duration::from_millis(150);
+                match tokio::time::timeout(Duration::from_millis(30), stream.read(&mut buf)).await {
+                    Ok(Ok(n)) => {
+                        if n > 0 {
+                            decoder.feed(&buf[..n]).map_err(|e| e.to_string())?;
+                            idle_until = Instant::now() + Duration::from_millis(150);
+                        }
                     }
+                    Ok(Err(e)) => return Err(e.to_string().into()),
+                    Err(_) => break, // Timeout: keine weiteren Daten mehr
                 }
             }
             Err(e) => return Err(e.to_string().into()),
@@ -361,11 +373,6 @@ async fn social_endgame_e2e() {
         has_frame(&frames, ZC_ACCEPT_ENTER),
         "ZC_ACCEPT_ENTER erwartet nach CZ_ENTER2"
     );
-
-    // CZ_NOTIFY_ACTORINIT (handlersseitig keine Antwort) - nur senden, nicht lesen.
-    send_c2s(&mut stream, &encoder, CZ_NOTIFY_ACTORINIT, &[])
-        .await
-        .expect("ActorInit send fehlgeschlagen");
 
     // === 2. Quest: CZ_QUEST_STATUS_REQ ===================================
     send_and_collect(

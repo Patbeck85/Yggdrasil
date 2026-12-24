@@ -16,9 +16,12 @@ use chrono::DateTime;
 use rathena_common::crypto::auth_hash::{md5_hex, verify_md5_hex};
 use rathena_common::graceful_shutdown::ShutdownCoordinator;
 use rathena_common::hot_reload::ConfigHandle;
-use rathena_common::observability::{init_tracing, TracingConfig};
+use rathena_common::observability::{init_tracing_with_correlation, TracingConfig};
 use rathena_common::server_mode::MaintenanceConfig;
-use rathena_common::{counter_inc, gauge_add, GracefulShutdown, ShutdownManager};
+use rathena_common::{
+    counter_inc, gauge_add, with_correlation_id_async, AcceptLoopStopper, CorrelationId, GracefulShutdown,
+    ShutdownManager,
+};
 use rathena_db::{PoolConfig, ResilientPool};
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder};
 use rathena_protocol::login_char_packets::{AcAcceptLoginPacket, AcRefuseLoginPacket, CaLoginPacket};
@@ -190,11 +193,17 @@ pub struct LoginState {
 /// Baut den LoginState aus einer YAML-Konfiguration (Pool, Repos, Handler, HMAC-Key).
 pub async fn build_login_state(
     yaml: LoginConfigYaml,
+    mut shutdown_manager: Arc<ShutdownManager>,
 ) -> Result<Arc<LoginState>, Box<dyn std::error::Error + Send + Sync>> {
     let login_config = build_login_config(&yaml)?;
 
     let pool = Arc::new(ResilientPool::new(login_config.pool_config.clone()).await?);
     info!("Database pool created");
+
+    // DB-Pool in den Shutdown-Manager einhängen (Phase CloseResources — laeuft nach FlushState).
+    if let Some(m) = Arc::get_mut(&mut shutdown_manager) {
+        m.register(Arc::clone(&pool) as Arc<dyn GracefulShutdown>);
+    }
 
     let account_repo = Arc::new(SqlAccountRepository::new(
         pool.clone(),
@@ -258,9 +267,6 @@ pub async fn build_login_state(
     let maintenance = Arc::new(std::sync::RwLock::new(maintenance_config));
     let rate_limiter = Arc::new(RateLimiter::default());
     let login_attempt_limiter = Arc::new(LoginAttemptLimiter::new());
-    let mut shutdown_manager = ShutdownManager::new();
-    shutdown_manager.register(Arc::clone(&pool) as Arc<dyn GracefulShutdown>);
-    let shutdown_manager = Arc::new(shutdown_manager);
 
     let conf_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("..")
@@ -418,23 +424,25 @@ async fn client_accept_loop(
 
                         let s = Arc::clone(&state);
                         let acceptor = tls_acceptor.clone();
+                        let cid = CorrelationId::new();
                         tokio::spawn(async move {
-                            if let Some(acc) = &acceptor {
-                                // TLS-Handshake vor dem Packet-Handling
-                                match acc.accept(stream).await {
-                                    Ok(tls_stream) => {
-                                        if let Err(e) = handle_client_connection(s, peer_addr, tls_stream).await {
-                                            warn!("Client handler error for {peer_addr}: {e}");
+                            let fut = async move {
+                                if let Some(acc) = &acceptor {
+                                    match acc.accept(stream).await {
+                                        Ok(tls_stream) => {
+                                            handle_client_connection(s, peer_addr, tls_stream).await
+                                        }
+                                        Err(e) => {
+                                            error!("TLS Handshake fehlgeschlagen für {peer_addr}: {e}");
+                                            Ok::<(), _>(())
                                         }
                                     }
-                                    Err(e) => {
-                                        error!("TLS Handshake fehlgeschlagen für {peer_addr}: {e}");
-                                    }
+                                } else {
+                                    handle_client_connection(s, peer_addr, stream).await
                                 }
-                            } else {
-                                if let Err(e) = handle_client_connection(s, peer_addr, stream).await {
-                                    warn!("Client handler error for {peer_addr}: {e}");
-                                }
+                            };
+                            if let Err(e) = with_correlation_id_async(cid, fut).await {
+                                warn!("Client handler error for {peer_addr}: {e}");
                             }
                         });
                     }
@@ -459,9 +467,13 @@ async fn inter_accept_loop(listener: TcpListener, state: Arc<LoginState>, shutdo
                     Ok((stream, addr)) => {
                         let s = Arc::clone(&state);
                         tokio::spawn(async move {
-                            if let Err(e) = handle_inter_server_connection(s, stream).await {
-                                warn!("Inter-server handler error for {}: {}", addr, e);
-                            }
+                            let cid = CorrelationId::new();
+                            let fut = async move {
+                                if let Err(e) = handle_inter_server_connection(s, stream).await {
+                                    warn!("Inter-server handler error for {}: {}", addr, e);
+                                }
+                            };
+                            let _ = with_correlation_id_async(cid, fut).await;
                         });
                     }
                     Err(e) => {
@@ -905,15 +917,22 @@ async fn handle_inter_server_connection(
 // ---------------------------------------------------------------------------
 
 pub async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let _ = init_tracing(TracingConfig::default());
+    let _ = init_tracing_with_correlation(TracingConfig::default());
     info!("Starting rathena-login server...");
 
     let config_path = std::env::var("LOGIN_CONFIG_PATH").unwrap_or_else(|_| "conf/login_athena.conf".to_string());
     let yaml_config = load_config(&config_path)?;
     info!("Configuration loaded from {}", config_path);
 
-    let state = build_login_state(yaml_config).await?;
+    // Shutdown-Token + Phase-1-Stopper (WP-14.4).
     let shutdown = CancellationToken::new();
+    let mut shutdown_manager = ShutdownManager::new();
+    shutdown_manager.register(Arc::new(AcceptLoopStopper::new("login_accept_loop", {
+        let shutdown = shutdown.clone();
+        move || shutdown.cancel()
+    })));
+
+    let state = build_login_state(yaml_config, Arc::new(shutdown_manager)).await?;
 
     let client_addr: SocketAddr = "127.0.0.1:6900".parse()?;
     let inter_addr: SocketAddr = "127.0.0.1:6901".parse()?;

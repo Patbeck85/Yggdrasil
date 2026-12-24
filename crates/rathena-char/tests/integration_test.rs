@@ -7,6 +7,7 @@ use hmac::{Hmac, Mac};
 use rathena_char::server::{
     build_char_state, handle_char_delete_char, register_with_login, start_char_listeners, CharConfigYaml,
 };
+use rathena_common::ShutdownManager;
 use rathena_db::PoolBuilder;
 use rathena_login::server::{build_login_state, start_login_listeners, LoginConfigYaml};
 use sha2::Sha256;
@@ -284,7 +285,7 @@ async fn test_login_char_tcp_mariadb_integration() {
         tls_key_path: None,
     };
 
-    let login_state = build_login_state(login_yaml)
+    let login_state = build_login_state(login_yaml, Arc::new(ShutdownManager::new()))
         .await
         .expect("LoginState Aufbau fehlgeschlagen");
     let login_cancel = CancellationToken::new();
@@ -322,7 +323,7 @@ async fn test_login_char_tcp_mariadb_integration() {
         tls_key_path: None,
     };
 
-    let char_state = build_char_state(char_yaml)
+    let char_state = build_char_state(char_yaml, Arc::new(ShutdownManager::new()))
         .await
         .expect("CharState Aufbau fehlgeschlagen");
     let char_cancel = CancellationToken::new();
@@ -494,7 +495,7 @@ async fn test_char_delete_char_and_pincode() {
         tls_key_path: None,
     };
 
-    let login_state = build_login_state(login_yaml)
+    let login_state = build_login_state(login_yaml, Arc::new(ShutdownManager::new()))
         .await
         .expect("LoginState Aufbau fehlgeschlagen");
     let login_cancel = CancellationToken::new();
@@ -532,7 +533,7 @@ async fn test_char_delete_char_and_pincode() {
         tls_key_path: None,
     };
 
-    let char_state = build_char_state(char_yaml)
+    let char_state = build_char_state(char_yaml, Arc::new(ShutdownManager::new()))
         .await
         .expect("CharState Aufbau fehlgeschlagen");
     let char_cancel = CancellationToken::new();

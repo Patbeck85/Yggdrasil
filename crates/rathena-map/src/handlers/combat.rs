@@ -13,7 +13,7 @@ use crate::{
     battle_formula::{BattleFormula, DamageCalcParams},
     status_change_engine::{sc_type_to_id, StateChangePacketParams},
     unit_controller::CastTarget,
-    DamageLogEntry, DamageLogFlag, MobSkillState, WorldDirectory, WorldMap,
+    DamageLogEntry, DamageLogFlag, MobSkillState, ShardedWorldDirectory, WorldMap,
 };
 use bytes::BytesMut;
 use rathena_common::{CharId, EntityId, GridCoord, MapId};
@@ -1146,7 +1146,7 @@ fn encoder_encode_s2c_fixed(packet_id: u16, body: &[u8]) -> Result<Vec<u8>, MapE
 /// Prüft ob zwei Entities auf derselben Map innerhalb einer maximalen Distanz sind.
 /// Nutzt die gleiche Logik wie vendor/rathena-ref/src/map/path.cpp:check_distance.
 pub(crate) async fn check_actor_distance(
-    world: &Arc<WorldDirectory>,
+    world: &Arc<ShardedWorldDirectory>,
     map_id: MapId,
     src_id: EntityId,
     target_id: EntityId,

@@ -1094,6 +1094,14 @@ impl MarketplaceController {
         self.trade.session_count()
     }
 
+    /// Bricht alle offenen Trade-Sessions ab (Graceful-Shutdown Phase AbortTransactions).
+    /// Gibt die Anzahl der abgebrochenen Sessions zurueck.
+    pub fn abort_all_trades(&mut self) -> usize {
+        let count = self.trade.session_count();
+        self.trade.clear_all();
+        count
+    }
+
     // --- Vending ---------------------------------------------------------
 
     /// Open a vending shop.

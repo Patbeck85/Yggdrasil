@@ -17,7 +17,7 @@ use rathena_db::{
 };
 use rathena_map::server::start_map_server;
 use rathena_map::test_helpers::for_test;
-use rathena_map::{MobAiController, WorldDirectory};
+use rathena_map::{MobAiController, ShardedWorldDirectory};
 use rathena_protocol::gameplay_packets::CzUseSkillPacket;
 use sqlx::query;
 use std::net::SocketAddr;
@@ -237,7 +237,7 @@ async fn combat_skill_e2e() {
     );
 
     // MapState erstellen
-    let world = Arc::new(WorldDirectory::new());
+    let world = Arc::new(ShardedWorldDirectory::new());
     let map_config = rathena_map::world_directory::MapConfig {
         map_id: rathena_common::MapId(1),
         name: "prontera".to_string(),

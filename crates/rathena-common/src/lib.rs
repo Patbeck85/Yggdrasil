@@ -236,6 +236,7 @@ pub use correlation::{
     span_with_correlation_id, with_correlation_id, with_correlation_id_async, CorrelationId, CorrelationIdLayer,
 };
 pub use graceful_shutdown::manager::{GracefulShutdown, GracefulShutdownError, ShutdownManager, ShutdownPhase};
+pub use graceful_shutdown::stopper::AcceptLoopStopper;
 pub use hot_reload::{ConfigHandle, ConfigReloadError, ConfigSnapshot, HotReloadTask};
 pub use observability::prometheus::{
     counter_inc, counter_inc_by, gauge_add, gauge_set, histogram_observe, measure_duration, PrometheusExporter,

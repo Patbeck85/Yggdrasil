@@ -8,7 +8,7 @@
 use bytes::{BufMut, BytesMut};
 use hmac::{Hmac, Mac};
 use rathena_char::server::{build_char_state, start_char_listeners, CharConfigYaml};
-use rathena_common::{CharId, EntityId, MapId};
+use rathena_common::{CharId, EntityId, MapId, ShutdownManager};
 use rathena_db::{PoolBuilder, SchemaManager};
 use rathena_map::server::{auto_save_all, save_character_full, start_map_server};
 use rathena_map::test_helpers::for_test;
@@ -177,7 +177,7 @@ async fn test_full_save_persists_exp_hp_zeny() {
         tls_key_path: None,
     };
 
-    let char_state = build_char_state(char_yaml)
+    let char_state = build_char_state(char_yaml, Arc::new(ShutdownManager::new()))
         .await
         .expect("CharState Aufbau fehlgeschlagen");
     let char_cancel = CancellationToken::new();

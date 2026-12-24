@@ -1,14 +1,25 @@
 //! rAthena map server (port 5121) — binary entry point.
 //! Binds on 127.0.0.1 only. Zero unsafe_code, strict clippy.
 
-use axum::{extract::State, http::StatusCode, response::IntoResponse, routing::get, routing::post, Json, Router};
+use axum::{
+    extract::{Request, State},
+    http::StatusCode,
+    middleware::{from_fn, Next},
+    response::IntoResponse,
+    response::Response,
+    routing::get,
+    routing::post,
+    Json, Router,
+};
 use rand::SeedableRng;
 use rand_chacha::ChaCha20Rng;
 use rathena_common::battle_conf::BattleRates;
 use rathena_common::hot_reload::{ConfigHandle, HotReloadTask};
+use rathena_common::observability::{init_tracing_with_correlation, MetricsExporter, TracingConfig};
+use rathena_common::server_mode::{ServerConfig, ServerStatus};
 use rathena_common::{
-    observability::{init_tracing, TracingConfig},
-    server_mode::{ServerConfig, ServerStatus},
+    span_with_correlation_id, AcceptLoopStopper, CorrelationId, GracefulShutdown, GracefulShutdownError,
+    PrometheusExporter, ShutdownManager, ShutdownPhase,
 };
 use rathena_db::log_batcher::LogBatcher;
 use rathena_db::yaml_loader::YamlDbConfig;
@@ -18,7 +29,7 @@ use rathena_db::{
         item_db::{CombosDb, EnchantGradeDb, ItemDb, RandomOptDb, ReformDb},
         mob_skill_db::MobSkillDb as MobSkillDbStatic,
     },
-    MobDb, PoolBuilder,
+    MobDb, PoolBuilder, ResilientPool,
 };
 use rathena_map::battle_formula::BattleConfig;
 use rathena_map::npc_loader::NpcLoaderParams;
@@ -29,8 +40,8 @@ use rathena_map::{
     item_bonus_engine::ItemBonusEngine, status_change_engine::StatusChangeEngine, AtCommandController,
     ElementalController, GuildController, HomunculusController, InstanceManager, MapConfig, MapScriptHost,
     MarketplaceController, MercenaryController, MobAiController, MobSpawnLoader, MobSpawnLoaderConfig, NpcLoader,
-    PartyController, PetController, PlayerManager, QuestController, RegsManager, SocialSystemsController, WarpEntry,
-    WorldDirectory,
+    PartyController, PetController, PlayerManager, QuestController, RegsManager, ShardedWorldDirectory,
+    SocialSystemsController, WarpEntry,
 };
 use rathena_protocol::codec::PacketEncoder;
 use rathena_protocol::rate_limit::RateLimiter;
@@ -43,13 +54,38 @@ use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::sync::{mpsc, Mutex, RwLock};
 use tokio_util::sync::CancellationToken;
-use tracing::debug;
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, Instrument};
+
+/// Wrapper, damit `Arc<ResilientPool>` als `GracefulShutdown` registriert werden kann
+/// (Orphan Rule: weder `ResilientPool` noch `GracefulShutdown` sind lokale Typen).
+#[derive(Debug)]
+struct PoolShutdown(Arc<ResilientPool>);
+
+#[async_trait::async_trait]
+impl GracefulShutdown for PoolShutdown {
+    fn supported_phases(&self) -> Vec<ShutdownPhase> {
+        vec![ShutdownPhase::CloseResources]
+    }
+
+    async fn shutdown_phase(&self, phase: ShutdownPhase) -> Result<(), GracefulShutdownError> {
+        match phase {
+            ShutdownPhase::CloseResources => {
+                self.0.shutdown().await;
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn name(&self) -> &str {
+        "ResilientPool"
+    }
+}
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let _ = dotenvy::dotenv();
-    let _ = init_tracing(TracingConfig::default());
+    let _ = init_tracing_with_correlation(TracingConfig::default());
     info!("Starting rathena-map server (port 5121)...");
 
     let config_path = std::env::var("MAP_CONFIG_PATH").unwrap_or_else(|_| "conf/map_athena.conf".to_string());
@@ -87,7 +123,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     // (nur skill_db.yml aus den Layern pre-re -> re -> import, nicht alle *.yml)
     let skill_db_path = std::env::var("SKILL_DB_PATH").unwrap_or_else(|_| "db".to_string());
     let skill_db = rathena_db::static_db::skill_db::SkillDb::load(&skill_db_path).unwrap_or_else(|e| {
-        warn!("Skill-DB konnte nicht geladen werden ({}), verwende leere Registry", e);
+        tracing::warn!("Skill-DB konnte nicht geladen werden ({}), verwende leere Registry", e);
         rathena_db::static_db::skill_db::SkillDb::empty()
     });
     let skill_registry = Arc::new(rathena_map::skills::registry::SkillRegistry::from_skill_db(&skill_db));
@@ -130,7 +166,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             "mob_db.yml",
         )
         .unwrap_or_else(|e| {
-            warn!("Mob-DB konnte nicht geladen werden ({}), verwende leere DB", e);
+            tracing::warn!("Mob-DB konnte nicht geladen werden ({}), verwende leere DB", e);
             MobDb::empty()
         }),
     );
@@ -153,7 +189,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             "item_db.yml",
         )
         .unwrap_or_else(|e| {
-            warn!("Item-DB konnte nicht geladen werden ({}), verwende leere DB", e);
+            tracing::warn!("Item-DB konnte nicht geladen werden ({}), verwende leere DB", e);
             ItemDb::empty()
         }),
     );
@@ -165,7 +201,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             "item_combos.yml",
         )
         .unwrap_or_else(|e| {
-            warn!("Combos-DB konnte nicht geladen werden ({}), verwende leere DB", e);
+            tracing::warn!("Combos-DB konnte nicht geladen werden ({}), verwende leere DB", e);
             CombosDb::empty()
         }),
     );
@@ -177,7 +213,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             "refine.yml",
         )
         .unwrap_or_else(|e| {
-            warn!("Refine-DB konnte nicht geladen werden ({}), verwende leere DB", e);
+            tracing::warn!("Refine-DB konnte nicht geladen werden ({}), verwende leere DB", e);
             ReformDb::empty()
         }),
     );
@@ -189,7 +225,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             "enchantgrade.yml",
         )
         .unwrap_or_else(|e| {
-            warn!("EnchantGrade-DB konnte nicht geladen werden ({}), verwende leere DB", e);
+            tracing::warn!("EnchantGrade-DB konnte nicht geladen werden ({}), verwende leere DB", e);
             EnchantGradeDb::empty()
         }),
     );
@@ -201,7 +237,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             "item_randomopt_db.yml",
         )
         .unwrap_or_else(|e| {
-            warn!("RandomOpt-DB konnte nicht geladen werden ({}), verwende leere DB", e);
+            tracing::warn!("RandomOpt-DB konnte nicht geladen werden ({}), verwende leere DB", e);
             RandomOptDb::empty()
         }),
     );
@@ -213,7 +249,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             "item_randomopt_group.yml",
         )
         .unwrap_or_else(|e| {
-            warn!(
+            tracing::warn!(
                 "RandomOptGroup-DB konnte nicht geladen werden ({}), verwende leere DB",
                 e
             );
@@ -228,7 +264,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             "laphine_synthesis.yml",
         )
         .unwrap_or_else(|e| {
-            warn!(
+            tracing::warn!(
                 "LaphineSynthesis-DB konnte nicht geladen werden ({}), verwende leere DB",
                 e
             );
@@ -243,7 +279,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             "laphine_upgrade.yml",
         )
         .unwrap_or_else(|e| {
-            warn!(
+            tracing::warn!(
                 "LaphineUpgrade-DB konnte nicht geladen werden ({}), verwende leere DB",
                 e
             );
@@ -259,7 +295,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             "mob_skill_db.txt",
         )
         .unwrap_or_else(|e| {
-            warn!("MobSkill-DB konnte nicht geladen werden ({}), verwende leere DB", e);
+            tracing::warn!("MobSkill-DB konnte nicht geladen werden ({}), verwende leere DB", e);
             MobSkillDbStatic::empty()
         }),
     );
@@ -513,14 +549,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     // Platzhalter-Sender für den Save-Worker (PERF-2); Kanal wird nie benutzt,
     // da der echte Sender sofort nach dem MapState-Bau eingesetzt wird.
     let (placeholder_tx, _placeholder_rx) = mpsc::unbounded_channel();
-    let placeholder_save_sender = Arc::new(SaveSender::new(placeholder_tx));
+    let (_flush_tx, _flush_rx) = mpsc::unbounded_channel();
+    let placeholder_save_sender = Arc::new(SaveSender::new(placeholder_tx, _flush_tx));
 
     // Platzhalter-LogBatcher für PERF-2 (wird durch echten Handle ersetzt).
     let (_log_batcher_worker, placeholder_log_batcher_handle) = LogBatcher::new((*pool).clone());
     let shutdown = CancellationToken::new();
+    let shutdown_manager = Arc::new(tokio::sync::RwLock::new(ShutdownManager::new()));
+    // Phase 1: Accept-Loop stoppen (WP-14.4) — MUSS vor AbortTransactions/FlushState/CloseResources laufen.
+    shutdown_manager
+        .write()
+        .await
+        .register(Arc::new(AcceptLoopStopper::new("map_accept_loop", {
+            let shutdown = shutdown.clone();
+            move || shutdown.cancel()
+        })));
+    // Phase 4: DB-Pool CloseResources — läuft nach FlushState, solange der Pool noch offen ist.
+    shutdown_manager
+        .write()
+        .await
+        .register(Arc::new(PoolShutdown(Arc::clone(&pool))) as Arc<dyn GracefulShutdown>);
 
     let mut state = Arc::new(MapState {
-        world: Arc::new(WorldDirectory::new()),
+        world: Arc::new(ShardedWorldDirectory::new()),
         character_repo,
         inventory_repo: Arc::new(InventoryRepository::new((*pool).clone())),
         storage_repo: Arc::new(StorageRepository::new((*pool).clone())),
@@ -537,6 +588,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         map_id,
         char_inter_port,
         shutdown: Arc::new(ShutdownCoordinator::new()),
+        shutdown_manager: Arc::clone(&shutdown_manager),
         save_worker: Arc::clone(&placeholder_save_sender),
         npc_timers: Arc::new(RwLock::new(HashMap::new())),
         log_batcher: Arc::new(placeholder_log_batcher_handle),
@@ -596,22 +648,34 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     // Gestaffelter Save-Worker (PERF-2): Platzhalter durch echten Sender ersetzen
     // und Worker-Task starten (ersetzt den 60s-Alle-Spieler-Burst).
     let (save_worker, save_sender) = SaveWorker::new(Arc::clone(&state), shutdown.clone());
+    let save_sender_for_shutdown = save_sender.clone();
     {
         if let Some(s) = Arc::get_mut(&mut state) {
             s.save_worker = Arc::new(save_sender);
         }
     }
     tokio::spawn(save_worker.run());
+    // Phase 3: SaveWorker-Flush bei Shutdown (FlushState, solange der DB-Pool noch offen ist).
+    shutdown_manager
+        .write()
+        .await
+        .register(Arc::new(save_sender_for_shutdown) as Arc<dyn GracefulShutdown>);
     drop(placeholder_save_sender);
 
     // LogBatcher für gestaffelte Multi-Row-Logs (picklog, zenylog, atcommandlog) — PERF-2.
     let (log_batcher, log_batcher_handle) = LogBatcher::new((*pool).clone());
+    let log_batcher_handle_for_shutdown = log_batcher_handle.clone();
     {
         if let Some(s) = Arc::get_mut(&mut state) {
             s.log_batcher = Arc::new(log_batcher_handle);
         }
     }
     tokio::spawn(log_batcher.run(shutdown.clone()));
+    // Phase 3: LogBatcher-Flush bei Shutdown (FlushState, solange der DB-Pool noch offen ist).
+    shutdown_manager
+        .write()
+        .await
+        .register(Arc::new(log_batcher_handle_for_shutdown) as Arc<dyn GracefulShutdown>);
 
     // --- NPC Loader: lädt NPC-Scripts beim Boot und registriert sie im MapState ---
     let npc_loader_host = MapScriptHost::new(MapScriptHostParams {
@@ -654,7 +718,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     let npc_conf_path = std::env::var("NPC_CONF_PATH").unwrap_or_else(|_| "conf/scripts_main.conf".to_string());
     if let Err(e) = npc_loader.load_conf(&npc_conf_path) {
-        warn!("NPC-Loader konnte Config nicht laden: {}", e);
+        tracing::warn!("NPC-Loader konnte Config nicht laden: {}", e);
     } else {
         info!("NPC-Config geladen: {}", npc_conf_path);
     }
@@ -751,7 +815,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             state.server_status.write().await.active_mobs = spawned as usize;
         }
         Err(e) => {
-            warn!("Mob-Spawn fehlgeschlagen: {}", e);
+            tracing::warn!("Mob-Spawn fehlgeschlagen: {}", e);
         }
     }
 
@@ -786,12 +850,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     let shutdown_coord = Arc::clone(&state.shutdown);
     let shutdown_clone = shutdown.clone();
+    let shutdown_mgr = Arc::clone(&shutdown_manager);
     tokio::spawn(async move {
         if tokio::signal::ctrl_c().await.is_ok() {
             let _ = shutdown_coord.trigger();
             shutdown_clone.cancel();
+            // Graceful Shutdown in korrekter Reihenfolge (WP-14.4):
+            // 1. StopAccepting (Accept-Loop stoppen) -> 2. AbortTransactions ->
+            // 3. FlushState (SaveWorker+LogBatcher-Flush solange DB-Pool offen) ->
+            // 4. CloseResources (ResilientPool::shutdown + restliche Tasks)
+            if let Err(e) = shutdown_mgr.write().await.shutdown().await {
+                for err in e {
+                    tracing::warn!("Graceful shutdown error: {}", err);
+                }
+            }
         }
     });
+
+    let app = app.route_layer(from_fn(correlation_middleware));
 
     axum::serve(http_listener, app)
         .with_graceful_shutdown(async move {
@@ -826,11 +902,23 @@ async fn readyz() -> Json<ReadinessResponse> {
     Json(ReadinessResponse { status: "ready".into() })
 }
 
-async fn metrics() -> &'static str {
-    "# HELP map_server_up Whether the map server is up\n\
-     # TYPE map_server_up gauge\
-     map_server_up 1\
-"
+async fn metrics() -> impl IntoResponse {
+    let body = PrometheusExporter::new().export();
+    let mut response = Response::new(axum::body::Body::from(body));
+    response.headers_mut().insert(
+        axum::http::header::CONTENT_TYPE,
+        axum::http::HeaderValue::from_static("text/plain; version=0.0.4; charset=utf-8"),
+    );
+    response
+}
+
+/// Axum-Middleware: legt pro Request eine Korrelations-ID an und zeichnet sie
+/// in den Tracing-Span auf (erscheint automatisch im JSON-Log-Ausgang).
+async fn correlation_middleware(request: Request, next: Next) -> Result<Response, StatusCode> {
+    let cid = CorrelationId::new();
+    let span = span_with_correlation_id(cid);
+    let response = next.run(request).instrument(span).await;
+    Ok(response)
 }
 
 /// Admin reload hook: POST /__admin_reload triggers a graceful shutdown of the
@@ -846,7 +934,7 @@ async fn reload_handler(State(state): State<Arc<MapState>>) -> impl IntoResponse
             )
         }
         Err(MapError::Shutdown) => {
-            warn!("Admin reload: map server already shutting down");
+            tracing::warn!("Admin reload: map server already shutting down");
             (StatusCode::CONFLICT, "already shutting down".to_string())
         }
         Err(e) => {
@@ -972,7 +1060,7 @@ async fn admin_woe_handler(State(state): State<Arc<MapState>>, Json(payload): Js
         "start" => state.social_systems.lock().await.agit_start(),
         "stop" => state.social_systems.lock().await.agit_end(),
         other => {
-            warn!("Unbekannte WoE-Action: {other:?}");
+            tracing::warn!("Unbekannte WoE-Action: {other:?}");
             return (StatusCode::BAD_REQUEST, format!("unbekannte Action: {other}")).into_response();
         }
     };

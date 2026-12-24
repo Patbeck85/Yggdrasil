@@ -5,6 +5,8 @@
 use rathena_common::battle_conf::BattleRates;
 use rathena_common::config::ConfigLoader;
 use rathena_common::hot_reload::{ConfigHandle, HotReloadTask};
+use rathena_common::observability::{init_tracing_with_correlation, TracingConfig};
+use rathena_common::{AcceptLoopStopper, GracefulShutdown, ShutdownManager};
 use rathena_db::static_db::item_db::ItemDb;
 use rathena_db::static_db::mob_db::MobDb;
 use rathena_db::{
@@ -21,18 +23,22 @@ use std::sync::Arc;
 use tokio::signal::ctrl_c;
 use tokio::sync::Mutex;
 use tokio::sync::RwLock;
-use tracing::info;
+use tracing::{info, warn};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let _ = dotenvy::dotenv();
-    tracing_subscriber::fmt::init();
+    let _ = init_tracing_with_correlation(TracingConfig::default());
     tracing::info!("rathena-web starting (web: 8888, admin: 8890)");
 
     // 1. Database pool from .env (DATABASE_URL -> MariaDB Port 3306).
     let database_url =
         std::env::var("DATABASE_URL").unwrap_or_else(|_| "mysql://root:@127.0.0.1:3306/rathena".to_string());
-    let pool = PoolBuilder::new().database_url(database_url.clone()).build().await?;
+    let pool = PoolBuilder::new()
+        .database_url(database_url.clone())
+        .build()
+        .await
+        .map_err(|e| format!("Failed to create DB pool: {e}"))?;
 
     // 2. Load conf/web_athena.conf (no passwords in the repo).
     let mut loader = ConfigLoader::new("conf");
@@ -103,7 +109,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let mail_repo = Arc::new(MailRepository::new(pool.clone()));
     let regs_repo = Arc::new(RegsRepository::new(pool.clone()));
     let app_state = Arc::new(AppState {
-        pool,
+        pool: pool.clone(),
         config,
         session_store,
         rate_limiter: Arc::new(Mutex::new(LoginRateLimiter::default())),
@@ -120,11 +126,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     // 5. Shared shutdown token for both servers.
     let shutdown = CancellationToken::new();
 
+    // Shutdown-Manager (WP-14.4):
+    // Phase 1 StopAccepting: Accept-Loops beider Axum-Server stoppen (Token cancel).
+    // Phase 4 CloseResources: DB-Pool schliessen (nachdem Phase 3 noch keine
+    // eigenen Flush-Komponenten hat, laeuft der Pool-Shutdown hier).
+    let mut shutdown_manager = ShutdownManager::new();
+    shutdown_manager.register(Arc::new(AcceptLoopStopper::new("web_accept_loops", {
+        let shutdown = shutdown.clone();
+        move || shutdown.cancel()
+    })));
+    shutdown_manager.register(Arc::new(pool.clone()) as Arc<dyn GracefulShutdown>);
+
     // 6. Start client-facing web server on 0.0.0.0:8888.
-    let _web_addr = start_web_server(web_state, SocketAddr::from(([0, 0, 0, 0], 8888)), shutdown.clone()).await?;
+    let (_web_addr, web_handle) =
+        start_web_server(web_state, SocketAddr::from(([0, 0, 0, 0], 8888)), shutdown.clone()).await?;
 
     // 7. Start admin panel server on 127.0.0.1:8890 (localhost only).
-    let _admin_addr = start_admin_server(
+    let (_admin_addr, admin_handle) = start_admin_server(
         app_state,
         SocketAddr::from(([127, 0, 0, 1], admin_port)),
         shutdown.clone(),
@@ -136,20 +154,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         admin_port
     );
 
-    // Wait for shutdown signal (Ctrl+C).
-    let shutdown_clone = shutdown.clone();
-    let shutdown_wait = async move {
+    // Auf Shutdown-Signal warten, dann geordnet durch die Phasen 1-4 durchlaufen.
+    let shutdown_handle = tokio::spawn(async move {
         if ctrl_c().await.is_ok() {
             info!("Received Ctrl+C, initiating graceful shutdown...");
-            shutdown_clone.cancel();
+            if let Err(e) = shutdown_manager.shutdown().await {
+                for err in e {
+                    warn!("Graceful shutdown error: {}", err);
+                }
+            }
         }
-    };
+    });
 
-    // Block until shutdown is triggered.
-    tokio::select! {
-        _ = shutdown_wait => {},
-        _ = shutdown.cancelled() => {},
-    }
+    let _ = web_handle.await;
+    let _ = admin_handle.await;
+    let _ = shutdown_handle.await;
 
     info!("rathena-web stopped gracefully.");
     Ok(())

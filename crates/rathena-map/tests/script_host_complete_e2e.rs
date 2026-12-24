@@ -10,7 +10,7 @@ use rathena_map::{
     quest_system::QuestController,
     script_host_impl::{MapScriptHost, MapScriptHostParams},
     social_systems::{GuildController, PartyController},
-    world_directory::{MapConfig, WorldDirectory},
+    world_directory::{MapConfig, ShardedWorldDirectory},
 };
 use rathena_protocol::codec::PacketEncoder;
 use rathena_script::script_host::{
@@ -33,7 +33,7 @@ async fn wait_for_mariadb() {
 }
 
 fn build_host() -> MapScriptHost {
-    let world = Arc::new(WorldDirectory::new());
+    let world = Arc::new(ShardedWorldDirectory::new());
     let instance_manager = Arc::new(InstanceManager::new());
     let party_controller = Arc::new(PartyController::new());
     let guild_controller = Arc::new(GuildController::new());

@@ -2,6 +2,7 @@
 //! Reference: 01_ENTERPRISE_STANDARDS_AND_RUST_RULES.md — Graceful Shutdown
 
 pub mod manager;
+pub mod stopper;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::broadcast;
