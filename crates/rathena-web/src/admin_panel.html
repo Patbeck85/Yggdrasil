@@ -1,0 +1,1277 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Yggdrasil Admin Control Panel</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #0f172a; color: #e2e8f0; line-height: 1.6; }
+  a { color: #38bdf8; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .container { max-width: 1400px; margin: 0 auto; padding: 24px; }
+  header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 24px; border-bottom: 1px solid #334155; margin-bottom: 24px; }
+  header h1 { font-size: 1.5rem; font-weight: 700; color: #38bdf8; display: flex; align-items: center; gap: 12px; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: 700; background: #1e293b; color: #94a3b8; border: 1px solid #334155; }
+  .badge.online { background: #064e3b; color: #4ade80; border-color: #10b981; }
+  .badge.offline { background: #450a0a; color: #fca5a5; border-color: #ef4444; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; }
+  .card { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 20px; }
+  .card h2 { font-size: 1rem; margin-bottom: 16px; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; }
+  .status-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #334155; }
+  .status-row:last-child { border-bottom: none; }
+  .server-name { font-weight: 600; color: #cbd5e1; }
+  .server-port { font-family: monospace; font-size: 0.875rem; color: #64748b; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border: none; border-radius: 6px; font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: all 0.2s; white-space: nowrap; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-primary { background: #38bdf8; color: #0f172a; }
+  .btn-primary:hover:not(:disabled) { background: #7dd3fc; }
+  .btn-danger { background: #ef4444; color: #ffffff; }
+  .btn-danger:hover:not(:disabled) { background: #f87171; }
+  .btn-success { background: #22c55e; color: #ffffff; }
+  .btn-success:hover:not(:disabled) { background: #4ade80; }
+  .btn-outline { background: transparent; color: #38bdf8; border: 1px solid #38bdf8; }
+  .btn-outline:hover:not(:disabled) { background: rgba(56,189,248,0.1); }
+  .form-group { margin-bottom: 16px; }
+  .form-group label { display: block; margin-bottom: 6px; font-size: 0.875rem; color: #94a3b8; }
+  .form-control { width: 100%; padding: 10px; background: #0f172a; border: 1px solid #334155; border-radius: 6px; color: #e2e8f0; font-size: 0.9rem; }
+  .form-control:focus { outline: none; border-color: #38bdf8; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+  th, td { padding: 10px; text-align: left; border-bottom: 1px solid #334155; font-size: 0.875rem; }
+  th { background: #0f172a; color: #94a3b8; font-weight: 600; text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.05em; }
+  tr:hover { background: rgba(56,189,248,0.05); }
+  .map-toggle { display: flex; align-items: center; gap: 8px; }
+  .map-toggle input[type="checkbox"] { width: 18px; height: 18px; accent-color: #38bdf8; }
+  .mode-switch { display: flex; gap: 8px; margin-top: 12px; }
+  .mode-btn { flex: 1; padding: 10px; border: 1px solid #334155; background: #0f172a; color: #94a3b8; border-radius: 6px; cursor: pointer; font-weight: 600; }
+  .mode-btn.active { background: #38bdf8; color: #0f172a; border-color: #38bdf8; }
+  .mode-btn:hover { border-color: #38bdf8; }
+  .search-box { width: 100%; padding: 10px; background: #0f172a; border: 1px solid #334155; border-radius: 6px; color: #e2e8f0; font-size: 0.9rem; margin-bottom: 16px; }
+  .search-box:focus { outline: none; border-color: #38bdf8; }
+  .alert { padding: 12px 16px; border-radius: 6px; margin-bottom: 16px; font-size: 0.9rem; }
+  .alert.error { background: rgba(239,68,68,0.15); border: 1px solid #ef4444; color: #fca5a5; }
+  .alert.success { background: rgba(34,197,94,0.15); border: 1px solid #22c55e; color: #4ade80; }
+  .hidden { display: none !important; }
+  .login-card { max-width: 400px; margin: 60px auto; background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 32px; }
+  .login-card h2 { text-align: center; margin-bottom: 24px; color: #38bdf8; }
+  .footer { margin-top: 40px; padding-top: 24px; border-top: 1px solid #334155; font-size: 0.8rem; color: #64748b; text-align: center; }
+  .loading { color: #38bdf8; font-size: 0.875rem; }
+
+/* Tabs */
+.tabs { margin-top: 32px; }
+.tab-nav { display: flex; gap: 8px; margin-bottom: 20px; border-bottom: 1px solid #334155; padding-bottom: 12px; }
+.tab-btn { padding: 10px 20px; border: none; border-radius: 6px 6px 0 0; background: #0f172a; color: #94a3b8; cursor: pointer; font-weight: 600; border: 1px solid #334155; border-bottom: none; }
+.tab-btn.active { background: #38bdf8; color: #0f172a; border-color: #38bdf8; }
+.tab-btn:hover:not(.active) { background: rgba(56,189,248,0.1); }
+.tab-content { display: none; }
+.tab-content.active { display: block; animation: fadeIn 0.2s; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  .stats { display: flex; gap: 16px; margin-bottom: 20px; }
+  .stat { flex: 1; background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 16px; }
+  .stat-value { font-size: 1.5rem; font-weight: 700; color: #38bdf8; display: block; }
+  .stat-label { font-size: 0.75rem; color: #94a3b8; text-transform: uppercase; }
+
+/* ===== Responsive Mobile UI (ADMIN-5b) ===== */
+@media (max-width: 768px) {
+  .container { padding: 12px; }
+  header { flex-direction: column; gap: 12px; align-items: flex-start; }
+  .grid { grid-template-columns: 1fr; gap: 16px; }
+  .grid > .card { grid-column: span 1 !important; }
+  table { font-size: 0.8rem; }
+  th, td { padding: 6px 8px; white-space: nowrap; }
+  .tab-nav { overflow-x: auto; white-space: nowrap; gap: 4px; padding-bottom: 8px; }
+  .tab-btn { padding: 8px 12px; font-size: 0.75rem; white-space: nowrap; }
+  .btn { width: 100%; justify-content: center; padding: 12px; font-size: 0.9rem; }
+  .form-group { margin-bottom: 12px; }
+  .search-box { font-size: 0.85rem; padding: 8px; }
+  .stat { padding: 12px; }
+  .stat-value { font-size: 1.25rem; }
+  .status-row { flex-direction: column; gap: 4px; align-items: flex-start; }
+  .login-card { margin: 20px auto; padding: 20px; }
+  .mode-switch { flex-direction: column; }
+  .mode-btn { width: 100%; }
+  .map-toggle { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .table-wrap { overflow-x: auto; width: 100%; margin-top: 8px; }
+  .stats { flex-direction: column; gap: 12px; }
+  .alert { font-size: 0.85rem; padding: 10px 14px; }
+}
+
+/* Scrollbare Tabellen-Container */
+.table-wrap {
+  overflow-x: auto;
+  width: 100%;
+  border: 1px solid #334155;
+  border-radius: 6px;
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="container">
+    <header>
+      <h1>🛡️ Yggdrasil Admin Panel</h1>
+      <div>
+        <span id="userBadge" class="badge">Nicht angemeldet</span>
+        <button id="btnLogout" class="btn btn-danger" style="display:none;">Logout</button>
+      </div>
+    </header>
+
+    <!-- Login View -->
+    <div id="loginView" class="login-card">
+      <h2>Admin-Login</h2>
+      <div id="loginAlert" class="alert error hidden"></div>
+      <div class="form-group">
+        <label>Benutzername (userid)</label>
+        <input type="text" id="loginUserid" class="form-control" placeholder="z. B. testgm">
+      </div>
+      <div class="form-group">
+        <label>Passwort</label>
+        <input type="password" id="loginPassword" class="form-control" placeholder="••••••••">
+      </div>
+      <button id="btnLogin" class="btn btn-primary" style="width:100%;">Anmelden</button>
+      <div class="footer">Nur Accounts mit group_id >= 99 haben Zugang.</div>
+    </div>
+
+    <!-- App View (hidden until logged in) -->
+    <div id="appView" class="hidden">
+      <div class="stats">
+        <div class="stat"><span class="stat-value" id="statMode">—</span><span class="stat-label">Server-Modus</span></div>
+        <div class="stat"><span class="stat-value" id="statMaps">—</span><span class="stat-label">Aktive Maps</span></div>
+        <div class="stat"><span class="stat-value" id="statMobs">—</span><span class="stat-label">Geladene Mobs</span></div>
+        <div class="stat"><span class="stat-value" id="statSkills">—</span><span class="stat-label">Geladene Skills</span></div>
+      </div>
+
+      <div class="grid">
+        <!-- Server Status -->
+        <div class="card" style="grid-column: span 2;">
+          <h2>🖥️ Live-Server-Status</h2>
+          <div id="serverStatus">Lade Status...</div>
+        </div>
+
+        <!-- Mode Switch -->
+        <div class="card">
+          <h2>⚙️ Server-Modus</h2>
+          <div class="mode-switch">
+            <button class="mode-btn active" id="btnModePreRE" onclick="setMode('PreRenewal')">Pre-RE</button>
+            <button class="mode-btn" id="btnModeRE" onclick="setMode('Renewal')">Renewal</button>
+          </div>
+          <p style="font-size:0.85rem; color:#94a3b8; margin-top:10px;">Umschalten steuert MobDb, SkillDb, Battle-Formeln und NPCs (Pre-RE <-> RE Layer).</p>
+        </div>
+
+        <!-- Map Manager -->
+        <div class="card" style="grid-column: span 2;">
+          <h2>🗺️ Map-Manager (~1.295 Karten)</h2>
+          <input type="text" id="mapSearch" class="search-box" placeholder="Map suchen (z. B. prontera, geffen)...">
+          <div id="mapList">Lade Karten...</div>
+        </div>
+
+        <!-- Mob Inspector -->
+        <div class="card" style="grid-column: span 2;">
+          <h2>👹 Mob-Inspektor</h2>
+          <input type="text" id="mobSearch" class="search-box" placeholder="Mob suchen (z. B. Poring)...">
+          <table id="mobTable">
+            <thead><tr><th>ID</th><th>Name</th><th>Level</th><th>HP</th><th>EXP</th></tr></thead>
+            <tbody id="mobBody">Lade Mobs...</tbody>
+          </table>
+        </div>
+
+        <!-- Save & Reload -->
+        <div class="card" style="grid-column: span 2;">
+          <h2>💾 Speichern &amp; Reload</h2>
+          <div id="saveAlert" class="alert hidden"></div>
+          <div style="display:flex; gap:12px;">
+            <button id="btnSave" class="btn btn-success">server_mode.yml speichern</button>
+            <button id="btnReload" class="btn btn-outline">Map-Server Reload</button>
+          </div>
+          <p style="font-size:0.85rem; color:#94a3b8; margin-top:12px;">Speichert den aktuellen Modus und die Map-Einstellungen atomar in conf/import/server_mode.yml. Der Map-Server muss anschließend neu gestartet werden.</p>
+        </div>
+      </div>
+
+      <!-- ========== ADMIN-4 TABS ========== -->
+      <div class="tabs" style="margin-top: 32px;">
+        <div class="tab-nav">
+          <button class="tab-btn active" onclick="openTab(event, 'accountsTab')">👥 Accounts & IP-Bans</button>
+          <button class="tab-btn" onclick="openTab(event, 'playersTab')">🎮 Spieler & RODEX</button>
+          <button class="tab-btn" onclick="openTab(event, 'broadcastTab')">📢 Broadcast</button>
+          <button class="tab-btn" onclick="openTab(event, 'logsTab')">📋 Live-Log-Viewer</button>
+          <button class="tab-btn" onclick="openTab(event, 'ratesTab')">📊 Raten (EXP/Drop)</button>
+          <button class="tab-btn" onclick="openTab(event, 'gamelogsTab')">📜 Game-Logs</button>
+          <button class="tab-btn" onclick="openTab(event, 'itemsTab')">📦 Items & Skills</button>
+          <button class="tab-btn" onclick="openTab(event, 'guildsTab')">🏰 Gilden / WoE / NPCs</button>
+          <button class="tab-btn" onclick="openTab(event, 'backupsTab')">💾 Backups</button>
+        </div>
+
+        <!-- Tab 1: Accounts & IP-Bans -->
+        <div id="accountsTab" class="tab-content active">
+          <div class="grid">
+            <!-- Accounts Liste -->
+            <div class="card" style="grid-column: span 2;">
+              <h2>👥 Accounts</h2>
+              <div class="form-group" style="display:flex; gap:8px; align-items:flex-end;">
+                <input type="text" id="accSearch" class="form-control" placeholder="Nach userid suchen..." style="flex:1;">
+                <button id="btnSearchAcc" class="btn btn-primary" style="padding:10px 20px;">Suchen</button>
+              </div>
+              <div id="accAlert" class="alert hidden"></div>
+              <table id="accTable">
+                <thead><tr><th>ID</th><th>Userid</th><th>Group</th><th>State</th><th>Email</th><th>Last IP</th><th>Logins</th><th>Aktion</th></tr></thead>
+                <tbody id="accBody">Lade Accounts...</tbody>
+              </table>
+            </div>
+
+            <!-- Account erstellen -->
+            <div class="card">
+              <h2>➕ Account erstellen</h2>
+              <div id="createAccAlert" class="alert hidden"></div>
+              <div class="form-group">
+                <label>Userid (1-24 Zeichen)</label>
+                <input type="text" id="newUserid" class="form-control" placeholder="z. B. testuser">
+              </div>
+              <div class="form-group">
+                <label>Passwort (1-32 Zeichen)</label>
+                <input type="password" id="newPassword" class="form-control" placeholder="••••••••">
+              </div>
+              <div class="form-group">
+                <label>Email</label>
+                <input type="email" id="newEmail" class="form-control" placeholder="user@example.com">
+              </div>
+              <div class="form-group">
+                <label>Geschlecht</label>
+                <select id="newSex" class="form-control">
+                  <option value="M">Männlich</option>
+                  <option value="F">Weiblich</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>GM-Level (group_id)</label>
+                <input type="number" id="newGroupId" class="form-control" value="0" min="0" max="99">
+              </div>
+              <button id="btnCreateAcc" class="btn btn-success" style="width:100%;">Account erstellen</button>
+            </div>
+
+            <!-- IP-Bans -->
+            <div class="card" style="grid-column: span 2;">
+              <h2>🚫 IP-Bans</h2>
+              <div id="ipbanAlert" class="alert hidden"></div>
+              <table id="ipbanTable">
+                <thead><tr><th>IP / Subnet</th><th>Beginn</th><th>Ende</th><th>Grund</th><th>Aktion</th></tr></thead>
+                <tbody id="ipbanBody">Lade IP-Bans...</tbody>
+              </table>
+            </div>
+
+            <!-- IP-Ban erstellen -->
+            <div class="card">
+              <h2>🚫 IP sperren</h2>
+              <div id="createIpbanAlert" class="alert hidden"></div>
+              <div class="form-group">
+                <label>IP-Adresse</label>
+                <input type="text" id="banIp" class="form-control" placeholder="z. B. 192.168.1.100">
+              </div>
+              <div class="form-group">
+                <label>Dauer (Minuten)</label>
+                <input type="number" id="banDuration" class="form-control" value="60" min="1">
+              </div>
+              <div class="form-group">
+                <label>Grund</label>
+                <input type="text" id="banReason" class="form-control" value="Admin ban">
+              </div>
+              <button id="btnCreateIpban" class="btn btn-danger" style="width:100%;">IP sperren</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Spieler & RODEX -->
+        <div id="playersTab" class="tab-content">
+          <div class="grid">
+            <!-- Spielerliste -->
+            <div class="card" style="grid-column: span 2;">
+              <h2>🎮 Spieler</h2>
+              <div class="form-group" style="display:flex; gap:8px; align-items:flex-end;">
+                <input type="text" id="playerSearch" class="form-control" placeholder="Nach Char-Name suchen..." style="flex:1;">
+                <button id="btnSearchPlayer" class="btn btn-primary" style="padding:10px 20px;">Suchen</button>
+              </div>
+              <div id="playerAlert" class="alert hidden"></div>
+              <table id="playerTable">
+                <thead><tr><th>Char-ID</th><th>Account-ID</th><th>Name</th><th>Base Lvl</th><th>Job Lvl</th><th>Zeny</th><th>Cash</th><th>Map</th><th>Online</th><th>Inv</th><th>Storage</th><th>Aktion</th></tr></thead>
+                <tbody id="playerBody">Lade Spieler...</tbody>
+              </table>
+            </div>
+
+            <!-- RODEX senden -->
+            <div class="card">
+              <h2>📬 RODEX senden</h2>
+              <div id="rodexAlert" class="alert hidden"></div>
+              <div class="form-group">
+                <label>Empfänger (Char-Name)</label>
+                <input type="text" id="rodexDest" class="form-control" placeholder="Char-Name">
+              </div>
+              <div class="form-group">
+                <label>Titel</label>
+                <input type="text" id="rodexTitle" class="form-control" placeholder="Nachricht von Admin">
+              </div>
+              <div class="form-group">
+                <label>Nachricht</label>
+                <textarea id="rodexMessage" class="form-control" rows="3" placeholder="Nachrichtentext..."></textarea>
+              </div>
+              <div class="form-group">
+                <label>Zeny (optional)</label>
+                <input type="number" id="rodexZeny" class="form-control" value="0" min="0">
+              </div>
+              <div class="form-group">
+                <label>Item ID (optional)</label>
+                <input type="number" id="rodexItemId" class="form-control" placeholder="Item-ID">
+              </div>
+              <div class="form-group">
+                <label>Menge (optional)</label>
+                <input type="number" id="rodexAmount" class="form-control" placeholder="Menge">
+              </div>
+              <button id="btnSendRodex" class="btn btn-primary" style="width:100%;">RODEX senden</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Broadcast -->
+        <div id="broadcastTab" class="tab-content">
+          <div class="grid">
+            <div class="card" style="grid-column: span 2;">
+              <h2>📢 Ingame-Broadcast</h2>
+              <div id="broadcastAlert" class="alert hidden"></div>
+              <div class="form-group">
+                <label>Nachricht (1-255 Zeichen)</label>
+                <textarea id="broadcastMessage" class="form-control" rows="3" placeholder="Nachricht an alle Online-Spieler..."></textarea>
+              </div>
+              <button id="btnBroadcast" class="btn btn-primary" style="width:100%;">Broadcast senden</button>
+              <div id="broadcastResult" style="margin-top:12px; font-size:0.875rem; color:#94a3b8;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 4: Live-Log-Viewer -->
+        <div id="logsTab" class="tab-content">
+          <div class="grid">
+            <div class="card" style="grid-column: span 2;">
+              <h2>📋 Live-Log-Viewer</h2>
+              <div class="form-group" style="display:flex; gap:8px; align-items:flex-end;">
+                <select id="logSelect" class="form-control" style="flex:1;">
+                  <option value="map.log">map.log</option>
+                  <option value="login.log">login.log</option>
+                  <option value="char.log">char.log</option>
+                  <option value="web.log">web.log</option>
+                  <option value="admin_audit.log">admin_audit.log</option>
+                </select>
+                <input type="number" id="logLines" class="form-control" value="200" min="10" max="1000" style="width:120px;">
+                <button id="btnLoadLog" class="btn btn-primary" style="padding:10px 20px;">Laden</button>
+              </div>
+              <div id="logAlert" class="alert hidden"></div>
+              <div id="logContainer" style="background:#0f172a; border:1px solid #334155; border-radius:6px; padding:12px; font-family:monospace; font-size:0.8rem; color:#cbd5e1; overflow:auto; max-height:500px; white-space:pre-wrap;">Wähle ein Log und klicke "Laden".</div>
+              <div id="logInfo" style="margin-top:8px; font-size:0.8rem; color:#94a3b8;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 5: Raten (EXP/Drop) -->
+        <div id="ratesTab" class="tab-content">
+          <div class="grid">
+            <div class="card" style="grid-column: span 2;">
+              <h2>📊 EXP / Drop-Raten (battle_conf.txt)</h2>
+              <div id="ratesAlert" class="alert hidden"></div>
+              <div class="form-group">
+                <label>Base EXP Rate (%)</label>
+                <input type="number" id="rateBaseExp" class="form-control" value="100" min="0" max="10000">
+              </div>
+              <div class="form-group">
+                <label>Job EXP Rate (%)</label>
+                <input type="number" id="rateJobExp" class="form-control" value="100" min="0" max="10000">
+              </div>
+              <div class="form-group">
+                <label>Item Rate: Common</label>
+                <input type="number" id="rateItemCommon" class="form-control" value="100" min="0" max="10000">
+              </div>
+              <div class="form-group">
+                <label>Item Rate: Heal</label>
+                <input type="number" id="rateItemHeal" class="form-control" value="100" min="0" max="10000">
+              </div>
+              <div class="form-group">
+                <label>Item Rate: Use</label>
+                <input type="number" id="rateItemUse" class="form-control" value="100" min="0" max="10000">
+              </div>
+              <div class="form-group">
+                <label>Item Rate: Equip</label>
+                <input type="number" id="rateItemEquip" class="form-control" value="100" min="0" max="10000">
+              </div>
+              <div class="form-group">
+                <label>Item Rate: Card</label>
+                <input type="number" id="rateItemCard" class="form-control" value="100" min="0" max="10000">
+              </div>
+              <div class="form-group">
+                <label>Item Rate: MVP</label>
+                <input type="number" id="rateItemMvp" class="form-control" value="100" min="0" max="10000">
+              </div>
+              <div class="form-group">
+                <label>Max Level</label>
+                <input type="number" id="rateMaxLv" class="form-control" value="255" min="1" max="255">
+              </div>
+              <div style="display:flex; gap:12px; margin-top:16px;">
+                <button id="btnLoadRates" class="btn btn-outline">Laden</button>
+                <button id="btnSaveRates" class="btn btn-success">Speichern (atomar + .bak)</button>
+              </div>
+              <p style="font-size:0.85rem; color:#94a3b8; margin-top:12px;">
+                Aenderungen werden atomar gespeichert (Tempfile + Rename, .bak Backup, admin_audit.log)
+                und ueber POST /__admin_reload_battleconf ohne Map-Server-Neustart aktiv.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 6: Game-Logs (Dupe- & Cheat-Radar) -->
+        <div id="gamelogsTab" class="tab-content">
+          <div class="grid">
+            <div class="card" style="grid-column: span 2;">
+              <h2>📜 Game-Logs Inspektor</h2>
+              <div id="gamelogsAlert" class="alert hidden"></div>
+              <div class="form-group" style="display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap;">
+                <select id="gamelogTable" class="form-control" style="min-width:200px;">
+                  <option value="picklog">picklog (Item-Aufnahme)</option>
+                  <option value="zenylog">zenylog (Zeny-Veränderungen)</option>
+                  <option value="loginlog">loginlog (Logins)</option>
+                  <option value="atcommandlog">atcommandlog (@-Befehle)</option>
+                  <option value="mvplog">mvplog (MVP-Kills)</option>
+                </select>
+                <input type="number" id="gamelogCharId" class="form-control" placeholder="Char-ID" style="width:140px;">
+                <input type="number" id="gamelogNameid" class="form-control" placeholder="Item/Mob-ID" style="width:140px;">
+                <input type="number" id="gamelogLimit" class="form-control" value="100" min="1" max="1000" style="width:100px;">
+                <button id="btnLoadGamelogs" class="btn btn-primary" style="padding:10px 20px;">Laden</button>
+              </div>
+              <div id="gamelogsInfo" style="font-size:0.8rem; color:#94a3b8; margin:8px 0;"></div>
+              <table id="gamelogsTable">
+                <thead><tr><th>#</th><th>Zeile (JSON)</th></tr></thead>
+                <tbody id="gamelogsBody">Waehle eine Tabelle und klicke "Laden".</tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card" style="grid-column: span 2; margin-top:24px;">
+            <h2>💰 Top-10 Zeny (Economy)</h2>
+            <div id="topZenyAlert" class="alert hidden"></div>
+            <div style="display:flex; gap:12px; align-items:flex-end;">
+              <button id="btnLoadTopZeny" class="btn btn-primary">Top-Zeny laden</button>
+            </div>
+            <div id="topZenyInfo" style="font-size:0.8rem; color:#94a3b8; margin:8px 0;"></div>
+            <table id="topZenyTable">
+              <thead><tr><th>#</th><th>Char-Name</th><th>Zeny</th></tr></thead>
+              <tbody id="topZenyBody">—</tbody>
+            </table>
+          </div>
+        <!-- Tab 7: Items & Skills (ADMIN-5b) -->
+        <div id="itemsTab" class="tab-content">
+          <div class="grid">
+            <!-- Items Inspector -->
+            <div class="card" style="grid-column: span 2;">
+              <h2>📦 Item-Inspektor</h2>
+              <div id="itemsAlert" class="alert hidden"></div>
+              <div class="form-group" style="display:flex; gap:8px; align-items:flex-end;">
+                <input type="text" id="itemSearch" class="form-control" placeholder="Nach Name oder AegisName suchen..." style="flex:1;">
+                <button id="btnLoadItems" class="btn btn-primary" style="padding:10px 20px;">Laden</button>
+              </div>
+              <div id="itemsInfo" style="font-size:0.8rem; color:#94a3b8; margin:8px 0;"></div>
+              <div class="table-wrap">
+              <table id="itemsTable">
+                <thead><tr><th>ID</th><th>AegisName</th><th>Name</th><th>Type</th><th>Slots</th><th>Weight</th><th>Buy</th><th>Sell</th></tr></thead>
+                <tbody id="itemsBody">Waehle "Laden" um Items anzuzeigen.</tbody>
+              </table>
+              </div>
+            </div>
+
+            <!-- Skills Inspector -->
+            <div class="card" style="grid-column: span 2; margin-top:24px;">
+              <h2>🧙 Skill-Inspektor</h2>
+              <div id="skillsAlert" class="alert hidden"></div>
+              <div class="form-group" style="display:flex; gap:8px; align-items:flex-end;">
+                <input type="text" id="skillSearch" class="form-control" placeholder="Nach Name oder Beschreibung suchen..." style="flex:1;">
+                <button id="btnLoadSkills" class="btn btn-primary" style="padding:10px 20px;">Laden</button>
+              </div>
+              <div id="skillsInfo" style="font-size:0.8rem; color:#94a3b8; margin:8px 0;"></div>
+              <div class="table-wrap">
+              <table id="skillsTable">
+                <thead><tr><th>ID</th><th>Name</th><th>Beschreibung</th><th>MaxLevel</th><th>SP-Kosten</th></tr></thead>
+                <tbody id="skillsBody">Waehle "Laden" um Skills anzuzeigen.</tbody>
+              </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 8: Gilden / WoE / NPCs (ADMIN-5b) -->
+        <div id="guildsTab" class="tab-content">
+          <div class="grid">
+            <!-- Guilds -->
+            <div class="card" style="grid-column: span 2;">
+              <h2>🏰 Gilden-Manager</h2>
+              <div id="guildsAlert" class="alert hidden"></div>
+              <div style="display:flex; gap:12px; align-items:flex-end; margin-bottom:12px;">
+                <button id="btnLoadGuilds" class="btn btn-primary">Gilden laden</button>
+              </div>
+              <div id="guildsInfo" style="font-size:0.8rem; color:#94a3b8; margin:8px 0;"></div>
+              <div class="table-wrap">
+              <table id="guildsTable">
+                <thead><tr><th>ID</th><th>Name</th><th>Master</th><th>Level</th><th>Mitglieder</th><th>Castle</th><th>Emblem</th></tr></thead>
+                <tbody id="guildsBody">Klicke "Gilden laden".</tbody>
+              </table>
+              </div>
+            </div>
+
+            <!-- WoE Control -->
+            <div class="card">
+              <h2>⚔️ War of Emperium (WoE)</h2>
+              <div id="woeAlert" class="alert hidden"></div>
+              <div style="display:flex; gap:12px; flex-wrap:wrap;">
+                <button id="btnWoeStart" class="btn btn-success">WoE starten (agitstart)</button>
+                <button id="btnWoeStop" class="btn btn-danger">WoE stoppen (agitend)</button>
+              </div>
+              <div id="woeInfo" style="margin-top:12px; font-size:0.85rem; color:#94a3b8;"></div>
+              <p style="font-size:0.85rem; color:#94a3b8; margin-top:12px;">
+                Sendet POST /__admin_woe an rathena-map (127.0.0.1:5123, 5s Timeout).
+              </p>
+            </div>
+
+            <!-- NPC Manager -->
+            <div class="card" style="grid-column: span 2; margin-top:24px;">
+              <h2>🤖 NPC-Manager</h2>
+              <div id="npcsAlert" class="alert hidden"></div>
+              <div style="display:flex; gap:12px; align-items:flex-end; margin-bottom:12px; flex-wrap:wrap;">
+                <button id="btnLoadNpcs" class="btn btn-primary">NPC-Dateien laden</button>
+                <button id="btnReloadNpcs" class="btn btn-outline">Skripte neu laden</button>
+              </div>
+              <div id="npcsInfo" style="font-size:0.8rem; color:#94a3b8; margin:8px 0;"></div>
+              <div class="table-wrap">
+              <table id="npcsTable">
+                <thead><tr><th>Pfad</th><th>Referenziert in</th></tr></thead>
+                <tbody id="npcsBody">Klicke "NPC-Dateien laden".</tbody>
+              </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 9: Backups (ADMIN-5b) -->
+        <div id="backupsTab" class="tab-content">
+          <div class="grid">
+            <div class="card" style="grid-column: span 2;">
+              <h2>💾 1-Klick-MariaDB-Backup</h2>
+              <div id="backupsAlert" class="alert hidden"></div>
+              <div style="display:flex; gap:12px; align-items:flex-end; margin-bottom:16px;">
+                <button id="btnCreateBackup" class="btn btn-success">Backup erstellen</button>
+                <button id="btnRefreshBackups" class="btn btn-outline">Liste aktualisieren</button>
+              </div>
+              <div id="backupInfo" style="font-size:0.8rem; color:#94a3b8; margin:8px 0;"></div>
+              <div class="table-wrap">
+              <table id="backupsTable">
+                <thead><tr><th>Datei</th><th>Groesse</th><th>Erstellt</th></tr></thead>
+                <tbody id="backupsBody">Keine Backups vorhanden.</tbody>
+              </table>
+              </div>
+              <p style="font-size:0.85rem; color:#94a3b8; margin-top:12px;">
+                Backups werden unter backups/rathena_YYYYMMDD_HHMMSS.sql gespeichert.<br>
+                Das Passwort wird sicher ueber die MYSQL_PWD-Umgebungsvariable uebergeben (keine Shell-Injection).
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer">Yggdrasil Admin Control Panel — Port 8890 (getrennt vom Client-Port 8888)</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ========== State ==========
+let isLoggedIn = false;
+let currentMode = 'PreRenewal';
+let allMaps = [];
+let allMobs = [];
+
+// ========== Helpers ==========
+function $id(el){ return document.getElementById(el); }
+function showAlert(id, text, type){
+  const el = $id(id);
+  el.textContent = text;
+  el.className = 'alert ' + (type === 'success' ? 'success' : 'error');
+  el.classList.remove('hidden');
+  setTimeout(() => el.classList.add('hidden'), 5000);
+}
+async function api(path, method = 'GET', body = null){
+  const headers = {};
+  const token = getCookie('admin_session');
+  if (token) headers['Authorization'] = 'Bearer ' + token;
+  const opts = { method, headers };
+  if (body) opts.body = JSON.stringify(body);
+  const res = await fetch(path, opts);
+  return { status: res.status, json: await res.json().catch(() => ({})), text: await res.text().catch(() => '') };
+}
+function getCookie(name){
+  const v = document.cookie.match('(?:^|; )' + name.replace(/([\.$?*|{}\(\)\[\]\\\/\+^])/g, '\\$1') + '=([^;]*)');
+  return v ? decodeURIComponent(v[1]) : null;
+}
+function setCookie(name, value, hours){
+  const d = new Date(Date.now() + hours * 3600 * 1000);
+  document.cookie = name + '=' + encodeURIComponent(value) + '; expires=' + d.toUTCString() + '; path=/; HttpOnly; SameSite=Strict';
+}
+function deleteCookie(name){
+  document.cookie = name + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/; HttpOnly; SameSite=Strict';
+}
+function renderServerStatus(servers){
+  const el = $id('serverStatus');
+  if (!servers || servers.length === 0){ el.innerHTML = '<div style="color:#fca5a5;">Keine Server-Daten</div>'; return; }
+  el.innerHTML = servers.map(s => `
+    <div class="status-row">
+      <div>
+        <div class="server-name">${s.name}</div>
+        <div class="server-port">${s.host}:${s.port}</div>
+      </div>
+      <span class="badge ${s.online ? 'online' : 'offline'}">${s.online ? 'ONLINE' : 'OFFLINE'}</span>
+    </div>
+  `).join('');
+}
+
+// ========== Auth ==========
+$id('btnLogin').addEventListener('click', async () => {
+  const userid = $id('loginUserid').value.trim();
+  const password = $id('loginPassword').value.trim();
+  if (!userid || !password){ showAlert('loginAlert', 'Bitte Benutzername und Passwort eingeben.', 'error'); return; }
+  const res = await api('/admin/login', 'POST', { userid, password });
+  if (res.status === 200){
+    // Token from Set-Cookie or response body
+    const setCookie = res.headers ? null : null; // fetch headers not easily accessible here; rely on body
+    if (res.json.token){ setCookie('admin_session', res.json.token, 8); }
+    isLoggedIn = true;
+    $id('loginView').classList.add('hidden');
+    $id('appView').classList.remove('hidden');
+    $id('userBadge').textContent = 'Angemeldet als ' + userid;
+    $id('userBadge').className = 'badge online';
+    $id('btnLogout').style.display = 'inline-flex';
+    loadDashboard();
+    loadMaps();
+    loadMobs();
+  } else {
+    showAlert('loginAlert', res.json.error || 'Login fehlgeschlagen.', 'error');
+  }
+});
+
+$id('btnLogout').addEventListener('click', async () => {
+  await api('/admin/logout', 'POST');
+  deleteCookie('admin_session');
+  isLoggedIn = false;
+  $id('loginView').classList.remove('hidden');
+  $id('appView').classList.add('hidden');
+  $id('userBadge').textContent = 'Nicht angemeldet';
+  $id('userBadge').className = 'badge';
+  $id('btnLogout').style.display = 'none';
+});
+
+// ========== Dashboard ==========
+async function loadDashboard(){
+  const res = await api('/admin/dashboard');
+  if (res.status === 200){
+    const d = res.json;
+    currentMode = d.mode || 'PreRenewal';
+    $id('statMode').textContent = d.mode || '—';
+    $id('statMaps').textContent = d.map_count || '—';
+    $id('statMobs').textContent = d.mob_count || '—';
+    $id('statSkills').textContent = d.skill_count || '—';
+    // Update mode buttons
+    const isPre = currentMode === 'PreRenewal';
+    $id('btnModePreRE').className = 'mode-btn ' + (isPre ? 'active' : '');
+    $id('btnModeRE').className = 'mode-btn ' + (!isPre ? 'active' : '');
+    renderServerStatus(d.servers || []);
+  } else {
+    $id('serverStatus').innerHTML = '<div style="color:#fca5a5;">Dashboard nicht verfügbar (401/403)</div>';
+  }
+}
+
+// ========== Mode Switch ==========
+async function setMode(mode){
+  const res = await api('/admin/mode', 'POST', { mode });
+  if (res.status === 200){
+    currentMode = mode;
+    $id('statMode').textContent = mode;
+    const isPre = mode === 'PreRenewal';
+    $id('btnModePreRE').className = 'mode-btn ' + (isPre ? 'active' : '');
+    $id('btnModeRE').className = 'mode-btn ' + (!isPre ? 'active' : '');
+    showAlert('saveAlert', 'Modus auf ' + mode + ' umgestellt. Klicke "Speichern" um zu persistieren.', 'success');
+  } else {
+    showAlert('saveAlert', 'Modus-Wechsel fehlgeschlagen: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+// ========== Maps ==========
+async function loadMaps(){
+  const res = await api('/admin/maps');
+  if (res.status === 200){
+    allMaps = res.json.maps || [];
+    renderMaps();
+  } else {
+    $id('mapList').innerHTML = '<div style="color:#fca5a5;">Karten nicht verfügbar</div>';
+  }
+}
+function renderMaps(){
+  const q = $id('mapSearch').value.toLowerCase();
+  const el = $id('mapList');
+  const filtered = allMaps.filter(m => m.name.toLowerCase().includes(q));
+  if (filtered.length === 0){
+    el.innerHTML = '<div style="color:#94a3b8;">Keine Karten gefunden.</div>';
+    return;
+  }
+  el.innerHTML = '<table><thead><tr><th>Map-Name</th><th>Status</th><th>Aktion</th></tr></thead><tbody>' +
+    filtered.map(m => `
+      <tr>
+        <td><code>${m.name}</code></td>
+        <td><span class="badge ${m.enabled ? 'online' : 'offline'}">${m.enabled ? 'Aktiv' : 'Inaktiv'}</span></td>
+        <td><label class="map-toggle"><input type="checkbox" ${m.enabled ? 'checked' : ''} onchange="toggleMap('${m.name}', this.checked)"> ${m.enabled ? 'Aktivieren' : 'Deaktivieren'}</label></td>
+      </tr>
+    `).join('') + '</tbody></table>';
+}
+$id('mapSearch').addEventListener('input', renderMaps);
+async function toggleMap(mapname, enabled){
+  const res = await api('/admin/maps/' + encodeURIComponent(mapname) + '/toggle', 'POST', { enabled });
+  if (res.status === 200){
+    showAlert('saveAlert', 'Map ' + mapname + ' ' + (enabled ? 'aktiviert' : 'deaktiviert') + '. Klicke "Speichern".', 'success');
+  } else {
+    showAlert('saveAlert', 'Map-Toggle fehlgeschlagen: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+// ========== Mobs ==========
+async function loadMobs(){
+  const res = await api('/admin/mobs');
+  if (res.status === 200){
+    allMobs = res.json.mobs || [];
+    renderMobs();
+  } else {
+    $id('mobBody').innerHTML = '<tr><td colspan="5" style="color:#fca5a5;">Mobs nicht verfügbar</td></tr>';
+  }
+}
+function renderMobs(){
+  const q = $id('mobSearch').value.toLowerCase();
+  const el = $id('mobBody');
+  const filtered = allMobs.filter(m => (m.name || '').toLowerCase().includes(q));
+  el.innerHTML = filtered.map(m => `
+    <tr>
+      <td>${m.id}</td>
+      <td>${m.name}</td>
+      <td>${m.level}</td>
+      <td>${m.hp}</td>
+      <td>${m.exp}</td>
+    </tr>
+  `).join('');
+}
+$id('mobSearch').addEventListener('input', renderMobs);
+
+// ========== Save & Reload ==========
+$id('btnSave').addEventListener('click', async () => {
+  const res = await api('/admin/save', 'POST');
+  if (res.status === 200){
+    showAlert('saveAlert', 'server_mode.yml atomar gespeichert.', 'success');
+  } else {
+    showAlert('saveAlert', 'Speichern fehlgeschlagen: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+});
+
+$id('btnReload').addEventListener('click', async () => {
+  const res = await api('/admin/reload', 'POST');
+  if (res.status === 200){
+    showAlert('saveAlert', 'Reload-Trigger gesendet. Map-Server startet neu mit neuem Modus.', 'success');
+    setTimeout(loadDashboard, 2000);
+  } else {
+    showAlert('saveAlert', 'Reload fehlgeschlagen: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+});
+
+// ========== Tab-System ==========
+function openTab(evt, tabName) {
+  // Alle Tab-Buttons deaktivieren
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+  // Gewählten Tab aktivieren
+  evt.currentTarget.classList.add('active');
+  document.getElementById(tabName).classList.add('active');
+}
+
+// ========== Accounts & IP-Bans ==========
+async function loadAccounts() {
+  const q = $id('accSearch').value.trim() || '%';
+  const res = await api('/admin/accounts?search=' + encodeURIComponent(q));
+  if (res.status === 200) {
+    const accs = res.json.accounts || [];
+    $id('accBody').innerHTML = accs.map(a => `
+      <tr>
+        <td>${a.account_id}</td>
+        <td><code>${a.userid}</code></td>
+        <td>${a.group_id}</td>
+        <td>${a.state}</td>
+        <td>${a.email}</td>
+        <td>${a.last_ip}</td>
+        <td>${a.logincount}</td>
+        <td>
+          <button class="btn btn-outline btn-danger" style="padding:6px 12px; font-size:0.8rem;" onclick="setAccountState(${a.account_id}, 1, 'Ban')">BAN</button>
+          <button class="btn btn-outline btn-success" style="padding:6px 12px; font-size:0.8rem;" onclick="setAccountState(${a.account_id}, 0, 'Unban')">UNBAN</button>
+        </td>
+      </tr>
+    `).join('');
+  } else {
+    showAlert('accAlert', 'Accounts nicht verfügbar (' + res.status + ')', 'error');
+  }
+}
+
+async function createAccount() {
+  const userid = $id('newUserid').value.trim();
+  const password = $id('newPassword').value.trim();
+  const email = $id('newEmail').value.trim();
+  const sex = $id('newSex').value;
+  const group_id = parseInt($id('newGroupId').value) || 0;
+  if (!userid || !password) { showAlert('createAccAlert', 'Userid und Passwort erforderlich.', 'error'); return; }
+  const res = await api('/admin/accounts', 'POST', { userid, password, email, sex, group_id });
+  if (res.status === 200) {
+    showAlert('createAccAlert', 'Account erstellt: ' + userid + ' (ID ' + res.json.account_id + ')', 'success');
+    $id('newUserid').value = '';
+    $id('newPassword').value = '';
+    $id('newEmail').value = '';
+    loadAccounts();
+  } else {
+    showAlert('createAccAlert', res.json.error || 'Erstellen fehlgeschlagen.', 'error');
+  }
+}
+
+async function setAccountState(account_id, state, label) {
+  const res = await api('/admin/accounts/' + account_id + '/state', 'POST', { state: state });
+  if (res.status === 200) {
+    showAlert('accAlert', 'Account ' + account_id + ' ' + label + 't.', 'success');
+    loadAccounts();
+  } else {
+    showAlert('accAlert', label + ' fehlgeschlagen: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+async function loadIpbans() {
+  const res = await api('/admin/ipbans');
+  if (res.status === 200) {
+    const bans = res.json.ipbans || [];
+    $id('ipbanBody').innerHTML = bans.map(b => `
+      <tr>
+        <td><code>${b.list}</code></td>
+        <td>${b.btime}</td>
+        <td>${b.rtime}</td>
+        <td>${b.reason}</td>
+        <td>
+          <button class="btn btn-outline btn-danger" style="padding:6px 12px; font-size:0.8rem;" onclick="deleteIpban('${b.list.replace(/\*/g, '%2A')}')">ENTFERNEN</button>
+        </td>
+      </tr>
+    `).join('');
+  } else {
+    showAlert('ipbanAlert', 'IP-Bans nicht verfügbar.', 'error');
+  }
+}
+
+async function createIpban() {
+  const ip = $id('banIp').value.trim();
+  const duration = parseInt($id('banDuration').value) || 60;
+  const reason = $id('banReason').value.trim() || 'Admin ban';
+  if (!ip) { showAlert('createIpbanAlert', 'IP-Adresse erforderlich.', 'error'); return; }
+  const res = await api('/admin/ipbans', 'POST', { ip, duration_minutes: duration, reason });
+  if (res.status === 200) {
+    showAlert('createIpbanAlert', 'IP ' + ip + ' gesperrt.', 'success');
+    $id('banIp').value = '';
+    loadIpbans();
+  } else {
+    showAlert('createIpbanAlert', res.json.error || 'Sperre fehlgeschlagen.', 'error');
+  }
+}
+
+async function deleteIpban(ip) {
+  const res = await api('/admin/ipbans/' + decodeURIComponent(ip), 'DELETE');
+  if (res.status === 200) {
+    showAlert('ipbanAlert', 'IP-Ban entfernt.', 'success');
+    loadIpbans();
+  } else {
+    showAlert('ipbanAlert', 'Entfernen fehlgeschlagen: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+$id('btnSearchAcc').addEventListener('click', loadAccounts);
+$id('btnCreateAcc').addEventListener('click', createAccount);
+$id('btnCreateIpban').addEventListener('click', createIpban);
+
+// ========== Spieler & RODEX ==========
+async function loadPlayers() {
+  const q = $id('playerSearch').value.trim() || '%';
+  const res = await api('/admin/players?search=' + encodeURIComponent(q));
+  if (res.status === 200) {
+    const players = res.json.players || [];
+    $id('playerBody').innerHTML = players.map(p => `
+      <tr>
+        <td>${p.char_id}</td>
+        <td>${p.account_id}</td>
+        <td>${p.name}</td>
+        <td>${p.base_level}</td>
+        <td>${p.job_level}</td>
+        <td>${p.zeny}</td>
+        <td>${p.cashpoints}</td>
+        <td>${p.last_map}</td>
+        <td><span class="badge ${p.online ? 'online' : 'offline'}">${p.online ? 'Ja' : 'Nein'}</span></td>
+        <td>${p.inventory_count}</td>
+        <td>${p.storage_count}</td>
+        <td>
+          <button class="btn btn-outline btn-primary" style="padding:6px 12px; font-size:0.8rem;" onclick="rescuePlayer(${p.char_id})">RESCUE</button>
+        </td>
+      </tr>
+    `).join('');
+  } else {
+    showAlert('playerAlert', 'Spieler nicht verfügbar (' + res.status + ')', 'error');
+  }
+}
+
+async function rescuePlayer(char_id) {
+  const res = await api('/admin/players/' + char_id + '/rescue', 'POST');
+  if (res.status === 200) {
+    showAlert('playerAlert', 'Spieler ' + char_id + ' gerettet.', 'success');
+    loadPlayers();
+  } else {
+    showAlert('playerAlert', 'Rescue fehlgeschlagen: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+async function sendRodex() {
+  const dest = $id('rodexDest').value.trim();
+  const title = $id('rodexTitle').value.trim();
+  const message = $id('rodexMessage').value.trim();
+  const zeny = parseInt($id('rodexZeny').value) || 0;
+  const item_id = $id('rodexItemId').value.trim() ? parseInt($id('rodexItemId').value) : null;
+  const amount = $id('rodexAmount').value.trim() ? parseInt($id('rodexAmount').value) : null;
+  if (!dest || !title) { showAlert('rodexAlert', 'Empfänger und Titel erforderlich.', 'error'); return; }
+  const body = { dest_name: dest, title, message, zeny };
+  if (item_id) body.item_id = item_id;
+  if (amount) body.amount = amount;
+  const res = await api('/admin/rodex/send', 'POST', body);
+  if (res.status === 200) {
+    showAlert('rodexAlert', 'RODEX an ' + dest + ' gesendet (Mail-ID ' + res.json.mail_id + ').', 'success');
+    $id('rodexDest').value = '';
+    $id('rodexTitle').value = '';
+    $id('rodexMessage').value = '';
+    $id('rodexZeny').value = '0';
+  } else {
+    showAlert('rodexAlert', res.json.error || 'Senden fehlgeschlagen.', 'error');
+  }
+}
+
+$id('btnSearchPlayer').addEventListener('click', loadPlayers);
+$id('btnSendRodex').addEventListener('click', sendRodex);
+
+// ========== Broadcast ==========
+async function doBroadcast() {
+  const message = $id('broadcastMessage').value.trim();
+  if (!message) { showAlert('broadcastAlert', 'Nachricht erforderlich.', 'error'); return; }
+  const res = await api('/admin/broadcast', 'POST', { message });
+  if (res.status === 200) {
+    $id('broadcastResult').innerHTML = '<span style="color:#4ade80;">✓ Gesendet an alle Online-Spieler.</span>';
+    showAlert('broadcastAlert', 'Broadcast gesendet.', 'success');
+    $id('broadcastMessage').value = '';
+  } else {
+    showAlert('broadcastAlert', res.json.error || 'Broadcast fehlgeschlagen.', 'error');
+  }
+}
+
+$id('btnBroadcast').addEventListener('click', doBroadcast);
+
+// ========== Live-Log-Viewer ==========
+async function loadLog() {
+  const logName = $id('logSelect').value;
+  const lines = $id('logLines').value;
+  const res = await api('/admin/logs/' + encodeURIComponent(logName) + '?lines=' + lines);
+  if (res.status === 200) {
+    $id('logContainer').textContent = res.json.content || '(leer)';
+    $id('logInfo').textContent = 'Log: ' + res.json.log + ' — ' + res.json.lines + ' Zeilen angezeigt.';
+    $id('logContainer').scrollTop = $id('logContainer').scrollHeight;
+  } else {
+    showAlert('logAlert', 'Log nicht verfügbar: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+$id('btnLoadLog').addEventListener('click', loadLog);
+
+// ========== Raten (EXP/Drop) ==========
+async function loadRates(){
+  const res = await api('/admin/rates', 'GET');
+  if (res.status === 200){
+    const r = res.json.rates || {};
+    $id('rateBaseExp').value = r.base_exp_rate ?? '';
+    $id('rateJobExp').value = r.job_exp_rate ?? '';
+    $id('rateItemCommon').value = r.item_rate_common ?? '';
+    $id('rateItemHeal').value = r.item_rate_heal ?? '';
+    $id('rateItemUse').value = r.item_rate_use ?? '';
+    $id('rateItemEquip').value = r.item_rate_equip ?? '';
+    $id('rateItemCard').value = r.item_rate_card ?? '';
+    $id('rateItemMvp').value = r.item_rate_mvp ?? '';
+    $id('rateMaxLv').value = r.max_lv ?? '';
+    showAlert('ratesAlert', 'Raten geladen.', 'success');
+  } else {
+    showAlert('ratesAlert', 'Raten nicht verfuegbar: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+async function saveRates(){
+  const body = {
+    base_exp_rate: parseInt($id('rateBaseExp').value) || undefined,
+    job_exp_rate: parseInt($id('rateJobExp').value) || undefined,
+    item_rate_common: parseInt($id('rateItemCommon').value) || undefined,
+    item_rate_heal: parseInt($id('rateItemHeal').value) || undefined,
+    item_rate_use: parseInt($id('rateItemUse').value) || undefined,
+    item_rate_equip: parseInt($id('rateItemEquip').value) || undefined,
+    item_rate_card: parseInt($id('rateItemCard').value) || undefined,
+    item_rate_mvp: parseInt($id('rateItemMvp').value) || undefined,
+    max_lv: parseInt($id('rateMaxLv').value) || undefined,
+  };
+  Object.keys(body).forEach(k => body[k] === undefined && delete body[k]);
+
+  const res = await api('/admin/rates', 'POST', body);
+  if (res.status === 200){
+    showAlert('ratesAlert', 'Raten gespeichert und Map-Server-Reload angefordert.', 'success');
+    loadRates();
+  } else {
+    showAlert('ratesAlert', 'Speichern fehlgeschlagen: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+$id('btnLoadRates').addEventListener('click', loadRates);
+$id('btnSaveRates').addEventListener('click', saveRates);
+
+// ========== Game-Logs ==========
+async function loadGameLogs(){
+  const table = $id('gamelogTable').value;
+  const charId = $id('gamelogCharId').value.trim();
+  const nameid = $id('gamelogNameid').value.trim();
+  const limit = $id('gamelogLimit').value.trim();
+
+  let url = '/admin/gamelogs/' + encodeURIComponent(table) + '?';
+  const params = [];
+  if (charId) params.push('char_id=' + encodeURIComponent(charId));
+  if (nameid) params.push('nameid=' + encodeURIComponent(nameid));
+  if (limit) params.push('limit=' + encodeURIComponent(limit));
+  url += params.join('&');
+
+  const res = await api(url, 'GET');
+  if (res.status === 200){
+    const entries = res.json.entries || [];
+    $id('gamelogsInfo').textContent = 'Tabelle: ' + res.json.table + ' — ' + entries.length + ' Zeilen';
+    $id('gamelogsBody').innerHTML = entries.map((e, idx) =>
+      '<tr><td>' + (idx + 1) + '</td><td><code>' + JSON.stringify(e).replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</code></td></tr>'
+    ).join('');
+    if (entries.length === 0){
+      $id('gamelogsBody').innerHTML = '<tr><td colspan="2" style="color:#94a3b8;">Keine Zeilen gefunden.</td></tr>';
+    }
+  } else {
+    showAlert('gamelogsAlert', 'Game-Logs nicht verfuegbar: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+async function loadTopZeny(){
+  const res = await api('/admin/economy/top-zeny', 'GET');
+  if (res.status === 200){
+    const entries = res.json.top_zeny || [];
+    $id('topZenyInfo').textContent = 'Top ' + entries.length + ' Charaktere nach Zeny';
+    $id('topZenyBody').innerHTML = entries.map((e, idx) =>
+      '<tr><td>' + (idx + 1) + '</td><td><code>' + (e.name || '').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</code></td><td>' + (e.zeny ?? '-') + '</td></tr>'
+    ).join('');
+  } else {
+    showAlert('topZenyAlert', 'Top-Zeny nicht verfuegbar: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+$id('btnLoadGamelogs').addEventListener('click', loadGameLogs);
+$id('btnLoadTopZeny').addEventListener('click', loadTopZeny);
+
+// ========== ADMIN-5b: Items & Skills ==========
+async function loadItems(){
+  const search = $id('itemSearch').value.trim();
+  let url = '/admin/items?';
+  const params = [];
+  if (search) params.push('search=' + encodeURIComponent(search));
+  url += params.join('&');
+
+  const res = await api(url, 'GET');
+  if (res.status === 200){
+    const items = res.json.items || [];
+    $id('itemsInfo').textContent = 'Angezeigt: ' + items.length + ' von ' + res.json.total + ' Items';
+    $id('itemsBody').innerHTML = items.map(i => `
+      <tr>
+        <td>${i.id}</td>
+        <td><code>${i.aegis_name}</code></td>
+        <td>${i.name}</td>
+        <td>${i.type}</td>
+        <td>${i.slots}</td>
+        <td>${i.weight}</td>
+        <td>${i.buy}</td>
+        <td>${i.sell}</td>
+      </tr>
+    `).join('');
+    if (items.length === 0){
+      $id('itemsBody').innerHTML = '<tr><td colspan="8" style="color:#94a3b8;">Keine Items gefunden.</td></tr>';
+    }
+  } else {
+    showAlert('itemsAlert', 'Items nicht verfügbar: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+async function loadSkills(){
+  const search = $id('skillSearch').value.trim();
+  let url = '/admin/skills?';
+  const params = [];
+  if (search) params.push('search=' + encodeURIComponent(search));
+  url += params.join('&');
+
+  const res = await api(url, 'GET');
+  if (res.status === 200){
+    const skills = res.json.skills || [];
+    $id('skillsInfo').textContent = 'Angezeigt: ' + skills.length + ' von ' + res.json.total + ' Skills';
+    $id('skillsBody').innerHTML = skills.map(s => `
+      <tr>
+        <td>${s.id}</td>
+        <td><code>${s.name}</code></td>
+        <td>${s.description}</td>
+        <td>${s.max_level}</td>
+        <td>${s.sp_cost}</td>
+      </tr>
+    `).join('');
+    if (skills.length === 0){
+      $id('skillsBody').innerHTML = '<tr><td colspan="5" style="color:#94a3b8;">Keine Skills gefunden.</td></tr>';
+    }
+  } else {
+    showAlert('skillsAlert', 'Skills nicht verfügbar: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+$id('btnLoadItems').addEventListener('click', loadItems);
+$id('itemSearch').addEventListener('input', loadItems);
+$id('btnLoadSkills').addEventListener('click', loadSkills);
+$id('skillSearch').addEventListener('input', loadSkills);
+
+// ========== ADMIN-5b: Gilden / WoE / NPCs ==========
+async function loadGuilds(){
+  const res = await api('/admin/guilds', 'GET');
+  if (res.status === 200){
+    const guilds = res.json.guilds || [];
+    $id('guildsInfo').textContent = guilds.length + ' Gilden';
+    $id('guildsBody').innerHTML = guilds.map(g => `
+      <tr>
+        <td>${g.guild_id}</td>
+        <td>${g.name}</td>
+        <td>${g.master}</td>
+        <td>${g.guild_level}</td>
+        <td>${g.member_count}</td>
+        <td>${g.castle_owner ? '<span class="badge online">Ja</span>' : 'Nein'}</td>
+        <td><a href="${g.emblem_url}" target="_blank" style="color:#38bdf8;">Emblem</a></td>
+      </tr>
+    `).join('');
+    if (guilds.length === 0){
+      $id('guildsBody').innerHTML = '<tr><td colspan="7" style="color:#94a3b8;">Keine Gilden gefunden.</td></tr>';
+    }
+  } else {
+    showAlert('guildsAlert', 'Gilden nicht verfügbar: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+async function doWoe(action){
+  const res = await api('/admin/woe', 'POST', { action });
+  if (res.status === 200){
+    showAlert('woeAlert', 'WoE ' + (action === 'start' ? 'gestartet' : 'gestoppt') + '. Benachrichtigt: ' + res.json.notified, 'success');
+    $id('woeInfo').textContent = 'Aktion: ' + action + ' | Map-Server benachrichtigt: ' + res.json.notified;
+  } else {
+    showAlert('woeAlert', 'WoE fehlgeschlagen: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+async function loadNpcs(){
+  const res = await api('/admin/npcs', 'GET');
+  if (res.status === 200){
+    const npcs = res.json.npcs || [];
+    $id('npcsInfo').textContent = npcs.length + ' NPC-Einträge';
+    $id('npcsBody').innerHTML = npcs.map(n => `
+      <tr>
+        <td><code>${n.path}</code></td>
+        <td>${n.referenced_from}</td>
+      </tr>
+    `).join('');
+    if (npcs.length === 0){
+      $id('npcsBody').innerHTML = '<tr><td colspan="2" style="color:#94a3b8;">Keine NPC-Dateien gefunden.</td></tr>';
+    }
+  } else {
+    showAlert('npcsAlert', 'NPCs nicht verfügbar: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+async function reloadNpcs(){
+  const res = await api('/admin/npcs/reload', 'POST');
+  if (res.status === 200){
+    showAlert('npcsAlert', 'NPC-Skripte neu geladen: ' + res.json.notified, 'success');
+  } else {
+    showAlert('npcsAlert', 'Reload fehlgeschlagen: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+$id('btnLoadGuilds').addEventListener('click', loadGuilds);
+$id('btnWoeStart').addEventListener('click', () => doWoe('start'));
+$id('btnWoeStop').addEventListener('click', () => doWoe('stop'));
+$id('btnLoadNpcs').addEventListener('click', loadNpcs);
+$id('btnReloadNpcs').addEventListener('click', reloadNpcs);
+
+// ========== ADMIN-5b: Backups ==========
+async function loadBackups(){
+  const res = await api('/admin/backups', 'GET');
+  if (res.status === 200){
+    const backups = res.json.backups || [];
+    $id('backupInfo').textContent = backups.length + ' Backup(s) vorhanden';
+    $id('backupsBody').innerHTML = backups.map(b => {
+      const date = new Date(b.modified * 1000).toLocaleString('de-DE');
+      const sizeKB = (b.size / 1024).toFixed(1);
+      return `
+        <tr>
+          <td><code>${b.file_name}</code></td>
+          <td>${sizeKB} KB</td>
+          <td>${date}</td>
+        </tr>
+      `;
+    }).join('');
+    if (backups.length === 0){
+      $id('backupsBody').innerHTML = '<tr><td colspan="3" style="color:#94a3b8;">Keine Backups vorhanden.</td></tr>';
+    }
+  } else {
+    showAlert('backupsAlert', 'Backups nicht verfügbar: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+async function createBackup(){
+  const res = await api('/admin/backup', 'POST');
+  if (res.status === 200){
+    showAlert('backupsAlert', 'Backup erstellt: ' + res.json.file + ' (' + Math.round(res.json.size/1024) + ' KB).', 'success');
+    loadBackups();
+  } else {
+    showAlert('backupsAlert', 'Backup fehlgeschlagen: ' + (res.json.error || 'unbekannt'), 'error');
+  }
+}
+
+$id('btnCreateBackup').addEventListener('click', createBackup);
+$id('btnRefreshBackups').addEventListener('click', loadBackups);
+
+// ========== Init ==========
+if (getCookie('admin_session')){
+  // Try to validate existing session by loading dashboard
+  isLoggedIn = true;
+  $id('loginView').classList.add('hidden');
+  $id('appView').classList.remove('hidden');
+  $id('userBadge').textContent = 'Sitzung aktiv';
+  $id('userBadge').className = 'badge online';
+  $id('btnLogout').style.display = 'inline-flex';
+  loadDashboard();
+  loadMaps();
+  loadMobs();
+}
+</script>
+</body>
+</html>

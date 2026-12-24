@@ -1,0 +1,43 @@
+[package]
+name = "rathena-tests"
+description = "rAthena soak, chaos and concurrency dupe tests"
+version = "0.1.0"
+license = "MIT"
+edition = "2021"
+
+[dependencies]
+rathena-common = { path = "../rathena-common" }
+rathena-db = { path = "../rathena-db" }
+rathena-map = { path = "../rathena-map" }
+rathena-script = { path = "../rathena-script" }
+rathena-login = { path = "../rathena-login" }
+rathena-web = { path = "../rathena-web" }
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = "0.3"
+rand = "0.8"
+proptest = "1"
+# TLS 1.3 Client für E2E-Test (tokio-rustls, zero-unsafe)
+tokio-rustls = "0.26"
+rustls = "0.23"
+rustls-pemfile = "2"
+# HTTP Client für /api/mob_info GET Test
+reqwest = { version = "0.12", features = ["rustls-tls", "json"] }
+
+[dev-dependencies]
+tokio-test = "0.3"
+
+[[test]]
+name = "soak_tests"
+path = "tests/soak_tests.rs"
+
+[[test]]
+name = "chaos_tests"
+path = "tests/chaos_tests.rs"
+
+[[test]]
+name = "dupe_tests"
+path = "tests/dupe_tests.rs"

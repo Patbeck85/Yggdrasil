@@ -1,0 +1,22 @@
+[package]
+name = "rathena-protocol"
+description = "rAthena protocol layer: PACKETVER 20260219 packet registry & codecs"
+version = "0.1.0"
+license = "MIT"
+edition = "2021"
+
+[dependencies]
+rathena-common = { path = "../rathena-common" }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+bytes = "1"
+
+tokio = { version = "1", features = ["full"] }
+tracing = "0.1"
+
+[build-dependencies]
+regex = "1"
+
+[dev-dependencies]
+proptest = "1"
+regex = "1"

@@ -1,0 +1,1186 @@
+//! Item-related packet handlers for the Map Server.
+//!
+//! Extracted from `server.rs` as part of MOD-4 modularization.
+//! Contains: CZ_USE_ITEM/2, Equip/Takeoff, Pickup/2, Throw, Cart In/Out, Stat/Skill-Up, Hotkeys.
+
+use crate::handlers::combat::check_actor_distance;
+use crate::server::{ClientSession, MapError, MapState};
+use rathena_common::EntityId;
+use rathena_db::{
+    repositories::{CharacterStats, HotkeyRepository, NewCartItem, NewHotkey, NewInventoryItem, NewPickLog},
+    Character,
+};
+use rathena_protocol::codec::PacketEncoder;
+use rathena_protocol::gameplay_packets::{ZcSkillinfoUpdatePacket, ZcStatusChangeAckPacket, ZcUseItemAckPacket};
+use rathena_protocol::item_trade_packets::{
+    ZcItemFallEntryPacket, ZcItemThrowAckPacket, ZcReqTakeoffEquipAckPacket, ZcReqWearEquipAckPacket,
+};
+use std::sync::Arc;
+use tracing::debug;
+
+/// HEAL_ITEMS: Item IDs that are consumable heal items (nameid -> hp heal amount).
+const HEAL_ITEMS: &[(u32, u32)] = &[(501, 50), (503, 100)]; // Apple, Orange
+
+/// Encodes a Fixed S2C packet manually (no bytemuck dependency).
+fn encode_fixed_packet(packet_id: u16, body: &[u8]) -> Vec<u8> {
+    let mut wire = Vec::with_capacity(2usize.saturating_add(body.len()));
+    wire.extend_from_slice(&packet_id.to_le_bytes());
+    wire.extend_from_slice(body);
+    wire
+}
+
+/// CZ_USE_ITEM (0x00A7, Fixed 9): Item use request.
+/// Body: index(2) + amount(2) + padding(3).
+pub async fn handle_cz_use_item(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 4 {
+        return Err(MapError::Packet("CZ_USE_ITEM body too short".into()));
+    }
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let index = u16::from_le_bytes([
+        body.first()
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        body.get(1)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 1".into()))?,
+    ]);
+    let _amount = u16::from_le_bytes([
+        body.get(2)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 2".into()))?,
+        body.get(3)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 3".into()))?,
+    ]);
+
+    // Find inventory item for this character
+    let items = state
+        .inventory_repo
+        .find_by_char(sess.character.char_id as u64)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    let item = items.get(index as usize).cloned();
+    let Some(item) = item else {
+        // No consumable item -> send failed ACK
+        let body = [
+            index.to_le_bytes()[0],
+            index.to_le_bytes()[1],
+            0u16.to_le_bytes()[0],
+            0u16.to_le_bytes()[1],
+            0u8,
+        ];
+        return Ok(Some(encode_fixed_packet(ZcUseItemAckPacket::PACKET_ID, &body)));
+    };
+
+    // Check if it's a heal item
+    let heal_hp = HEAL_ITEMS
+        .iter()
+        .find(|(nid, _)| *nid == item.nameid)
+        .map(|(_, hp)| *hp);
+    let mut result = 0u8;
+    if let Some(hp_heal) = heal_hp {
+        // Heal HP
+        let new_hp = (sess.character.hp as u64).saturating_add(hp_heal as u64);
+        let new_hp = u32::try_from(new_hp.min(sess.character.max_hp as u64)).unwrap_or(u32::MAX);
+        sess.character.hp = new_hp;
+        result = 1u8; // success
+
+        // Persist HP
+        let char_id = sess.character.char_id as u64;
+        let stats = build_character_stats(&sess.character);
+        state
+            .character_repo
+            .update_stats(char_id, &stats)
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+    }
+
+    // Decrease item amount (consume 1)
+    let _ = state
+        .inventory_repo
+        .update_amount(item.id, item.amount.saturating_sub(1))
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    let body = [
+        index.to_le_bytes()[0],
+        index.to_le_bytes()[1],
+        1u16.to_le_bytes()[0], // amount (1 used)
+        1u16.to_le_bytes()[1],
+        result,
+    ];
+    Ok(Some(encode_fixed_packet(ZcUseItemAckPacket::PACKET_ID, &body)))
+}
+
+/// CZ_USE_ITEM2 (0x0439): V2-Item benutzen.
+pub async fn handle_cz_use_item2(
+    _state: Arc<MapState>,
+    _session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    debug!("UseItem2: body len={}", body.len());
+    Ok(None)
+}
+
+/// CZ_REQ_WEAR_EQUIP (0x00A9, Fixed 6): Equip item request.
+/// Body: index(2) + location(2).
+pub async fn handle_cz_req_wear_equip(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 4 {
+        return Err(MapError::Packet("CZ_REQ_WEAR_EQUIP body too short".into()));
+    }
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let index = u16::from_le_bytes([
+        body.first()
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        body.get(1)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 1".into()))?,
+    ]);
+    let location = u16::from_le_bytes([
+        body.get(2)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 2".into()))?,
+        body.get(3)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 3".into()))?,
+    ]);
+
+    // Find inventory item
+    let items = state
+        .inventory_repo
+        .find_by_char(sess.character.char_id as u64)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    let item = items.get(index as usize).cloned();
+    let Some(item) = item else {
+        let body = [
+            index.to_le_bytes()[0],
+            index.to_le_bytes()[1],
+            location.to_le_bytes()[0],
+            location.to_le_bytes()[1],
+            0u8, // sprite
+            0u8, // result = fail
+        ];
+        return Ok(Some(encode_fixed_packet(ZcReqWearEquipAckPacket::PACKET_ID, &body)));
+    };
+
+    // Set equip flag on item
+    let _ = state
+        .inventory_repo
+        .update_equip(item.id, u8::try_from(location).unwrap_or(0))
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    // Persist character stats (equip may affect stats via recalculate_status)
+    let char_id = sess.character.char_id as u64;
+    let stats = build_character_stats(&sess.character);
+    state
+        .character_repo
+        .update_stats(char_id, &stats)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    let sprite = 0u16; // simplified: no sprite lookup
+    let body = [
+        index.to_le_bytes()[0],
+        index.to_le_bytes()[1],
+        location.to_le_bytes()[0],
+        location.to_le_bytes()[1],
+        sprite.to_le_bytes()[0],
+        sprite.to_le_bytes()[1],
+        1u8, // result = success
+    ];
+    Ok(Some(encode_fixed_packet(ZcReqWearEquipAckPacket::PACKET_ID, &body)))
+}
+
+/// CZ_REQ_TAKEOFF_EQUIP (0x00AB, Fixed 4): Unequip item request.
+/// Body: index(2).
+pub async fn handle_cz_req_takeoff_equip(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 2 {
+        return Err(MapError::Packet("CZ_REQ_TAKEOFF_EQUIP body too short".into()));
+    }
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let index = u16::from_le_bytes([
+        body.first()
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        body.get(1)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 1".into()))?,
+    ]);
+
+    // Unequip: set equip flag to 0
+    let items = state
+        .inventory_repo
+        .find_by_char(sess.character.char_id as u64)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    let item = items.get(index as usize).cloned();
+    if let Some(item) = item {
+        let _ = state
+            .inventory_repo
+            .update_equip(item.id, 0)
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+    }
+
+    let char_id = sess.character.char_id as u64;
+    let stats = build_character_stats(&sess.character);
+    state
+        .character_repo
+        .update_stats(char_id, &stats)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    let body = [
+        index.to_le_bytes()[0],
+        index.to_le_bytes()[1],
+        0u16.to_le_bytes()[0], // wear_location
+        0u16.to_le_bytes()[1],
+        1u8, // flag = success
+    ];
+    Ok(Some(encode_fixed_packet(ZcReqTakeoffEquipAckPacket::PACKET_ID, &body)))
+}
+
+/// CZ_ITEM_THROW (0x00A2, Fixed 14): Drop item request.
+/// Body: index(2) + count(2) + padding(8).
+pub async fn handle_cz_item_throw(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 4 {
+        return Err(MapError::Packet("CZ_ITEM_THROW body too short".into()));
+    }
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let index = u16::from_le_bytes([
+        body.first()
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        body.get(1)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 1".into()))?,
+    ]);
+    let count = u16::from_le_bytes([
+        body.get(2)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 2".into()))?,
+        body.get(3)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 3".into()))?,
+    ]);
+
+    // Remove item from inventory (delete if amount <= count, else reduce)
+    let items = state
+        .inventory_repo
+        .find_by_char(sess.character.char_id as u64)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    let item = items.get(index as usize).cloned();
+    if let Some(item) = item {
+        if item.amount <= count as u32 {
+            state
+                .inventory_repo
+                .delete(item.id)
+                .await
+                .map_err(|e| MapError::Db(e.to_string()))?;
+        } else {
+            state
+                .inventory_repo
+                .update_amount(item.id, item.amount.saturating_sub(count as u32))
+                .await
+                .map_err(|e| MapError::Db(e.to_string()))?;
+        }
+        // picklog: Item-Drop loggen
+        let picklog = NewPickLog {
+            char_id: sess.character.char_id,
+            type_: 'D', // Drop
+            nameid: item.nameid,
+            amount: count as i32,
+            refine: item.refine,
+            card0: item.card0,
+            card1: item.card1,
+            card2: item.card2,
+            card3: item.card3,
+            option_id0: item.option_id0,
+            option_val0: item.option_val0,
+            option_parm0: item.option_parm0,
+            option_id1: item.option_id1,
+            option_val1: item.option_val1,
+            option_parm1: item.option_parm1,
+            option_id2: item.option_id2,
+            option_val2: item.option_val2,
+            option_parm2: item.option_parm2,
+            option_id3: item.option_id3,
+            option_val3: item.option_val3,
+            option_parm3: item.option_parm3,
+            option_id4: item.option_id4,
+            option_val4: item.option_val4,
+            option_parm4: item.option_parm4,
+            unique_id: item.unique_id,
+            map: sess.character.last_map.clone(),
+            bound: item.bound,
+            enchantgrade: item.enchantgrade,
+        };
+        let _ = state.log_batcher.insert_picklog(picklog).await;
+    }
+
+    // Spawn floor item at player position
+    let map = state
+        .world
+        .get_map(sess.map_id)
+        .await
+        .ok_or_else(|| MapError::Packet("Map not found".into()))?;
+
+    let actor = map
+        .get_actor(sess.entity_id)
+        .await
+        .ok_or_else(|| MapError::Packet("Actor not found".into()))?;
+    let pos = actor.position;
+
+    let item_gid = 9001u32; // simplified: fixed drop GID
+                            // ZC_ITEM_FALL_ENTRY (0x009E) - Item fall entry (19 bytes wire, 17 body)
+                            // Struct body: item_gid(4) + item_id(4) + identify(1) + x(2) + y(2) + sub_x(1) + sub_y(1) + amount(2) = 17
+    let mut fall_body = Vec::with_capacity(17);
+    fall_body.extend_from_slice(&item_gid.to_le_bytes()); // item_gid (4)
+    fall_body.extend_from_slice(&item_gid.to_le_bytes()); // item_id = item_gid (4)
+    fall_body.extend_from_slice(&[1u8]); // identify (1)
+    fall_body.extend_from_slice(&pos.x.to_le_bytes()); // x (2)
+    fall_body.extend_from_slice(&pos.y.to_le_bytes()); // y (2)
+    fall_body.extend_from_slice(&[0u8]); // sub_x (1)
+    fall_body.extend_from_slice(&[0u8]); // sub_y (1)
+    fall_body.extend_from_slice(&count.cast_signed().to_le_bytes()); // amount (2)
+                                                                     // 4+4+1+2+2+1+1+2 = 17 bytes body ✓
+
+    // Encode ZC_ITEM_THROW_ACK (0x00AF, Fixed 6): index(2) + count(2)
+    let mut ack = Vec::with_capacity(6);
+    ack.extend_from_slice(&ZcItemThrowAckPacket::PACKET_ID.to_le_bytes());
+    ack.extend_from_slice(&index.to_le_bytes());
+    ack.extend_from_slice(&count.cast_signed().to_le_bytes());
+
+    // Encode ZC_ITEM_FALL_ENTRY (0x009E, Fixed 19): body 17 bytes
+    let fall_packet = encoder
+        .encode_s2c(ZcItemFallEntryPacket::PACKET_ID, &fall_body)
+        .map_err(|e| MapError::Codec(e.to_string()))?;
+
+    let mut combined = ack;
+    combined.extend_from_slice(&fall_packet);
+    Ok(Some(combined))
+}
+
+/// CZ_ITEM_PICKUP (0x009F): Item vom Boden aufheben und in MariaDB inventory speichern.
+pub async fn handle_cz_item_pickup(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 4 {
+        return Err(MapError::Packet("CZ_ITEM_PICKUP body too short".into()));
+    }
+
+    let sess = session
+        .as_ref()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let item_gid = u32::from_le_bytes([
+        *body.first().ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        *body.get(1).ok_or_else(|| MapError::Packet("body index 1".into()))?,
+        *body.get(2).ok_or_else(|| MapError::Packet("body index 2".into()))?,
+        *body.get(3).ok_or_else(|| MapError::Packet("body index 3".into()))?,
+    ]);
+
+    debug!("CZ_ITEM_PICKUP: Item GID {} von Char {}", item_gid, sess.char_id.0);
+
+    // Item-Drop in MariaDB inventory des Charakters speichern
+    let new_item = NewInventoryItem {
+        char_id: sess.char_id.0 as u64,
+        nameid: 1,
+        amount: 1,
+        equip: 0,
+        identify: 1,
+        refine: 0,
+        attribute: 0,
+        card0: 0,
+        card1: 0,
+        card2: 0,
+        card3: 0,
+        option_id0: 0,
+        option_val0: 0,
+        option_parm0: 0,
+        option_id1: 0,
+        option_val1: 0,
+        option_parm1: 0,
+        option_id2: 0,
+        option_val2: 0,
+        option_parm2: 0,
+        option_id3: 0,
+        option_val3: 0,
+        option_parm3: 0,
+        option_id4: 0,
+        option_val4: 0,
+        option_parm4: 0,
+        expire_time: 0,
+        bound: 0,
+        unique_id: 0,
+        favorite: 0,
+        equip_switch: 0,
+        enchantgrade: 0,
+    };
+    let _ = state.inventory_repo.insert(&new_item).await;
+    debug!(
+        "CZ_ITEM_PICKUP: Item in MariaDB inventory gespeichert (char_id={})",
+        sess.char_id.0
+    );
+
+    // picklog: Item-Aufnahme loggen
+    let picklog = NewPickLog {
+        char_id: sess.character.char_id,
+        type_: 'P', // Pickup
+        nameid: 1,
+        amount: 1,
+        refine: 0,
+        card0: 0,
+        card1: 0,
+        card2: 0,
+        card3: 0,
+        option_id0: 0,
+        option_val0: 0,
+        option_parm0: 0,
+        option_id1: 0,
+        option_val1: 0,
+        option_parm1: 0,
+        option_id2: 0,
+        option_val2: 0,
+        option_parm2: 0,
+        option_id3: 0,
+        option_val3: 0,
+        option_parm3: 0,
+        option_id4: 0,
+        option_val4: 0,
+        option_parm4: 0,
+        unique_id: 0,
+        map: sess.character.last_map.clone(),
+        bound: 0,
+        enchantgrade: 0,
+    };
+    let _ = state.log_batcher.insert_picklog(picklog).await;
+
+    // ZC_ITEM_PICKUP_ACK (0x00A0) - Erfolg
+    // Wire: Fixed 6 bytes = [2B ID][item_gid(4)]
+    let mut ack = Vec::with_capacity(6);
+    ack.extend_from_slice(&0x00A0u16.to_le_bytes());
+    ack.extend_from_slice(&item_gid.to_le_bytes());
+    Ok(Some(ack))
+}
+
+/// CZ_ITEM_PICKUP2 (0x0362, Fixed 6): V2-Item aufheben — mit Anti-Cheat Distanz-Check.
+pub async fn handle_cz_item_pickup2(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 6 {
+        return Err(MapError::Packet("CZ_ITEM_PICKUP2 body too short".into()));
+    }
+
+    let sess = session
+        .as_ref()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    // 0x0362: item_aid(4) + ?(2)
+    let item_aid = u32::from_le_bytes([
+        body.first().copied().unwrap_or(0),
+        body.get(1).copied().unwrap_or(0),
+        body.get(2).copied().unwrap_or(0),
+        body.get(3).copied().unwrap_or(0),
+    ]);
+    debug!("Pickup2: item_aid=0x{:08X}", item_aid);
+
+    // --- Anti-Cheat: Distanzprüfung für Item-Aufnahme ---
+    let item_entity = EntityId(item_aid);
+    let rates = state.battle_conf_rates.read().await;
+    let max_range = rates.gameplay_area_size as u16;
+    drop(rates);
+    let in_range = check_actor_distance(&state.world, sess.map_id, sess.entity_id, item_entity, max_range).await;
+    if !in_range {
+        debug!(
+            "CZ_ITEM_PICKUP2: Item außerhalb von gameplay_area_size={} — Aufnahme blockiert",
+            max_range
+        );
+    }
+
+    Ok(None)
+}
+
+/// CZ_STATUS_CHANGE (0x00BB, Fixed 5): Stat-Up request.
+/// Body: status_id(2) + amount(1). status_id: 1=STR, 2=AGI, 3=VIT, 4=INT, 5=DEX, 6=LUK.
+pub async fn handle_cz_status_change(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 3 {
+        return Err(MapError::Packet("CZ_STATUS_CHANGE body too short".into()));
+    }
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let status_id = u16::from_le_bytes([
+        body.first()
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        body.get(1)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 1".into()))?,
+    ]);
+    let amount = body
+        .get(2)
+        .copied()
+        .ok_or_else(|| MapError::Packet("body index 2".into()))?;
+
+    if sess.character.status_point < amount as u16 {
+        let result = 0u8; // not enough points
+        let body = [status_id.to_le_bytes()[0], status_id.to_le_bytes()[1], amount, result];
+        return Ok(Some(encode_fixed_packet(ZcStatusChangeAckPacket::PACKET_ID, &body)));
+    }
+
+    // Apply stat to character snapshot
+    match status_id {
+        1 => sess.character.str = sess.character.str.saturating_add(amount),
+        2 => sess.character.agi = sess.character.agi.saturating_add(amount),
+        3 => sess.character.vit = sess.character.vit.saturating_add(amount),
+        4 => sess.character.int = sess.character.int.saturating_add(amount),
+        5 => sess.character.dex = sess.character.dex.saturating_add(amount),
+        6 => sess.character.luk = sess.character.luk.saturating_add(amount),
+        _ => {
+            return Err(MapError::Packet(format!("Invalid status_id: {status_id}")));
+        }
+    }
+    sess.character.status_point = sess.character.status_point.saturating_sub(amount as u16);
+
+    // Persist to MariaDB char table
+    let char_id = sess.character.char_id as u64;
+    let stats = build_character_stats(&sess.character);
+    state
+        .character_repo
+        .update_stats(char_id, &stats)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    // Recalculate derived stats (HP/SP caps etc.)
+    if sess.character.hp > sess.character.max_hp {
+        sess.character.hp = sess.character.max_hp;
+    }
+    if sess.character.sp > sess.character.max_sp {
+        sess.character.sp = sess.character.max_sp;
+    }
+
+    let body = [
+        status_id.to_le_bytes()[0],
+        status_id.to_le_bytes()[1],
+        amount,
+        1u8, // result = success
+    ];
+    Ok(Some(encode_fixed_packet(ZcStatusChangeAckPacket::PACKET_ID, &body)))
+}
+
+/// CZ_UPGRADE_SKILLLEVEL (0x0112, Fixed 4): Skill-Up request.
+/// Body: skill_id(2).
+pub async fn handle_cz_upgrade_skilllevel(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 2 {
+        return Err(MapError::Packet("CZ_UPGRADE_SKILLLEVEL body too short".into()));
+    }
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let skill_id = u16::from_le_bytes([
+        body.first()
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        body.get(1)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 1".into()))?,
+    ]);
+
+    if sess.character.skill_point == 0 {
+        // No skill points available -> send failed ACK
+        let body = [
+            skill_id.to_le_bytes()[0],
+            skill_id.to_le_bytes()[1],
+            0i16.to_le_bytes()[0],
+            0i16.to_le_bytes()[1],
+            0i16.to_le_bytes()[0],
+            0i16.to_le_bytes()[1],
+            0u8, // upgradable = 0
+        ];
+        return Ok(Some(encode_fixed_packet(ZcSkillinfoUpdatePacket::PACKET_ID, &body)));
+    }
+
+    // Look up skill in registry to get current level
+    let skill_id_rathena = rathena_db::static_db::skill_db::SkillId(skill_id as u32);
+    let current_level = state
+        .skill_registry
+        .get(skill_id_rathena)
+        .map(|entry| entry.max.saturating_sub(1))
+        .unwrap_or(0);
+    let new_level = current_level.saturating_add(1);
+
+    // Deduct skill point
+    sess.character.skill_point = sess.character.skill_point.saturating_sub(1);
+
+    // Persist skill to MariaDB skill table
+    let char_id = sess.character.char_id;
+    let lv = u8::try_from(new_level).map_err(|_| MapError::Packet("Skill level exceeds u8 max".into()))?;
+    let new_skill = rathena_db::repositories::NewSkill {
+        char_id,
+        id: skill_id,
+        lv,
+        flag: 0,
+    };
+    state
+        .skill_repo
+        .upsert(&new_skill)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    // Persist character stats (skill_point)
+    let stats = build_character_stats(&sess.character);
+    state
+        .character_repo
+        .update_stats(char_id.into(), &stats)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    // ZC_SKILLINFO_UPDATE (0x010E, Fixed 11)
+    // Body: skill_id(2) + level(2) + sp_cost(2) + range(2) + upgradable(1) = 9 bytes
+    let level_i16 = new_level.cast_signed();
+    let body = [
+        skill_id.to_le_bytes()[0],
+        skill_id.to_le_bytes()[1],
+        level_i16.to_le_bytes()[0],
+        level_i16.to_le_bytes()[1],
+        0i16.to_le_bytes()[0], // sp_cost
+        0i16.to_le_bytes()[1],
+        0i16.to_le_bytes()[0], // range
+        0i16.to_le_bytes()[1],
+        1u8, // upgradable
+    ];
+    Ok(Some(encode_fixed_packet(ZcSkillinfoUpdatePacket::PACKET_ID, &body)))
+}
+
+/// CZ_SHORTCUT_KEY_CHANGE (0x02BA): Hotkey speichern in MariaDB + ZC_SHORTCUT_KEY_LIST (0x02B9) senden.
+pub async fn handle_cz_shortcut_key_change(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    let sess = session
+        .as_ref()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    if body.len() < 6 {
+        return Err(MapError::Packet("CZ_SHORTCUT_KEY_CHANGE body too short".into()));
+    }
+    // 0x02BA: hotkey_slot(1) + type(1) + itemskill_id(4)
+    let hotkey_slot = body.first().copied().unwrap_or(0);
+    let type_ = body.get(1).copied().unwrap_or(0);
+    let itemskill_id = u32::from_le_bytes([
+        body.get(2).copied().unwrap_or(0),
+        body.get(3).copied().unwrap_or(0),
+        body.get(4).copied().unwrap_or(0),
+        body.get(5).copied().unwrap_or(0),
+    ]);
+
+    // In MariaDB speichern (Upsert)
+    let hotkey_repo = HotkeyRepository::new((*state.db_pool).clone());
+    hotkey_repo
+        .upsert(&NewHotkey {
+            char_id: u64::from(sess.char_id.0),
+            hotkey: hotkey_slot,
+            itemskill_id,
+            type_,
+            skill_lvl: 0,
+        })
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    debug!(
+        "ShortcutKeyChange: char {} slot={} type={} itemskill_id={}",
+        sess.char_id.0, hotkey_slot, type_, itemskill_id
+    );
+
+    // ZC_SHORTCUT_KEY_LIST (0x02B9) mit allen Hotkeys des Charakters senden
+    let hotkeys = hotkey_repo
+        .find_all(u64::from(sess.char_id.0))
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    // Paket: ID(2) + Len(2) + count(2) + [slot(1) + type(1) + itemskill_id(4) + skill_lvl(1)] * count
+    let count = u16::try_from(hotkeys.len()).unwrap_or(0);
+    let body_len = 2usize.saturating_add(usize::from(count).saturating_mul(7));
+    let total_len = 2usize.saturating_add(body_len);
+    let mut wire = Vec::with_capacity(total_len);
+    wire.extend_from_slice(&0x02B9u16.to_le_bytes()); // ID_ZC_SHORTCUT_KEY_LIST
+    wire.extend_from_slice(&u16::try_from(total_len).unwrap_or(0).to_le_bytes());
+    wire.extend_from_slice(&count.to_le_bytes());
+    for hk in &hotkeys {
+        wire.push(hk.hotkey);
+        wire.push(hk.type_);
+        wire.extend_from_slice(&hk.itemskill_id.to_le_bytes());
+        wire.push(hk.skill_lvl);
+    }
+    Ok(Some(wire))
+}
+
+/// CZ_MOVE_ITEM_FROM_BODY_TO_CART (0x0126, Fixed 10): Move item from inventory to cart.
+/// Body: index(2) + amount(4) + padding(4)
+pub async fn handle_cz_move_item_from_body_to_cart(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 6 {
+        return Err(MapError::Packet("CZ_MOVE_ITEM_FROM_BODY_TO_CART body too short".into()));
+    }
+    let index = u16::from_le_bytes([
+        body.first()
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        body.get(1)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 1".into()))?,
+    ]);
+    let amount = u32::from_le_bytes([
+        body.get(2)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 2".into()))?,
+        body.get(3)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 3".into()))?,
+        body.get(4)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 4".into()))?,
+        body.get(5)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 5".into()))?,
+    ]);
+
+    let sess = session.as_mut().ok_or(MapError::Packet("No session".into()))?;
+
+    // Find inventory item
+    let items = state
+        .inventory_repo
+        .find_by_char(sess.character.char_id as u64)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    let item = items.get(index as usize).cloned();
+    let Some(item) = item else {
+        return Ok(None); // No item at index
+    };
+
+    if item.amount < amount {
+        return Ok(None); // Not enough amount
+    }
+
+    // Check if item can be moved to cart (not equipped, not bound, etc.)
+    if item.equip != 0 {
+        return Ok(None); // Equipped items cannot be moved to cart
+    }
+
+    // Try to add to cart
+    let cart_items = state
+        .cart_repo
+        .find_by_char(sess.character.char_id)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    // Check cart capacity
+    if cart_items.len() >= 100 {
+        return Ok(None); // Cart full (simplified: max 100 slots)
+    }
+
+    // Try to find existing item in cart to stack
+    let mut stacked = false;
+    for cart_item in &cart_items {
+        if cart_item.nameid == item.nameid
+            && cart_item.identify == item.identify
+            && cart_item.refine == item.refine
+            && cart_item.attribute == item.attribute.cast_signed()
+            && cart_item.card0 == item.card0
+            && cart_item.card1 == item.card1
+            && cart_item.card2 == item.card2
+            && cart_item.card3 == item.card3
+            && cart_item.option_id0 == item.option_id0
+            && cart_item.option_val0 == item.option_val0
+            && cart_item.option_parm0 == item.option_parm0
+            && cart_item.option_id1 == item.option_id1
+            && cart_item.option_val1 == item.option_val1
+            && cart_item.option_parm1 == item.option_parm1
+            && cart_item.option_id2 == item.option_id2
+            && cart_item.option_val2 == item.option_val2
+            && cart_item.option_parm2 == item.option_parm2
+            && cart_item.option_id3 == item.option_id3
+            && cart_item.option_val3 == item.option_val3
+            && cart_item.option_parm3 == item.option_parm3
+            && cart_item.option_id4 == item.option_id4
+            && cart_item.option_val4 == item.option_val4
+            && cart_item.option_parm4 == item.option_parm4
+            && cart_item.expire_time == u32::try_from(item.expire_time).unwrap_or(u32::MAX)
+            && cart_item.bound == item.bound
+            && cart_item.enchantgrade == item.enchantgrade
+        {
+            // Stack on existing cart item
+            let new_amount = cart_item.amount.saturating_add(amount);
+            state
+                .cart_repo
+                .update_amount(cart_item.id, new_amount)
+                .await
+                .map_err(|e| MapError::Db(e.to_string()))?;
+            stacked = true;
+            break;
+        }
+    }
+
+    if !stacked {
+        // Add new cart item
+        let new_cart_item = NewCartItem {
+            char_id: sess.character.char_id,
+            nameid: item.nameid,
+            amount,
+            equip: 0,
+            identify: item.identify,
+            refine: item.refine,
+            attribute: item.attribute.cast_signed(),
+            card0: item.card0,
+            card1: item.card1,
+            card2: item.card2,
+            card3: item.card3,
+            option_id0: item.option_id0,
+            option_val0: item.option_val0,
+            option_parm0: item.option_parm0,
+            option_id1: item.option_id1,
+            option_val1: item.option_val1,
+            option_parm1: item.option_parm1,
+            option_id2: item.option_id2,
+            option_val2: item.option_val2,
+            option_parm2: item.option_parm2,
+            option_id3: item.option_id3,
+            option_val3: item.option_val3,
+            option_parm3: item.option_parm3,
+            option_id4: item.option_id4,
+            option_val4: item.option_val4,
+            option_parm4: item.option_parm4,
+            expire_time: u32::try_from(item.expire_time).unwrap_or(u32::MAX),
+            bound: item.bound,
+            unique_id: item.unique_id,
+            enchantgrade: item.enchantgrade,
+        };
+        state
+            .cart_repo
+            .insert(&new_cart_item)
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+    }
+
+    // Remove from inventory
+    if item.amount <= amount {
+        state
+            .inventory_repo
+            .delete(item.id)
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+    } else {
+        state
+            .inventory_repo
+            .update_amount(item.id, item.amount.saturating_sub(amount))
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+    }
+
+    // TODO: Send cart update packet to client
+    Ok(None)
+}
+
+/// CZ_MOVE_ITEM_FROM_CART_TO_BODY (0x0127, Fixed 10): Move item from cart to inventory.
+/// Body: index(2) + amount(4) + padding(4)
+pub async fn handle_cz_move_item_from_cart_to_body(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &PacketEncoder,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 6 {
+        return Err(MapError::Packet("CZ_MOVE_ITEM_FROM_CART_TO_BODY body too short".into()));
+    }
+    let index = u16::from_le_bytes([
+        body.first()
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        body.get(1)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 1".into()))?,
+    ]);
+    let amount = u32::from_le_bytes([
+        body.get(2)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 2".into()))?,
+        body.get(3)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 3".into()))?,
+        body.get(4)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 4".into()))?,
+        body.get(5)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 5".into()))?,
+    ]);
+
+    let sess = session.as_mut().ok_or(MapError::Packet("No session".into()))?;
+
+    // Find cart item
+    let cart_items = state
+        .cart_repo
+        .find_by_char(sess.character.char_id)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    let cart_item = cart_items.get(index as usize).cloned();
+    let Some(cart_item) = cart_item else {
+        return Ok(None); // No item at index
+    };
+
+    if cart_item.amount < amount {
+        return Ok(None); // Not enough amount
+    }
+
+    // Check inventory capacity
+    let inv_items = state
+        .inventory_repo
+        .find_by_char(sess.character.char_id as u64)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    if inv_items.len() >= 100 {
+        return Ok(None); // Inventory full (simplified)
+    }
+
+    // Try to stack in inventory
+    let mut stacked = false;
+    for inv_item in &inv_items {
+        if inv_item.nameid == cart_item.nameid
+            && inv_item.identify == cart_item.identify
+            && inv_item.refine == cart_item.refine
+            && inv_item.attribute.cast_signed() == cart_item.attribute
+            && inv_item.card0 == cart_item.card0
+            && inv_item.card1 == cart_item.card1
+            && inv_item.card2 == cart_item.card2
+            && inv_item.card3 == cart_item.card3
+            && inv_item.option_id0 == cart_item.option_id0
+            && inv_item.option_val0 == cart_item.option_val0
+            && inv_item.option_parm0 == cart_item.option_parm0
+            && inv_item.option_id1 == cart_item.option_id1
+            && inv_item.option_val1 == cart_item.option_val1
+            && inv_item.option_parm1 == cart_item.option_parm1
+            && inv_item.option_id2 == cart_item.option_id2
+            && inv_item.option_val2 == cart_item.option_val2
+            && inv_item.option_parm2 == cart_item.option_parm2
+            && inv_item.option_id3 == cart_item.option_id3
+            && inv_item.option_val3 == cart_item.option_val3
+            && inv_item.option_parm3 == cart_item.option_parm3
+            && inv_item.option_id4 == cart_item.option_id4
+            && inv_item.option_val4 == cart_item.option_val4
+            && inv_item.option_parm4 == cart_item.option_parm4
+            && inv_item.expire_time == cart_item.expire_time as u64
+            && inv_item.bound == cart_item.bound
+            && inv_item.enchantgrade == cart_item.enchantgrade
+        {
+            // Stack on existing inventory item
+            let new_amount = inv_item.amount.saturating_add(amount);
+            state
+                .inventory_repo
+                .update_amount(inv_item.id, new_amount)
+                .await
+                .map_err(|e| MapError::Db(e.to_string()))?;
+            stacked = true;
+            break;
+        }
+    }
+
+    if !stacked {
+        // Add new inventory item
+        let new_inv_item = NewInventoryItem {
+            char_id: sess.character.char_id as u64,
+            nameid: cart_item.nameid,
+            amount,
+            equip: 0,
+            identify: cart_item.identify,
+            refine: cart_item.refine,
+            attribute: cart_item.attribute.cast_unsigned(),
+            card0: cart_item.card0,
+            card1: cart_item.card1,
+            card2: cart_item.card2,
+            card3: cart_item.card3,
+            option_id0: cart_item.option_id0,
+            option_val0: cart_item.option_val0,
+            option_parm0: cart_item.option_parm0,
+            option_id1: cart_item.option_id1,
+            option_val1: cart_item.option_val1,
+            option_parm1: cart_item.option_parm1,
+            option_id2: cart_item.option_id2,
+            option_val2: cart_item.option_val2,
+            option_parm2: cart_item.option_parm2,
+            option_id3: cart_item.option_id3,
+            option_val3: cart_item.option_val3,
+            option_parm3: cart_item.option_parm3,
+            option_id4: cart_item.option_id4,
+            option_val4: cart_item.option_val4,
+            option_parm4: cart_item.option_parm4,
+            expire_time: cart_item.expire_time as u64,
+            bound: cart_item.bound,
+            unique_id: cart_item.unique_id,
+            enchantgrade: cart_item.enchantgrade,
+            equip_switch: 0,
+            favorite: 0,
+        };
+        state
+            .inventory_repo
+            .insert(&new_inv_item)
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+    }
+
+    // Remove from cart
+    if cart_item.amount <= amount {
+        state
+            .cart_repo
+            .delete(cart_item.id)
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+    } else {
+        state
+            .cart_repo
+            .update_amount(cart_item.id, cart_item.amount.saturating_sub(amount))
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+    }
+
+    // TODO: Send cart update packet to client
+    Ok(None)
+}
+
+/// Helper: Build CharacterStats from a Character snapshot for DB persistence.
+fn build_character_stats(c: &Character) -> CharacterStats {
+    CharacterStats {
+        base_level: c.base_level,
+        job_level: c.job_level,
+        base_exp: c.base_exp,
+        job_exp: c.job_exp,
+        zeny: c.zeny as u64,
+        str: c.str,
+        agi: c.agi,
+        vit: c.vit,
+        int: c.int,
+        dex: c.dex,
+        luk: c.luk,
+        max_hp: c.max_hp,
+        hp: c.hp,
+        max_sp: c.max_sp,
+        sp: c.sp,
+        status_point: c.status_point,
+        skill_point: c.skill_point,
+        option: c.option,
+        karma: c.karma,
+        manner: c.manner,
+        party_id: c.party_id,
+        guild_id: c.guild_id,
+        pet_id: c.pet_id,
+        homun_id: c.homun_id,
+        mercenary_id: 0,
+        elemental_id: 0,
+        hair: c.hair,
+        hair_color: c.hair_color,
+        clothes_color: c.clothes_color,
+        weapon: c.weapon,
+        shield: c.shield,
+        head_top: c.head_top,
+        head_mid: c.head_mid,
+        head_bottom: c.head_bottom,
+        robe: c.robe,
+        last_map: c.last_map.clone(),
+        last_x: c.last_x,
+        last_y: c.last_y,
+        save_map: c.save_map.clone(),
+        save_x: c.save_x,
+        save_y: c.save_y,
+        partner_id: c.partner_id,
+        online: c.online,
+        fame: c.fame,
+        rename: c.rename,
+        font: c.font,
+        uniqueitem_counter: c.uniqueitem_counter,
+        hotkeys: String::new(),
+        mercenary_class: 0,
+        mercenary_kill_count: 0,
+        mercenary_faith: 0,
+        mercenary_calls: 0,
+        evolution_id: 0,
+        inventory_slots: u16::try_from(c.inventory_slots).unwrap_or(0),
+        cart_slots: 0,
+        skill_slots: 0,
+        item_favorite: String::new(),
+        equip_favorite: String::new(),
+        costume_head_top: 0,
+        costume_head_mid: 0,
+        costume_head_bottom: 0,
+        costume_robe: 0,
+        costume_weapon: 0,
+        costume_shield: 0,
+    }
+}

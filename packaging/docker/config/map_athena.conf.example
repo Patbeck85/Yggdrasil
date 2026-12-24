@@ -1,0 +1,32 @@
+# Map Server Configuration (map_athena.conf)
+# Yggdrasil rAthena Server - Map Server
+
+# Network settings
+bind_ip: "0.0.0.0"
+bind_port: 6902
+
+# Char server connection
+char_ip: "char-server"
+char_port: 6901
+
+# Database settings
+# WICHTIG: db_password vor Gebrauch ändern! Nie "ragnarok" in Produktion verwenden.
+db_hostname: "db"
+db_port: 3306
+db_username: "ragnarok"
+db_password: "changeme"
+db_database: "ragnarok"
+
+# Logging
+log_level: "info"
+log_file: "logs/map.log"
+
+# Map settings
+map_cache_dir: "/app/data/maps"
+map_index_dir: "/app/maps"
+
+# NPC settings
+npc_script_dir: "/app/npc"
+
+# Battle settings
+battle_config: "conf/battle_athena.conf"

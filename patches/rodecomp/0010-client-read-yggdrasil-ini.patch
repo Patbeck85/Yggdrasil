@@ -1,0 +1,68 @@
+diff '--exclude=.git' -u -r -N a/Source/Client/Application/Launcher.cpp b/Source/Client/Application/Launcher.cpp
+--- a/Source/Client/Application/Launcher.cpp
++++ b/Source/Client/Application/Launcher.cpp
+@@ -1578,6 +1578,47 @@
+   SetPriorityClass(GetCurrentProcess(), g_priorityClass);
+
+   g_modeMgr.Run(0, "login.rsw");
++
++  // CLIENT-10: Yggdrasil-Launcher-INI einlesen (neben Yggdrasil.exe)
++  // Überschreibt klassische RO-Setup-Werte mit Launcher-Einstellungen.
++  {
++    const std::array<char, 22> iniName = OBFUSCATE_SOURCE_ARRAY_CHAR("yggdrasil_client.ini", 0xC3D4E5F6A7B8C9D0ULL);
++    FILE* iniFile = nullptr;
++    errno_t err = fopen_s(&iniFile, iniName.Text(), "r");
++    if (err == 0 && iniFile) {
++      char line[256];
++      while (fgets(line, sizeof(line), iniFile)) {
++        // Einfache key = value Parsing (keine Sektionen benötigt für Custom-Features)
++        char* eq = strchr(line, '=');
++        if (!eq) continue;
++        *eq = '\0';
++        char* key = line;
++        char* val = eq + 1;
++        // Trim Whitespace
++        while (*key == ' ' || *key == '\t') key++;
++        while (*val == ' ' || *val == '\t') val++;
++        size_t klen = strlen(key);
++        while (klen > 0 && (key[klen-1] == ' ' || key[klen-1] == '\t' || key[klen-1] == '\r' || key[klen-1] == '\n')) {
++          key[--klen] = '\0';
++        }
++        size_t vlen = strlen(val);
++        while (vlen > 0 && (val[vlen-1] == ' ' || val[vlen-1] == '\t' || val[vlen-1] == '\r' || val[vlen-1] == '\n')) {
++          val[--vlen] = '\0';
++        }
++
++        if (strcmp(key, "borderless") == 0) {
++          g_borderless = (strcmp(val, "1") == 0);
++        } else if (strcmp(key, "multiclient") == 0) {
++          g_multiclient = (strcmp(val, "1") == 0);
++        } else if (strcmp(key, "camera_max_distance") == 0) {
++          g_cameraMaxDistance = (float)atof(val);
++        } else if (strcmp(key, "effect_alpha") == 0) {
++          g_effectAlpha = static_cast<unsigned char>(atoi(val));
++        } else if (strcmp(key, "screen_shake") == 0) {
++          g_screenShakeEnabled = (strcmp(val, "1") == 0);
++        } else if (strcmp(key, "skill_input_queue") == 0) {
++          g_skillInputQueue = (strcmp(val, "1") == 0);
++        }
++      }
++      fclose(iniFile);
++    }
++  }
+
+diff '--exclude=.git' -u -r -N a/Source/Contents/Configuration/ServiceConfiguration.cpp b/Source/Contents/Configuration/ServiceConfiguration.cpp
+--- a/Source/Contents/Configuration/ServiceConfiguration.cpp
++++ b/Source/Contents/Configuration/ServiceConfiguration.cpp
+@@ -86,6 +86,15 @@
+ const char* g_serviceHost = "";
+ 
++// CLIENT-10: Yggdrasil-Launcher Custom-Features (gelesen aus yggdrasil_client.ini)
++bool g_borderless = false;
++bool g_multiclient = false;
++float g_cameraMaxDistance = 1800.0f;
++unsigned char g_effectAlpha = 100;
++bool g_screenShakeEnabled = true;
++bool g_skillInputQueue = true;
++
+ // GLOBAL: gl_24669

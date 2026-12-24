@@ -1,0 +1,33 @@
+# Referenz-Repositories nicht in eigenen Commits landen lassen
+vendor/
+
+# Temporäre Build-Kopie für den rodecomp-Client (nicht ins Repo)
+.build-client/
+.build-toolchain2/
+
+# Build-Artifacts
+target/
+# Cargo.lock wird versionssicher mitverfolgt (reproduzierbare Builds)
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment (may contain credentials)
+.env
+
+# Runtime logs — niemals ins Repo (SOUL.md RULE-001/002)
+logs/
+.workspace_temp/
+backups/
+*.log
+*.bak
+*.tmp
+
+# Release-Assembly (nicht commiten)
+dist/
