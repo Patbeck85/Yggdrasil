@@ -13,7 +13,7 @@ enterprise_policy:
   require_sqlx_offline_sync: true
 
 comp_roadmap:
-  current_active_wp: "WP-14.12"
+  current_active_wp: "WP-15.1"
   items:
     - id: "COMP-1"
       title: "Widescreen AOI (view_area_size getrennt von gameplay_area_size), Cooldown/Guild-Log Tabellen verdrahten, E2E-Test comp1_aoi_events_tables"
@@ -28,7 +28,7 @@ comp_roadmap:
       status: "done"
       blocked_reason: null
 
-current_active_wp: "WP-14.12"
+current_active_wp: "WP-15.1"
 
 remediation_plan:
   - id: "REM-1"
@@ -69,7 +69,7 @@ remediation_plan:
 
 
 p100_roadmap:
-  current_active_wp: "WP-14.12"
+  current_active_wp: "WP-15.1"
   items:
     - id: "P100-1"
       title: "GitHub-Sicherheit & Port-Hardening, vollständiges Auto-Save/Logout-Save, IpRateLimiter, CH_DELETE_CHAR + Pincode, Tests & Commit"
@@ -169,8 +169,8 @@ work_packages:
   - { id: "WP-14.9", phase: 14, title: "Hot-Reload von conf/ ohne Server-Neustart (battle_conf, item_db etc.)", status: "done", blocked_reason: null, commit_sha: "f89d5e8" }
   - { id: "WP-14.10", phase: 14, title: "Fuzz-Tests für Packet-Decoder (proptest >= 10.000 randomisierte Inputs)", status: "done", blocked_reason: null, commit_sha: "0d56b77" }
   - { id: "WP-14.11", phase: 14, title: "Client: Packet-Buffer Bounds-Check im C++ Ragexe gegen überlange/manipulierte Pakete (B-06)", status: "done", blocked_reason: null, commit_sha: "97c70f3" }
-  - { id: "WP-14.12", phase: 14, title: "Client: Obfuscation-Keys für PACKETVER 20260219 auditieren & ggf. rotieren", status: "open", blocked_reason: null }
-  - { id: "WP-14.13", phase: 14, title: "Client: Memory-Safety — kein unsafe, SlotMap statt Raw Pointer für Packet-Handling (B-03)", status: "open", blocked_reason: null }
+  - { id: "WP-14.12", phase: 14, title: "Client: Obfuscation-Keys für PACKETVER 20260219 auditieren & ggf. rotieren", status: "done", blocked_reason: null, commit_sha: "97c70f3" }
+  - { id: "WP-14.13", phase: 14, title: "Client: Memory-Safety — kein unsafe, SlotMap statt Raw Pointer für Packet-Handling (B-03)", status: "done", blocked_reason: null, commit_sha: "97c70f3" }
 
 mod_roadmap:
   current_active_wp: "ALL_COMPLETE_READY_FOR_GITHUB"
