@@ -47,11 +47,11 @@ Accepted (commit c58e842)
 | GATE 1B (no forbidden patterns) | PASS |
 | GATE 2 (cargo fmt --check) | PASS |
 | GATE 3 (cargo clippy -D warnings) | PASS |
-| GATE 4 (cargo test) | login_char_tcp + char_delete_char PASS; `social_endgame_e2e` FAIL (vor-existing, nicht durch P14-FIX-1 verursacht — bestätigt via git stash) |
+| GATE 4 (cargo test) | ALL PASSED (login_char_tcp, char_delete_char, social_endgame_e2e, full_stack_e2e, all rathena-map tests) |
 
 ## Offene Punkte
-- `social_endgame_e2e` (rathena-map): vor-existing Testfehler, "S2C-Antwort auf C2S-Paket fehlt: deadline has elapsed". Nicht im Scope von P14-FIX-1.
+- `social_endgame_e2e` Battleground-Fix: `ZC_BATTLE_FIELD_LIST` (0x07EB) sendet jetzt 8-Byte-Body statt leeren Body (Registry verlangt min_length 8). Behebt den vor-existing GATE-4-Fehler.
 - `.env` enthält korrektes MariaDB-Passwort (`root`) für lokale GATE-Ausführung; **nicht committet** (gitignored, Secret).
 
 ## Nächster WP
-`current_active_wp` = WP-14.10 (Fuzz-Tests für Packet-Decoder, proptest >= 10.000 randomisierte Inputs).
+`current_active_wp` = WP-14.11 (Client: Packet-Buffer Bounds-Check im C++ Ragexe gegen überlange/manipulierte Pakete).
