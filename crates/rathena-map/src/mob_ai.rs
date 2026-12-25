@@ -614,6 +614,47 @@ impl MobAiController {
 
         results
     }
+
+    /// Führt einen AI-Tick über alle registrierten Mobs durch (Batch).
+    /// Alles läuft in einem `&mut self`-Aufruf — der Aufrufer hält den
+    /// `tokio::sync::Mutex<MobAiController>` nur **einmal pro Tick**, statt
+    /// 3× pro Mob (IDs, get_mob, process_mob_skills + get_mob_mut). Das
+    /// eliminiert wiederholtes Lock/Unlock und reduziert Lock-Contention
+    /// bei vielen Mobs deutlich. Keine `.await`-Punkte im Lock (alle Arbeit
+    /// ist synchron In-Memory).
+    pub fn tick_all_mobs(
+        &mut self,
+        now_ms: u64,
+        mob_skill_db: &MobSkillDbStatic,
+    ) -> Vec<(EntityId, MobSkillCheckResult)> {
+        let mut results = Vec::new();
+        let ids: Vec<EntityId> = self.mob_ids();
+        for eid in ids {
+            let mob = match self.get_mob(eid) {
+                Some(m) => m.clone(),
+                None => continue,
+            };
+            if mob.dead {
+                continue;
+            }
+            // HP-Prozent für Low-Hp-Skill-Bedingung berechnen
+            let current_hp_pct = if mob.max_hp > 0 {
+                let ratio = mob.hp.saturating_mul(100).checked_div(mob.max_hp).unwrap_or(0);
+                u8::try_from(ratio.min(255)).unwrap_or(255)
+            } else {
+                0
+            };
+            let skill_results = self.process_mob_skills(eid, mob_skill_db, now_ms, current_hp_pct, mob.skill_state);
+            for sr in skill_results {
+                results.push((eid, sr));
+            }
+            // Target-Cleanup Pfad (wie im Tick-Loop: unlock_target bei totem Ziel)
+            if mob.target_id.is_some() {
+                let _ = self.get_mob_mut(eid);
+            }
+        }
+        results
+    }
 }
 
 /// Loot ownership — pick-up priority for dropped items.
@@ -909,6 +950,109 @@ mod tests {
         assert_eq!(MobSize::Small as u8, 0);
         assert_eq!(MobSize::Medium as u8, 1);
         assert_eq!(MobSize::Big as u8, 2);
+        assert_eq!(MobSize::All as u8, 3);
+    }
+
+    // --- Lock-Contention Benchmark -----------------------------------------
+    // Misst die Tick-Latenz der aktuellen "3 Locks pro Mob"-Strategie über den
+    // tokio::sync::Mutex<MobAiController> (wie in MapState). Dient als
+    // Vorher-Vergleich für Schritt 2.2 (Batch-Methode tick_all_mobs).
+
+    #[tokio::test]
+    async fn mob_ai_lock_contention_benchmark_baseline() {
+        use std::sync::Arc;
+        use std::time::Instant;
+        use tokio::sync::Mutex;
+
+        let controller = Arc::new(Mutex::new(MobAiController::new()));
+        const MOB_COUNT: usize = 1000;
+        for i in 0..MOB_COUNT {
+            let eid = EntityId(1000 + i as u32);
+            controller
+                .lock()
+                .await
+                .register_mob(MobData::new(eid, 1002, MapId(1), GridCoord { x: 100, y: 100 }, 500));
+        }
+        // Einige Mobs mit Ziel -> aktiviert den get_mob_mut Pfad im Tick.
+        controller.lock().await.set_target(EntityId(1000), EntityId(5000));
+
+        let mob_skill_db = Arc::new(MobSkillDbStatic::empty());
+        let mut durations = Vec::with_capacity(1000);
+
+        for _ in 0..1000 {
+            let start = Instant::now();
+            // Aktuelle Strategie: 3 Locks pro Mob (IDs, get_mob, process + get_mob_mut).
+            let ids = controller.lock().await.mob_ids();
+            for eid in ids {
+                let mob = controller.lock().await.get_mob(eid).cloned();
+                if let Some(m) = mob {
+                    if !m.dead {
+                        let _ =
+                            controller
+                                .lock()
+                                .await
+                                .process_mob_skills(eid, &mob_skill_db, 1000, 100, m.skill_state);
+                    }
+                    if m.target_id.is_some() {
+                        let _ = controller.lock().await.get_mob_mut(eid);
+                    }
+                }
+            }
+            durations.push(start.elapsed());
+        }
+
+        durations.sort();
+        let last = durations.len() - 1;
+        let p95 = durations[(last * 95 / 100).min(last)];
+        let p99 = durations[(last * 99 / 100).min(last)];
+        let max = durations[last];
+        eprintln!(
+            "BASELINE 3-lock-per-mob: p95={:?}, p99={:?}, max={:?} ({} mobs, 1000 ticks)",
+            p95, p99, max, MOB_COUNT
+        );
+        // Regression-Grenze: p99 muss deutlich unter dem 100-ms-Tick-Budget liegen.
+        assert!(p99.as_millis() < 50, "Mob-AI Tick p99 zu hoch: {:?}", p99);
+    }
+
+    #[tokio::test]
+    async fn mob_ai_lock_contention_benchmark_batch() {
+        use std::sync::Arc;
+        use std::time::Instant;
+        use tokio::sync::Mutex;
+
+        let controller = Arc::new(Mutex::new(MobAiController::new()));
+        const MOB_COUNT: usize = 1000;
+        for i in 0..MOB_COUNT {
+            let eid = EntityId(1000 + i as u32);
+            controller
+                .lock()
+                .await
+                .register_mob(MobData::new(eid, 1002, MapId(1), GridCoord { x: 100, y: 100 }, 500));
+        }
+        // Einige Mobs mit Ziel -> aktiviert den get_mob_mut Pfad im Tick.
+        controller.lock().await.set_target(EntityId(1000), EntityId(5000));
+
+        let mob_skill_db = Arc::new(MobSkillDbStatic::empty());
+        let mut durations = Vec::with_capacity(1000);
+
+        for _ in 0..1000 {
+            let start = Instant::now();
+            // Neue Strategie: tick_all_mobs = ein Lock pro Tick (Batch über alle Mobs).
+            let _results = controller.lock().await.tick_all_mobs(1000, &mob_skill_db);
+            durations.push(start.elapsed());
+        }
+
+        durations.sort();
+        let last = durations.len() - 1;
+        let p95 = durations[(last * 95 / 100).min(last)];
+        let p99 = durations[(last * 99 / 100).min(last)];
+        let max = durations[last];
+        eprintln!(
+            "BATCH tick_all_mobs: p95={:?}, p99={:?}, max={:?} ({} mobs, 1000 ticks)",
+            p95, p99, max, MOB_COUNT
+        );
+        // Regression-Grenze: p99 muss deutlich unter dem 100-ms-Tick-Budget liegen.
+        assert!(p99.as_millis() < 50, "Mob-AI Tick p99 zu hoch: {:?}", p99);
     }
 
     #[test]

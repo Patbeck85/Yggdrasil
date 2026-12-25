@@ -1409,51 +1409,20 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
                     timers.values().any(|t| t.active && t.next_fire_ms <= now_ms)
                 };
                 if has_players || has_active_npc_timer {
-                    {
+                    // --- Mob Skill AI (mob_skill_db) --- Batch: ein Lock für alle Mobs
+                    // (ersetzt 3 Locks pro Mob: IDs, get_mob, process_mob_skills + get_mob_mut)
+                    let _skill_results = {
+                        let mut mob_ai = state.mob_ai.lock().await;
+                        mob_ai.tick_all_mobs(now_ms, &state.mob_skill_db)
+                    };
+                    // TODO: Skill-Results anwenden (Skill casten, Ziel anwählen, etc.)
+
+                    // --- Mob-AI-Tick: Angriff / Think-Time ---
+                    let mob_ids = {
                         let mob_ai = state.mob_ai.lock().await;
-                    let mob_ids = mob_ai.mob_ids();
-                    drop(mob_ai);
-
+                        mob_ai.mob_ids()
+                    };
                     for entity_id in mob_ids {
-                        // --- Mob Skill AI (mob_skill_db) ---
-                        // Kopiere Werte zuerst, dann rufe process_mob_skills mit eigenem Lock auf
-                        // (vermeidet mutable borrow conflict mit get_mob_mut weiter unten)
-                        {
-                            let mob_ai_ro = state.mob_ai.lock().await;
-                            let Some(mob_ro) = mob_ai_ro.get_mob(entity_id) else {
-                                continue;
-                            };
-                            if mob_ro.dead {
-                                continue;
-                            }
-                            let mob_skill_db = Arc::clone(&state.mob_skill_db);
-                            let current_hp_pct = if mob_ro.max_hp > 0 {
-                                let ratio = mob_ro
-                                    .hp
-                                    .saturating_mul(100)
-                                    .checked_div(mob_ro.max_hp)
-                                    .unwrap_or(0);
-                                u8::try_from(ratio.min(255)).unwrap_or(255)
-                            } else {
-                                0
-                            };
-                            let skill_state = mob_ro.skill_state;
-                            drop(mob_ai_ro); // Lock freigeben vor process_mob_skills
-
-                            let _skill_results = {
-                                let mut mob_ai_rw = state.mob_ai.lock().await;
-                                mob_ai_rw.process_mob_skills(
-                                    entity_id,
-                                    &mob_skill_db,
-                                    now_ms,
-                                    current_hp_pct,
-                                    skill_state,
-                                )
-                            };
-                            // TODO: Skill-Results anwenden (Skill casten, Ziel anwählen, etc.)
-                        }
-
-                        // --- Mob-AI-Tick: Angriff / Think-Time ---
                         let mut mob_ai = state.mob_ai.lock().await;
                         let Some(mob) = mob_ai.get_mob_mut(entity_id) else {
                             drop(mob_ai);
@@ -1506,9 +1475,8 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
                         }
 
                         drop(mob_ai);
-                    } // inner block
+                    }
                 } // if has_players
-            } // if let arm
 
                 // --- Status Change Engine Tick (alle Entities: Spieler + Mobs) ---
                 {
