@@ -8,7 +8,9 @@
 //! den Prioritäts-Kanal (`SaveSender::request_priority_save`) und werden sofort gespeichert.
 
 use crate::server::{save_character_full, MapError, MapState};
-use rathena_common::{CharId, EntityId, GracefulShutdown, GracefulShutdownError, ShutdownPhase};
+use rathena_common::{
+    gauge_set, histogram_observe, CharId, EntityId, GracefulShutdown, GracefulShutdownError, ShutdownPhase,
+};
 use std::ops::DerefMut;
 use std::sync::Arc;
 use std::time::Duration;
@@ -160,6 +162,11 @@ impl SaveWorker {
     async fn save_regular_batch(&self) -> Result<(), MapError> {
         let dirty_ids = self.state.player_manager.dirty_non_afk_ids().await;
         let queue_depth = dirty_ids.len();
+        gauge_set(
+            "save_worker_queue_depth",
+            "save worker dirty queue depth",
+            queue_depth as i64,
+        );
         if queue_depth == 0 {
             return Ok(());
         }
@@ -190,6 +197,7 @@ impl SaveWorker {
         let mut sessions = sessions;
         sessions.sort_by_key(|(_, s)| s.char_id);
 
+        let batch_start = std::time::Instant::now();
         let mut attempt: u32 = 0;
         loop {
             let mut tx = self
@@ -217,10 +225,25 @@ impl SaveWorker {
             if all_ok {
                 match tx.commit().await {
                     Ok(_) => {
+                        // Batch-Dauer und älteste Dirty-Age als Metriken aufzeichnen.
+                        let batch_duration = batch_start.elapsed().as_secs_f64();
+                        histogram_observe(
+                            "save_worker_batch_duration_seconds",
+                            "save worker batch duration in seconds",
+                            batch_duration,
+                        );
+                        let oldest_age_secs = self.state.player_manager.oldest_dirty_age_seconds().await;
+                        gauge_set(
+                            "save_worker_oldest_dirty_age_seconds",
+                            "oldest dirty session age in seconds",
+                            oldest_age_secs as i64,
+                        );
+
                         // Dirty-Flags erst nach erfolgreichem Commit löschen.
                         for (entity_id, _) in &sessions {
                             let _ = self.state.player_manager.clear_dirty(*entity_id).await;
                         }
+                        gauge_set("save_worker_queue_depth", "save worker dirty queue depth", 0);
                         debug!("Regulärer Batch-Save abgeschlossen: {} Charaktere", sessions.len());
                         return Ok(());
                     }
