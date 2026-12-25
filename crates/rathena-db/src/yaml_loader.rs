@@ -432,14 +432,22 @@ where
             }
 
             debug!("Loading file: {}", path.display());
-            let (file_header, file_entries) = Self::load_file(&path)?;
-
-            if header.is_none() {
-                header = Some(file_header);
-            }
-
-            for (id, yaml_entry) in file_entries {
-                all_entries.insert(id, yaml_entry);
+            match Self::load_file(&path) {
+                Ok((file_header, file_entries)) => {
+                    if header.is_none() {
+                        header = Some(file_header);
+                    }
+                    for (id, yaml_entry) in file_entries {
+                        all_entries.insert(id, yaml_entry);
+                    }
+                }
+                Err(e) => {
+                    warn!(
+                        "Datei '{}' konnte nicht geladen werden ({}), wird übersprungen",
+                        path.display(),
+                        e
+                    );
+                }
             }
         }
 

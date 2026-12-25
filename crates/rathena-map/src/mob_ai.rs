@@ -453,12 +453,12 @@ impl MobAiController {
             // Normale Drops würfeln
             if let Some(drop_items) = db_entry.dropitem.as_ref() {
                 for drop in drop_items {
-                    let drop_rate = self.calculate_drop_rate(drop.rate, battle_rates, drop.nameid, mob.is_boss);
+                    let drop_rate = self.calculate_drop_rate(drop.rate, battle_rates, &drop.nameid, mob.is_boss);
 
                     if self.roll_drop(drop_rate) {
                         let floor_drop = FloorItemDrop {
                             item_gid: next_gid,
-                            item_id: drop.nameid,
+                            item_id: drop.nameid.clone(),
                             amount: 1,
                             identify: true,
                             x: mob.position.x,
@@ -479,12 +479,12 @@ impl MobAiController {
             if mob.is_boss {
                 if let Some(mvp_items) = db_entry.mvpitem.as_ref() {
                     for mvp_drop in mvp_items {
-                        let drop_rate = self.calculate_drop_rate(mvp_drop.rate, battle_rates, mvp_drop.nameid, true);
+                        let drop_rate = self.calculate_drop_rate(mvp_drop.rate, battle_rates, &mvp_drop.nameid, true);
 
                         if self.roll_drop(drop_rate) {
                             let floor_drop = FloorItemDrop {
                                 item_gid: next_gid,
-                                item_id: mvp_drop.nameid,
+                                item_id: mvp_drop.nameid.clone(),
                                 amount: 1,
                                 identify: true,
                                 x: mob.position.x,
@@ -511,24 +511,14 @@ impl MobAiController {
         &self,
         base_rate: u32,
         battle_rates: &crate::BattleRates,
-        item_id: u32,
+        item_name: &str,
         is_mvp: bool,
     ) -> u32 {
-        // Item-Typ bestimmen (vereinfacht über ItemId-Ranges)
+        // Item-Typ bestimmen (vereinfacht über Item-Namen; Karten enden auf "_Card")
         let rate_type = if is_mvp {
             battle_rates.item_rate_mvp
-        } else if (5000..6000).contains(&item_id) {
-            // Karten
+        } else if item_name.ends_with("_Card") {
             battle_rates.item_rate_card
-        } else if (10000..20000).contains(&item_id) {
-            // Ausrüstung
-            battle_rates.item_rate_equip
-        } else if (500..1000).contains(&item_id) {
-            // Heilitems
-            battle_rates.item_rate_heal
-        } else if (1000..2000).contains(&item_id) {
-            // Verbrauchsitems
-            battle_rates.item_rate_use
         } else {
             battle_rates.item_rate_common
         };
@@ -714,7 +704,7 @@ pub struct MvpDropEntry {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FloorItemDrop {
     pub item_gid: u32,
-    pub item_id: u32,
+    pub item_id: String,
     pub amount: u16,
     pub identify: bool,
     pub x: u16,

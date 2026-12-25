@@ -13,37 +13,52 @@ pub struct MobId(pub u32);
 /// Mob data from mob_db.yml.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct MobData {
+    #[serde(rename = "Name")]
     pub name: String,
     #[serde(default)]
+    #[serde(rename = "Level")]
     pub level: Option<u32>,
     #[serde(default)]
+    #[serde(rename = "Hp")]
     pub hp: Option<u32>,
     #[serde(default)]
+    #[serde(rename = "Sp")]
     pub sp: Option<u32>,
     #[serde(default)]
+    #[serde(rename = "BaseExp")]
     pub exp: Option<u32>,
     #[serde(default)]
+    #[serde(rename = "JobExp")]
     pub jexp: Option<u32>,
     #[serde(default)]
+    #[serde(rename = "Range1")]
     pub range1: Option<u32>,
     #[serde(default)]
+    #[serde(rename = "Range2")]
     pub range2: Option<u32>,
     #[serde(default)]
+    #[serde(rename = "Range3")]
     pub range3: Option<u32>,
     #[serde(default)]
+    #[serde(rename = "Range4")]
     pub range4: Option<u32>,
     /// Drop-Liste (nameid, rate) pro Mob — mirrors rAthena mob_db dropitems
     #[serde(default)]
+    #[serde(rename = "Drops")]
     pub dropitem: Option<Vec<MobDrop>>,
     /// MVP-Drops (nameid, rate) — mirrors rAthena mob_db mvpitems
     #[serde(default)]
+    #[serde(rename = "MvpDrops")]
     pub mvpitem: Option<Vec<MobDrop>>,
 }
 
 /// Ein Drop-Eintrag aus mob_db.yml
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase")]
 pub struct MobDrop {
-    pub nameid: u32,
+    #[serde(rename = "Item")]
+    pub nameid: String,
+    #[serde(rename = "Rate")]
     pub rate: u32,
 }
 
@@ -140,6 +155,8 @@ impl MobDb {
 
 impl FromYamlValue for MobData {
     fn from_yaml_value(value: &serde_yaml::Value) -> DbResult<Self> {
+        // Debug: print the raw value to see what we're trying to deserialize
+        eprintln!("[DEBUG] MobData::from_yaml_value input: {:?}", value);
         serde_yaml::from_value(value.clone())
             .map_err(|e| DbError::Serialization(format!("Failed to parse MobData: {e}")))
     }

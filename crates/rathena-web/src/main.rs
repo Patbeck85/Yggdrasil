@@ -10,7 +10,8 @@ use rathena_common::{AcceptLoopStopper, GracefulShutdown, ShutdownManager};
 use rathena_db::static_db::item_db::ItemDb;
 use rathena_db::static_db::mob_db::MobDb;
 use rathena_db::{
-    pool::PoolBuilder, CharacterRepository, InventoryRepository, MailRepository, RegsRepository, StorageRepository,
+    pool::PoolBuilder, yaml_loader::YamlDbConfig, CharacterRepository, InventoryRepository, MailRepository,
+    RegsRepository, StorageRepository,
 };
 use rathena_web::{
     admin_server::start_admin_server, start_web_server, AdminSessionStore, AppState, CancellationToken,
@@ -76,8 +77,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     };
 
     // 3. Static DBs laden (MobDb, ItemDb) + BattleRates für /api/mob_info.
-    let mob_db = Arc::new(MobDb::load("db").unwrap_or_else(|_| MobDb::empty()));
-    let item_db = Arc::new(ItemDb::load("db").unwrap_or_else(|_| ItemDb::empty()));
+    // load_named lädt nur die jeweilige Datei (mob_db.yml / item_db.yml),
+    // nicht alle .yml-Dateien im db/-Verzeichnis. Das verhindert, dass Einträge
+    // aus anderen DB-Dateien (z. B. pet_db.yml mit derselben ID) Mob-Einträge
+    // überschreiben und zu 404-Fehlern führen.
+    let mob_db = Arc::new(MobDb::load_named(YamlDbConfig::new("db"), "mob_db.yml").unwrap_or_else(|_| MobDb::empty()));
+    let item_db =
+        Arc::new(ItemDb::load_named(YamlDbConfig::new("db"), "item_db.yml").unwrap_or_else(|_| ItemDb::empty()));
     let battle_rates = Arc::new(RwLock::new(BattleRates::load("conf/import/battle_conf.txt")));
 
     // === Hot-Reload Infrastruktur (WP-14.9) ===
