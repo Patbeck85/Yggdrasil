@@ -177,7 +177,7 @@ mod_roadmap:
   current_active_wp: "ALL_COMPLETE_READY_FOR_GITHUB"
 
 perf_roadmap:
-  current_active_wp: "PERF_2_COMPLETED"
+  current_active_wp: "PERF_3_COMPLETED"
   items:
     - id: "PERF-1"
       title: "PERF-1: Zero-Copy Bytes-Broadcast, Tick-Coalescing, Idle-Map-Sleep & FxHashMap"
@@ -189,6 +189,11 @@ perf_roadmap:
       status: "done"
       blocked_reason: null
       commit_sha: "e522ccb"
+    - id: "PERF-3"
+      title: "PERF-3: SaveWorker batched transactional saves (1 Tx/Tick, char_id sort, deadlock retry), adaptive ConfigHandle pacing, mark_dirty on Zeny/EXP mutations, 200-char burst-drain integration test, Mob-AI lock contention fix (tick_all_mobs, 1 lock/tick vs 3/mob), Log-Retention Task (picklog/zenylog/atcommandlog), Prometheus metrics (save_worker_*, resilient_pool_*), /metrics on Login+Char, alert rules"
+      status: "done"
+      blocked_reason: null
+      commit_sha: "501d0b7"
   items:
     - id: "MOD-0"
       title: "handlers/mod.rs Grundgerüst & pub(crate)-Sichtbarkeit für MapState/ClientSession/PacketEncoder-Helper"

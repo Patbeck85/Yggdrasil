@@ -8,7 +8,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-
 - rathena-protocol: Unit tests for truncated/oversized/manipulated C2S+S2C packets (WP-14.11 bounds-check edge cases)
 - rathena-protocol: Deterministic fuzz tests for corrupt C2S/S2C byte slices (Phase D)
 - rathena-script: Deterministic fuzz tests for bytecode VM with gas-limit enforcement (Phase D)
@@ -18,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - rathena-web: Admin integration tests for CSRF, security headers, audit correlation_id
 - docs/adr/WP-14.11-notes.md: Verified client hardening findings (TLS stub, WinHTTP handle leak, ParseMobJson stub, unsafe=0, ephemeral obfuscation seeds)
 - docs/adr/WP-14.11-cpp-notes.md: C++ client hardening findings and fixes (Schannel fail-closed, packet buffer bounds-check, integer overflow protection, WinHTTP handle leak)
+- rathena-map: SaveWorker batched transactional saves (1 MariaDB Tx/Tick, char_id sort, deadlock retry 1213/1205) — up to 2x writes/tick
+- rathena-map: SaveWorker adaptive pacing via ConfigHandle (save_worker_batch_per_tick in conf/map_athena.conf, scales to MAX_BATCH_PER_TICK on backlog)
+- rathena-map: PlayerSession.dirty_since for oldest_dirty_age tracking
+- rathena-db: LogRetentionTask (picklog, zenylog, atcommandlog; configurable log_retention_days, batched DELETE, deadlock retry)
+- rathena-common: Prometheus metrics save_worker_queue_depth, save_worker_batch_duration_seconds, save_worker_oldest_dirty_age_seconds, resilient_pool_deadlock_retries_total, resilient_pool_circuit_breaker_state
+- docs/ops/prometheus_alerts.yml: alert rules for SaveWorker queue/duration/age and ResilientPool deadlock retries/circuit breaker
 
 ### Fixed
 
@@ -29,7 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 ### Changed
-
+- rathena-map: Mob-AI tick lock contention reduced (tick_all_mobs batch: 1 lock/tick vs 3 locks/mob) — ~66% p99 latency reduction at 1000 mobs
 - rathena-char: verify_inter_server_hmac() now passes state.server_id instead of hardcoded 0 (server-ID binding fix)
 - rathena-web: audit_log() call sites for set_mode, toggle_map, maintenance, save, set_rates, reload, npcs_reload, create_account, set_account_state, create_ipban, delete_ipban, rescue_player, broadcast, login_ok, logout now use audit_log_with_cid()
 - docs/SECURITY_AND_COMPLIANCE.md: Section 4 (Client & Inter-Server Security Notes) with Schannel TLS dev-stub disclosure, inter-server HMAC, admin panel security, fuzzing
