@@ -157,6 +157,7 @@ pub struct NetworkSettings {
     pub web_port: u16,
     pub tls: bool,                   // TLS 1.3 <tls>1/0</tls>
     pub schannel_verification: bool, // Schannel Zertifikatsprüfung für RO-Protokoll (Dev-Opt-In)
+    pub tls_cert_sha256: String,     // Optionales SHA-256 Zertifikat-/SPKI-Pinning (leer = aus)
     pub patch_url: String,
 }
 
@@ -215,6 +216,7 @@ fn default_settings() -> Settings {
             web_port: 8888,
             tls: false,
             schannel_verification: false,
+            tls_cert_sha256: "".to_string(),
             patch_url: "https://patch.yggdrasil.example/manifest.json".to_string(),
         },
         vulkan: VulkanSettings { optional_vulkan: false },
@@ -359,6 +361,7 @@ fn apply_network(s: &mut NetworkSettings, key: &str, value: &str) {
         "web_port" => s.web_port = parse_u16(value),
         "tls" => s.tls = parse_bool(value),
         "schannel_verification" => s.schannel_verification = parse_bool(value),
+        "tls_cert_sha256" => s.tls_cert_sha256 = value.to_string(),
         "patch_url" => s.patch_url = value.to_string(),
         _ => {}
     }
@@ -456,6 +459,7 @@ pub fn save_settings(settings: &Settings) -> Result<(), String> {
         "schannel_verification = {}\n",
         bool_to_str(settings.network.schannel_verification)
     ));
+    ini.push_str(&format!("tls_cert_sha256 = {}\n", settings.network.tls_cert_sha256));
     ini.push_str(&format!("patch_url = {}\n\n", settings.network.patch_url));
 
     ini.push_str("[Vulkan]\n");
@@ -810,6 +814,7 @@ mod tests {
         let mut s = default_settings();
         s.display.effect_alpha = 50;
         s.network.tls = true;
+        s.network.tls_cert_sha256 = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2".to_string();
         s.launcher.animations_enabled = false;
 
         // Speichern in temporäre Datei (nicht den echten Pfad nutzen im Test)
@@ -817,6 +822,7 @@ mod tests {
         assert!(ini.contains("[Display]"));
         assert!(ini.contains("effect_alpha = 50"));
         assert!(ini.contains("tls = 1"));
+        assert!(ini.contains("tls_cert_sha256 = a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2"));
         assert!(ini.contains("animations_enabled = 0"));
     }
 
@@ -827,6 +833,7 @@ mod tests {
         ini.push_str(&format!("screen_shake = {}\n\n", bool_to_str(s.display.screen_shake)));
         ini.push_str("[Network]\n");
         ini.push_str(&format!("tls = {}\n\n", bool_to_str(s.network.tls)));
+        ini.push_str(&format!("tls_cert_sha256 = {}\n\n", s.network.tls_cert_sha256));
         ini.push_str("[Launcher]\n");
         ini.push_str(&format!(
             "animations_enabled = {}\n",

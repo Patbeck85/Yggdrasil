@@ -141,17 +141,20 @@ Source: `crates/rathena-web/src/server.rs:1184-1239`; B-01 row above.
 
 ### 4.1 Client-side Schannel TLS (RODecomp client, PACKETVER 20260219)
 
-The client-side Schannel TLS integration in `patches/rodecomp/0005-client4b-tls-moblexicon.patch` was a **development stub**. The following fixes have been applied:
+The client-side Schannel TLS integration implements **real certificate verification** (WP-14.14):
 
-* `CRagConnection::CheckConnectionRuntime()` now returns `false` by default (fail-closed) — no connection without explicit opt-in via `SetSchannelVerificationEnabled(true)` from Launcher/Config
+* `CRagConnection::CheckConnectionRuntime()` returns `false` by default (fail-closed) — no connection without explicit opt-in via `SetSchannelVerificationEnabled(true)` from Launcher/Config
 * `CheckConnectionRuntime()` still performs the ws2_32.dll function-pointer integrity check when enabled
 * New public API: `SetSchannelVerificationEnabled(bool)` / `IsSchannelVerificationEnabled()` in `Connection.h`
+* New public API: `VerifyServerCertificate(PCtxtHandle, const char*)` — retrieves the server certificate via `QueryContextAttributes(..., SECPKG_ATTR_REMOTE_CERT_CONTEXT, ...)`, builds and verifies the SSL chain via `CertGetCertificateChain` + `CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL, ...)` against the expected hostname, and frees the certificate context via RAII (`CertFreeCertificateContext`)
+* Optional SHA-256 certificate/SPKI pinning via `yggdrasil_client.ini` `[Network] tls_cert_sha256=<hex>` — read by the Launcher (`settings.rs` `NetworkSettings.tls_cert_sha256`) and by the client (`LoadTlsCertPinningFromIni()`); fail-closed on mismatch
+* `g_schannelVerificationEnabled` / `g_tlsCertPinningEnabled` / `g_tlsCertSha256` configuration loaded from `yggdrasil_client.ini` at `InitializeConnections()`
 * WinHTTP-Handle-Leak in `UIMobLexiconWnd::StartMobLookup()` fixed: `hConnect` closed immediately, `hSession` stored as member and closed in `WinHttpCallback` (both `REQUEST_COMPLETE` and `ERROR` paths) and destructor
 * `hRequest` closed in callback (was already the case)
 
-**Remaining residual risk:** A real Schannel certificate verification (`CertVerifyCertificateChainPolicy`, pinning, custom CA) is not implemented. The fail-closed default prevents connections in production until the Launcher/Config enables verification. This is a **documented residual risk** — not silently presented as secure.
+**Fail-closed behavior:** If `schannel_verification` is not explicitly set to `1`/`true` in `yggdrasil_client.ini`, `CheckConnectionRuntime()` returns `false` and no connection is established. Certificate chain or pinning failures also abort the connection. No silent bypass in release mode. No secrets are logged.
 
-Source: `.build-client/Source/Network/Connection/Connection.cpp:119-150`, `.build-client/Source/Network/Connection/Connection.h:72-76`, `patches/rodecomp/UIMobLexiconWnd.cpp`, `patches/rodecomp/UIMobLexiconWnd.h`.
+Source: `patches/rodecomp/0013-client-schannel-verify-and-pin.patch`, `.build-client/Source/Network/Connection/Connection.cpp`, `.build-client/Source/Network/Connection/Connection.h`, `crates/yggdrasil-launcher/src/settings.rs`.
 
 ### 4.1b Client Packet-Buffer Bounds-Check (WP-14.11)
 

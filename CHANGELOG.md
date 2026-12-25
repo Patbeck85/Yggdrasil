@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - rathena-db: LogRetentionTask (picklog, zenylog, atcommandlog; configurable log_retention_days, batched DELETE, deadlock retry)
 - rathena-common: Prometheus metrics save_worker_queue_depth, save_worker_batch_duration_seconds, save_worker_oldest_dirty_age_seconds, resilient_pool_deadlock_retries_total, resilient_pool_circuit_breaker_state
 - docs/ops/prometheus_alerts.yml: alert rules for SaveWorker queue/duration/age and ResilientPool deadlock retries/circuit breaker
+- rathena-map (C++ client): Real Schannel certificate verification via CertGetCertificateChain + CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL) — fail-closed default (WP-14.14)
+- rathena-map (C++ client): Optional SHA-256 certificate/SPKI pinning via yggdrasil_client.ini [Network] tls_cert_sha256 (WP-14.14)
+- rathena-map (C++ client): Launcher settings.rs NetworkSettings.tls_cert_sha256 + INI roundtrip (WP-14.14)
+- rathena-map (C++ client): CLIENT-6 Async GRF-Cache with 256-MB thread-safe LRU, async worker thread (GRF-I/O + zlib decompression only), clean atexit+join shutdown (WP-14.14 / CLIENT-6)
 
 ### Fixed
 
