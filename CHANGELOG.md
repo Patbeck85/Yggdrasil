@@ -42,10 +42,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - rathena-char: verify_inter_server_hmac() now passes state.server_id instead of hardcoded 0 (server-ID binding fix)
 - rathena-web: audit_log() call sites for set_mode, toggle_map, maintenance, save, set_rates, reload, npcs_reload, create_account, set_account_state, create_ipban, delete_ipban, rescue_player, broadcast, login_ok, logout now use audit_log_with_cid()
 - docs/SECURITY_AND_COMPLIANCE.md: Section 4 (Client & Inter-Server Security Notes) with Schannel TLS dev-stub disclosure, inter-server HMAC, admin panel security, fuzzing
+- scripts/build_client.ps1: Patch 0006 (`secur32.lib`) wird wieder zuverlässig angewendet (war zuvor als "bereits manuell gepatcht" übersprungen, obwohl nicht eingespielt); redundantes Kopieren der pristine `build_exe.py` entfernt, die gepatchte Linker-Werte überschrieb
 
 ### Fixed
-
 - rathena-char: Inter-server HMAC server-ID binding was hardcoded to 0, allowing cross-server impersonation
+- cpp-client: `VerifyServerCertificate()` wertet das SHA-256 Pinning **vor** der Chain-Validierung aus — ein exakter Pin-Match authentisiert auch self-signed Dev-/Private-Server-Zertifikate (ohne `CERT_E_UNTRUSTEDROOT`), ein Mismatch bricht fail-closed ab (WP-14.14 / Patch 0013)
+- cpp-client: Linker bindet `secur32.lib` ein (`build_exe.py`/`build_client.ps1` wenden Patch 0006 an), damit `QueryContextAttributes()` in `VerifyServerCertificate()` aufgelöst wird (kein unresolved-external Link-Fehler mehr)
 
 ### Security
 

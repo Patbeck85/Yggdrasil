@@ -215,12 +215,6 @@ if (-not $patchFiles) {
        Write-Host "    uebersprungen (Side-Map direkt angewendet)" -ForegroundColor Gray
        continue
     }
-    # 0006 wird nicht per patch angewendet (patcht scripts/exe/build_exe.py im Repo-Root,
-    # wurde bereits manuell in .build-client/ und vendor/ erledigt).
-    if ($pf.Name -eq "0006-build_exe-secur32-lib.patch") {
-      Write-Host "    uebersprungen (bereits manuell gepatcht)" -ForegroundColor Gray
-      continue
-    }
     Write-Host "  wende an: $($pf.Name)" -ForegroundColor Gray
     $dry = cmd /c "patch -p1 --dry-run -i `"$($pf.FullName)`" -d `"$workCopy`"" 2>&1
     if ($LASTEXITCODE -ne 0) {
@@ -232,14 +226,6 @@ if (-not $patchFiles) {
     }
     Write-Host "    OK" -ForegroundColor Gray
     }
-    }
-
-    # Kopiere gepatchte build_exe.py (mit ATL-INCLUDE-Unterstützung) von vendor/ nach .build-client/
-    $srcBuildExe = Join-Path $vendor "scripts/exe/build_exe.py"
-    $dstBuildExe = Join-Path $workCopy "scripts/exe/build_exe.py"
-    if (Test-Path $srcBuildExe) {
-    Copy-Item -Path $srcBuildExe -Destination $dstBuildExe -Force
-    Write-Host "  build_exe.py mit ATL-Unterstützung synchronisiert" -ForegroundColor Gray
     }
 
     #-------------------------------------------------------------------------------
