@@ -9,7 +9,7 @@ index 8a81769..6c5d151 100644
 +  // CLIENT-10: Yggdrasil-Launcher-INI einlesen (neben Yggdrasil.exe)
 +  // Uebersetzt klassische RO-Setup-Werte mit Launcher-Einstellungen.
 +  {
-+    const std::array<char, 22> iniName = OBFUSCATE_SOURCE_ARRAY_CHAR("yggdrasil_client.ini", 0xC3D4E5F6A7B8C9D0ULL);
++    const auto iniName = OBFUSCATE_SOURCE_ARRAY_CHAR("yggdrasil_client.ini", 0xC3D4E5F6A7B8C9D0ULL);
 +    FILE* iniFile = nullptr;
 +    errno_t err = fopen_s(&iniFile, iniName.Text(), "r");
 +    if (err == 0 && iniFile) {

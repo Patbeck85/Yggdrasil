@@ -446,20 +446,19 @@ conn_h.write_text(content, encoding="utf-8")
 conn_h = work / "Source/Network/Connection/Connection.h"
 content = conn_h.read_text(encoding="utf-8", errors="replace")
 
-# 4g-a: extern Deklarationen nach der schließenden Klammer der Klasse CRagConnection einfügen
-a = "  /* 006C */ unsigned char m_replayMode;\n};\n\nCRagConnection& GetRagConnection();\n"
-b = ("  /* 006C */ unsigned char m_replayMode;\n};\n\n"
-     "// CLIENT-4b / WP-14.14: Schannel-Verifizierung (Def in Connection.cpp)\n"
+# 4g-a: extern Deklarationen am Ende der Datei (vor #endif) einfügen
+a = "#endif\n"
+b = ("// CLIENT-4b / WP-14.14: Schannel-Verifizierung (Def in Connection.cpp)\n"
      "extern bool g_schannelVerificationEnabled;\n"
      "void SetSchannelVerificationEnabled(bool enabled);\n"
      "bool IsSchannelVerificationEnabled();\n"
      "\n"
-     "CRagConnection& GetRagConnection();\n")
+     "#endif\n")
 if a in content:
     content = content.replace(a, b, 1)
-    print("  OK: Connection.h extern Deklarationen außerhalb der Klasse eingefügt")
+    print("  OK: Connection.h extern Deklarationen vor #endif eingefügt")
 else:
-    err("Connection.h: Klasse CRagConnection schließende Klammer nicht gefunden")
+    err("Connection.h: #endif nicht gefunden")
     sys.exit(1)
 
 conn_h.write_text(content, encoding="utf-8")
