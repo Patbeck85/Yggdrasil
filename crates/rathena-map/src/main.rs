@@ -22,6 +22,7 @@ use rathena_common::{
     PrometheusExporter, ShutdownManager, ShutdownPhase,
 };
 use rathena_db::log_batcher::LogBatcher;
+use rathena_db::log_retention::LogRetentionTask;
 use rathena_db::yaml_loader::YamlDbConfig;
 use rathena_db::{
     repositories::{CharacterRepository, InventoryRepository, MailRepository, StorageRepository},
@@ -676,6 +677,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .write()
         .await
         .register(Arc::new(log_batcher_handle_for_shutdown) as Arc<dyn GracefulShutdown>);
+
+    // Log-Retention: alte Log-Einträge (picklog, zenylog, atcommandlog) nach
+    // konfigurierbarer Frist löschen (PERF-3). Kein GracefulShutdown nötig —
+    // der Task beendet sich selbst bei shutdown-Signal.
+    let retention_days = state
+        .config_handle
+        .get_int("log_retention_days")
+        .map(|v| v.clamp(1, 365) as u32)
+        .unwrap_or(rathena_db::log_retention::DEFAULT_RETENTION_DAYS);
+    let retention_task = LogRetentionTask::new((*pool).clone(), retention_days);
+    tokio::spawn(retention_task.run(shutdown.clone()));
 
     // --- NPC Loader: lädt NPC-Scripts beim Boot und registriert sie im MapState ---
     let npc_loader_host = MapScriptHost::new(MapScriptHostParams {
