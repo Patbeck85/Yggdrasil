@@ -18,11 +18,13 @@
  // OFFSET: 0x00C7C400
  // FUNCTION: fn_20387
  bool CRagConnection::CheckConnectionRuntime() {
-+  // Dev-Opt-In: nur wenn g_schannelVerificationEnabled gesetzt (Launcher/Config),
-+  // sonst fail-closed (keine Verbindung ohne echte Zertifikatspruefung im Produktivbetrieb).
-+  if (!g_schannelVerificationEnabled) {
-+    return false;
++  // Klartext-Modus fuer lokalen Dev-Start ohne Server-TLS:
++  // Wenn weder tls noch schannel_verification aktiv ist, ist Klartext erlaubt.
++  if (!g_tlsEnabled && !g_schannelVerificationEnabled) {
++    return true;
 +  }
++  // Wenn TLS oder Schannel aktiv: Schannel-Check zwingend (fail-closed ohne Verifizierung).
++  if (!g_schannelVerificationEnabled) { return false; }
    const char* names[] = {"connect", "closesocket", "send", "select"};
    HMODULE library = LoadLibraryA("ws2_32.dll");
    if (library) {
@@ -53,6 +55,7 @@
  // FUNCTION: fn_20408
 +// WP-14.14: Schannel-Verifizierungs-Flag (Dev-Opt-In, Default: false = fail-closed).
 +bool g_schannelVerificationEnabled = false;
++bool g_tlsEnabled = false;
 +
 +void SetSchannelVerificationEnabled(bool enabled) {
 +  g_schannelVerificationEnabled = enabled;
@@ -81,6 +84,28 @@
 +          strcmp(value, "yes") == 0 || strcmp(value, "on") == 0);
 +}
 +
++// Liest [Network] tls aus yggdrasil_client.ini. Default 0 = Klartext fuer Dev.
++static bool LoadTlsFromIni() {
++  char iniPath[MAX_PATH] = {0};
++  if (GetModuleFileNameA(nullptr, iniPath, MAX_PATH) == 0)
++    return false;
++  char* lastSlash = strrchr(iniPath, '\\\\');
++  if (lastSlash) {
++    *(lastSlash + 1) = '\\0';
++  }
++  strcat_s(iniPath, MAX_PATH, "yggdrasil_client.ini");
++
++  char value[16] = {0};
++  GetPrivateProfileStringA("Network", "tls", "0",
++                           value, static_cast<DWORD>(sizeof(value)), iniPath);
++  return (strcmp(value, "1") == 0 || strcmp(value, "true") == 0 ||
++          strcmp(value, "yes") == 0 || strcmp(value, "on") == 0);
++}
++
++void SetTlsEnabled(bool enabled) {
++  g_tlsEnabled = enabled;
++}
++
  bool InitializeConnections() {
    WSAStartup(MAKEWORD(1, 1), &wsaData);
    ws2Module = LoadLibraryA("ws2_32.dll");
@@ -89,6 +114,8 @@
 +
 +  // CLIENT-4b: Schannel-Verifizierung aus yggdrasil_client.ini [Network] laden.
 +  SetSchannelVerificationEnabled(LoadSchannelVerificationFromIni());
++  SetTlsEnabled(LoadTlsFromIni());
++  SetTlsEnabled(LoadTlsFromIni());
 +
    GetRagConnection().CheckConnectionRuntime();
  

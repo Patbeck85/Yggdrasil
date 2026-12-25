@@ -202,6 +202,7 @@ print("  OK: Connection.cpp #include <security.h> + <bcrypt.h>")
 
 pinning = '''// WP-14.14: Pinning-Konfiguration.
 bool g_tlsCertPinningEnabled = false;
+bool g_tlsEnabled = false;
 char g_tlsCertSha256[65] = {0};
 
 bool Sha256HashBytes(const std::uint8_t* data, std::size_t dataLen,
@@ -305,6 +306,19 @@ bool LoadSchannelVerificationFromIni() {
   return std::strcmp(value, "1") == 0;
 }
 
+
+// Liest [Network] tls aus yggdrasil_client.ini. Default 0 = Klartext fuer Dev.
+static bool LoadTlsFromIni() {
+  char value[16] = {0};
+  GetPrivateProfileStringA("Network", "tls", "0", value,
+                           static_cast<DWORD>(sizeof(value)), "yggdrasil_client.ini");
+  return std::strcmp(value, "1") == 0;
+}
+
+void SetTlsEnabled(bool enabled) {
+  g_tlsEnabled = enabled;
+}
+
 bool InitializeConnections() {'''
 c = c.replace('bool InitializeConnections() {\n', pinning, 1)
 print("  OK: Connection.cpp Pinning + VerifyServerCertificate eingefügt")
@@ -312,6 +326,7 @@ print("  OK: Connection.cpp Pinning + VerifyServerCertificate eingefügt")
 c = c.replace('  g_connectionReceive = reinterpret_cast<decltype(g_connectionReceive)>(GetProcAddress(ws2Module, "recv"));\n  GetRagConnection().CheckConnectionRuntime();\n',
               '  g_connectionReceive = reinterpret_cast<decltype(g_connectionReceive)>(GetProcAddress(ws2Module, "recv"));\n'
               '\n  SetSchannelVerificationEnabled(LoadSchannelVerificationFromIni());\n'
+              '  SetTlsEnabled(LoadTlsFromIni());\n'
               '  LoadTlsCertPinningFromIni();\n'
               '\n  GetRagConnection().CheckConnectionRuntime();\n', 1)
 print("  OK: Connection.cpp SetSchannelVerificationEnabled + LoadTlsCertPinningFromIni")
