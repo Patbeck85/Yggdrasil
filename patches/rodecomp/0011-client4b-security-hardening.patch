@@ -1,18 +1,17 @@
 --- a/Source\Network\Connection\Connection.h
 +++ b/Source\Network\Connection\Connection.h
-@@ -66,6 +66,11 @@
+@@ -66,6 +66,11 @@ class CRagConnection : public CConnection {
    int GetPacketSize(int id);
    bool CheckConnectionRuntime();
- 
+
+   /* 006C */ unsigned char m_replayMode;
+ };
+
 +// CLIENT-4b / WP-14.14: Schannel-Verifizierung (Def in Connection.cpp)
 +extern bool g_schannelVerificationEnabled;
 +void SetSchannelVerificationEnabled(bool enabled);
 +bool IsSchannelVerificationEnabled();
 +
-   /* 006C */ unsigned char m_replayMode;
- };
- 
-
 --- a/Source\Network\Connection\Connection.cpp
 +++ b/Source\Network\Connection\Connection.cpp
 @@ -96,6 +96,11 @@
@@ -94,7 +93,6 @@
    GetRagConnection().CheckConnectionRuntime();
  
    return true;
-
 --- a/Source\Network\Connection\PacketQueue.cpp
 +++ b/Source\Network\Connection\PacketQueue.cpp
 @@ -31,9 +31,18 @@
@@ -117,4 +115,3 @@
      if (required > size) {
        this->m_storage.resize(static_cast<unsigned>(required) * 2u);
        this->m_data = this->m_storage.data();
-

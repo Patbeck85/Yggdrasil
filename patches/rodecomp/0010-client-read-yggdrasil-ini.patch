@@ -9,7 +9,7 @@ index 8a81769..6c5d151 100644
 +  // CLIENT-10: Yggdrasil-Launcher-INI einlesen (neben Yggdrasil.exe)
 +  // Uebersetzt klassische RO-Setup-Werte mit Launcher-Einstellungen.
 +  {
-+    const std::array<char, 21> iniName = OBFUSCATE_SOURCE_ARRAY_CHAR("yggdrasil_client.ini", 0xC3D4E5F6A7B8C9D0ULL);
++    const std::array<char, 22> iniName = OBFUSCATE_SOURCE_ARRAY_CHAR("yggdrasil_client.ini", 0xC3D4E5F6A7B8C9D0ULL);
 +    FILE* iniFile = nullptr;
 +    errno_t err = fopen_s(&iniFile, iniName.Text(), "r");
 +    if (err == 0 && iniFile) {
@@ -58,7 +58,7 @@ diff --git a/Source/Contents/Configuration/ServiceConfiguration.cpp b/Source/Con
 index 119e76e..ae130b5 100644
 --- a/Source/Contents/Configuration/ServiceConfiguration.cpp
 +++ b/Source/Contents/Configuration/ServiceConfiguration.cpp
-@@ -94,6 +94,14 @@ bool g_readFolder;
+@@ -94,6 +94,13 @@ bool g_readFolder;
  // GLOBAL: gl_25279
  bool g_clientInfoLoaded;
  
@@ -67,9 +67,7 @@ index 119e76e..ae130b5 100644
 +bool g_multiclient = false;
 +float g_cameraMaxDistance = 1800.0f;
 +unsigned char g_effectAlpha = 100;
-+bool g_screenShakeEnabled = true;
 +bool g_skillInputQueue = true;
 +
  // GLOBAL: gl_25280
  char g_homepageUrl[256];
- 
