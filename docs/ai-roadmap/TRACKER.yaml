@@ -171,7 +171,7 @@ work_packages:
   - { id: "WP-14.11", phase: 14, title: "Client: Packet-Buffer Bounds-Check im C++ Ragexe gegen überlange/manipulierte Pakete (B-06)", status: "done", blocked_reason: null, commit_sha: "ef896fe" }
   - { id: "WP-14.12", phase: 14, title: "Client: Obfuscation-Keys für PACKETVER 20260219 auditieren & ggf. rotieren", status: "done", blocked_reason: null, commit_sha: "97c70f3" }
   - { id: "WP-14.13", phase: 14, title: "Client: Memory-Safety — kein unsafe, SlotMap statt Raw Pointer für Packet-Handling (B-03)", status: "done", blocked_reason: null, commit_sha: "97c70f3" }
-  - { id: "WP-14.14", phase: 14, title: "Client: Echte Schannel-Zertifikatsprüfung via CertVerifyCertificateChainPolicy + Custom CA/Pinning über Launcher/Config (Dev-Opt-In schannel_verification)", status: "open", blocked_reason: null, commit_sha: null }
+  - { id: "WP-14.14", phase: 14, title: "Client: Echte Schannel-Zertifikatsprüfung via CertVerifyCertificateChainPolicy + Custom CA/Pinning über Launcher/Config (Dev-Opt-In schannel_verification)", status: "done", blocked_reason: null, commit_sha: "b97fe27" }
 
 mod_roadmap:
   current_active_wp: "ALL_COMPLETE_READY_FOR_GITHUB"
