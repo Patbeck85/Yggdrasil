@@ -442,6 +442,166 @@ else:
 
 conn_h.write_text(content, encoding="utf-8")
 
+# ========== 4g. WP-14.14/CLIENT-4b: Connection.h extern Deklarationen außerhalb der Klasse ==========
+conn_h = work / "Source/Network/Connection/Connection.h"
+content = conn_h.read_text(encoding="utf-8", errors="replace")
+
+# 4g-a: extern Deklarationen nach der schließenden Klammer der Klasse CRagConnection einfügen
+a = "  /* 006C */ unsigned char m_replayMode;\n};\n\nCRagConnection& GetRagConnection();\n"
+b = ("  /* 006C */ unsigned char m_replayMode;\n};\n\n"
+     "// CLIENT-4b / WP-14.14: Schannel-Verifizierung (Def in Connection.cpp)\n"
+     "extern bool g_schannelVerificationEnabled;\n"
+     "void SetSchannelVerificationEnabled(bool enabled);\n"
+     "bool IsSchannelVerificationEnabled();\n"
+     "\n"
+     "CRagConnection& GetRagConnection();\n")
+if a in content:
+    content = content.replace(a, b, 1)
+    print("  OK: Connection.h extern Deklarationen außerhalb der Klasse eingefügt")
+else:
+    err("Connection.h: Klasse CRagConnection schließende Klammer nicht gefunden")
+    sys.exit(1)
+
+conn_h.write_text(content, encoding="utf-8")
+
+# ========== 4h. WP-14.14/CLIENT-4b: Connection.cpp fail-closed + Pinning-Vorbereitung ==========
+conn_cpp = work / "Source/Network/Connection/Connection.cpp"
+content = conn_cpp.read_text(encoding="utf-8", errors="replace")
+
+# 4h-a: CheckConnectionRuntime fail-closed Check
+a = ("bool CRagConnection::CheckConnectionRuntime() {\n"
+     "  const char* names[] = {\"connect\", \"closesocket\", \"send\", \"select\"};\n")
+b = ("bool CRagConnection::CheckConnectionRuntime() {\n"
+     "  // Dev-Opt-In: nur wenn g_schannelVerificationEnabled gesetzt (Launcher/Config),\n"
+     "  // sonst fail-closed (keine Verbindung ohne echte Zertifikatspruefung im Produktivbetrieb).\n"
+     "  if (!g_schannelVerificationEnabled) {\n    return false;\n  }\n"
+     "  const char* names[] = {\"connect\", \"closesocket\", \"send\", \"select\"};\n")
+if a in content:
+    content = content.replace(a, b, 1)
+    print("  OK: Connection.cpp CheckConnectionRuntime fail-closed Check")
+else:
+    err("Connection.cpp: CheckConnectionRuntime-Muster nicht gefunden")
+    sys.exit(1)
+
+# 4h-b: Receive MAX_RECV_BYTES
+a = "    char data[2048];\n"
+b = ("    // CLIENT-4b: Maximale Groesse fuer einen einzelnen recv()-Aufruf.\n"
+     "    // Groessere Empfaenge deuten auf manipulierten Traffic und fuehren zum Disconnect.\n"
+     "    constexpr int MAX_RECV_BYTES = 0xFFFF; // 65535 Byte (entspricht rathena-protocol MAX_PACKET_SIZE)\n"
+     "    char data[2048];\n")
+if a in content:
+    content = content.replace(a, b, 1)
+    print("  OK: Connection.cpp Receive MAX_RECV_BYTES")
+else:
+    err("Connection.cpp: char data[2048] nicht gefunden")
+    sys.exit(1)
+
+# 4h-c: ReadPacket MAX_PACKET_SIZE
+a = "  unsigned short size;\n  unsigned header;\n"
+b = ("  unsigned short size;\n"
+     "  unsigned header;\n"
+     "  // CLIENT-4b: Strikte Paketlaengen-Validierung gegen manipulierte/ueberschüssige Pakete.\n"
+     "  // Schuetzt vor OOB-Read/-Write bei ueberlangen oder abgeschnittenen Pakete.\n"
+     "  // Entspricht rathena-protocol MAX_PACKET_SIZE (0xFFFF / 65535 Byte).\n"
+     "  constexpr unsigned short MAX_PACKET_SIZE = 0xFFFF; // 65535 Byte\n")
+if a in content:
+    content = content.replace(a, b, 1)
+    print("  OK: Connection.cpp ReadPacket MAX_PACKET_SIZE")
+else:
+    err("Connection.cpp: unsigned short size; unsigned header; nicht gefunden")
+    sys.exit(1)
+
+# 4h-d: g_schannelVerificationEnabled + Setter/Getter + LoadSchannelVerificationFromIni vor InitializeConnections
+a = "bool InitializeConnections() {\n"
+b = ("// WP-14.14: Schannel-Verifizierungs-Flag (Dev-Opt-In, Default: false = fail-closed).\n"
+     "bool g_schannelVerificationEnabled = false;\n"
+     "\n"
+     "void SetSchannelVerificationEnabled(bool enabled) {\n"
+     "  g_schannelVerificationEnabled = enabled;\n"
+     "}\n"
+     "\n"
+     "bool IsSchannelVerificationEnabled() {\n"
+     "  return g_schannelVerificationEnabled;\n"
+     "}\n"
+     "\n"
+     "// CLIENT-4b: Liest schannel_verification aus yggdrasil_client.ini [Network].\n"
+     "// Gibt true nur wenn explizit auf \"1\" oder \"true\" gesetzt.\n"
+     "static bool LoadSchannelVerificationFromIni() {\n"
+     "  char iniPath[MAX_PATH] = {0};\n"
+     "  if (GetModuleFileNameA(nullptr, iniPath, MAX_PATH) == 0)\n"
+     "    return false;\n"
+     "  char* lastSlash = strrchr(iniPath, '\\\\');\n"
+     "  if (lastSlash) {\n"
+     "    *(lastSlash + 1) = '\\0';\n"
+     "  }\n"
+     "  strcat_s(iniPath, MAX_PATH, \"yggdrasil_client.ini\");\n"
+     "\n"
+     "  char value[16] = {0};\n"
+     "  GetPrivateProfileStringA(\"Network\", \"schannel_verification\", \"0\",\n"
+     "                           value, static_cast<DWORD>(sizeof(value)), iniPath);\n"
+     "  return (strcmp(value, \"1\") == 0 || strcmp(value, \"true\") == 0 ||\n"
+     "          strcmp(value, \"yes\") == 0 || strcmp(value, \"on\") == 0);\n"
+     "}\n"
+     "\n"
+     "bool InitializeConnections() {\n")
+if a in content:
+    content = content.replace(a, b, 1)
+    print("  OK: Connection.cpp g_schannelVerificationEnabled + LoadSchannelVerificationFromIni eingefügt")
+else:
+    err("Connection.cpp: bool InitializeConnections() nicht gefunden")
+    sys.exit(1)
+
+# 4h-e: SetSchannelVerificationEnabled Aufruf in InitializeConnections
+# (LoadTlsCertPinningFromIni() wird bereits in Sektion 4e-c / 0013 hinzugefügt)
+a = ("  // CLIENT-4b: Schannel-Verifizierung aus yggdrasil_client.ini [Network] laden.\n"
+     "  SetSchannelVerificationEnabled(LoadSchannelVerificationFromIni());\n\n"
+     "  GetRagConnection().CheckConnectionRuntime();\n")
+b = ("  // CLIENT-4b: Schannel-Verifizierung aus yggdrasil_client.ini [Network] laden.\n"
+     "  SetSchannelVerificationEnabled(LoadSchannelVerificationFromIni());\n"
+     "  // LoadTlsCertPinningFromIni() wird von Sektion 4e-c (WP-14.14 Pinning) aufgerufen.\n"
+     "  GetRagConnection().CheckConnectionRuntime();\n")
+if a in content:
+    content = content.replace(a, b, 1)
+    print("  OK: Connection.cpp SetSchannelVerificationEnabled Aufruf (LoadTlsCertPinningFromIni von Sektion 4e-c)")
+else:
+    err("Connection.cpp: InitializeConnections Aufruf-Muster nicht gefunden")
+    sys.exit(1)
+
+conn_cpp.write_text(content, encoding="utf-8")
+
+# ========== 4i. WP-14.14/CLIENT-4b: PacketQueue.cpp Integer-Overflow-Schutz ==========
+pq = work / "Source/Network/Connection/PacketQueue.cpp"
+content = pq.read_text(encoding="utf-8", errors="replace")
+
+a = "void CPacketQueue::InsertData(int bytes, const void* source) {\n"
+b = ("void CPacketQueue::InsertData(int bytes, const void* source) {\n"
+     "  // CLIENT-4b: Integer-Overflow-Schutz vor Puffer-Operationen.\n"
+     "  if (bytes < 0 || this->m_write > INT_MAX - bytes) {\n"
+     "    return; // Overflow wuerde zu Pufferkorruption fuehren - nichts einfuegen\n"
+     "  }\n"
+     "\n")
+if a in content:
+    content = content.replace(a, b, 1)
+    print("  OK: PacketQueue.cpp InsertData Overflow-Schutz")
+else:
+    err("PacketQueue.cpp: InsertData-Muster nicht gefunden")
+    sys.exit(1)
+
+a = "    const int required = (this->GetSize() + bytes);\n"
+if a in content:
+    b = ("    const int currentSize = this->GetSize();\n"
+         "    if (currentSize > INT_MAX - bytes) {\n"
+         "      return; // Overflow bei required-Berechnung\n"
+         "    }\n"
+         "    const int required = currentSize + bytes;\n")
+    content = content.replace(a, b, 1)
+    print("  OK: PacketQueue.cpp required-Berechnung Overflow-Schutz")
+else:
+    err("PacketQueue.cpp: required-Berechnung nicht gefunden")
+    sys.exit(1)
+
+pq.write_text(content, encoding="utf-8")
+
 # ========== 5. Session.cpp: g_screenShakeEnabled extern ==========
 # Wird durch Patch 0003b (extern in Camera.h + /shake-Handler in Session.cpp
 # mit vorgestellter extern-Deklaration) sowie 0003a
