@@ -1,15 +1,13 @@
-diff --git a/Source/Network/Connection/Connection.h b/Source/Network/Connection/Connection.h
---- a/Source/Network/Connection/Connection.h
-+++ b/Source/Network/Connection/Connection.h
-@@ -7,6 +7,7 @@
+--- a/Source/Network/Connection/Connection.h+++ b/Source/Network/Connection/Connection.h@@ -5,6 +5,7 @@ 
  #include <cstddef>
  #include <winsock2.h>
 +#include <wincrypt.h>
  
  class PacketLengths;
-@@ -78,6 +79,17 @@ class CRagConnection : public CConnection {
-   bool CheckConnectionRuntime();
-+
+ 
+@@ -71,6 +72,14 @@ void SetSchannelVerificationEnabled(bool enabled);
+ bool IsSchannelVerificationEnabled();
+ 
 +// WP-14.14: Echte Schannel-Zertifikatspruefung + optionales SHA-256 Pinning
 +bool VerifyServerCertificate(PCtxtHandle hCtxt, const char* hostName);
 +
@@ -20,17 +18,16 @@ diff --git a/Source/Network/Connection/Connection.h b/Source/Network/Connection/
 +
    /* 006C */ unsigned char m_replayMode;
  };
+ 
 
-diff --git a/Source/Network/Connection/Connection.cpp b/Source/Network/Connection/Connection.cpp
---- a/Source/Network/Connection/Connection.cpp
-+++ b/Source/Network/Connection/Connection.cpp
-@@ -13,6 +13,8 @@
- #include <windows.h>
- #include <timeapi.h>
+--- a/Source/Network/Connection/Connection.cpp+++ b/Source/Network/Connection/Connection.cpp@@ -13,6 +13,8 @@ #include <timeapi.h>
  #include <memory>
+ #include <string>
 +#include <security.h>
 +#include <bcrypt.h>
- #include <string>
+ 
+ // OFFSET: 0x00C7C970
+ // FUNCTION: fn_20391
 @@ -425,6 +427,148 @@           strcmp(value, "yes") == 0 || strcmp(value, "on") == 0);
  }
  
@@ -84,7 +81,7 @@ diff --git a/Source/Network/Connection/Connection.cpp b/Source/Network/Connectio
 +    return;
 +  char* lastSlash = strrchr(iniPath, '\\');
 +  if (lastSlash) {
-+    *(lastSlash + 1) = '\\0';
++    *(lastSlash + 1) = '\0';
 +  }
 +  strcat_s(iniPath, MAX_PATH, "yggdrasil_client.ini");
 +
@@ -129,8 +126,8 @@ diff --git a/Source/Network/Connection/Connection.cpp b/Source/Network/Connectio
 +    std::uint8_t hash[32];
 +    DWORD hashLen = static_cast<DWORD>(sizeof(hash));
 +    if (!Sha256HashBytes(pCertContext->pbCertEncoded,
-+                         pCertContext->cbCertEncoded,
-+                         hash, &hashLen)) {
++                     pCertContext->cbCertEncoded,
++                     hash, &hashLen)) {
 +      return false;
 +    }
 +
@@ -176,8 +173,14 @@ diff --git a/Source/Network/Connection/Connection.cpp b/Source/Network/Connectio
 +                                          &policyPara) != 0;
 +}
 +
-@@ -433,6 +577,7 @@
+ bool InitializeConnections() {
+   WSAStartup(MAKEWORD(1, 1), &wsaData);
+   ws2Module = LoadLibraryA("ws2_32.dll");
+@@ -433,6 +577,7 @@ 
    // CLIENT-4b: Schannel-Verifizierung aus yggdrasil_client.ini [Network] laden.
    SetSchannelVerificationEnabled(LoadSchannelVerificationFromIni());
 +  LoadTlsCertPinningFromIni();
+ 
    GetRagConnection().CheckConnectionRuntime();
+ 
+
