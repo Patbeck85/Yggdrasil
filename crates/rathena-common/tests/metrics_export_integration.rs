@@ -41,3 +41,55 @@ fn measure_duration_records_histogram() {
     assert!(output.contains("# TYPE test_op_seconds histogram"));
     assert!(output.contains("test_op_seconds_count 1"));
 }
+
+#[test]
+fn metrics_export_contains_perf3_metrics() {
+    // SaveWorker metrics
+    gauge_set("save_worker_queue_depth", "save worker dirty queue depth", 5);
+    histogram_observe(
+        "save_worker_batch_duration_seconds",
+        "save worker batch duration in seconds",
+        0.015,
+    );
+    gauge_set(
+        "save_worker_oldest_dirty_age_seconds",
+        "oldest dirty session age in seconds",
+        120,
+    );
+
+    // ResilientPool metrics
+    counter_inc_by(
+        "resilient_pool_deadlock_retries_total",
+        "database deadlock/lock-wait retries total",
+        3,
+    );
+    gauge_set(
+        "resilient_pool_circuit_breaker_state",
+        "circuit breaker state (0=closed, 1=open, 2=half-open)",
+        0,
+    );
+
+    let exporter = PrometheusExporter::new();
+    let output = exporter.export();
+
+    assert!(output.contains("# HELP save_worker_queue_depth save worker dirty queue depth"));
+    assert!(output.contains("# TYPE save_worker_queue_depth gauge"));
+    assert!(output.contains("save_worker_queue_depth 5"));
+
+    assert!(output.contains("# HELP save_worker_batch_duration_seconds save worker batch duration in seconds"));
+    assert!(output.contains("# TYPE save_worker_batch_duration_seconds histogram"));
+    assert!(output.contains("save_worker_batch_duration_seconds_count 1"));
+
+    assert!(output.contains("# HELP save_worker_oldest_dirty_age_seconds oldest dirty session age in seconds"));
+    assert!(output.contains("# TYPE save_worker_oldest_dirty_age_seconds gauge"));
+    assert!(output.contains("save_worker_oldest_dirty_age_seconds 120"));
+
+    assert!(output.contains("# HELP resilient_pool_deadlock_retries_total database deadlock/lock-wait retries total"));
+    assert!(output.contains("# TYPE resilient_pool_deadlock_retries_total counter"));
+    assert!(output.contains("resilient_pool_deadlock_retries_total 3"));
+
+    assert!(output
+        .contains("# HELP resilient_pool_circuit_breaker_state circuit breaker state (0=closed, 1=open, 2=half-open)"));
+    assert!(output.contains("# TYPE resilient_pool_circuit_breaker_state gauge"));
+    assert!(output.contains("resilient_pool_circuit_breaker_state 0"));
+}
