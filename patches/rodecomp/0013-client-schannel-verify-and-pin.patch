@@ -28,7 +28,7 @@
  
  // OFFSET: 0x00C7C970
  // FUNCTION: fn_20391
-@@ -425,6 +427,148 @@           strcmp(value, "yes") == 0 || strcmp(value, "on") == 0);
+@@ -431,6 +433,148 @@           strcmp(value, "yes") == 0 || strcmp(value, "on") == 0);
  }
  
 +// WP-14.14: Pinning-Konfiguration (aus yggdrasil_client.ini [Network] geladen).
@@ -176,7 +176,7 @@
  bool InitializeConnections() {
    WSAStartup(MAKEWORD(1, 1), &wsaData);
    ws2Module = LoadLibraryA("ws2_32.dll");
-@@ -433,6 +577,7 @@ 
+@@ -439,6 +583,7 @@ 
    // CLIENT-4b: Schannel-Verifizierung aus yggdrasil_client.ini [Network] laden.
    SetSchannelVerificationEnabled(LoadSchannelVerificationFromIni());
 +  LoadTlsCertPinningFromIni();
