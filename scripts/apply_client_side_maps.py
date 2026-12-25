@@ -199,10 +199,19 @@ else:
     sys.exit(1)
 
 # 4d: CheckConnectionRuntime frühe Rückkehr (CLIENT-4b TLS)
-old_check = 'bool CRagConnection::CheckConnectionRuntime() {\n  const char* names[] = {"connect", "closesocket", "send", "select"};'
-new_check = 'bool CRagConnection::CheckConnectionRuntime() {\n  // CLIENT-4b: Schannel-Prüfung (kein HTTP/ALPN, rohes RO-Protokoll über TLS 1.3)\n  return true;\n  const char* names[] = {"connect", "closesocket", "send", "select"};'
-if old_check in content:
-    content = content.replace(old_check, new_check, 1)
+# Prüft, ob 0011 bereits den fail-closed Check eingefügt hat.
+old_check_vendor = 'bool CRagConnection::CheckConnectionRuntime() {\n  const char* names[] = {"connect", "closesocket", "send", "select"};'
+old_check_0011 = 'bool CRagConnection::CheckConnectionRuntime() {\n  // Dev-Opt-In: nur wenn g_schannelVerificationEnabled gesetzt (Launcher/Config),\n  // sonst fail-closed (keine Verbindung ohne echte Zertifikatspruefung im Produktivbetrieb).\n  if (!g_schannelVerificationEnabled) {\n    return false;\n  }\n  const char* names[] = {"connect", "closesocket", "send", "select"};'
+new_check = 'bool CRagConnection::CheckConnectionRuntime() {\n  // CLIENT-4b: Schannel-Prüfung (kein HTTP/ALPN, rohes RO-Protokoll über TLS 1.3)\n  // Dev-Opt-In: nur wenn g_schannelVerificationEnabled gesetzt (Launcher/Config),\n  // sonst fail-closed (keine Verbindung ohne echte Zertifikatspruefung im Produktivbetrieb).\n  if (!g_schannelVerificationEnabled) {\n    return false;\n  }\n  const char* names[] = {"connect", "closesocket", "send", "select"};'
+if old_check_0011 in content:
+    # 0011 bereits angewendet: nur CLIENT-4b Kommentar ergänzen (falls noch nicht da)
+    if '// CLIENT-4b: Schannel-Prüfung' not in content:
+        content = content.replace(old_check_0011, new_check, 1)
+        print("  OK: Connection.cpp CheckConnectionRuntime (CLIENT-4b Kommentar ergänzt)")
+    else:
+        print("  OK: Connection.cpp CheckConnectionRuntime (bereits durch 0011+CLIENT-4b komplett)")
+elif old_check_vendor in content:
+    content = content.replace(old_check_vendor, new_check, 1)
     print("  OK: Connection.cpp CheckConnectionRuntime")
 else:
     err("Connection.cpp: CheckConnectionRuntime-Muster nicht gefunden")

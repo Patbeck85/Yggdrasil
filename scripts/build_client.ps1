@@ -179,22 +179,9 @@ if (Test-Path $srcRecovered) {
 }
 
 #-------------------------------------------------------------------------------
-# 1c. Side-Map Patches anwenden (Python-Skript statt fehleranfälliger 'patch'-Diffs)
+# 1c. 00xx-Patches anwenden (auf pristine vendor-Stand; vendor/ bleibt sauber)
 #-------------------------------------------------------------------------------
-Write-Host "  wende Side-Map Patches an (Python) ..." -ForegroundColor Gray
-python3 scripts/apply_client_side_maps.py $workCopy
-if ($LASTEXITCODE -ne 0) {
-  Write-Host "  Hinweis: Side-Map Patches hatten teilweise Fehler. RenderObject.h Deklaration wird nachgereicht." -ForegroundColor Yellow
-}
-# RenderObject.h ComputeAnimationFrame() Deklaration: NICHT nachträglich hinzufügen.
-# ComputeAnimationFrame() ist eine statische Free-Funktion direkt in RenderObject.cpp;
-# RenderObject.h bleibt unangetastet (Requirement 1).
-Write-Host "  Side-Map Patches erfolgreich" -ForegroundColor Green
-
-#-------------------------------------------------------------------------------
-# 2. Patches anwenden (vendor/ bleibt sauber; alle Änderungen leben in .build-client/)
-#-------------------------------------------------------------------------------
-Write-Host "`n[2/5] Patches aus patches/rodecomp/ anwenden ..." -ForegroundColor Yellow
+Write-Host "`n[1c/5] Patches aus patches/rodecomp/ anwenden ..." -ForegroundColor Yellow
 $patchFiles = Get-ChildItem -Path $patches -Filter "*.patch" -File 2>$null | Sort-Object Name
 if (-not $patchFiles) {
   Write-Warn "Keine Patch-Dateien gefunden unter $patches"
@@ -206,11 +193,6 @@ if (-not $patchFiles) {
        Write-Host "    uebersprungen (Side-Map via Python)" -ForegroundColor Gray
        continue
     }
-    if ($pf.Name -eq "0001-fix-120hz-attack-sprite-timing.patch") {
-       Write-Host "    uebersprungen (Side-Map via Python)" -ForegroundColor Gray
-       continue
-    }
-    # 0001 wird nicht per patch angewendet (Side-Map direkt in .build-client/ angewendet).
     if ($pf.Name -eq "0001-fix-120hz-attack-sprite-timing.patch") {
        Write-Host "    uebersprungen (Side-Map direkt angewendet)" -ForegroundColor Gray
        continue
@@ -226,13 +208,27 @@ if (-not $patchFiles) {
     }
     Write-Host "    OK" -ForegroundColor Gray
     }
-    }
+}
 
-    #-------------------------------------------------------------------------------
-    # 3. MSVC-Umgebung in PowerShell setzen (PATH, INCLUDE, LIB)
-#    statt vcvarsall.bat über cmd /c (vermeidet PowerShell-Parsing-Probleme)
 #-------------------------------------------------------------------------------
-Write-Host "`n[3/5] MSVC-Umgebung setzen und gen_ide.py ausfuehren ..." -ForegroundColor Yellow
+# 1d. Side-Map Patches anwenden (Python-Skript statt fehleranfälliger 'patch'-Diffs)
+# Wird NACH den 00xx-Patches ausgeführt, damit beide Schichten kombiniert werden.
+#-------------------------------------------------------------------------------
+Write-Host "  wende Side-Map Patches an (Python) ..." -ForegroundColor Gray
+python3 scripts/apply_client_side_maps.py $workCopy
+if ($LASTEXITCODE -ne 0) {
+  Write-Host "  Hinweis: Side-Map Patches hatten teilweise Fehler. RenderObject.h Deklaration wird nachgereicht." -ForegroundColor Yellow
+}
+# RenderObject.h ComputeAnimationFrame() Deklaration: NICHT nachträglich hinzufügen.
+# ComputeAnimationFrame() ist eine statische Free-Funktion direkt in RenderObject.cpp;
+# RenderObject.h bleibt unangetastet (Requirement 1).
+Write-Host "  Side-Map Patches erfolgreich" -ForegroundColor Green
+
+#-------------------------------------------------------------------------------
+# 2. MSVC-Umgebung in PowerShell setzen (PATH, INCLUDE, LIB)
+# statt vcvarsall.bat über cmd /c (vermeidet PowerShell-Parsing-Probleme)
+#-------------------------------------------------------------------------------
+Write-Host "`n[2/5] MSVC-Umgebung setzen und gen_ide.py ausfuehren ..." -ForegroundColor Yellow
 $env:PATH = "$vc142Bin;$env:PATH"
 $env:INCLUDE = "$vc142Inc;$atlInc;$sdkInc;$env:INCLUDE"
 $env:LIB = "$vc142Lib;$atlLib;$sdkLib;$env:LIB"

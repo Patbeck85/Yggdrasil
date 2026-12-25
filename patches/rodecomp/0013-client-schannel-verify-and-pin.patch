@@ -1,26 +1,44 @@
+diff --git a/Source/Network/Connection/Connection.h b/Source/Network/Connection/Connection.h
+--- a/Source/Network/Connection/Connection.h
++++ b/Source/Network/Connection/Connection.h
+@@ -7,6 +7,7 @@
+ #include <cstddef>
+ #include <winsock2.h>
++#include <wincrypt.h>
+ 
+ class PacketLengths;
+@@ -78,6 +79,17 @@ class CRagConnection : public CConnection {
+   bool CheckConnectionRuntime();
++
++// WP-14.14: Echte Schannel-Zertifikatspruefung + optionales SHA-256 Pinning
++bool VerifyServerCertificate(PCtxtHandle hCtxt, const char* hostName);
++
++// Optionales SHA-256 Zertifikat-/SPKI-Pinning (aus yggdrasil_client.ini [Network]).
++// Default: leer = kein Pinning (nur Standard-Chain-Validierung).
++extern bool g_tlsCertPinningEnabled;
++extern char g_tlsCertSha256[65];
++
+   /* 006C */ unsigned char m_replayMode;
+ };
+
 diff --git a/Source/Network/Connection/Connection.cpp b/Source/Network/Connection/Connection.cpp
-index 9a9d03e..69272bc 100644
 --- a/Source/Network/Connection/Connection.cpp
 +++ b/Source/Network/Connection/Connection.cpp
-@@ -13,6 +13,7 @@
+@@ -13,6 +13,8 @@
+ #include <windows.h>
  #include <timeapi.h>
  #include <memory>
- #include <string>
++#include <security.h>
 +#include <bcrypt.h>
- 
- // OFFSET: 0x00C7C970
- // FUNCTION: fn_20391
-@@ -120,6 +121,167 @@ bool CRagConnection::CheckConnectionRuntime() {
+ #include <string>
+@@ -425,6 +427,148 @@           strcmp(value, "yes") == 0 || strcmp(value, "on") == 0);
  }
  
- // OFFSET: 0x00C7C4B0
-+// ---------------------------------------------------------------------------
-+// WP-14.14: Echte Schannel-Zertifikatspruefung + optionales SHA-256 Pinning
-+// ---------------------------------------------------------------------------
++// WP-14.14: Pinning-Konfiguration (aus yggdrasil_client.ini [Network] geladen).
++bool g_tlsCertPinningEnabled = false;
++char g_tlsCertSha256[65] = {0};
 +
-+namespace {
-+// SHA-256-Hash ueber Rohdaten via Windows CNG (bcrypt.lib, keine externe Abhaengigkeit).
-+// outHash muss mind. 32 Byte fassen. outHashLen ist Ein- und Ausgabeparameter.
++// SHA-256-Hash ueber Rohdaten via Windows CNG (bcrypt.lib).
 +bool Sha256HashBytes(const std::uint8_t* data, std::size_t dataLen,
 +                     std::uint8_t* outHash, DWORD* outHashLen) {
 +  BCRYPT_ALG_HANDLE hAlg = nullptr;
@@ -39,7 +57,7 @@ index 9a9d03e..69272bc 100644
 +  if (*outHashLen < hashLen) {
 +    *outHashLen = hashLen;
 +    BCryptCloseAlgorithmProvider(hAlg, 0);
-+    return false; // Aufrufer muss mit pufferndem Buffer nachrufen
++    return false;
 +  }
 +
 +  if (BCryptCreateHash(hAlg, &hHash, nullptr, 0, nullptr, 0, 0) != 0) {
@@ -59,19 +77,14 @@ index 9a9d03e..69272bc 100644
 +  return ok;
 +}
 +
-+// Pinning-Konfiguration (aus yggdrasil_client.ini [Network] geladen).
-+bool g_tlsCertPinningEnabled = false;
-+char g_tlsCertSha256[65] = {0};
-+
 +// Liest tls_cert_sha256 aus yggdrasil_client.ini [Network].
-+// Leerer Wert = Pinning deaktiviert (nur Standard-Chain-Validierung).
 +static void LoadTlsCertPinningFromIni() {
 +  char iniPath[MAX_PATH] = {0};
 +  if (GetModuleFileNameA(nullptr, iniPath, MAX_PATH) == 0)
 +    return;
 +  char* lastSlash = strrchr(iniPath, '\\');
 +  if (lastSlash) {
-+    *(lastSlash + 1) = '\0';  
++    *(lastSlash + 1) = '\\0';
 +  }
 +  strcat_s(iniPath, MAX_PATH, "yggdrasil_client.ini");
 +
@@ -88,8 +101,7 @@ index 9a9d03e..69272bc 100644
 +// 1. Zertifikat via QueryContextAttributes(SECPKG_ATTR_REMOTE_CERT_CONTEXT) abrufen
 +// 2. Bei aktivem SHA-256 Pinning: exakter Match authentisiert AUCH self-signed
 +//    Dev-/Private-Server-Zertifikate (ohne CERT_E_UNTRUSTEDROOT). Mismatch = fail-closed.
-+// 3. Ohne Pinning: volle Windows-CA-Chain-Validierung (CertGetCertificateChain +
-+//    CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL)) gegen den Hostnamen.
++// 3. Ohne Pinning: volle Windows-CA-Chain-Validierung gegen den Hostnamen.
 +bool VerifyServerCertificate(PCtxtHandle hCtxt, const char* hostName) {
 +  if (!hCtxt || !hostName || hostName[0] == '\0') {
 +    return false;
@@ -119,7 +131,7 @@ index 9a9d03e..69272bc 100644
 +    if (!Sha256HashBytes(pCertContext->pbCertEncoded,
 +                         pCertContext->cbCertEncoded,
 +                         hash, &hashLen)) {
-+      return false; // Hash-Berechnung fehlgeschlagen -> Verbindung abbrechen
++      return false;
 +    }
 +
 +    char hashHex[65];
@@ -127,7 +139,7 @@ index 9a9d03e..69272bc 100644
 +      sprintf_s(hashHex + i * 2, sizeof(hashHex) - static_cast<std::size_t>(i * 2),
 +                "%02x", hash[i]);
 +    }
-+    hashHex[hashLen * 2] = '\0';  
++    hashHex[hashLen * 2] = '\0';
 +
 +    if (_stricmp(hashHex, g_tlsCertSha256) == 0) {
 +      return true; // Pin-Match -> Verbindung akzeptieren (auch self-signed)
@@ -164,55 +176,8 @@ index 9a9d03e..69272bc 100644
 +                                          &policyPara) != 0;
 +}
 +
-+// WP-14.14: Schannel-Verifizierungs-Flag (Dev-Opt-In, Default: false = fail-closed).
-+static bool g_schannelVerificationEnabled = false;
-+
-+void SetSchannelVerificationEnabled(bool enabled) {
-+  g_schannelVerificationEnabled = enabled;
-+}
-+
-+bool IsSchannelVerificationEnabled() {
-+  return g_schannelVerificationEnabled;
-+}
-+
- // FUNCTION: fn_20388
- void Cleanup() {
-   WSACleanup();
-@@ -413,6 +575,7 @@ bool InitializeConnections() {
- 
+@@ -433,6 +577,7 @@
    // CLIENT-4b: Schannel-Verifizierung aus yggdrasil_client.ini [Network] laden.
    SetSchannelVerificationEnabled(LoadSchannelVerificationFromIni());
 +  LoadTlsCertPinningFromIni();
- 
    GetRagConnection().CheckConnectionRuntime();
- 
-diff --git a/Source/Network/Connection/Connection.h b/Source/Network/Connection/Connection.h
-index ecb5ff5..4f02051 100644
---- a/Source/Network/Connection/Connection.h
-+++ b/Source/Network/Connection/Connection.h
-@@ -5,6 +5,7 @@
- 
- #include <cstddef>
- #include <winsock2.h>
-+#include <wincrypt.h>
- 
- class PacketLengths;
- 
-@@ -73,6 +74,17 @@ public:
- void SetSchannelVerificationEnabled(bool enabled);
- bool IsSchannelVerificationEnabled();
- 
-+// Echte Schannel-Zertifikatspruefung (WP-14.14).
-+// Ruft nach dem Schannel-Handshake das Server-Zertifikat ab, prueft die
-+// SSL-Chain gegen den Hostnamen und optional per SHA-256 Pinning.
-+// Liefert false bei Fehlschlag (fail-closed).
-+bool VerifyServerCertificate(PCtxtHandle hCtxt, const char* hostName);
-+
-+// Optionales SHA-256 Zertifikat-/SPKI-Pinning (aus yggdrasil_client.ini [Network]).
-+// Default: leer = kein Pinning (nur Standard-Chain-Validierung).
-+extern bool g_tlsCertPinningEnabled;
-+extern char g_tlsCertSha256[65];
-+
- CRagConnection& GetRagConnection();
- 
- #if defined(_WIN32) && !defined(_WIN64)
