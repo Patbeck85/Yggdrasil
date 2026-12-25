@@ -197,6 +197,10 @@ if (-not $patchFiles) {
        Write-Host "    uebersprungen (Side-Map direkt angewendet)" -ForegroundColor Gray
        continue
     }
+    if ($pf.Name -eq "0010-client-read-yggdrasil-ini.patch") {
+       Write-Host "    uebersprungen (WP-14.14 INI-Lesung via vendor-Code + Side-Map)" -ForegroundColor Gray
+       continue
+    }
     if ($pf.Name -eq "0011-client4b-security-hardening.patch") {
        Write-Host "    uebersprungen (WP-14.14/CLIENT-4b via Side-Map Python)" -ForegroundColor Gray
        continue

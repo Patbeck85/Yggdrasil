@@ -145,14 +145,14 @@
 +  }
 +
 +  // 3. Kein Pinning: volle Windows-CA-Chain-Validierung gegen den Hostnamen.
-+  CERT_CHAIN_CONTEXT* pChainContext = nullptr;
++  PCCERT_CHAIN_CONTEXT pChainContext = nullptr;
 +  if (!CertGetCertificateChain(nullptr, pCertContext, nullptr, nullptr, nullptr, 0,
 +                               nullptr, &pChainContext)) {
 +    return false;
 +  }
 +
 +  struct ChainReleaser {
-+    CERT_CHAIN_CONTEXT* p;
++    PCCERT_CHAIN_CONTEXT p;
 +    ~ChainReleaser() {
 +      if (p) {
 +        CertFreeCertificateChain(p);
@@ -160,20 +160,30 @@
 +    }
 +  } chainReleaser{pChainContext};
 +
-+  CERT_CHAIN_POLICY_SSL_PARAMS sslPolicy = {0};
-+  sslPolicy.cbSize = sizeof(sslPolicy);
-+  sslPolicy.dwFlags = 0;
-+  sslPolicy.pwszServerName = hostName;
++  SSL_EXTRA_CERT_CHAIN_POLICY_PARA sslExtra = {0};
++  sslExtra.cbSize = sizeof(sslExtra);
++  sslExtra.dwAuthType = AUTHTYPE_SERVER;
++  sslExtra.pwszServerName = hostName;
 +
 +  CERT_CHAIN_POLICY_PARA policyPara = {0};
 +  policyPara.cbSize = sizeof(policyPara);
-+  policyPara.pvExtraPolicyPara = &sslPolicy;
++  policyPara.pvExtraPolicyPara = &sslExtra;
 +
++  CERT_CHAIN_POLICY_STATUS policyStatus = {0};
++  policyStatus.cbSize = sizeof(policyStatus);
 +  return CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL, pChainContext,
-+                                          &policyPara) != 0;
++                                          &policyPara, &policyStatus) == 0 &&
++         policyStatus.dwError == 0;
 +}
 +
- bool InitializeConnections() {
+ bool LoadSchannelVerificationFromIni() {
+  char value[16] = {0};
+  GetPrivateProfileStringA("Network", "schannel_verification", "0", value,
+                           static_cast<DWORD>(sizeof(value)), "yggdrasil_client.ini");
+  return std::strcmp(value, "1") == 0;
+}
+
+bool InitializeConnections() {
    WSAStartup(MAKEWORD(1, 1), &wsaData);
    ws2Module = LoadLibraryA("ws2_32.dll");
 @@ -439,6 +583,7 @@ 
