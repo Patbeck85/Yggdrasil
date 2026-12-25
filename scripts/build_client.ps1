@@ -197,12 +197,16 @@ if (-not $patchFiles) {
        Write-Host "    uebersprungen (Side-Map direkt angewendet)" -ForegroundColor Gray
        continue
     }
+    if ($pf.Name -eq "0013-client-schannel-verify-and-pin.patch") {
+       Write-Host "    uebersprungen (WP-14.14 Pinning via Side-Map Python)" -ForegroundColor Gray
+       continue
+    }
     Write-Host "  wende an: $($pf.Name)" -ForegroundColor Gray
-    $dry = cmd /c "patch -p1 --dry-run -i `"$($pf.FullName)`" -d `"$workCopy`"" 2>&1
+    $dry = cmd /c "patch -p1 --fuzz=3 --dry-run -i `"$($pf.FullName)`" -d `"$workCopy`"" 2>&1
     if ($LASTEXITCODE -ne 0) {
       Write-Error "Patch dry-run fehlgeschlagen für $($pf.Name):`n$dry"
     }
-    $out = cmd /c "patch -p1 --no-backup-if-mismatch -i `"$($pf.FullName)`" -d `"$workCopy`"" 2>&1
+    $out = cmd /c "patch -p1 --fuzz=3 --no-backup-if-mismatch -i `"$($pf.FullName)`" -d `"$workCopy`"" 2>&1
     if ($LASTEXITCODE -ne 0) {
       Write-Error "Patch-Fehler für $($pf.Name):`n$out"
     }
