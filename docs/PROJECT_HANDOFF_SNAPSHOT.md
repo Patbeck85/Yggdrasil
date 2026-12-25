@@ -12,14 +12,14 @@ Alle Angaben sind gegen den aktuellen Code auf der Platte verifiziert (keine Geh
 | Name | Yggdrasil (Rust rAthena Server Emulator) |
 | Ziel-Client | RODecomp, PACKETVER = 20260219 (Single-Target, keine Legacy-Compat) |
 | Stack | Rust Workspace (edition 2021), tokio, axum, sqlx (MariaDB), slotmap, tracing-json |
-| DB | MariaDB, Port 3306 (DATABASE_URL via .env, nie im Repo) |
-| Client-Patches | C++ Patches unter `patches/rodecomp/` (10× .patch + UIMobLexiconWnd.cpp/.h) |
+| DB | MariaDB, Port 3306 (`DATABASE_URL` via `.env`, nie im Repo) |
+| Client-Patches | C++ Patches unter `patches/rodecomp/` (13× `.patch`, Nummerierung 0001–0013 mit doppelter 0010, + `UIMobLexiconWnd.cpp/.h`) |
 | Branches | `master` (Entwicklung) + `github-clean` (1-Commit-Orphan, auf `main` gepusht) |
-| Aktiver WP | WP-14.11 (Client Packet-Buffer Bounds-Check, offen) |
-| Fertige WPs | WP-14.1 … WP-14.10 alle `done` (siehe `docs/ai-roadmap/TRACKER.yaml`) |
+| Aktiver WP | `WP-15.1` (als `current_active_wp` in `docs/ai-roadmap/TRACKER.yaml` gesetzt, aber in `work_packages` noch **nicht explizit definiert** — muss vor Weiterarbeit spezifiziert werden; `mod_roadmap` = `ALL_COMPLETE_READY_FOR_GITHUB`, `perf_roadmap` = `PERF_3_COMPLETED`, `depth_roadmap` = `DEPTH_COMPLETED`) |
+| Fertige WPs | WP-14.1 … WP-14.14 alle `done`; PERF-1/2/3 `done`; MOD-0 … MOD-10 `done`; DEPTH-1 … DEPTH-3 `done`; FINAL-1 … FINAL-7 `done` |
 | Governance | `SOUL.md` (Enterprise Framework), `scripts/check_gates.ps1` (Gates 0–4) |
-| Quality Gate | `cargo fmt` + `cargo clippy -- -D warnings` + `cargo test --workspace --all-features` + `cargo deny check` + `check_gates.ps1` — alle müssen Exit 0 liefern |
-| Letzter Commit | `ce85c34 feat(ops): wire WP-14.4/14.5/14.7/14.8/14.9 into all 4 servers` |
+| Quality Gate | `cargo fmt --all -- --check` + `cargo clippy --workspace --all-targets --all-features -- -D warnings` + `cargo test --workspace --all-features` + `cargo deny check` + `check_gates.ps1` → alle müssen `ALL GATES PASSED` (Exit 0) liefern |
+| Letzter Commit | `08df89a docs: WP-14.14 done with commit_sha b97fe27` (master, working tree sauber) |
 
 ---
 
@@ -29,12 +29,12 @@ Alle Angaben sind gegen den aktuellen Code auf der Platte verifiziert (keine Geh
 `rathena-common`, `rathena-protocol`, `rathena-db`, `rathena-script`, `rathena-login`, `rathena-char`, `rathena-map`, `rathena-web`, `rathena-tests`, `rathena-tools`, `yggdrasil-launcher`
 
 ### Release-Binaries (9 `.exe` in `dist/Yggdrasil/server/`)
-`adduser.exe`, `csv2yaml.exe`, `mapcache.exe`, `map-server-generator.exe`, `rathena-char.exe`, `rathena-login.exe`, `rathena-map.exe`, `rathena-web.exe`, `yaml2sql.exe` + `Yggdrasil-Launcher.exe`
+`adduser.exe`, `csv2yaml.exe`, `mapcache.exe`, `map-server-generator.exe`, `rathena-char.exe`, `rathena-login.exe`, `rathena-map.exe`, `rathena-web.exe`, `yaml2sql.exe` + Client `Yggdrasil.exe` + Launcher `Yggdrasil-Launcher.exe`
 
-### TCP/HTTP-Ports (exakt)
+### TCP/HTTP-Ports (exakt, aus `crates/*/src/main.rs` verifiziert)
 - Login: 6900 (client), 6901 (inter-server), 6902 (HTTP health/metrics)
 - Char: 6121 (client), 6122 (inter-server), 6123 (HTTP health/metrics)
-- Map: 5121 (client), 5123 (HTTP health/metrics)
+- Map: 5121 (client), 6122 (inter-server = `bind_port + 1001`), 5123 (HTTP health/metrics)
 - Web: 8888 (client-API), 8890 (GM-99 Admin Panel)
 - MariaDB: 3306
 
@@ -59,10 +59,10 @@ Alle Angaben sind gegen den aktuellen Code auf der Platte verifiziert (keine Geh
 ### Map-Server & Gameplay
 - 11 Handler-Module: `atcommands`, `combat`, `connection`, `economy_shop_storage`, `economy_trade_vending_rodex`, `items`, `market_roulette`, `movement`, `npc`, `social`, `ui_and_companions`
 - `ShardedWorldDirectory` (16 Shards, MapId-Hash): einzige WorldDirectory-Implementierung, kein altes Duplikat
-- AOI: `view_area_size` 18 / 14 Zellen, cell-by-cell Server-Walk (ZC_NOTIFY_PLAYERMOVE 0x0087, ZC_NOTIFY_MOVE 0x0086)
+- AOI: `view_area_size` 18 / 14 Zellen, cell-by-cell Server-Walk (`ZC_NOTIFY_PLAYERMOVE` 0x0087, `ZC_NOTIFY_MOVE` 0x0086)
 - Battle-Formeln: 500+ C++ Battle-Orakel (Pre-RE & Renewal 1:1), Status-Change Engine (SC_* + Resistenzen), ItemBonusEngine
 - Skills: 1.636+ Skill-IDs (Novice bis 4th Job), 3rd/4th-Job AP, MVP, Ground Skill Units
-- Mobs: 2.676+ Einträge, Spawns/Drops aus `mob_db.yml`, `mob_skill_db`, Mob-AI, Ticketskill
+- Mobs: 2.676+ Einträge, Spawns/Drops aus `mob_db.yml`, `mob_skill_db`, Mob-AI, Tickets
 - NPCs: 1.138+ Skripte, rAthena Script VM (Bytecode, Gas-Limit, Coroutine, close2), OnInit/OnClock/OnMinute/OnHour/OnPC*, Instanz-Cleanup
 - Ökonomie: atomarer Trade, Vending, BuyingStore, SearchStore, CashShop, Barter, Stylist (0x0BF7), Kafra & Guild Storage, RODEX V2
 - Soziales: Whisper, Friends, Party, Guild, WoE 1.0/SE, Battleground, Duel, Clan, Quest, Achievement, Attendance
@@ -70,7 +70,7 @@ Alle Angaben sind gegen den aktuellen Code auf der Platte verifiziert (keine Geh
 - UI: Market (db_market), Roulette (db_roulette), @atcommands (GM 1–4), Anti-Cheat (Distanz/LoS/Speedhack), Argon2id Passwort-Hashing mit Legacy-Migration
 
 ### Web & Admin-Panel
-- Port 8888: Client-API (`/healthz`, `/readyz`, `/metrics`, `/emblend/*`, `/userconfig/*`, `/charconfig/*`, `/MerchantStore/*`, `/partybooking/*`, `/api/mob_info/*`), RAM-Cache, Rate-Limiting
+- Port 8888: Client-API (`/healthz`, `/readyz`, `/metrics`, `/emblem/*`, `/userconfig/*`, `/charconfig/*`, `/MerchantStore/*`, `/partybooking/*`, `/api/mob_info/*`), RAM-Cache, Rate-Limiting
 - Port 8890: GM-99 Admin Panel (Tabs: Admin, Players, Guilds, Items, Skills, NPCs, Maps, Modes, Rates, Logs, WoE, Broadcast, Kick)
 - `/metrics`: Prometheus-Text-Format (Counter, Gauge, Histogram)
 - CorrelationId pro Request (JSON-Log, Span-Attribut `correlation_id`)
@@ -80,7 +80,8 @@ Alle Angaben sind gegen den aktuellen Code auf der Platte verifiziert (keine Geh
 
 ## 4. Client (Yggdrasil.exe) & Launcher (Yggdrasil-Launcher.exe)
 
-### Client-Patches (`patches/rodecomp/`, 0001–0010)
+### Client-Patches (`patches/rodecomp/`, 0001–0013)
+
 | Patch | Inhalt |
 |-------|--------|
 | 0001 | 120 Hz Attack-Sprite-Timing-Fix (`RenderObjectState.h`) |
@@ -88,16 +89,23 @@ Alle Angaben sind gegen den aktuellen Code auf der Platte verifiziert (keine Geh
 | 0003a | Client3: Start borderless, Audio, Branding (`Launcher.cpp`) |
 | 0003b | Client3: UTF-8 Camera (`Camera.h`) |
 | 0004 | Client4a: HUD, Skill-Queue, Zeny64 (`Session.h`) |
-| 0005 | Client4b: Schannel TLS + UIMobLexiconWnd (`Connection.h`, `UIMobLexiconWnd.cpp/.h`) |
+| 0005 | Client4b: Schannel TLS + `UIMobLexiconWnd` (`Connection.h`, `UIMobLexiconWnd.cpp/.h`) |
 | 0006 | `secur32.lib` für EXE-Build (`build_exe.py`) |
 | 0007 | Client5a: LAA, Anisotropie, Smoothing, Alpha (`GameMode.cpp`) |
 | 0008 | Client5b: Quick-Move + Mausrad (`UIEditCtrl.cpp`) |
 | 0009 | Anti-Rubberbanding (`GameActor.cpp`) |
-| 0010 | Client6: Async GRF-Cache + DX9-Optimierung; `yggdrasil_client.ini`-Brücke |
+| 0010 (a) | Client6: Async GRF-Cache + DX9-Optimierung; `yggdrasil_client.ini`-Brücke |
+| 0010 (b) | `yggdrasil_client.ini`-Lesung/Brücke (Client-Seite) |
+| 0011 | Client4b Security-Hardening: `0xFFFF`-Bounds-Check (`PacketQueue.cpp`), strikte Paketlängen-Validierung, Schannel-Verifizierung aus INI |
+| 0012 | `build_exe.py` Pfad-Handling (Leerzeichen in Toolchain-Pfaden) |
+| 0013 | WP-14.14: Echte Schannel-Zertifikatsprüfung (`CertGetCertificateChain` + `CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL)`) + optionales SHA-256 Zertifikat-/SPKI-Pinning über `tls_cert_sha256` (fail-closed; Pin-Match authentisiert auch self-signed Dev-Zertifikate ohne `CERT_E_UNTRUSTEDROOT`) |
+
+**Beobachtung:** Die Nummerierung 0010 ist doppelt vergeben (`0010-client6-async-grf-cache` und `0010-client-read-yggdrasil-ini`). Bei Neu-Anlage fortlaufend nummerieren, um Verwechslungen zu vermeiden.
 
 ### Launcher (`crates/yggdrasil-launcher/`)
 - `app.rs`, `background.rs`, `gradient.rs`, `main.rs`, `particles.rs`, `settings.rs`, `tabs/` (Audio, Gameplay, Graphics, Home, Network)
-- 60-FPS-Windblätter, Eigenes UI-Framework
+- Schreibt `yggdrasil_client.ini` (`[Network] schannel_verification`, `tls_cert_sha256`; Defaults: `false` / `""`) und `clientinfo.xml`
+- 60-FPS-Windblätter, eigenes UI-Framework
 - `scripts/fetch_dxvk.ps1`: DXVK-Download für Wine/Linux-Compat
 
 ---
@@ -106,7 +114,7 @@ Alle Angaben sind gegen den aktuellen Code auf der Platte verifiziert (keine Geh
 
 ### Unit-/E2E-/Parity-Test-Suiten
 - `crates/rathena-common/tests/`: `correlation_json_log`, `hot_reload_integration`, `metrics_export_integration`, `shutdown_manager_order`
-- `crates/rathena-map/tests/`: `admin1_mode`, `autosave_integration`, `combat_skill_e2e`, `comp1_aoi_events_tables`, `comp2a_events_anticheat_argon2`, `depth2_special_skills_mvp`, `differential/` (Battle-Orakel vs C++), `economy_shop_storage_stylist_e2e`, `final1_boot_spawn_drops`, `final2_atcommand_v2`, `final3_battle_differential`, `final4a_item_bonuses`, `final4b_status_effects`, `final5_db_persistence_logs`, `final6a_commands_v2`, `final6b_ui_systems`, `full_stack_e2e`, `gameplay_loop_e2e`, `generate_golden_vectors`, `hot_reload_db_integration`, `integration_test`, `net_opt1_walk_nodelay_e2e`, `npc_e2e_test`, `party_guild_woe_e2e`, `perf2_batch_cache_dirty_e2e`, `script_host_complete_e2e`, `skill_coverage_test` (100% skill_db.yml), `social_endgame_e2e`, `trade_vending_rodex_e2e`, `verify_full_rathena_parity`, `verify_full_rodecomp_parity`
+- `crates/rathena-map/tests/`: `admin1_mode`, `autosave_integration`, `combat_skill_e2e_test`, `comp1_aoi_events_tables_e2e`, `comp2a_events_anticheat_argon2_e2e`, `depth2_special_skills_mvp_e2e`, `differential/` (Battle-Orakel vs C++), `economy_shop_storage_stylist_e2e`, `final1_boot_spawn_drops_e2e`, `final2_atcommand_v2_e2e`, `final3_battle_differential_test`, `final4a_item_bonuses_e2e`, `final4b_status_effects_e2e`, `final5_db_persistence_logs_e2e`, `final6a_commands_v2_e2e`, `final6b_ui_systems_e2e`, `full_stack_e2e`, `gameplay_loop_e2e`, `generate_golden_vectors`, `hot_reload_db_integration_test`, `integration_test`, `net_opt1_walk_nodelay_e2e`, `npc_e2e_test`, `party_guild_woe_e2e`, `perf2_batch_cache_dirty_e2e`, `perf3_saveworker_burst_shutdown`, `script_host_complete_e2e`, `sharded_world_directory_integration`, `skill_coverage_test` (100% skill_db.yml), `social_endgame_e2e`, `trade_vending_rodex_e2e`, `verify_full_rathena_parity`, `verify_full_rodecomp_parity`
 - `crates/rathena-char/tests/`: `integration_test`
 - `crates/rathena-login/tests/`: `integration_test`
 - `crates/rathena-web/tests/`: `admin_integration_test`, `integration_test`
@@ -124,21 +132,30 @@ Alle Angaben sind gegen den aktuellen Code auf der Platte verifiziert (keine Geh
 
 ---
 
-## 6. Offene / Optionale Next Steps
-
-- WP-14.11: Client Packet-Buffer Bounds-Check (überlange/manipulierte Pakete)
-- WP-14.12: Client Obfuscation-Keys für PACKETVER 20260219 auditieren & rotieren
-- WP-14.13: Client Memory-Safety (kein unsafe, SlotMap statt Raw Pointer)
-- CLIENT-6: Async GRF-Cache (DX9) finalisieren
-- CLIENT-7: WASD / Controller-Support
-- GitHub Actions CI-Pipeline aktivieren (Windows-latest)
-- Live-Playtest mit `data.grf` gegen RODecomp.exe (E2E: Login → Char-Create → Spawn → Combat → Relog)
+## 6. Security-Hardening (verifiziert)
+- `server_id`-HMAC-Fix (Inter-Server Auth Login ↔ Char ↔ Map gegen Account-Spoofing, WP-14.2)
+- Admin-Panel: CSRF-Schutz, Security-Header, Audit-Logging mit `correlation_id` (WP-14.8)
+- Fuzz-Harnesses für Packet-Decoder (proptest >= 10.000 randomisierte Inputs, WP-14.10)
+- Client: echte Schannel-Zertifikatsprüfung + SHA-256 Pinning (WP-14.14 / 0013), `0xFFFF`-Bounds-Check (0011), Obfuscation-Keys auditiert (WP-14.12), Memory-Safety SlotMap statt Raw Pointer (WP-14.13)
+- Keine Secrets im Repo (`.env` gitignored, nie commiten)
 
 ---
 
 ## 7. Release & github-clean
-
-- Release-Paket: `dist/Yggdrasil/server/` (9 `.exe`, keine `.env`, keine Quelldateien, keine `.obj/.pdb/.log`)
+- `master` = Entwicklungszweig (Arbeitszweig, hier committieren). **Nicht auf `github-clean/main` pushen.**
 - `github-clean`: echter 1-Commit-Orphan (`git rev-list --count HEAD == 1`), auf `main` gepusht, trackt `origin/main`
+- Release-Paket: `dist/Yggdrasil/server/` (9 `.exe`, keine `.env`, keine Quelldateien, keine `.obj/.pdb/.log`) + Client `Yggdrasil.exe` + Launcher
+  - **Achtung:** `dist/Yggdrasil/client/` enthält aktuell noch `Ragexe.pdb` (89 MB) und `Ragexe.map` (24 MB) — diese verletzen SOUL.md RULE-001 (keine Build-/Debug-Artefakte im Release) und müssen vor einem Release bereinigt werden. `dist/` ist gitignored und wird daher nicht committet.
 - Vor jedem Commit: `powershell -ExecutionPolicy Bypass -File .\scripts\check_gates.ps1` → **ALL GATES PASSED** (Exit 0)
 - Conventional Commits, SemVer `MAJOR.MINOR.PATCH`, `CHANGELOG.md` (Added/Changed/Fixed/Security)
+
+---
+
+## 8. Offene / Optionale Next Steps
+- `WP-15.1` in `TRACKER.yaml` `work_packages` spezifizieren (aktuell nur als `current_active_wp` referenziert, nicht definiert)
+- Live-Playtest mit `data.grf` gegen RODecomp.exe (E2E: Login → Char-Create → Spawn → Combat → Relog)
+- Smoke-Check für alle Server-Ports + `/healthz` / `/readyz` / `/metrics` automatisieren (`scripts/start_servers.ps1` deckt aktuell nur die 4 HTTP-Health-Ports ab)
+- GitHub Actions CI-Pipeline aktivieren (`.github/workflows/ci.yml` existiert, Windows-latest)
+- `dist/Yggdrasil/client/` von `.pdb`/`.map` säubern für Release
+
+---
