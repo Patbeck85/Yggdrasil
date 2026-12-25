@@ -58,14 +58,13 @@ diff --git a/Source/Contents/Configuration/ServiceConfiguration.cpp b/Source/Con
 index 119e76e..ae130b5 100644
 --- a/Source/Contents/Configuration/ServiceConfiguration.cpp
 +++ b/Source/Contents/Configuration/ServiceConfiguration.cpp
-@@ -94,6 +94,13 @@ bool g_readFolder;
+@@ -94,6 +94,12 @@ bool g_readFolder;
  // GLOBAL: gl_25279
  bool g_clientInfoLoaded;
  
 +// CLIENT-10: Yggdrasil-Launcher Custom-Features (gelesen aus yggdrasil_client.ini)
 +bool g_borderless = false;
 +bool g_multiclient = false;
-+float g_cameraMaxDistance = 1800.0f;
 +unsigned char g_effectAlpha = 100;
 +bool g_skillInputQueue = true;
 +

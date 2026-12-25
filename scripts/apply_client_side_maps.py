@@ -447,16 +447,22 @@ conn_h = work / "Source/Network/Connection/Connection.h"
 content = conn_h.read_text(encoding="utf-8", errors="replace")
 
 # 4g-a: extern Deklarationen am Ende der Datei (vor #endif) einfügen
-a = "#endif\n"
+a = "#endif"
 b = ("// CLIENT-4b / WP-14.14: Schannel-Verifizierung (Def in Connection.cpp)\n"
      "extern bool g_schannelVerificationEnabled;\n"
      "void SetSchannelVerificationEnabled(bool enabled);\n"
      "bool IsSchannelVerificationEnabled();\n"
      "\n"
-     "#endif\n")
+     "#endif")
 if a in content:
-    content = content.replace(a, b, 1)
-    print("  OK: Connection.h extern Deklarationen vor #endif eingefügt")
+    # Nur das letzte #endif ersetzen (Dateiende)
+    idx = content.rfind(a)
+    if idx >= 0:
+        content = content[:idx] + b + content[idx:]
+        print("  OK: Connection.h extern Deklarationen vor letztem #endif eingefügt")
+    else:
+        err("Connection.h: #endif nicht gefunden")
+        sys.exit(1)
 else:
     err("Connection.h: #endif nicht gefunden")
     sys.exit(1)
