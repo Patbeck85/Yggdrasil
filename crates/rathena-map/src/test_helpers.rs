@@ -9,6 +9,7 @@
 use rustc_hash::FxHashMap;
 use std::collections::HashMap;
 use std::fs;
+use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 
 use crate::battle_formula::BattleConfig;
@@ -167,6 +168,9 @@ pub fn for_test(pool: Arc<ResilientPool>) -> Arc<MapState> {
         rng: Arc::new(Mutex::new(ChaCha20Rng::from_rng(&mut rand::rng()))),
         floor_items: Arc::new(RwLock::new(HashMap::new())),
         item_name_to_id: Arc::new(RwLock::new(HashMap::new())),
+        next_floor_item_gid: Arc::new(AtomicU32::new(10000)),
+        floor_item_ttls: Arc::new(RwLock::new(HashMap::new())),
+        session_out_tx: Arc::new(RwLock::new(HashMap::new())),
     });
 
     // Echter Save-Worker-Handle wird nicht ersetzt (Platzhalter bleibt für Tests aktiv;

@@ -13,18 +13,21 @@ use crate::{
     battle_formula::{BattleFormula, DamageCalcParams},
     status_change_engine::{sc_type_to_id, StateChangePacketParams},
     unit_controller::CastTarget,
-    DamageLogEntry, DamageLogFlag, MobSkillState, ShardedWorldDirectory, WorldMap,
+    DamageLogEntry, DamageLogFlag, FloorItemDrop, MobSkillState, ShardedWorldDirectory, WorldMap,
 };
 use bytes::BytesMut;
 use rathena_common::{CharId, EntityId, GridCoord, MapId};
 use rathena_db::repositories::CharacterStats;
 use rathena_protocol::codec::PacketEncoder;
 use rathena_protocol::gameplay_packets::{ZcNotifyActPacketFixed, ZcNotifySkillPacket, ZcUseSkillAckPacket};
+use rathena_protocol::item_trade_packets::ZcItemEntryPacket;
 use rathena_protocol::item_trade_packets::ZcItemFallEntryPacket;
 use rathena_protocol::map_packets::ZcNotifyVanishPacket;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use std::time::{SystemTime, UNIX_EPOCH};
-use tracing::debug;
+use tracing::{debug, error};
 
 // === Kampf-Packet-IDs (C2S + S2C, wortgleich aus vendor/rodecomp-ref/PacketId.h) ===
 
@@ -175,8 +178,12 @@ pub async fn handle_cz_use_skill2(
                             mob.dead = true;
                             mob_died = true;
                             mob_ai.remove_mob(target_entity);
-                            let _ = fire_system_event(&state, "OnNPCKillEvent").await;
-                            let _ = fire_system_event(&state, "OnPCKillEvent").await;
+                            if let Err(e) = fire_system_event(&state, "OnNPCKillEvent").await {
+                                error!("fire_system_event(OnNPCKillEvent) fehlgeschlagen: {e}");
+                            }
+                            if let Err(e) = fire_system_event(&state, "OnPCKillEvent").await {
+                                error!("fire_system_event(OnPCKillEvent) fehlgeschlagen: {e}");
+                            }
                         }
                         drop(mob_ai);
                     }
@@ -235,8 +242,12 @@ pub async fn handle_cz_use_skill2(
                 mob.dead = true;
                 mob_died = true;
                 mob_ai.remove_mob(EntityId(target_id));
-                let _ = fire_system_event(&state, "OnNPCKillEvent").await;
-                let _ = fire_system_event(&state, "OnPCKillEvent").await;
+                if let Err(e) = fire_system_event(&state, "OnNPCKillEvent").await {
+                    error!("fire_system_event(OnNPCKillEvent) fehlgeschlagen: {e}");
+                }
+                if let Err(e) = fire_system_event(&state, "OnPCKillEvent").await {
+                    error!("fire_system_event(OnPCKillEvent) fehlgeschlagen: {e}");
+                }
             }
             drop(mob_ai);
         }
@@ -244,10 +255,6 @@ pub async fn handle_cz_use_skill2(
 
     let mut scratch = BytesMut::new();
     // ZC_USESKILL_ACK (0x013E) bauen
-    eprintln!(
-        "[depth2-e2e DEBUG] handle_cz_use_skill: skill_id={} level={} target_id={} building response",
-        skill_id, level, target_id
-    );
     let ack_body = build_zc_use_skill_ack_body(sess.entity_id, EntityId(target_id), skill_id);
     let ack_packet = encoder
         .encode_s2c_into(ZcUseSkillAckPacket::PACKET_ID, &ack_body, &mut scratch)?
@@ -278,8 +285,19 @@ pub async fn handle_cz_use_skill2(
             .to_vec();
 
         let _ = grant_mob_exp(state.clone(), sess.char_id, mob_id_for_exp).await;
-        let _ = fire_system_event(&state, "OnPCBaseLvUpEvent").await;
-        let _ = fire_system_event(&state, "OnPCJobLvUpEvent").await;
+        // EXP-Gewinn mutiert Charakter-Daten (EXP/Level) -> Dirty-Flag fuer SaveWorker (M-01)
+        if !state.player_manager.mark_dirty(sess.entity_id).await {
+            error!(
+                "mark_dirty (mob exp, char {}) fehlgeschlagen: mark_dirty returned false",
+                sess.char_id.0
+            );
+        }
+        if let Err(e) = fire_system_event(&state, "OnPCBaseLvUpEvent").await {
+            error!("fire_system_event(OnPCBaseLvUpEvent) fehlgeschlagen: {e}");
+        }
+        if let Err(e) = fire_system_event(&state, "OnPCJobLvUpEvent").await {
+            error!("fire_system_event(OnPCJobLvUpEvent) fehlgeschlagen: {e}");
+        }
 
         if is_mvp_mob(mob_id_for_exp) {
             let mvplog = rathena_db::repositories::NewMvpLog {
@@ -289,12 +307,28 @@ pub async fn handle_cz_use_skill2(
                 mvpexp: 0,
                 map: sess.character.last_map.clone(),
             };
-            let _ = state.log_repo.insert_mvplog(&mvplog).await;
+            if let Err(e) = state.log_repo.insert_mvplog(&mvplog).await {
+                error!("insert_mvplog fehlgeschlagen: {e}");
+            }
         }
-        let _ = crate::server::update_quest_kill_counter(&state.db_pool, sess.char_id.0, mob_id_for_exp).await;
-        let _ = crate::server::update_achievement_kill_counter(&state.db_pool, sess.char_id.0, mob_id_for_exp).await;
+        if let Err(e) = crate::server::update_quest_kill_counter(&state.db_pool, sess.char_id.0, mob_id_for_exp).await {
+            error!("update_quest_kill_counter fehlgeschlagen: {e}");
+        }
+        if let Err(e) =
+            crate::server::update_achievement_kill_counter(&state.db_pool, sess.char_id.0, mob_id_for_exp).await
+        {
+            error!("update_achievement_kill_counter fehlgeschlagen: {e}");
+        }
 
-        let drop_packet = spawn_item_drop(state.clone(), map, EntityId(target_id), 0).await?;
+        let drop_packet = spawn_item_drop(
+            state.clone(),
+            map,
+            EntityId(target_id),
+            sess.entity_id,
+            "Jellopy", // TODO: echten Item-Namen aus mob_db.yml Drop-Liste verwenden
+            1,         // amount
+        )
+        .await?;
 
         let mut combined = Vec::new();
         combined.extend_from_slice(&ack_packet);
@@ -476,9 +510,13 @@ pub async fn handle_cz_request_act(
                     mob_died = true;
                     mob_ai.remove_mob(target_entity);
                     // --- COMP-2a: OnNPCKillEvent — Mob wurde getötet (durch Spieler) ---
-                    let _ = fire_system_event(&state, "OnNPCKillEvent").await;
+                    if let Err(e) = fire_system_event(&state, "OnNPCKillEvent").await {
+                        error!("fire_system_event(OnNPCKillEvent) fehlgeschlagen: {e}");
+                    }
                     // --- COMP-2a: OnPCKillEvent — Spieler hat einen Mob getötet ---
-                    let _ = fire_system_event(&state, "OnPCKillEvent").await;
+                    if let Err(e) = fire_system_event(&state, "OnPCKillEvent").await {
+                        error!("fire_system_event(OnPCKillEvent) fehlgeschlagen: {e}");
+                    }
                 }
             }
 
@@ -501,9 +539,20 @@ pub async fn handle_cz_request_act(
                     .to_vec();
 
                 let _ = grant_mob_exp(state.clone(), sess.char_id, mob_id_for_exp).await;
+                // EXP-Gewinn mutiert Charakter-Daten (EXP/Level) -> Dirty-Flag fuer SaveWorker (M-01)
+                if !state.player_manager.mark_dirty(sess.entity_id).await {
+                    error!(
+                        "mark_dirty (mob exp, char {}) fehlgeschlagen: mark_dirty returned false",
+                        sess.char_id.0
+                    );
+                }
                 // --- COMP-2a: OnPCBaseLvUpEvent / OnPCJobLvUpEvent — Level-Up nach EXP-Gewinn ---
-                let _ = fire_system_event(&state, "OnPCBaseLvUpEvent").await;
-                let _ = fire_system_event(&state, "OnPCJobLvUpEvent").await;
+                if let Err(e) = fire_system_event(&state, "OnPCBaseLvUpEvent").await {
+                    error!("fire_system_event(OnPCBaseLvUpEvent) fehlgeschlagen: {e}");
+                }
+                if let Err(e) = fire_system_event(&state, "OnPCJobLvUpEvent").await {
+                    error!("fire_system_event(OnPCJobLvUpEvent) fehlgeschlagen: {e}");
+                }
                 // mvplog: MVP-Kill loggen (falls MVP)
                 if is_mvp_mob(mob_id_for_exp) {
                     let mvplog = rathena_db::repositories::NewMvpLog {
@@ -513,13 +562,30 @@ pub async fn handle_cz_request_act(
                         mvpexp: 0, // Would need MVP EXP table lookup
                         map: sess.character.last_map.clone(),
                     };
-                    let _ = state.log_repo.insert_mvplog(&mvplog).await;
+                    if let Err(e) = state.log_repo.insert_mvplog(&mvplog).await {
+                        error!("insert_mvplog fehlgeschlagen: {e}");
+                    }
                 }
-                let _ = crate::server::update_quest_kill_counter(&state.db_pool, sess.char_id.0, mob_id_for_exp).await;
-                let _ = crate::server::update_achievement_kill_counter(&state.db_pool, sess.char_id.0, mob_id_for_exp)
-                    .await;
+                if let Err(e) =
+                    crate::server::update_quest_kill_counter(&state.db_pool, sess.char_id.0, mob_id_for_exp).await
+                {
+                    error!("update_quest_kill_counter fehlgeschlagen: {e}");
+                }
+                if let Err(e) =
+                    crate::server::update_achievement_kill_counter(&state.db_pool, sess.char_id.0, mob_id_for_exp).await
+                {
+                    error!("update_achievement_kill_counter fehlgeschlagen: {e}");
+                }
 
-                let drop_packet = spawn_item_drop(state.clone(), map, target_entity, 0).await?;
+                let drop_packet = spawn_item_drop(
+                    state.clone(),
+                    map,
+                    target_entity,
+                    sess.entity_id,
+                    "Jellopy", // TODO: echten Item-Namen aus mob_db.yml Drop-Liste verwenden
+                    1,         // amount
+                )
+                .await?;
 
                 let mut combined = Vec::new();
                 combined.extend_from_slice(&act_packet);
@@ -655,9 +721,13 @@ pub async fn handle_cz_use_skill(
                             mob.dead = true;
                             mob_died = true;
                             // --- COMP-2a: OnNPCKillEvent — Mob wurde getötet (durch Spieler via Skill) ---
-                            let _ = fire_system_event(&state, "OnNPCKillEvent").await;
+                            if let Err(e) = fire_system_event(&state, "OnNPCKillEvent").await {
+                                error!("fire_system_event(OnNPCKillEvent) fehlgeschlagen: {e}");
+                            }
                             // --- COMP-2a: OnPCKillEvent — Spieler hat einen Mob getötet (via Skill) ---
-                            let _ = fire_system_event(&state, "OnPCKillEvent").await;
+                            if let Err(e) = fire_system_event(&state, "OnPCKillEvent").await {
+                                error!("fire_system_event(OnPCKillEvent) fehlgeschlagen: {e}");
+                            }
                         }
                         drop(mob_ai);
                     }
@@ -717,9 +787,13 @@ pub async fn handle_cz_use_skill(
                 mob_died = true;
                 mob_ai.remove_mob(EntityId(target_id));
                 // --- COMP-2a: OnNPCKillEvent — Mob wurde getötet (durch Spieler via Fallback-Skill) ---
-                let _ = fire_system_event(&state, "OnNPCKillEvent").await;
+                if let Err(e) = fire_system_event(&state, "OnNPCKillEvent").await {
+                    error!("fire_system_event(OnNPCKillEvent) fehlgeschlagen: {e}");
+                }
                 // --- COMP-2a: OnPCKillEvent — Spieler hat einen Mob getötet (via Fallback-Skill) ---
-                let _ = fire_system_event(&state, "OnPCKillEvent").await;
+                if let Err(e) = fire_system_event(&state, "OnPCKillEvent").await {
+                    error!("fire_system_event(OnPCKillEvent) fehlgeschlagen: {e}");
+                }
             }
             drop(mob_ai);
         }
@@ -727,10 +801,6 @@ pub async fn handle_cz_use_skill(
 
     let mut scratch = BytesMut::new();
     // ZC_USESKILL_ACK (0x013E) bauen
-    eprintln!(
-        "[depth2-e2e DEBUG] handle_cz_use_skill: skill_id={} level={} target_id={} building response",
-        skill_id, level, target_id
-    );
     let ack_body = build_zc_use_skill_ack_body(sess.entity_id, EntityId(target_id), skill_id);
     let ack_packet = encoder
         .encode_s2c_into(ZcUseSkillAckPacket::PACKET_ID, &ack_body, &mut scratch)?
@@ -763,6 +833,13 @@ pub async fn handle_cz_use_skill(
 
         // EXP an Charakter
         let _ = grant_mob_exp(state.clone(), sess.char_id, mob_id_for_exp).await;
+        // EXP-Gewinn mutiert Charakter-Daten (EXP/Level) -> Dirty-Flag fuer SaveWorker (M-01)
+        if !state.player_manager.mark_dirty(sess.entity_id).await {
+            error!(
+                "mark_dirty (mob exp, char {}) fehlgeschlagen: mark_dirty returned false",
+                sess.char_id.0
+            );
+        }
         // --- COMP-2a: OnPCBaseLvUpEvent / OnPCJobLvUpEvent — Level-Up nach EXP-Gewinn (Skill) ---
         let _ = fire_system_event(&state, "OnPCBaseLvUpEvent").await;
         let _ = fire_system_event(&state, "OnPCJobLvUpEvent").await;
@@ -772,7 +849,15 @@ pub async fn handle_cz_use_skill(
         let _ = crate::server::update_achievement_kill_counter(&state.db_pool, sess.char_id.0, mob_id_for_exp).await;
 
         // Drop spawnen
-        let drop_packet = spawn_item_drop(state.clone(), map, EntityId(target_id), 0).await?;
+        let drop_packet = spawn_item_drop(
+            state.clone(),
+            map,
+            EntityId(target_id),
+            sess.entity_id,
+            "Jellopy", // TODO: echten Item-Namen aus mob_db.yml Drop-Liste verwenden
+            1,         // amount
+        )
+        .await?;
 
         let mut combined = Vec::new();
         combined.extend_from_slice(&ack_packet);
@@ -1118,34 +1203,108 @@ async fn grant_mob_exp(state: Arc<MapState>, char_id: CharId, mob_id: u32) -> Re
     Ok(())
 }
 
-/// Spawnt einen Item-Drop auf der Map und sendet ZC_ITEM_FALL_ENTRY.
+/// Spawnt einen Item-Drop auf der Map und baut ZC_ITEM_FALL_ENTRY + ZC_ITEM_ENTRY.
+/// Fügt das FloorItem in MapState.floor_items ein (inkl. TTL) und nutzt den
+/// atomaren GID-Generator (kollisionsfrei mit Player/Mob/NPC-GIDs).
+/// `killer_entity` wird vom AOI-Broadcast ausgeschlossen, da der Killer die
+/// Pakete bereits über die direkte Antwort (`combined`) erhält.
 async fn spawn_item_drop(
-    _state: Arc<MapState>,
+    state: Arc<MapState>,
     map: Arc<WorldMap>,
     pos_entity: EntityId,
-    _item_id: u32,
+    killer_entity: EntityId,
+    item_name: &str,
+    amount: u16,
 ) -> Result<Vec<u8>, MapError> {
-    // Position des Mobs holen
     let mob_actor = map.get_actor(pos_entity).await;
     let pos = mob_actor.map(|a| a.position).unwrap_or_else(|| GridCoord::new(0, 0));
 
-    // ZC_ITEM_FALL_ENTRY (0x009E) - Item fall entry (19 bytes wire, 17 body)
-    // Struct body: item_gid(4) + item_id(4) + identify(1) + x(2) + y(2) + sub_x(1) + sub_y(1) + amount(2) = 17
-    let item_gid = 9000u32; // Vereinfacht: feste Drop-GID
-    let mut body = Vec::with_capacity(17);
-    body.extend_from_slice(&item_gid.to_le_bytes()); // item_gid (4)
-    body.extend_from_slice(&item_gid.to_le_bytes()); // item_id = item_gid (4)
-    body.extend_from_slice(&[1u8]); // identify (1)
-    body.extend_from_slice(&pos.x.to_le_bytes()); // x (2)
-    body.extend_from_slice(&pos.y.to_le_bytes()); // y (2)
-    body.extend_from_slice(&[0u8]); // sub_x (1)
-    body.extend_from_slice(&[0u8]); // sub_y (1)
-    body.extend_from_slice(&1i16.to_le_bytes()); // amount (2)
-                                                 // 4+4+1+2+2+1+1+2 = 17 bytes body ✓
+    // Atomare GID-Generierung (kollisionsfrei)
+    let item_gid = state.next_floor_item_gid.fetch_add(1, Ordering::Relaxed);
 
-    let packet = encoder_encode_s2c_fixed(ZcItemFallEntryPacket::PACKET_ID, &body)?;
+    // Echte numerische item_db-ID zum Item-Namen auflösen (für den Client)
+    let item_id_num = {
+        let name_to_id = state.item_name_to_id.read().await;
+        name_to_id.get(item_name).copied().unwrap_or(0)
+    };
 
-    Ok(packet)
+    // FloorItem in MapState einfügen (Anti-Dupe bei Pickup)
+    let floor_drop = FloorItemDrop {
+        item_gid,
+        item_id: item_name.to_string(),
+        amount,
+        identify: true,
+        x: pos.x,
+        y: pos.y,
+        sub_x: 0,
+        sub_y: 0,
+        first_char_id: None,
+        second_char_id: None,
+        third_char_id: None,
+    };
+    state.floor_items.write().await.insert(item_gid, floor_drop.clone());
+
+    // TTL setzen (5 Minuten = 300 Sekunden, dann TTL-Cleanup entfernt das Item)
+    let ttl = Instant::now() + Duration::from_secs(300);
+    state.floor_item_ttls.write().await.insert(item_gid, ttl);
+
+    // ZC_ITEM_FALL_ENTRY (0x009E, Fixed 19): Body 17 Byte (Vendor-Layout RODecomp 20260219):
+    // item_gid/aid(4) + itemId(4) + identify(1) + x(2) + y(2) + amount(2) + sub_x(1) + sub_y(1)
+    let mut fall_body = Vec::with_capacity(17);
+    fall_body.extend_from_slice(&item_gid.to_le_bytes()); // item_gid / aid (4)
+    fall_body.extend_from_slice(&item_id_num.to_le_bytes()); // itemId (4)
+    fall_body.extend_from_slice(&[1u8]); // identify (1)
+    fall_body.extend_from_slice(&pos.x.to_le_bytes()); // x (2)
+    fall_body.extend_from_slice(&pos.y.to_le_bytes()); // y (2)
+    fall_body.extend_from_slice(&amount.to_le_bytes()); // amount (2)
+    fall_body.extend_from_slice(&[0u8]); // sub_x (1)
+    fall_body.extend_from_slice(&[0u8]); // sub_y (1)
+    debug_assert_eq!(fall_body.len(), 17);
+
+    let fall_packet = encoder_encode_s2c_fixed(ZcItemFallEntryPacket::PACKET_ID, &fall_body)?;
+
+    // ZC_ITEM_ENTRY (0x009D, Fixed 19): Body 17 Byte — identisches Vendor-Layout
+    // wie ZC_ITEM_FALL_ENTRY, andere Opcode (RODecomp PACKETVER 20260219).
+    let mut entry_body = Vec::with_capacity(17);
+    entry_body.extend_from_slice(&item_gid.to_le_bytes()); // aid/item_gid (4)
+    entry_body.extend_from_slice(&item_id_num.to_le_bytes()); // itemId (4)
+    entry_body.extend_from_slice(&[1u8]); // identify (1)
+    entry_body.extend_from_slice(&pos.x.to_le_bytes()); // x (2)
+    entry_body.extend_from_slice(&pos.y.to_le_bytes()); // y (2)
+    entry_body.extend_from_slice(&amount.to_le_bytes()); // amount (2)
+    entry_body.extend_from_slice(&[0u8]); // sub_x (1)
+    entry_body.extend_from_slice(&[0u8]); // sub_y (1)
+    debug_assert_eq!(entry_body.len(), 17);
+
+    let entry_packet = encoder_encode_s2c_fixed(ZcItemEntryPacket::PACKET_ID, &entry_body)?;
+
+    // Kombinierte Pakete: Fall-Entry + Entry (direkte Antwort an den Killer;
+    // der AOI-Broadcast an die Nachbarn erfolgt weiter unten via session_out_tx).
+    let mut combined = Vec::new();
+    combined.extend_from_slice(&fall_packet);
+    combined.extend_from_slice(&entry_packet);
+
+    // --- AOI-Broadcast: ZC_ITEM_FALL_ENTRY + ZC_ITEM_ENTRY an alle Spieler in
+    // Sichtweite der Drop-Position (ausgenommen der Killer, der die Pakete
+    // bereits über `combined` als direkte Antwort erhält). Vec::clone pro
+    // Nachbar ist hier akzeptabel (seltene Drop-Events, kleine Pakete).
+    {
+        let rates = state.battle_conf_rates.read().await;
+        let view_area_size = u16::try_from(rates.view_area_size).unwrap_or(u16::MAX);
+        drop(rates);
+        let neighbors = map.get_actors_in_radius(pos, view_area_size).await;
+        let out_tx = state.session_out_tx.read().await;
+        for nb in neighbors {
+            if nb.entity_id == killer_entity {
+                continue;
+            }
+            if let Some(tx) = out_tx.get(&nb.entity_id) {
+                let _ = tx.send(combined.clone().into());
+            }
+        }
+    }
+
+    Ok(combined)
 }
 
 /// Hilfsfunktion: Kodiert ein Fixed S2C-Paket über den Encoder.

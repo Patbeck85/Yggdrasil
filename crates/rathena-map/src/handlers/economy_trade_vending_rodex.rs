@@ -5,6 +5,7 @@
 //! Extracted 1:1 from server.rs — 0 Verhaltensänderung.
 
 use crate::server::{ClientSession, MapError, MapState};
+use rathena_common::CharId;
 use rathena_db::repositories::{InventoryItem, Mail, NewInventoryItem};
 use rathena_protocol::codec::PacketEncoder;
 use std::sync::Arc;
@@ -353,6 +354,15 @@ pub async fn handle_cz_exec_exchange_item(
         mp.cancel_trade(u32::try_from(a_char_id).unwrap_or(0));
         mp.cancel_trade(u32::try_from(b_char_id).unwrap_or(0));
     }
+    // mark_dirty: Trade veraendert Zeny + Inventar beider Partner (M-01)
+    for char_id in [a_char_id, b_char_id] {
+        if let Ok(entity_id) = u32::try_from(char_id).map(CharId) {
+            if let Some(player) = state.player_manager.get_player_by_char(entity_id).await {
+                let _ = state.player_manager.mark_dirty(player.entity_id).await;
+            }
+        }
+    }
+
     // zenylog: Trade-Zeny-Transfer loggen
     if success {
         let zenylog_a = rathena_db::repositories::NewZenyLog {
@@ -853,13 +863,11 @@ async fn execute_atomic_rodex_send(params: RodexSendParams<'_>) -> bool {
         Ok(c) => c,
         Err(e) => {
             error!("RODEX send connection acquire failed: {e}");
-            eprintln!("[RODEX-DEBUG] step1: connection acquire failed: {e}");
             return false;
         }
     };
     if let Err(e) = sqlx::query("BEGIN").execute(&mut *conn).await {
         error!("RODEX send BEGIN failed: {e}");
-        eprintln!("[RODEX-DEBUG] step2: BEGIN failed: {e}");
         return false;
     }
     macro_rules! rb {
@@ -877,7 +885,6 @@ async fn execute_atomic_rodex_send(params: RodexSendParams<'_>) -> bool {
         Err(e) => {
             rb!();
             error!("RODEX send read zeny failed: {e}");
-            eprintln!("[RODEX-DEBUG] step3: read zeny failed: {e}");
             return false;
         }
     };
@@ -885,7 +892,6 @@ async fn execute_atomic_rodex_send(params: RodexSendParams<'_>) -> bool {
         Some(v) => v,
         None => {
             rb!();
-            eprintln!("[RODEX-DEBUG] step4: zeny underflow: {send_zeny} - {zeny}");
             return false;
         }
     };
@@ -897,7 +903,6 @@ async fn execute_atomic_rodex_send(params: RodexSendParams<'_>) -> bool {
     {
         rb!();
         error!("RODEX send update zeny failed: {e}");
-        eprintln!("[RODEX-DEBUG] step5: update zeny failed: {e}");
         return false;
     }
     // Mail einfügen.
@@ -924,7 +929,6 @@ async fn execute_atomic_rodex_send(params: RodexSendParams<'_>) -> bool {
         Err(e) => {
             rb!();
             error!("RODEX send insert mail failed: {e}");
-            eprintln!("[RODEX-DEBUG] step6: insert mail failed: {e}");
             return false;
         }
     };
@@ -982,6 +986,14 @@ async fn execute_atomic_rodex_send(params: RodexSendParams<'_>) -> bool {
         let _ = sqlx::query("ROLLBACK").execute(&mut *conn).await;
         return false;
     }
+
+    // mark_dirty: RODEX-Send veraendert Absender-Zeny (M-01)
+    if let Ok(entity_id) = u32::try_from(send_id).map(CharId) {
+        if let Some(player) = state.player_manager.get_player_by_char(entity_id).await {
+            let _ = state.player_manager.mark_dirty(player.entity_id).await;
+        }
+    }
+
     true
 }
 
@@ -1160,6 +1172,14 @@ async fn execute_atomic_rodex_claim(
         let _ = sqlx::query("ROLLBACK").execute(&mut *conn).await;
         return false;
     }
+
+    // mark_dirty: RODEX-Claim gutschreibt Zeny/Item am Charakter (M-01)
+    if let Ok(entity_id) = u32::try_from(char_id).map(CharId) {
+        if let Some(player) = state.player_manager.get_player_by_char(entity_id).await {
+            let _ = state.player_manager.mark_dirty(player.entity_id).await;
+        }
+    }
+
     true
 }
 
@@ -1436,6 +1456,16 @@ pub async fn handle_cz_pc_purchase_itemlist_frommc(
         };
         let _ = state.log_batcher.insert_zenylog(zenylog_vendor).await;
     }
+
+    // mark_dirty: Vending-Kauf veraendert Zeny/Inventar von Kaeufer und Verkäufer (M-01)
+    for char_id in [buyer_char_id, vendor_char_id as u64] {
+        if let Ok(entity_id) = u32::try_from(char_id).map(CharId) {
+            if let Some(player) = state.player_manager.get_player_by_char(entity_id).await {
+                let _ = state.player_manager.mark_dirty(player.entity_id).await;
+            }
+        }
+    }
+
     // ZC_PC_PURCHASE_ITEMLIST_FROMMC (0x0133, nicht in Registry -> Variable Framing): Body = result(1).
     let result = if success { 1u8 } else { 0u8 };
     let _ = vendor_title; // für zukünftige Shop-Titel-Anzeige
@@ -1583,6 +1613,15 @@ pub async fn handle_cz_req_trade_buying_store(
             map: sess.character.last_map.clone(),
         };
         let _ = state.log_batcher.insert_zenylog(zenylog_buyer).await;
+
+        // mark_dirty: BuyingStore-Verkauf veraendert Zeny/Inventar von Verkäufer und Käufer (M-01)
+        for char_id in [seller_char_id, buyer_char_id as u64] {
+            if let Ok(entity_id) = u32::try_from(char_id).map(CharId) {
+                if let Some(player) = state.player_manager.get_player_by_char(entity_id).await {
+                    let _ = state.player_manager.mark_dirty(player.entity_id).await;
+                }
+            }
+        }
     }
     // ZC_ACK_ITEMLIST_BUYING_STORE (0x0818, nicht in Registry -> Variable Framing): Body = result(1).
     let result = if success { 1u8 } else { 0u8 };

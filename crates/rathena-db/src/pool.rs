@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::time::sleep;
-use tracing::debug;
+use tracing::{debug, warn};
 
 /// Configuration for the database connection pool.
 #[derive(Debug, Clone)]
@@ -309,6 +309,16 @@ impl ResilientPool {
     pub async fn shutdown(&self) {
         self.shutdown.store(true, Ordering::Release);
         self.inner.close().await;
+        // Drain reconnect queue before shutdown completes so pending
+        // operations are not silently lost.
+        let pending = self.replay_pending().await;
+        if !pending.is_empty() {
+            warn!(
+                count = pending.len(),
+                "Pool shutdown: {} reconnect operation(s) drained and discarded",
+                pending.len()
+            );
+        }
     }
 
     /// Executes a read-only operation with automatic reconnection retry.
@@ -540,11 +550,18 @@ impl ResilientPool {
     /// Returns `false` if the reconnect queue is full.
     pub async fn enqueue_for_reconnect(&self, operation: String, sql: String) -> bool {
         let mut queue = self.reconnect_queue.lock().await;
-        queue.enqueue(PendingOperation {
+        if !queue.enqueue(PendingOperation {
             operation,
             sql,
             enqueued_at: Instant::now(),
-        })
+        }) {
+            warn!(
+                "Reconnect queue full (max_size={}) — operation discarded",
+                queue.max_size
+            );
+            return false;
+        }
+        true
     }
 
     /// Drains and returns all pending reconnect operations.

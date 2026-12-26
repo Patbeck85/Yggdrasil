@@ -877,28 +877,56 @@ impl ZcRodexReceivePacket {
     pub const WIRE_SIZE: usize = 66; // 2 + 64
 }
 
-/// ZC_ITEM_ENTRY (0x0147) - Map Server -> Client: Item entry (ground item)
-/// Registry: Fixed 36 bytes total.
+/// ZC_ITEM_ENTRY (0x009D) - Map Server -> Client: Item entry (ground item)
+/// Registry: Fixed 19 bytes total. RODecomp PACKETVER 20260219:
+/// ID_ZC_ITEM_ENTRY = 0x009D (PacketId.h), Fixed(19) in lengths.rs.
+/// Client-Layout (GameModePackets.cpp PACKET_ZC_ITEM_ENTRY, sizeof 0x13):
+/// packetType(2) + aid/item_gid(4) + itemId(4) + identify(1) + x(2) + y(2)
+/// + amount(2) + subX(1) + subY(1) = 19 total (Body 17 Byte).
+///
+/// Wire format für Fixed: [2B ID][Body(17)] — KEIN Längen-Feld auf dem Wire.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(C, packed)]
 pub struct ZcItemEntryPacket {
     pub packet_id: u16,
-    pub item_id: u32,
-    pub x: u16,
-    pub y: u16,
+    pub item_gid: u32,
+    pub item_id: i32,
+    pub identify: u8,
+    pub x: i16,
+    pub y: i16,
+    pub amount: i16,
     pub sub_x: u8,
     pub sub_y: u8,
-    pub amount: u32,
-    pub type_: u8,
-    pub is_identified: u8,
-    pub is_damaged: u8,
-    pub refine: u8,
-    pub cards: [u32; 4],
 }
 
 impl ZcItemEntryPacket {
-    pub const PACKET_ID: u16 = 0x0147;
-    pub const WIRE_SIZE: usize = 36;
+    pub const PACKET_ID: u16 = 0x009D;
+    pub const WIRE_SIZE: usize = 19;
+}
+
+/// ZC_ITEM_DISAPRE (0x00A1) - Map Server -> Client: Item disappear (picked up / despawned)
+/// Registry: Fixed 6 bytes total. RODecomp PACKETVER 20260219:
+/// ID_ZC_ITEM_DISAPPEAR = 0x00A1 (PacketId.h), Fixed(6) in lengths.rs.
+/// (0x019C ist ID_CZ_LOCALBROADCAST — Client->Server, NICHT dieses Paket!)
+///
+/// Wire format: [2B ID][item_gid(4)] — Fixed 6 bytes total.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcItemDisappearPacket {
+    pub packet_id: u16,
+    pub item_gid: u32,
+}
+
+impl ZcItemDisappearPacket {
+    pub const PACKET_ID: u16 = 0x00A1;
+    pub const WIRE_SIZE: usize = 6;
+
+    pub fn new(item_gid: u32) -> Self {
+        Self {
+            packet_id: Self::PACKET_ID,
+            item_gid,
+        }
+    }
 }
 
 /// ZC_ITEM_FALL_ENTRY (0x009E) - Map Server -> Client: Item fall entry (dropped on ground)
@@ -1447,7 +1475,7 @@ mod tests {
 
     #[test]
     fn zc_item_entry_size() {
-        assert_eq!(std::mem::size_of::<ZcItemEntryPacket>(), 36);
+        assert_eq!(std::mem::size_of::<ZcItemEntryPacket>(), 19);
     }
 
     #[test]
@@ -1505,7 +1533,8 @@ mod tests {
         assert_eq!(CzRodexDeletePacket::PACKET_ID, 0x0144);
         assert_eq!(CzRodexGetAllPacket::PACKET_ID, 0x0145);
         assert_eq!(ZcRodexReceivePacket::PACKET_ID, 0x0146);
-        assert_eq!(ZcItemEntryPacket::PACKET_ID, 0x0147);
+        assert_eq!(ZcItemEntryPacket::PACKET_ID, 0x009D);
+        assert_eq!(ZcItemDisappearPacket::PACKET_ID, 0x00A1);
         assert_eq!(ZcItemFallEntryPacket::PACKET_ID, 0x009E);
         assert_eq!(CzItemPickupPacket::PACKET_ID, 0x009F);
         assert_eq!(ZcNotifyStoreEntryPacket::PACKET_ID, 0x014A);

@@ -50,6 +50,7 @@ use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
+use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpListener;
@@ -610,6 +611,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         rng: Arc::new(Mutex::new(ChaCha20Rng::from_os_rng())),
         floor_items: Arc::new(RwLock::new(HashMap::new())),
         item_name_to_id: Arc::new(RwLock::new(HashMap::new())),
+        next_floor_item_gid: Arc::new(AtomicU32::new(10000)),
+        floor_item_ttls: Arc::new(RwLock::new(HashMap::new())),
+        session_out_tx: Arc::new(RwLock::new(HashMap::new())),
         tls_acceptor: None,
     });
 

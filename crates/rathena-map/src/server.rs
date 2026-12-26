@@ -29,6 +29,7 @@ use rathena_db::{
     Character, CharacterRepository, MobDb, ResilientPool,
 };
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
+use rathena_protocol::item_trade_packets::ZcItemDisappearPacket;
 use rathena_protocol::rate_limit::RateLimiter;
 use rathena_script::script_coroutine::ScriptCoroutine;
 use rustc_hash::FxHashMap;
@@ -36,6 +37,7 @@ use serde::Deserialize;
 use sha2::Sha256;
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use thiserror::Error;
@@ -314,6 +316,8 @@ pub enum MapError {
     Packet(String),
     #[error("Bind error: {0}")]
     Bind(String),
+    #[error("Script error: {0}")]
+    Script(String),
     #[error("Shutdown in progress")]
     Shutdown,
 }
@@ -466,9 +470,16 @@ pub struct MapState {
     /// Floor-Items auf der Map — Key: item_gid, Value: FloorItemDrop (String item_id).
     /// Atomisches Entnehmen beim Pickup verhindert Duplikation.
     pub floor_items: Arc<RwLock<HashMap<u32, FloorItemDrop>>>,
-    /// O(1) Name-zu-ID Auflösung für Item-Drop-Strings (z. B. "Jellopy" -> 501).
+    /// O(1) Name-zu-ID Auflösung für Item-Drop-Strings (z. B. „Jellopy“ -> 501).
     /// Bei Boot aus item_db.yml aufgebaut; @reload itemdb baut neu.
     pub item_name_to_id: Arc<RwLock<HashMap<String, u32>>>,
+    /// Atomischer GID-Generator für Floor-Items (kollisionsfrei mit Player/Mob/NPC-GIDs).
+    pub next_floor_item_gid: Arc<AtomicU32>,
+    /// TTL-Tracking für Floor-Items — Key: item_gid, Value: Instant wann das Item verfällt.
+    pub floor_item_ttls: Arc<RwLock<HashMap<u32, Instant>>>,
+    /// Send-Kanäle pro Client-Session — für server-initiierte Pakete (z. B. ZC_ITEM_DISAPPEAR beim TTL-Despawn).
+    /// Bei CZ_ENTER2 (0x0436) eingetragen, bei Disconnect entfernt.
+    pub session_out_tx: Arc<RwLock<HashMap<EntityId, mpsc::UnboundedSender<Bytes>>>>,
     /// Optional TLS-Acceptor für Client-Verbindungen (wenn tls_enabled).
     pub tls_acceptor: Option<Arc<TlsAcceptor>>,
 }
@@ -768,6 +779,11 @@ where
                                                     .write()
                                                     .await
                                                     .insert(sess.entity_id, out_tx.clone());
+                                                let _ = state
+                                                    .session_out_tx
+                                                    .write()
+                                                    .await
+                                                    .insert(sess.entity_id, out_tx.clone());
                                             }
                                         }
                                     }
@@ -860,6 +876,7 @@ where
         // 3. Walk-Kanäle und Walk-Zustände bereinigen (M-03)
         state.walk_tx_map.write().await.remove(&entity_id);
         state.walk_states.write().await.remove(&entity_id);
+        state.session_out_tx.write().await.remove(&entity_id);
         // 4. Status-Change-Engine und Regs entitaeten-bereinigen (nach Save sicher)
         state.status_change_engine.lock().await.clear_entity(entity_id);
         state.regs.clear_entity(entity_id).await;
@@ -1411,18 +1428,18 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
 
                 // --- OnMinuteXX (jede Minute) ---
                 if last_minute != Some(cur_minute) {
-                    fire_system_event(&state, &format!("OnMinute{}", cur_minute)).await;
+                    let _ = fire_system_event(&state, &format!("OnMinute{}", cur_minute)).await;
                     last_minute = Some(cur_minute);
                 }
 
                 // --- OnHourXX (jede Stunde) ---
                 if last_hour != Some(cur_hour) {
-                    fire_system_event(&state, &format!("OnHour{}", cur_hour)).await;
+                    let _ = fire_system_event(&state, &format!("OnHour{}", cur_hour)).await;
                     last_hour = Some(cur_hour);
                 }
 
                 // --- OnClockHHMM (jede Minute, wenn HH:MM passt) ---
-                fire_system_event(&state, &format!("OnClock{}", cur_hhmm)).await;
+                let _ = fire_system_event(&state, &format!("OnClock{}", cur_hhmm)).await;
 
                 // --- Mob-AI-Tick (Idle-Map-Sleep: Tick laeuft weiter, wenn Spieler online
                 // ODER aktive NPC-Timer auf der Map vorhanden sind, damit Timer-NPCs auf
@@ -1558,6 +1575,47 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
                         info!("Cleaning up idle instance {}", instance_id);
                         let mut instances = state.instance_manager.instances.write().await;
                         instances.remove(&instance_id);
+                    }
+                }
+
+                // --- H-03: Floor-Item TTL-Cleanup ---
+                // Entfernt abgelaufene Floor-Items und sendet ZC_ITEM_DISAPPEAR an alle Clients.
+                {
+                    let now = Instant::now();
+                    let expired_gids = {
+                        let ttls = state.floor_item_ttls.read().await;
+                        ttls.iter()
+                            .filter_map(|(gid, expiry)| if now >= *expiry { Some(*gid) } else { None })
+                            .collect::<Vec<_>>()
+                    };
+                    if !expired_gids.is_empty() {
+                        let mut floor_items = state.floor_items.write().await;
+                        let mut ttls = state.floor_item_ttls.write().await;
+                        let mut disappear_packets = Vec::new();
+                        let mut scratch = BytesMut::new();
+                        for gid in &expired_gids {
+                            floor_items.remove(gid);
+                            ttls.remove(gid);
+                            // ZC_ITEM_DISAPRE (0x00A1): item_gid(4)
+                            let mut body = Vec::with_capacity(4);
+                            body.extend_from_slice(&gid.to_le_bytes());
+                            if let Ok(pkt) = encode_packet_into(ZcItemDisappearPacket::PACKET_ID, &body, &mut scratch) {
+                                disappear_packets.push(pkt);
+                            }
+                        }
+                        drop(floor_items);
+                        drop(ttls);
+
+                        // Broadcast an alle verbundenen Clients über session_out_tx
+                        let out_tx_entries = state.session_out_tx.read().await;
+                        for out_tx in out_tx_entries.values() {
+                            for pkt in &disappear_packets {
+                                let _ = out_tx.send(pkt.clone());
+                            }
+                        }
+                        drop(out_tx_entries);
+
+                        debug!("TTL-Cleanup: {} Floor-Items entfernt", expired_gids.len());
                     }
                 }
 

@@ -171,7 +171,7 @@ pub(crate) async fn handle_cz_enter2(
     info!("Player {} entered map {} as entity {}", aid, map_id.0, entity_id.0);
 
     // --- COMP-2a: OnPCLoginEvent feuern auf alle NPC-Labels ---
-    fire_system_event(&state, "OnPCLoginEvent").await;
+    let _ = fire_system_event(&state, "OnPCLoginEvent").await;
 
     Ok(Some(combined))
 }
@@ -405,7 +405,7 @@ pub(crate) async fn remove_actor(state: Arc<MapState>, entity_id: EntityId, map_
 /// Feuert ein System-Event (z.B. OnPCLoginEvent, OnClock1200, OnMinute30) auf
 /// alle geladenen NPC-Scripts, die ein passendes Label besitzen.
 /// Event-Format: "NPCName::LabelName" — entspricht rAthena's npc_event_do_clock / npc_script_event.
-pub(crate) async fn fire_system_event(state: &Arc<MapState>, event_label: &str) {
+pub(crate) async fn fire_system_event(state: &Arc<MapState>, event_label: &str) -> Result<(), MapError> {
     let scripts = state.npc_scripts.read().await;
     for script in scripts.values() {
         if script.labels.contains_key(event_label) {
@@ -438,9 +438,11 @@ pub(crate) async fn fire_system_event(state: &Arc<MapState>, event_label: &str) 
             });
             let mut host = host;
             if let Err(e) = host.do_event(&event) {
-                debug!("fire_system_event {} failed: {}", event, e);
+                error!("fire_system_event {} failed: {}", event, e);
+                return Err(MapError::Script(e.to_string()));
             }
         }
     }
     drop(scripts);
+    Ok(())
 }

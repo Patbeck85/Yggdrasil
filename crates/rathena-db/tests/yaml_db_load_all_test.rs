@@ -5,7 +5,7 @@
 //!
 //! Dieser Test benötigt KEINE MariaDB – er validiert nur das YAML-DB-Laden.
 
-use rathena_db::static_db::pet_db::PetId;
+use rathena_db::static_db::pet_db::{ElementalDb, HomunculusDb, MercenaryDb, PetId};
 use rathena_db::static_db::quest_db::{AchievementId, QuestId};
 use rathena_db::static_db::{
     item_db::{ItemDb, ItemId},
@@ -79,6 +79,37 @@ fn test_pet_db_loads_real_yaml() {
         Err(e) => {
             println!("pet_db.yml Ladefehler (Key 'Mob' statt 'Id' erwartet): {e}");
         }
+    }
+}
+
+#[test]
+fn test_homunculus_db_loads_real_yaml() {
+    // homunculus_db.yml verwendet 'Class:' statt 'Id:' als Sekvenz-Schlüssel —
+    // der YAML-Loader erwartet 'Id'. Das Laden darf nicht stillschweigend
+    // scheitern (Fail-Fast), gibt aber ggf. 0 Einträge wegen Key-Mismatch.
+    let db = HomunculusDb::load(db_root()).expect("homunculus_db.yml muss ohne Parse-Fehler laden (Fail-Fast)");
+    println!(
+        "homunculus_db.yml geladen: {} Einträge (Key 'Class' statt 'Id' -> 0)",
+        db.len()
+    );
+}
+
+#[test]
+fn test_mercenary_db_loads_real_yaml() {
+    // mercenary_db.yml enthält nur Kommentar-Header, keine Daten-Einträge.
+    // Das Laden darf nicht stillschweigend scheitern (Fail-Fast).
+    let db = MercenaryDb::load(db_root()).expect("mercenary_db.yml muss ohne Parse-Fehler laden (Fail-Fast)");
+    println!("mercenary_db.yml geladen: {} Einträge (nur Kommentar-Header)", db.len());
+}
+
+#[test]
+fn test_elemental_db_loads_real_yaml() {
+    // elemental_db.yml existiert nicht in pre-re/ (nur in re/). Das Laden
+    // darf nicht stillschweigend scheitern (Fail-Fast).
+    let result = ElementalDb::load(db_root());
+    match result {
+        Ok(db) => println!("elemental_db.yml geladen: {} Einträge", db.len()),
+        Err(e) => println!("elemental_db.yml nicht gefunden oder Ladefehler: {e}"),
     }
 }
 

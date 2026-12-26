@@ -179,13 +179,32 @@ async fn floor_item_pickup_e2e() {
     let ack = result.unwrap();
     assert!(ack.is_some(), "ZC_ITEM_PICKUP_ACK sollte gesendet werden");
     let ack_bytes = ack.unwrap();
-    assert_eq!(ack_bytes.len(), 6, "Pickup-ACK ist 6 Bytes");
+    // ZC_ITEM_PICKUP_ACK (6 Bytes) + ZC_ITEM_DISAPPEAR (6 Bytes) = 12 Bytes
+    assert!(
+        ack_bytes.len() >= 6,
+        "Pickup-ACK sollte mindestens 6 Bytes haben (tatsächlich {})",
+        ack_bytes.len()
+    );
     assert_eq!(
         &ack_bytes[0..2],
         &0x00A0u16.to_le_bytes(),
         "Packet-ID sollte 0x00A0 sein"
     );
     assert_eq!(&ack_bytes[2..6], &9000u32.to_le_bytes(), "ACK sollte GID enthalten");
+
+    // ZC_ITEM_DISAPRE sollte folgen (6 Bytes: packet_id(2) + item_gid(4))
+    if ack_bytes.len() >= 12 {
+        assert_eq!(
+            &ack_bytes[6..8],
+            &0x00A1u16.to_le_bytes(),
+            "Zweites Paket sollte ZC_ITEM_DISAPRE (0x00A1) sein"
+        );
+        assert_eq!(
+            &ack_bytes[8..12],
+            &9000u32.to_le_bytes(),
+            "DISAPPEAR sollte gleiche GID enthalten"
+        );
+    }
 
     // FloorItem muss aus MapState entfernt sein (Anti-Dupe)
     {

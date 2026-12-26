@@ -56,6 +56,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - cpp-client: `VerifyServerCertificate()` wertet das SHA-256 Pinning **vor** der Chain-Validierung aus — ein exakter Pin-Match authentisiert auch self-signed Dev-/Private-Server-Zertifikate (ohne `CERT_E_UNTRUSTEDROOT`), ein Mismatch bricht fail-closed ab (WP-14.14 / Patch 0013)
 - cpp-client: Linker bindet `secur32.lib` ein (`build_exe.py`/`build_client.ps1` wenden Patch 0006 an), damit `QueryContextAttributes()` in `VerifyServerCertificate()` aufgelöst wird (kein unresolved-external Link-Fehler mehr)
 
+### Fixed
+- rathena-protocol: `ZC_ITEM_DISAPRE` (0x00A1) und `ZC_ITEM_ENTRY` (0x009D) gegen vendor/rodecomp-ref PACKETVER 20260219 verifiziert und korrigiert (0x019C war `ID_CZ_LOCALBROADCAST`, nicht S2C; 0x0147 war `ZC_AUTORUN_SKILL`)
+- rathena-map: FloorItem-Drops (`ZC_ITEM_FALL_ENTRY` 0x009E / `ZC_ITEM_ENTRY` 0x009D) und Pickup (`ZC_ITEM_DISAPRE` 0x00A1) per `session_out_tx` an AOI-Spieler gesendet statt nur an den Aufnehmer (H-01, H-02, H-03)
+- rathena-map: `mark_dirty()` nach Zeny/Item-Mutationen in `economy_shop_storage.rs` (Kauf/Verkauf, Kafra/Guild-Storage In/Out) und `economy_trade_vending_rodex.rs` (Trade, RODEX-Send/Claim, Vending-Kauf, BuyingStore-Verkauf) plus nach Mob-EXP (M-01)
+- rathena-map: `eprintln!`-Debug-Ausgaben in `combat.rs` und `economy_trade_vending_rodex.rs` entfernt (M-06)
+- docs/ai-roadmap/TRACKER.yaml: Schema-Fehler repariert (`mod_roadmap` und `perf_roadmap` hatten doppeltes/fehlendes `items:` um Zeile 180)
+
 ### Security
 
 - Client-side Schannel TLS documented as development stub (no certificate verification, no revocation checking) — documented residual risk, not silently presented as secure

@@ -128,7 +128,10 @@ impl SaveWorker {
                     }
                 }
                 _ = self.shutdown.cancelled() => {
-                    info!("Save-Worker fährt herunter");
+                    info!("Save-Worker fährt herunter, flushe alle Zustände...");
+                    if let Err(e) = self.flush_all_state().await {
+                        error!("Save-Worker Flush beim Shutdown fehlgeschlagen: {e}");
+                    }
                     break;
                 }
             }

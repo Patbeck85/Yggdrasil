@@ -5,7 +5,8 @@
 
 use crate::handlers::combat::check_actor_distance;
 use crate::server::{ClientSession, MapError, MapState};
-use rathena_common::EntityId;
+use crate::FloorItemDrop;
+use rathena_common::{EntityId, GridCoord};
 use rathena_db::{
     repositories::{CharacterStats, HotkeyRepository, NewCartItem, NewHotkey, NewInventoryItem, NewPickLog},
     Character,
@@ -13,10 +14,13 @@ use rathena_db::{
 use rathena_protocol::codec::PacketEncoder;
 use rathena_protocol::gameplay_packets::{ZcSkillinfoUpdatePacket, ZcStatusChangeAckPacket, ZcUseItemAckPacket};
 use rathena_protocol::item_trade_packets::{
-    ZcItemFallEntryPacket, ZcItemThrowAckPacket, ZcReqTakeoffEquipAckPacket, ZcReqWearEquipAckPacket,
+    ZcItemDisappearPacket, ZcItemFallEntryPacket, ZcItemThrowAckPacket, ZcReqTakeoffEquipAckPacket,
+    ZcReqWearEquipAckPacket,
 };
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use tracing::debug;
+use std::time::{Duration, Instant};
+use tracing::{debug, error};
 
 /// HEAL_ITEMS: Item IDs that are consumable heal items (nameid -> hp heal amount).
 const HEAL_ITEMS: &[(u32, u32)] = &[(501, 50), (503, 100)]; // Apple, Orange
@@ -245,6 +249,7 @@ pub async fn handle_cz_req_takeoff_equip(
         .map_err(|e| MapError::Db(e.to_string()))?;
 
     let item = items.get(index as usize).cloned();
+    let _item_nameid = item.as_ref().map(|i| i.nameid).unwrap_or(0);
     if let Some(item) = item {
         let _ = state
             .inventory_repo
@@ -311,6 +316,7 @@ pub async fn handle_cz_item_throw(
         .map_err(|e| MapError::Db(e.to_string()))?;
 
     let item = items.get(index as usize).cloned();
+    let _item_nameid = item.as_ref().map(|i| i.nameid).unwrap_or(0);
     if let Some(item) = item {
         if item.amount <= count as u32 {
             state
@@ -356,7 +362,9 @@ pub async fn handle_cz_item_throw(
             bound: item.bound,
             enchantgrade: item.enchantgrade,
         };
-        let _ = state.log_batcher.insert_picklog(picklog).await;
+        if let Err(e) = state.log_batcher.insert_picklog(picklog).await {
+            error!("insert_picklog (throw) fehlgeschlagen: {e}");
+        }
     }
 
     // Spawn floor item at player position
@@ -372,12 +380,48 @@ pub async fn handle_cz_item_throw(
         .ok_or_else(|| MapError::Packet("Actor not found".into()))?;
     let pos = actor.position;
 
-    let item_gid = 9001u32; // simplified: fixed drop GID
-                            // ZC_ITEM_FALL_ENTRY (0x009E) - Item fall entry (19 bytes wire, 17 body)
-                            // Struct body: item_gid(4) + item_id(4) + identify(1) + x(2) + y(2) + sub_x(1) + sub_y(1) + amount(2) = 17
+    // Atomare GID-Generierung (kollisionsfrei)
+    let item_gid = state.next_floor_item_gid.fetch_add(1, Ordering::Relaxed);
+
+    // Item-Name zur numerischen ID auflösen (für String item_id)
+    let item_name = {
+        let name_to_id = state.item_name_to_id.read().await;
+        // Suche den ersten Namen, der auf diese ID passt (vereinfacht)
+        name_to_id
+            .iter()
+            .find(|(_, &id)| id == _item_nameid)
+            .map(|(name, _)| name.clone())
+            .unwrap_or_else(|| format!("Item{}", _item_nameid))
+    };
+
+    // FloorItem in MapState einfügen (Anti-Dupe bei Pickup)
+    let floor_drop = FloorItemDrop {
+        item_gid,
+        item_id: item_name.clone(),
+        amount: count,
+        identify: true,
+        x: pos.x,
+        y: pos.y,
+        sub_x: 0,
+        sub_y: 0,
+        first_char_id: None,
+        second_char_id: None,
+        third_char_id: None,
+    };
+    state.floor_items.write().await.insert(item_gid, floor_drop);
+
+    // TTL setzen (5 Minuten)
+    let ttl = Instant::now() + Duration::from_secs(300);
+    state.floor_item_ttls.write().await.insert(item_gid, ttl);
+
+    if !state.player_manager.mark_dirty(sess.entity_id).await {
+        error!("mark_dirty (throw) fehlgeschlagen: mark_dirty returned false");
+    }
+
+    // ZC_ITEM_FALL_ENTRY (0x009E, Fixed 19): body 17 bytes
     let mut fall_body = Vec::with_capacity(17);
     fall_body.extend_from_slice(&item_gid.to_le_bytes()); // item_gid (4)
-    fall_body.extend_from_slice(&item_gid.to_le_bytes()); // item_id = item_gid (4)
+    fall_body.extend_from_slice(&item_gid.to_le_bytes()); // item_id = item_gid als Platzhalter (4)
     fall_body.extend_from_slice(&[1u8]); // identify (1)
     fall_body.extend_from_slice(&pos.x.to_le_bytes()); // x (2)
     fall_body.extend_from_slice(&pos.y.to_le_bytes()); // y (2)
@@ -509,6 +553,9 @@ pub async fn handle_cz_item_pickup(
         "CZ_ITEM_PICKUP: Item in MariaDB inventory gespeichert (char_id={}, nameid={})",
         sess.char_id.0, item_id_num
     );
+    if !state.player_manager.mark_dirty(sess.entity_id).await {
+        error!("mark_dirty (pickup) fehlgeschlagen: mark_dirty returned false");
+    }
 
     // picklog: Item-Aufnahme loggen (mit echter nameid, best-effort)
     let picklog = NewPickLog {
@@ -541,14 +588,45 @@ pub async fn handle_cz_item_pickup(
         bound: 0,
         enchantgrade: 0,
     };
-    let _ = state.log_batcher.insert_picklog(picklog).await;
+    if let Err(e) = state.log_batcher.insert_picklog(picklog).await {
+        error!("insert_picklog (pickup) fehlgeschlagen: {e}");
+    }
 
     // ZC_ITEM_PICKUP_ACK (0x00A0) - Erfolg
     // Wire: Fixed 6 bytes = [2B ID][item_gid(4)]
     let mut ack = Vec::with_capacity(6);
     ack.extend_from_slice(&0x00A0u16.to_le_bytes());
     ack.extend_from_slice(&item_gid.to_le_bytes());
-    Ok(Some(ack))
+
+    // ZC_ITEM_DISAPRE (0x00A1): item_gid(4) — Item aus AOI entfernen.
+    // Wird dem Aufnehmer im kombinierten Paket mitgesendet und per
+    // session_out_tx an alle AOI-Spieler um die Item-Position broadcastet,
+    // sodass das Item bei allen Clients verschwindet.
+    let disappear_body = item_gid.to_le_bytes().to_vec();
+    let disappear_packet = encode_fixed_packet(ZcItemDisappearPacket::PACKET_ID, &disappear_body);
+
+    // --- AOI-Broadcast: ZC_ITEM_DISAPRE an alle Spieler um die Item-Position
+    // (ausgenommen der Aufnehmer, der das Paket bereits in `combined` erhalt).
+    if let Some(map) = state.world.get_map(sess.map_id).await {
+        let rates = state.battle_conf_rates.read().await;
+        let view_area_size = u16::try_from(rates.view_area_size).unwrap_or(u16::MAX);
+        drop(rates);
+        let item_pos = GridCoord::new(floor_drop.x, floor_drop.y);
+        let neighbors = map.get_actors_in_radius(item_pos, view_area_size).await;
+        let out_tx = state.session_out_tx.read().await;
+        for nb in neighbors {
+            if nb.entity_id == sess.entity_id {
+                continue;
+            }
+            if let Some(tx) = out_tx.get(&nb.entity_id) {
+                let _ = tx.send(disappear_packet.clone().into());
+            }
+        }
+    }
+
+    let mut combined = ack;
+    combined.extend_from_slice(&disappear_packet);
+    Ok(Some(combined))
 }
 
 /// CZ_ITEM_PICKUP2 (0x0362, Fixed 6): V2-Item aufheben — mit Anti-Cheat Distanz-Check.
