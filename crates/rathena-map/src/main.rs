@@ -643,8 +643,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         status_change_engine: Arc::new(tokio::sync::Mutex::new(StatusChangeEngine::new())),
         item_bonus_engine: Arc::new(ItemBonusEngine::new()),
         rng: Arc::new(Mutex::new(ChaCha20Rng::from_os_rng())),
+        floor_items: Arc::new(RwLock::new(HashMap::new())),
+        item_name_to_id: Arc::new(RwLock::new(HashMap::new())),
         tls_acceptor: None,
     });
+
+    // O(1) Name-zu-ID Lookup aus item_db.yml aufbauen (für String item_id von mob_db.yml Drops)
+    {
+        let item_db_guard = state.item_db.read().await;
+        let mut name_to_id = state.item_name_to_id.write().await;
+        for (item_id, _yaml_value) in item_db_guard.entries() {
+            if let Ok(Some(item)) = item_db_guard.get(item_id) {
+                name_to_id.insert(item.name.clone(), item_id.0);
+            }
+        }
+        drop(name_to_id);
+        drop(item_db_guard);
+        info!(
+            "item_name_to_id Lookup gebaut: {} Einträge",
+            state.item_name_to_id.read().await.len()
+        );
+    }
 
     // Gestaffelter Save-Worker (PERF-2): Platzhalter durch echten Sender ersetzen
     // und Worker-Task starten (ersetzt den 60s-Alle-Spieler-Burst).

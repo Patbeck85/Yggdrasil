@@ -426,13 +426,52 @@ pub async fn handle_cz_item_pickup(
 
     debug!("CZ_ITEM_PICKUP: Item GID {} von Char {}", item_gid, sess.char_id.0);
 
-    // Item-Drop in MariaDB inventory des Charakters speichern
+    // FloorItem atomisch entnehmen (Anti-Dupe: nur der erste Pickup gewinnt)
+    let floor_drop = {
+        let mut floor_items = state.floor_items.write().await;
+        floor_items.remove(&item_gid)
+    };
+
+    let Some(floor_drop) = floor_drop else {
+        debug!(
+            "CZ_ITEM_PICKUP: GID {} nicht gefunden (bereits aufgenommen oder nie existiert)",
+            item_gid
+        );
+        return Err(MapError::Packet(format!("Item GID {} nicht gefunden", item_gid)));
+    };
+
+    // String item_id in numerische item_db-ID auflösen (O(1) Lookup)
+    let item_id_num = {
+        let name_to_id = state.item_name_to_id.read().await;
+        name_to_id.get(&floor_drop.item_id).copied()
+    };
+
+    let item_id_num = match item_id_num {
+        Some(id) => id,
+        None => {
+            debug!(
+                "CZ_ITEM_PICKUP: Item-Name '{}' nicht in item_db gefunden",
+                floor_drop.item_id
+            );
+            return Err(MapError::Packet(format!(
+                "Item '{}' nicht in item_db",
+                floor_drop.item_id
+            )));
+        }
+    };
+
+    debug!(
+        "CZ_ITEM_PICKUP: GID {} -> item_id '{}' -> numeric {} (char {})",
+        item_gid, floor_drop.item_id, item_id_num, sess.char_id.0
+    );
+
+    // Item in MariaDB inventory des Charakters speichern (mit echter nameid)
     let new_item = NewInventoryItem {
         char_id: sess.char_id.0 as u64,
-        nameid: 1,
-        amount: 1,
+        nameid: item_id_num,
+        amount: floor_drop.amount as u32,
         equip: 0,
-        identify: 1,
+        identify: if floor_drop.identify { 1 } else { 0 },
         refine: 0,
         attribute: 0,
         card0: 0,
@@ -461,18 +500,22 @@ pub async fn handle_cz_item_pickup(
         equip_switch: 0,
         enchantgrade: 0,
     };
-    let _ = state.inventory_repo.insert(&new_item).await;
+    state
+        .inventory_repo
+        .insert(&new_item)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
     debug!(
-        "CZ_ITEM_PICKUP: Item in MariaDB inventory gespeichert (char_id={})",
-        sess.char_id.0
+        "CZ_ITEM_PICKUP: Item in MariaDB inventory gespeichert (char_id={}, nameid={})",
+        sess.char_id.0, item_id_num
     );
 
-    // picklog: Item-Aufnahme loggen
+    // picklog: Item-Aufnahme loggen (mit echter nameid, best-effort)
     let picklog = NewPickLog {
         char_id: sess.character.char_id,
         type_: 'P', // Pickup
-        nameid: 1,
-        amount: 1,
+        nameid: item_id_num,
+        amount: floor_drop.amount as i32,
         refine: 0,
         card0: 0,
         card1: 0,

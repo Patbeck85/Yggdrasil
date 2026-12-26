@@ -6,9 +6,9 @@ use crate::battle_formula::{BattleConfig, BattleFormula, DamageCalcParams};
 use crate::quest_system::AtCommandController;
 use crate::skills::registry::SkillRegistry;
 use crate::{
-    item_bonus_engine::ItemBonusEngine, status_change_engine::StatusChangeEngine, ElementalController, GuildController,
-    HomunculusController, InstanceManager, MapConfig, MapScriptHost, MarketplaceController, MercenaryController,
-    MobAiController, PartyController, PetController, PlayerManager, QuestController, RegsManager,
+    item_bonus_engine::ItemBonusEngine, status_change_engine::StatusChangeEngine, ElementalController, FloorItemDrop,
+    GuildController, HomunculusController, InstanceManager, MapConfig, MapScriptHost, MarketplaceController,
+    MercenaryController, MobAiController, PartyController, PetController, PlayerManager, QuestController, RegsManager,
     ShardedWorldDirectory, SocialSystemsController, WarpEntry,
 };
 use bytes::{BufMut, Bytes, BytesMut};
@@ -463,6 +463,12 @@ pub struct MapState {
     pub item_bonus_engine: Arc<ItemBonusEngine>,
     /// RNG Source for fair random generation (ChaCha20Rng in production).
     pub rng: Arc<Mutex<ChaCha20Rng>>,
+    /// Floor-Items auf der Map — Key: item_gid, Value: FloorItemDrop (String item_id).
+    /// Atomisches Entnehmen beim Pickup verhindert Duplikation.
+    pub floor_items: Arc<RwLock<HashMap<u32, FloorItemDrop>>>,
+    /// O(1) Name-zu-ID Auflösung für Item-Drop-Strings (z. B. "Jellopy" -> 501).
+    /// Bei Boot aus item_db.yml aufgebaut; @reload itemdb baut neu.
+    pub item_name_to_id: Arc<RwLock<HashMap<String, u32>>>,
     /// Optional TLS-Acceptor für Client-Verbindungen (wenn tls_enabled).
     pub tls_acceptor: Option<Arc<TlsAcceptor>>,
 }
