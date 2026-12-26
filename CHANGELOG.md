@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - rathena-map (C++ client): Optional SHA-256 certificate/SPKI pinning via yggdrasil_client.ini [Network] tls_cert_sha256 (WP-14.14)
 - rathena-map (C++ client): Launcher settings.rs NetworkSettings.tls_cert_sha256 + INI roundtrip (WP-14.14)
 - rathena-map (C++ client): CLIENT-6 Async GRF-Cache with 256-MB thread-safe LRU, async worker thread (GRF-I/O + zlib decompression only), clean atexit+join shutdown (WP-14.14 / CLIENT-6)
+- rathena-protocol: Vollständiger Opcode-Paritätstest gegen vendor/rodecomp-ref/ (PacketId.h + PacketRegistrations.inc) — prüft alle Packet-Structs auf exakten Opcode, Richtung (C2S/S2C) und Wire-Size
+- rathena-db: Vollständiger DB-Integritätstest (Ebene 1: Load-Count & Schema-Treue aller YAML-DBs; Ebene 2: Cross-DB-Referenzen mob_db→item_db, mob_skill_db→mob_db/skill_db; Ebene 3: MariaDB SQL-Integrität)
 
 ### Fixed
 - rathena-db: YAML-DB-Loader (`yaml_loader.rs`) bricht bei Parse-/Schema-Fehlern in vorhandenen Dateien jetzt mit Datei + Grund ab (Fail-Fast, K-03/H-05) statt still zu überspringen
@@ -62,6 +64,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - rathena-map: `mark_dirty()` nach Zeny/Item-Mutationen in `economy_shop_storage.rs` (Kauf/Verkauf, Kafra/Guild-Storage In/Out) und `economy_trade_vending_rodex.rs` (Trade, RODEX-Send/Claim, Vending-Kauf, BuyingStore-Verkauf) plus nach Mob-EXP (M-01)
 - rathena-map: `eprintln!`-Debug-Ausgaben in `combat.rs` und `economy_trade_vending_rodex.rs` entfernt (M-06)
 - docs/ai-roadmap/TRACKER.yaml: Schema-Fehler repariert (`mod_roadmap` und `perf_roadmap` hatten doppeltes/fehlendes `items:` um Zeile 180)
+- rathena-common: `hot_reload.rs` Datei-Änderungserkennung stabiler (Sleep 10ms→100ms für Windows mtime-Auflösung)
 
 ### Security
 
