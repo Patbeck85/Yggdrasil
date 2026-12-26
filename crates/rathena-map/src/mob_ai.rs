@@ -766,10 +766,24 @@ impl MobSkillCondition {
     clippy::indexing_slicing,
     unused_imports
 )]
+/// Löst einen Item-Namen (String aus mob_db.yml "Item"-Feld) in eine numerische item_db-ID auf.
+/// Durchsucht alle ItemDb-Einträge nach passendem Namen. Gibt None zurück wenn nicht gefunden.
+pub fn resolve_item_id_by_name(item_db: &rathena_db::static_db::item_db::ItemDb, item_name: &str) -> Option<u32> {
+    for (id, _yaml_value) in item_db.entries() {
+        if let Ok(Some(item)) = item_db.get(id) {
+            if item.name == item_name {
+                return Some(id.0);
+            }
+        }
+    }
+    None
+}
+
 mod tests {
     use super::*;
     use rathena_common::{EntityId, MapId};
 
+    #[allow(dead_code)]
     fn test_mob() -> MobData {
         MobData::new(EntityId(1), 1002, MapId(5), GridCoord { x: 100, y: 100 }, 500)
     }

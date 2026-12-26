@@ -24,7 +24,7 @@ struct MobLexiconEntry {
   std::string race;
   std::string size;
   struct Drop {
-    uint32_t item_id = 0;
+    std::string item_id;
     std::string name;
     double rate_percent = 0.0;
     bool is_card = false;

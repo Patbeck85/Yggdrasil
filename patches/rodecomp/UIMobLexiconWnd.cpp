@@ -183,15 +183,15 @@ bool UIMobLexiconWnd::ParseMobJson(const std::string& json, MobLexiconEntry& out
         ++pos;
         while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\\t')) ++pos;
 
-        if (key == \"item_id\") {
-          if (pos >= json.size() || !std::isdigit(static_cast<unsigned char>(json[pos]))) return false;
-          size_t numEnd = pos;
-          while (numEnd < json.size() && std::isdigit(static_cast<unsigned char>(json[numEnd]))) ++numEnd;
-          try { drop.item_id = static_cast<uint32_t>(std::stoul(json.substr(pos, numEnd - pos))); }
-          catch (...) { return false; }
-          pos = numEnd;
+        if (key == "item_id") {
+          if (pos >= json.size() || json[pos] != '"') return false;
+          ++pos;
+          size_t valEnd = json.find('"', pos);
+          if (valEnd == std::string::npos) return false;
+          drop.item_id = json.substr(pos, valEnd - pos);
+          pos = valEnd + 1;
           hasItemId = true;
-        } else if (key == \"name\") {
+        } else if (key == "name") {
           if (pos >= json.size() || json[pos] != '\"') return false;
           ++pos;
           size_t valEnd = json.find('\"', pos);
