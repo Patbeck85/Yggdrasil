@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - rathena-map (C++ client): CLIENT-6 Async GRF-Cache with 256-MB thread-safe LRU, async worker thread (GRF-I/O + zlib decompression only), clean atexit+join shutdown (WP-14.14 / CLIENT-6)
 - rathena-protocol: Vollständiger Opcode-Paritätstest gegen vendor/rodecomp-ref/ (PacketId.h + PacketRegistrations.inc) — prüft alle Packet-Structs auf exakten Opcode, Richtung (C2S/S2C) und Wire-Size
 - rathena-db: Vollständiger DB-Integritätstest (Ebene 1: Load-Count & Schema-Treue aller YAML-DBs; Ebene 2: Cross-DB-Referenzen mob_db→item_db, mob_skill_db→mob_db/skill_db; Ebene 3: MariaDB SQL-Integrität)
+- rathena-protocol: Längen-Registrierung `lengths.rs` neu gegen `vendor/rodecomp-ref/ e228e00e5` generiert (C2S=554, S2C=994); alle 1.544 `PacketRegistrations.inc`-Einträge in C2S/S2C-Registrierungen (bisher fehlend: `0x0298`, `0x0442`, `0x0444`, `0x0448`, `0x0990`, `0x0992`); `generate_lengths.py` auf neues Vendor-Format (Dezimal-IDs, `PACKET_LENGTH`) umgestellt
+- rathena-map: Opcode-Richtungskorrektur `verify_2a` — `PacketId.h` wird jetzt auch im Dezimal-Format geparst
 
 ### Fixed
 - rathena-db: YAML-DB-Loader (`yaml_loader.rs`) bricht bei Parse-/Schema-Fehlern in vorhandenen Dateien jetzt mit Datei + Grund ab (Fail-Fast, K-03/H-05) statt still zu überspringen
@@ -38,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - rathena-map: `handlers/combat.rs` tote Mobs via `remove_mob`/`remove_actor` aus Ziel/Grid/WorldDirectory entfernt (K-05); `grant_mob_exp`/`update_quest_kill_counter`/`update_achievement_kill_counter` nutzen echte `mob_id` statt hardcodierter `1002` (H-06)
 - rathena-db: `static_db/mob_db.rs` Debug-`eprintln!` entfernt (M-06)
 - rathena-db: `static_db/item_db.rs` — `#[serde(rename_all = "PascalCase")]` auf `ComboData`, `RandomOptData`, `EnchantGradeData`, `ReformData`, `StylistData`, `BarterData` ergänzt (K-04)
+- rathena-protocol: Alle 166 handgeschriebenen Packet-Structs auf exakte Vendor-Wire-Size korrigiert (z. B. `ZcItemInfoPacket` 3, `CzRodexAddItemPacket` 22, `CzCloseStorePacket` 17, `ZcItemThrowPacket` 14, `ZcMsgStateChange3Packet` 29); `CzPetEggSelectPacket` (`0x0388`) entfernt (nicht mehr im Vendor); 10 nicht mehr vorhandene Vendor-Registrierungen (`CzRequestAct2`, `CzUseSkill2`, `CzEnter2`, `ZcOpenUiStylingShop` u. a.) entfernt / auf `WIRE_SIZE=0` gesetzt
 
 - cpp-client: `CheckConnectionRuntime()` no longer returns hard `true` — fail-closed default, explicit opt-in via `SetSchannelVerificationEnabled()`
 - cpp-client: `ReadPacket()` validates packet length against packet-table bounds — disconnect instead of OOB-Read/-Write

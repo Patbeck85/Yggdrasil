@@ -1,13 +1,13 @@
 //! Packet Length Registry for PACKETVER 20260219.
 //! Generated from vendor/rodecomp-ref/Source/Network/Packets/PacketRegistrations.inc
-//! Format: { record, variable, length, id } where length > 0 = fixed, length == -1 = variable.
+//! Format: PACKET_LENGTH(id, length, variable, recorded) — length > 0 = fixed, length == -1 = variable.
 //! Direction determined by PacketId.h prefix: CA_/CH_/CZ_ = C2S, AC_/HC_/ZC_/SC_ = S2C
 //!
 //! # Clippy Allowances
 //!
-//! - `indexing_slicing`: Array access in binary search and initialization is bounds-checked by loop conditions.
-//! - `arithmetic_side_effects`: Loop counters and mid-point calculations are bounded by array length.
-//! - `non_snake_case`: Packet ID constants follow hex convention.
+//! - `indexing_slicing`: Arrayzugriff bei Binärsuche und Initialisierung ist durch Schleifenbedingungen abgesichert.
+//! - `arithmetic_side_effects`: Loop-Zähler und Mittelpunktberechnungen sind durch Arraylänge begrenzt.
+//! - `non_snake_case`: Packet-ID-Konstanten folgen der Hex-Konvention.
 
 use crate::PacketLengthKind;
 
@@ -17,7 +17,6 @@ pub struct PacketLengthEntry {
     pub packet_id: u16,
     pub kind: PacketLengthKind,
     pub recorded: bool,
-    /// Minimum wire length in bytes (for Variable packets; equals fixed length for Fixed packets).
     pub min_length: u16,
 }
 
@@ -26,12 +25,11 @@ pub struct PacketLengthEntry {
 pub struct PacketLengthInfo {
     pub kind: PacketLengthKind,
     pub recorded: bool,
-    /// Minimum wire length in bytes.
     pub min_length: u16,
 }
 
 /// C2S (Client to Server) packet length registry for PACKETVER 20260219.
-/// Contains 695 packet IDs from PacketRegistrations.inc + PacketId.h (C2S prefixes).
+/// Contains 491 packet IDs from PacketRegistrations.inc + PacketId.h (C2S prefixes).
 #[derive(Debug)]
 pub struct C2SPacketLengthRegistry {
     entries: &'static [PacketLengthEntry],
@@ -919,12 +917,6 @@ impl C2SPacketLengthRegistry {
                 min_length: 26,
             },
             PacketLengthEntry {
-                packet_id: 0x0202,
-                kind: PacketLengthKind::Fixed(26),
-                recorded: true,
-                min_length: 26,
-            },
-            PacketLengthEntry {
                 packet_id: 0x0203,
                 kind: PacketLengthKind::Fixed(10),
                 recorded: true,
@@ -991,12 +983,6 @@ impl C2SPacketLengthRegistry {
                 min_length: 18,
             },
             PacketLengthEntry {
-                packet_id: 0x022D,
-                kind: PacketLengthKind::Fixed(5),
-                recorded: true,
-                min_length: 5,
-            },
-            PacketLengthEntry {
                 packet_id: 0x0231,
                 kind: PacketLengthKind::Fixed(26),
                 recorded: true,
@@ -1025,12 +1011,6 @@ impl C2SPacketLengthRegistry {
                 kind: PacketLengthKind::Fixed(2),
                 recorded: true,
                 min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x023B,
-                kind: PacketLengthKind::Fixed(36),
-                recorded: true,
-                min_length: 36,
             },
             PacketLengthEntry {
                 packet_id: 0x023F,
@@ -1201,12 +1181,6 @@ impl C2SPacketLengthRegistry {
                 min_length: 8,
             },
             PacketLengthEntry {
-                packet_id: 0x0281,
-                kind: PacketLengthKind::Fixed(4),
-                recorded: true,
-                min_length: 4,
-            },
-            PacketLengthEntry {
                 packet_id: 0x0286,
                 kind: PacketLengthKind::Fixed(4),
                 recorded: true,
@@ -1297,12 +1271,6 @@ impl C2SPacketLengthRegistry {
                 min_length: 4,
             },
             PacketLengthEntry {
-                packet_id: 0x02C4,
-                kind: PacketLengthKind::Fixed(26),
-                recorded: true,
-                min_length: 26,
-            },
-            PacketLengthEntry {
                 packet_id: 0x02C7,
                 kind: PacketLengthKind::Fixed(7),
                 recorded: true,
@@ -1387,12 +1355,6 @@ impl C2SPacketLengthRegistry {
                 min_length: 7,
             },
             PacketLengthEntry {
-                packet_id: 0x02FA,
-                kind: PacketLengthKind::Variable,
-                recorded: true,
-                min_length: 7,
-            },
-            PacketLengthEntry {
                 packet_id: 0x035C,
                 kind: PacketLengthKind::Fixed(2),
                 recorded: true,
@@ -1405,94 +1367,10 @@ impl C2SPacketLengthRegistry {
                 min_length: 2,
             },
             PacketLengthEntry {
-                packet_id: 0x035F,
-                kind: PacketLengthKind::Fixed(5),
-                recorded: true,
-                min_length: 5,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0360,
-                kind: PacketLengthKind::Fixed(6),
-                recorded: true,
-                min_length: 6,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0361,
-                kind: PacketLengthKind::Fixed(5),
-                recorded: true,
-                min_length: 5,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0362,
-                kind: PacketLengthKind::Fixed(6),
-                recorded: true,
-                min_length: 6,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0363,
-                kind: PacketLengthKind::Fixed(6),
-                recorded: true,
-                min_length: 6,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0364,
-                kind: PacketLengthKind::Fixed(8),
-                recorded: true,
-                min_length: 8,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0365,
-                kind: PacketLengthKind::Fixed(8),
-                recorded: true,
-                min_length: 8,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0366,
-                kind: PacketLengthKind::Fixed(10),
-                recorded: true,
-                min_length: 10,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0367,
-                kind: PacketLengthKind::Fixed(31),
-                recorded: true,
-                min_length: 31,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0368,
-                kind: PacketLengthKind::Fixed(6),
-                recorded: true,
-                min_length: 6,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0369,
-                kind: PacketLengthKind::Fixed(6),
-                recorded: true,
-                min_length: 6,
-            },
-            PacketLengthEntry {
                 packet_id: 0x03DE,
                 kind: PacketLengthKind::Fixed(18),
                 recorded: true,
                 min_length: 18,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0436,
-                kind: PacketLengthKind::Fixed(23),
-                recorded: true,
-                min_length: 23,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0437,
-                kind: PacketLengthKind::Fixed(7),
-                recorded: true,
-                min_length: 7,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0438,
-                kind: PacketLengthKind::Fixed(10),
-                recorded: true,
-                min_length: 10,
             },
             PacketLengthEntry {
                 packet_id: 0x0439,
@@ -1555,12 +1433,6 @@ impl C2SPacketLengthRegistry {
                 min_length: 30,
             },
             PacketLengthEntry {
-                packet_id: 0x07E4,
-                kind: PacketLengthKind::Variable,
-                recorded: true,
-                min_length: 12,
-            },
-            PacketLengthEntry {
                 packet_id: 0x07E5,
                 kind: PacketLengthKind::Fixed(4),
                 recorded: true,
@@ -1577,12 +1449,6 @@ impl C2SPacketLengthRegistry {
                 kind: PacketLengthKind::Fixed(2),
                 recorded: true,
                 min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x07EC,
-                kind: PacketLengthKind::Fixed(8),
-                recorded: true,
-                min_length: 8,
             },
             PacketLengthEntry {
                 packet_id: 0x07EE,
@@ -1609,12 +1475,6 @@ impl C2SPacketLengthRegistry {
                 min_length: 12,
             },
             PacketLengthEntry {
-                packet_id: 0x0802,
-                kind: PacketLengthKind::Fixed(18),
-                recorded: true,
-                min_length: 18,
-            },
-            PacketLengthEntry {
                 packet_id: 0x0804,
                 kind: PacketLengthKind::Fixed(14),
                 recorded: true,
@@ -1637,30 +1497,6 @@ impl C2SPacketLengthRegistry {
                 kind: PacketLengthKind::Fixed(2),
                 recorded: true,
                 min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0811,
-                kind: PacketLengthKind::Variable,
-                recorded: true,
-                min_length: 89,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0815,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0817,
-                kind: PacketLengthKind::Fixed(6),
-                recorded: true,
-                min_length: 6,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0819,
-                kind: PacketLengthKind::Variable,
-                recorded: true,
-                min_length: 12,
             },
             PacketLengthEntry {
                 packet_id: 0x0822,
@@ -1693,28 +1529,10 @@ impl C2SPacketLengthRegistry {
                 min_length: 6,
             },
             PacketLengthEntry {
-                packet_id: 0x0835,
-                kind: PacketLengthKind::Variable,
-                recorded: true,
-                min_length: 15,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0838,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
                 packet_id: 0x083B,
                 kind: PacketLengthKind::Fixed(2),
                 recorded: true,
                 min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x083C,
-                kind: PacketLengthKind::Fixed(14),
-                recorded: true,
-                min_length: 14,
             },
             PacketLengthEntry {
                 packet_id: 0x0841,
@@ -1799,258 +1617,6 @@ impl C2SPacketLengthRegistry {
                 kind: PacketLengthKind::Variable,
                 recorded: true,
                 min_length: 4,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0884,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0885,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0886,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0887,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0888,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0889,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x088A,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x088B,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x088C,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x088D,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x088E,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x088F,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0890,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0891,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0892,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0893,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0894,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0895,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0896,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0897,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0898,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0899,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x089A,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x089B,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x089C,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x089D,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x089E,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x089F,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x08A0,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x08A1,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x08A2,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x08A3,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x08A4,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x08A5,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x08A6,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x08A7,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x08A8,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x08A9,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x08AA,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x08AB,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x08AC,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x08AD,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
             },
             PacketLengthEntry {
                 packet_id: 0x08B0,
@@ -2195,258 +1761,6 @@ impl C2SPacketLengthRegistry {
                 kind: PacketLengthKind::Fixed(26),
                 recorded: true,
                 min_length: 26,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0941,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0942,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0943,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0944,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0945,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0946,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0947,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0948,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0949,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x094A,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x094B,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x094C,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x094D,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x094E,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x094F,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0950,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0951,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0952,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0953,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0954,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0955,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0956,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0957,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0958,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0959,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x095A,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x095B,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x095C,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x095D,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x095E,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x095F,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0960,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0961,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0962,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0963,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0964,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0965,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0966,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0967,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0968,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0969,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x096A,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
             },
             PacketLengthEntry {
                 packet_id: 0x096E,
@@ -3127,18 +2441,6 @@ impl C2SPacketLengthRegistry {
                 min_length: 4,
             },
             PacketLengthEntry {
-                packet_id: 0x0ACF,
-                kind: PacketLengthKind::Fixed(68),
-                recorded: true,
-                min_length: 68,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0AD0,
-                kind: PacketLengthKind::Fixed(11),
-                recorded: true,
-                min_length: 11,
-            },
-            PacketLengthEntry {
                 packet_id: 0x0AD5,
                 kind: PacketLengthKind::Fixed(2),
                 recorded: true,
@@ -3421,12 +2723,6 @@ impl C2SPacketLengthRegistry {
                 min_length: 1026,
             },
             PacketLengthEntry {
-                packet_id: 0x0B80,
-                kind: PacketLengthKind::Fixed(10),
-                recorded: true,
-                min_length: 10,
-            },
-            PacketLengthEntry {
                 packet_id: 0x0B90,
                 kind: PacketLengthKind::Fixed(2),
                 recorded: true,
@@ -3529,12 +2825,6 @@ impl C2SPacketLengthRegistry {
                 min_length: 2,
             },
             PacketLengthEntry {
-                packet_id: 0x0BB9,
-                kind: PacketLengthKind::Fixed(27),
-                recorded: true,
-                min_length: 27,
-            },
-            PacketLengthEntry {
                 packet_id: 0x0BBD,
                 kind: PacketLengthKind::Fixed(6),
                 recorded: true,
@@ -3565,28 +2855,10 @@ impl C2SPacketLengthRegistry {
                 min_length: 4,
             },
             PacketLengthEntry {
-                packet_id: 0x0BCC,
-                kind: PacketLengthKind::Variable,
-                recorded: true,
-                min_length: 9,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0BCD,
-                kind: PacketLengthKind::Variable,
-                recorded: true,
-                min_length: 9,
-            },
-            PacketLengthEntry {
                 packet_id: 0x0BCE,
                 kind: PacketLengthKind::Fixed(8),
                 recorded: true,
                 min_length: 8,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0BCF,
-                kind: PacketLengthKind::Fixed(9),
-                recorded: true,
-                min_length: 9,
             },
             PacketLengthEntry {
                 packet_id: 0x0BD0,
@@ -3595,22 +2867,10 @@ impl C2SPacketLengthRegistry {
                 min_length: 8,
             },
             PacketLengthEntry {
-                packet_id: 0x0BD1,
-                kind: PacketLengthKind::Fixed(13),
-                recorded: true,
-                min_length: 13,
-            },
-            PacketLengthEntry {
                 packet_id: 0x0BD2,
                 kind: PacketLengthKind::Fixed(8),
                 recorded: true,
                 min_length: 8,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0BD3,
-                kind: PacketLengthKind::Fixed(13),
-                recorded: true,
-                min_length: 13,
             },
             PacketLengthEntry {
                 packet_id: 0x0BD4,
@@ -3619,22 +2879,10 @@ impl C2SPacketLengthRegistry {
                 min_length: 2,
             },
             PacketLengthEntry {
-                packet_id: 0x0BD5,
-                kind: PacketLengthKind::Fixed(9),
-                recorded: true,
-                min_length: 9,
-            },
-            PacketLengthEntry {
                 packet_id: 0x0BD6,
                 kind: PacketLengthKind::Fixed(8),
                 recorded: true,
                 min_length: 8,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0BD7,
-                kind: PacketLengthKind::Fixed(9),
-                recorded: true,
-                min_length: 9,
             },
             PacketLengthEntry {
                 packet_id: 0x0BD8,
@@ -3643,22 +2891,10 @@ impl C2SPacketLengthRegistry {
                 min_length: 14,
             },
             PacketLengthEntry {
-                packet_id: 0x0BD9,
-                kind: PacketLengthKind::Fixed(51),
-                recorded: true,
-                min_length: 51,
-            },
-            PacketLengthEntry {
                 packet_id: 0x0BDA,
                 kind: PacketLengthKind::Variable,
                 recorded: true,
                 min_length: 22,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0BDB,
-                kind: PacketLengthKind::Fixed(19),
-                recorded: true,
-                min_length: 19,
             },
             PacketLengthEntry {
                 packet_id: 0x0BDC,
@@ -3673,19 +2909,7 @@ impl C2SPacketLengthRegistry {
                 min_length: 4,
             },
             PacketLengthEntry {
-                packet_id: 0x0BDF,
-                kind: PacketLengthKind::Fixed(3),
-                recorded: true,
-                min_length: 3,
-            },
-            PacketLengthEntry {
                 packet_id: 0x0BE0,
-                kind: PacketLengthKind::Fixed(3),
-                recorded: true,
-                min_length: 3,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0BE1,
                 kind: PacketLengthKind::Fixed(3),
                 recorded: true,
                 min_length: 3,
@@ -3697,82 +2921,16 @@ impl C2SPacketLengthRegistry {
                 min_length: 137,
             },
             PacketLengthEntry {
-                packet_id: 0x0BE3,
-                kind: PacketLengthKind::Fixed(34),
-                recorded: true,
-                min_length: 34,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0BE4,
-                kind: PacketLengthKind::Fixed(14),
-                recorded: true,
-                min_length: 14,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0BE5,
-                kind: PacketLengthKind::Fixed(8),
-                recorded: true,
-                min_length: 8,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0BE6,
-                kind: PacketLengthKind::Fixed(8),
-                recorded: true,
-                min_length: 8,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0BE7,
-                kind: PacketLengthKind::Fixed(4),
-                recorded: true,
-                min_length: 4,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0BE8,
-                kind: PacketLengthKind::Fixed(4),
-                recorded: true,
-                min_length: 4,
-            },
-            PacketLengthEntry {
                 packet_id: 0x0BE9,
                 kind: PacketLengthKind::Fixed(6),
                 recorded: true,
                 min_length: 6,
             },
             PacketLengthEntry {
-                packet_id: 0x0BEA,
-                kind: PacketLengthKind::Fixed(10),
-                recorded: true,
-                min_length: 10,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0BEB,
-                kind: PacketLengthKind::Fixed(7),
-                recorded: true,
-                min_length: 7,
-            },
-            PacketLengthEntry {
                 packet_id: 0x0BEC,
                 kind: PacketLengthKind::Fixed(7),
                 recorded: true,
                 min_length: 7,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0BED,
-                kind: PacketLengthKind::Fixed(9),
-                recorded: true,
-                min_length: 9,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0BEE,
-                kind: PacketLengthKind::Fixed(5),
-                recorded: true,
-                min_length: 5,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0BEF,
-                kind: PacketLengthKind::Variable,
-                recorded: true,
-                min_length: 8,
             },
             PacketLengthEntry {
                 packet_id: 0x0BF0,
@@ -3787,19 +2945,7 @@ impl C2SPacketLengthRegistry {
                 min_length: 18,
             },
             PacketLengthEntry {
-                packet_id: 0x0BF2,
-                kind: PacketLengthKind::Fixed(13),
-                recorded: true,
-                min_length: 13,
-            },
-            PacketLengthEntry {
                 packet_id: 0x0BF3,
-                kind: PacketLengthKind::Variable,
-                recorded: true,
-                min_length: 4,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0BF4,
                 kind: PacketLengthKind::Variable,
                 recorded: true,
                 min_length: 4,
@@ -3811,124 +2957,10 @@ impl C2SPacketLengthRegistry {
                 min_length: 6,
             },
             PacketLengthEntry {
-                packet_id: 0x0BF6,
-                kind: PacketLengthKind::Variable,
-                recorded: true,
-                min_length: 10,
-            },
-            PacketLengthEntry {
                 packet_id: 0x0BF7,
                 kind: PacketLengthKind::Variable,
                 recorded: true,
                 min_length: 6,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0BF8,
-                kind: PacketLengthKind::Fixed(6),
-                recorded: true,
-                min_length: 6,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0BF9,
-                kind: PacketLengthKind::Fixed(11),
-                recorded: true,
-                min_length: 11,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0BFA,
-                kind: PacketLengthKind::Fixed(9),
-                recorded: true,
-                min_length: 9,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0BFB,
-                kind: PacketLengthKind::Fixed(35),
-                recorded: true,
-                min_length: 35,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0BFC,
-                kind: PacketLengthKind::Fixed(6),
-                recorded: true,
-                min_length: 6,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0BFD,
-                kind: PacketLengthKind::Fixed(4),
-                recorded: true,
-                min_length: 4,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0BFE,
-                kind: PacketLengthKind::Variable,
-                recorded: true,
-                min_length: 76,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C00,
-                kind: PacketLengthKind::Fixed(6),
-                recorded: true,
-                min_length: 6,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C01,
-                kind: PacketLengthKind::Fixed(6),
-                recorded: true,
-                min_length: 6,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C02,
-                kind: PacketLengthKind::Fixed(6),
-                recorded: true,
-                min_length: 6,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C03,
-                kind: PacketLengthKind::Fixed(6),
-                recorded: true,
-                min_length: 6,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C04,
-                kind: PacketLengthKind::Fixed(8),
-                recorded: true,
-                min_length: 8,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C05,
-                kind: PacketLengthKind::Fixed(30),
-                recorded: true,
-                min_length: 30,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C06,
-                kind: PacketLengthKind::Fixed(8),
-                recorded: true,
-                min_length: 8,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C07,
-                kind: PacketLengthKind::Fixed(12),
-                recorded: true,
-                min_length: 12,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C08,
-                kind: PacketLengthKind::Fixed(6),
-                recorded: true,
-                min_length: 6,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C09,
-                kind: PacketLengthKind::Fixed(116),
-                recorded: true,
-                min_length: 116,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C0A,
-                kind: PacketLengthKind::Fixed(30),
-                recorded: true,
-                min_length: 30,
             },
             PacketLengthEntry {
                 packet_id: 0x0C0B,
@@ -3937,52 +2969,10 @@ impl C2SPacketLengthRegistry {
                 min_length: 18,
             },
             PacketLengthEntry {
-                packet_id: 0x0C0D,
-                kind: PacketLengthKind::Fixed(167),
-                recorded: true,
-                min_length: 167,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C0E,
-                kind: PacketLengthKind::Fixed(689),
-                recorded: true,
-                min_length: 689,
-            },
-            PacketLengthEntry {
                 packet_id: 0x0C0F,
                 kind: PacketLengthKind::Fixed(610),
                 recorded: true,
                 min_length: 610,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C10,
-                kind: PacketLengthKind::Fixed(15),
-                recorded: true,
-                min_length: 15,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C11,
-                kind: PacketLengthKind::Fixed(11),
-                recorded: true,
-                min_length: 11,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C12,
-                kind: PacketLengthKind::Fixed(7),
-                recorded: true,
-                min_length: 7,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C13,
-                kind: PacketLengthKind::Fixed(11),
-                recorded: true,
-                min_length: 11,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C14,
-                kind: PacketLengthKind::Fixed(14),
-                recorded: true,
-                min_length: 14,
             },
             PacketLengthEntry {
                 packet_id: 0x0C16,
@@ -3991,226 +2981,10 @@ impl C2SPacketLengthRegistry {
                 min_length: 9,
             },
             PacketLengthEntry {
-                packet_id: 0x0C18,
-                kind: PacketLengthKind::Fixed(20),
-                recorded: true,
-                min_length: 20,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C19,
-                kind: PacketLengthKind::Fixed(8),
-                recorded: true,
-                min_length: 8,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C1A,
-                kind: PacketLengthKind::Fixed(20),
-                recorded: true,
-                min_length: 20,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C1B,
-                kind: PacketLengthKind::Fixed(8),
-                recorded: true,
-                min_length: 8,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C1E,
-                kind: PacketLengthKind::Fixed(10),
-                recorded: true,
-                min_length: 10,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C1F,
-                kind: PacketLengthKind::Fixed(1000),
-                recorded: true,
-                min_length: 1000,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C20,
-                kind: PacketLengthKind::Variable,
-                recorded: true,
-                min_length: 4,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C21,
-                kind: PacketLengthKind::Variable,
-                recorded: true,
-                min_length: 4,
-            },
-            PacketLengthEntry {
                 packet_id: 0x0C22,
                 kind: PacketLengthKind::Fixed(12),
                 recorded: true,
                 min_length: 12,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C23,
-                kind: PacketLengthKind::Fixed(9),
-                recorded: true,
-                min_length: 9,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C24,
-                kind: PacketLengthKind::Fixed(979),
-                recorded: true,
-                min_length: 979,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C25,
-                kind: PacketLengthKind::Fixed(12),
-                recorded: true,
-                min_length: 12,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C26,
-                kind: PacketLengthKind::Fixed(94),
-                recorded: true,
-                min_length: 94,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C27,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C28,
-                kind: PacketLengthKind::Variable,
-                recorded: true,
-                min_length: 156,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C29,
-                kind: PacketLengthKind::Variable,
-                recorded: true,
-                min_length: 26,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C2A,
-                kind: PacketLengthKind::Fixed(4),
-                recorded: true,
-                min_length: 4,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C2B,
-                kind: PacketLengthKind::Fixed(8),
-                recorded: true,
-                min_length: 8,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C2C,
-                kind: PacketLengthKind::Fixed(4),
-                recorded: true,
-                min_length: 4,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C2D,
-                kind: PacketLengthKind::Fixed(3),
-                recorded: true,
-                min_length: 3,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C2E,
-                kind: PacketLengthKind::Fixed(15),
-                recorded: true,
-                min_length: 15,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C2F,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C30,
-                kind: PacketLengthKind::Fixed(15),
-                recorded: true,
-                min_length: 15,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C31,
-                kind: PacketLengthKind::Variable,
-                recorded: true,
-                min_length: 7,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C32,
-                kind: PacketLengthKind::Variable,
-                recorded: true,
-                min_length: 64,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C33,
-                kind: PacketLengthKind::Fixed(8),
-                recorded: true,
-                min_length: 8,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C34,
-                kind: PacketLengthKind::Fixed(3),
-                recorded: true,
-                min_length: 3,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C35,
-                kind: PacketLengthKind::Fixed(6),
-                recorded: true,
-                min_length: 6,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C3D,
-                kind: PacketLengthKind::Fixed(6),
-                recorded: true,
-                min_length: 6,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C3E,
-                kind: PacketLengthKind::Fixed(8),
-                recorded: true,
-                min_length: 8,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C3F,
-                kind: PacketLengthKind::Fixed(7),
-                recorded: true,
-                min_length: 7,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C40,
-                kind: PacketLengthKind::Fixed(19),
-                recorded: true,
-                min_length: 19,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C41,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C42,
-                kind: PacketLengthKind::Fixed(19),
-                recorded: true,
-                min_length: 19,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C43,
-                kind: PacketLengthKind::Fixed(18),
-                recorded: true,
-                min_length: 18,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0C44,
-                kind: PacketLengthKind::Variable,
-                recorded: true,
-                min_length: 36,
-            },
-            PacketLengthEntry {
-                packet_id: 0x26AC,
-                kind: PacketLengthKind::Fixed(23),
-                recorded: true,
-                min_length: 23,
             },
         ];
 
@@ -4281,7 +3055,7 @@ impl Default for C2SPacketLengthRegistry {
 }
 
 /// S2C (Server to Client) packet length registry for PACKETVER 20260219.
-/// Contains 1052 packet IDs from PacketRegistrations.inc + PacketId.h (S2C prefixes).
+/// Contains 1057 packet IDs from PacketRegistrations.inc + PacketId.h (S2C prefixes).
 #[derive(Debug)]
 pub struct S2CPacketLengthRegistry {
     entries: &'static [PacketLengthEntry],
@@ -6807,16 +5581,22 @@ impl S2CPacketLengthRegistry {
                 min_length: 8,
             },
             PacketLengthEntry {
+                packet_id: 0x02FA,
+                kind: PacketLengthKind::Variable,
+                recorded: true,
+                min_length: 7,
+            },
+            PacketLengthEntry {
                 packet_id: 0x02FB,
                 kind: PacketLengthKind::Variable,
                 recorded: true,
-                min_length: 32,
+                min_length: 36,
             },
             PacketLengthEntry {
                 packet_id: 0x02FC,
                 kind: PacketLengthKind::Variable,
                 recorded: true,
-                min_length: 44,
+                min_length: 48,
             },
             PacketLengthEntry {
                 packet_id: 0x035D,
@@ -7347,258 +6127,6 @@ impl S2CPacketLengthRegistry {
                 min_length: 45,
             },
             PacketLengthEntry {
-                packet_id: 0x085A,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x085B,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x085C,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x085D,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x085E,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x085F,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0860,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0861,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0862,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0863,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0864,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0865,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0866,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0867,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0868,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0869,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x086A,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x086B,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x086C,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x086D,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x086E,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x086F,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0870,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0871,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0872,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0873,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0874,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0875,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0876,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0877,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0878,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0879,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x087A,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x087B,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x087C,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x087D,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x087E,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x087F,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0880,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0881,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0882,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0883,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
                 packet_id: 0x08AF,
                 kind: PacketLengthKind::Fixed(10),
                 recorded: true,
@@ -7915,258 +6443,6 @@ impl S2CPacketLengthRegistry {
                 kind: PacketLengthKind::Variable,
                 recorded: true,
                 min_length: 78,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0917,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0918,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0919,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x091A,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x091B,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x091C,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x091D,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x091E,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x091F,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0920,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0921,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0922,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0923,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0924,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0925,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0926,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0927,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0928,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0929,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x092A,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x092B,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x092C,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x092D,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x092E,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x092F,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0930,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0931,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0932,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0933,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0934,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0935,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0936,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0937,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0938,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0939,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x093A,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x093B,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x093C,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x093D,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x093E,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x093F,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
-            },
-            PacketLengthEntry {
-                packet_id: 0x0940,
-                kind: PacketLengthKind::Fixed(2),
-                recorded: true,
-                min_length: 2,
             },
             PacketLengthEntry {
                 packet_id: 0x096B,
@@ -9561,6 +7837,18 @@ impl S2CPacketLengthRegistry {
                 min_length: 23,
             },
             PacketLengthEntry {
+                packet_id: 0x0ACF,
+                kind: PacketLengthKind::Fixed(68),
+                recorded: true,
+                min_length: 68,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0AD0,
+                kind: PacketLengthKind::Fixed(11),
+                recorded: true,
+                min_length: 11,
+            },
+            PacketLengthEntry {
                 packet_id: 0x0AD1,
                 kind: PacketLengthKind::Variable,
                 recorded: true,
@@ -10452,7 +8740,7 @@ impl S2CPacketLengthRegistry {
                 packet_id: 0x0BBB,
                 kind: PacketLengthKind::Variable,
                 recorded: true,
-                min_length: 4,
+                min_length: 5,
             },
             PacketLengthEntry {
                 packet_id: 0x0BBC,
@@ -10521,10 +8809,202 @@ impl S2CPacketLengthRegistry {
                 min_length: 8,
             },
             PacketLengthEntry {
+                packet_id: 0x0BCC,
+                kind: PacketLengthKind::Variable,
+                recorded: true,
+                min_length: 9,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BCD,
+                kind: PacketLengthKind::Variable,
+                recorded: true,
+                min_length: 9,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BCF,
+                kind: PacketLengthKind::Fixed(9),
+                recorded: true,
+                min_length: 9,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BD1,
+                kind: PacketLengthKind::Fixed(13),
+                recorded: true,
+                min_length: 13,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BD3,
+                kind: PacketLengthKind::Fixed(13),
+                recorded: true,
+                min_length: 13,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BD5,
+                kind: PacketLengthKind::Fixed(9),
+                recorded: true,
+                min_length: 9,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BD7,
+                kind: PacketLengthKind::Fixed(9),
+                recorded: true,
+                min_length: 9,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BD9,
+                kind: PacketLengthKind::Fixed(51),
+                recorded: true,
+                min_length: 51,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BDB,
+                kind: PacketLengthKind::Fixed(19),
+                recorded: true,
+                min_length: 19,
+            },
+            PacketLengthEntry {
                 packet_id: 0x0BDE,
                 kind: PacketLengthKind::Variable,
                 recorded: true,
                 min_length: 4,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BDF,
+                kind: PacketLengthKind::Fixed(3),
+                recorded: true,
+                min_length: 3,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BE1,
+                kind: PacketLengthKind::Fixed(3),
+                recorded: true,
+                min_length: 3,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BE3,
+                kind: PacketLengthKind::Fixed(34),
+                recorded: true,
+                min_length: 34,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BE4,
+                kind: PacketLengthKind::Fixed(14),
+                recorded: true,
+                min_length: 14,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BE5,
+                kind: PacketLengthKind::Fixed(8),
+                recorded: true,
+                min_length: 8,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BE6,
+                kind: PacketLengthKind::Fixed(8),
+                recorded: true,
+                min_length: 8,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BE7,
+                kind: PacketLengthKind::Fixed(4),
+                recorded: true,
+                min_length: 4,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BE8,
+                kind: PacketLengthKind::Fixed(4),
+                recorded: true,
+                min_length: 4,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BEA,
+                kind: PacketLengthKind::Fixed(10),
+                recorded: true,
+                min_length: 10,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BEB,
+                kind: PacketLengthKind::Fixed(7),
+                recorded: true,
+                min_length: 7,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BED,
+                kind: PacketLengthKind::Fixed(9),
+                recorded: true,
+                min_length: 9,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BEE,
+                kind: PacketLengthKind::Fixed(5),
+                recorded: true,
+                min_length: 5,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BEF,
+                kind: PacketLengthKind::Variable,
+                recorded: true,
+                min_length: 8,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BF2,
+                kind: PacketLengthKind::Fixed(13),
+                recorded: true,
+                min_length: 13,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BF4,
+                kind: PacketLengthKind::Variable,
+                recorded: true,
+                min_length: 4,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BF6,
+                kind: PacketLengthKind::Variable,
+                recorded: true,
+                min_length: 10,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BF8,
+                kind: PacketLengthKind::Fixed(6),
+                recorded: true,
+                min_length: 6,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BF9,
+                kind: PacketLengthKind::Fixed(11),
+                recorded: true,
+                min_length: 11,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BFA,
+                kind: PacketLengthKind::Fixed(9),
+                recorded: true,
+                min_length: 9,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BFB,
+                kind: PacketLengthKind::Fixed(35),
+                recorded: true,
+                min_length: 35,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BFC,
+                kind: PacketLengthKind::Fixed(6),
+                recorded: true,
+                min_length: 6,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BFD,
+                kind: PacketLengthKind::Fixed(4),
+                recorded: true,
+                min_length: 4,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0BFE,
+                kind: PacketLengthKind::Variable,
+                recorded: true,
+                min_length: 76,
             },
             PacketLengthEntry {
                 packet_id: 0x0BFF,
@@ -10533,10 +9013,118 @@ impl S2CPacketLengthRegistry {
                 min_length: 24,
             },
             PacketLengthEntry {
+                packet_id: 0x0C00,
+                kind: PacketLengthKind::Fixed(6),
+                recorded: true,
+                min_length: 6,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C01,
+                kind: PacketLengthKind::Fixed(6),
+                recorded: true,
+                min_length: 6,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C02,
+                kind: PacketLengthKind::Fixed(6),
+                recorded: true,
+                min_length: 6,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C03,
+                kind: PacketLengthKind::Fixed(6),
+                recorded: true,
+                min_length: 6,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C04,
+                kind: PacketLengthKind::Fixed(8),
+                recorded: true,
+                min_length: 8,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C05,
+                kind: PacketLengthKind::Fixed(30),
+                recorded: true,
+                min_length: 30,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C06,
+                kind: PacketLengthKind::Fixed(8),
+                recorded: true,
+                min_length: 8,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C07,
+                kind: PacketLengthKind::Fixed(12),
+                recorded: true,
+                min_length: 12,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C08,
+                kind: PacketLengthKind::Fixed(6),
+                recorded: true,
+                min_length: 6,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C09,
+                kind: PacketLengthKind::Fixed(116),
+                recorded: true,
+                min_length: 116,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C0A,
+                kind: PacketLengthKind::Fixed(30),
+                recorded: true,
+                min_length: 30,
+            },
+            PacketLengthEntry {
                 packet_id: 0x0C0C,
                 kind: PacketLengthKind::Fixed(4),
                 recorded: true,
                 min_length: 4,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C0D,
+                kind: PacketLengthKind::Fixed(167),
+                recorded: true,
+                min_length: 167,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C0E,
+                kind: PacketLengthKind::Fixed(689),
+                recorded: true,
+                min_length: 689,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C10,
+                kind: PacketLengthKind::Fixed(15),
+                recorded: true,
+                min_length: 15,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C11,
+                kind: PacketLengthKind::Fixed(11),
+                recorded: true,
+                min_length: 11,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C12,
+                kind: PacketLengthKind::Fixed(16),
+                recorded: true,
+                min_length: 16,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C13,
+                kind: PacketLengthKind::Fixed(11),
+                recorded: true,
+                min_length: 11,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C14,
+                kind: PacketLengthKind::Fixed(14),
+                recorded: true,
+                min_length: 14,
             },
             PacketLengthEntry {
                 packet_id: 0x0C15,
@@ -10551,6 +9139,30 @@ impl S2CPacketLengthRegistry {
                 min_length: 10,
             },
             PacketLengthEntry {
+                packet_id: 0x0C18,
+                kind: PacketLengthKind::Fixed(20),
+                recorded: true,
+                min_length: 20,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C19,
+                kind: PacketLengthKind::Fixed(8),
+                recorded: true,
+                min_length: 8,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C1A,
+                kind: PacketLengthKind::Fixed(20),
+                recorded: true,
+                min_length: 20,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C1B,
+                kind: PacketLengthKind::Fixed(8),
+                recorded: true,
+                min_length: 8,
+            },
+            PacketLengthEntry {
                 packet_id: 0x0C1C,
                 kind: PacketLengthKind::Variable,
                 recorded: true,
@@ -10561,6 +9173,138 @@ impl S2CPacketLengthRegistry {
                 kind: PacketLengthKind::Variable,
                 recorded: true,
                 min_length: 8,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C1E,
+                kind: PacketLengthKind::Fixed(10),
+                recorded: true,
+                min_length: 10,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C20,
+                kind: PacketLengthKind::Variable,
+                recorded: true,
+                min_length: 4,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C21,
+                kind: PacketLengthKind::Variable,
+                recorded: true,
+                min_length: 4,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C23,
+                kind: PacketLengthKind::Fixed(9),
+                recorded: true,
+                min_length: 9,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C24,
+                kind: PacketLengthKind::Fixed(979),
+                recorded: true,
+                min_length: 979,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C25,
+                kind: PacketLengthKind::Fixed(12),
+                recorded: true,
+                min_length: 12,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C26,
+                kind: PacketLengthKind::Fixed(94),
+                recorded: true,
+                min_length: 94,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C27,
+                kind: PacketLengthKind::Fixed(2),
+                recorded: true,
+                min_length: 2,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C28,
+                kind: PacketLengthKind::Variable,
+                recorded: true,
+                min_length: 156,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C29,
+                kind: PacketLengthKind::Variable,
+                recorded: true,
+                min_length: 26,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C2A,
+                kind: PacketLengthKind::Fixed(4),
+                recorded: true,
+                min_length: 4,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C2B,
+                kind: PacketLengthKind::Fixed(8),
+                recorded: true,
+                min_length: 8,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C2C,
+                kind: PacketLengthKind::Fixed(4),
+                recorded: true,
+                min_length: 4,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C2D,
+                kind: PacketLengthKind::Fixed(3),
+                recorded: true,
+                min_length: 3,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C2E,
+                kind: PacketLengthKind::Fixed(15),
+                recorded: true,
+                min_length: 15,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C2F,
+                kind: PacketLengthKind::Fixed(2),
+                recorded: true,
+                min_length: 2,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C30,
+                kind: PacketLengthKind::Fixed(15),
+                recorded: true,
+                min_length: 15,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C31,
+                kind: PacketLengthKind::Variable,
+                recorded: true,
+                min_length: 7,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C32,
+                kind: PacketLengthKind::Variable,
+                recorded: true,
+                min_length: 64,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C33,
+                kind: PacketLengthKind::Fixed(8),
+                recorded: true,
+                min_length: 8,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C34,
+                kind: PacketLengthKind::Fixed(3),
+                recorded: true,
+                min_length: 3,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C35,
+                kind: PacketLengthKind::Fixed(6),
+                recorded: true,
+                min_length: 6,
             },
             PacketLengthEntry {
                 packet_id: 0x0C36,
@@ -10603,6 +9347,66 @@ impl S2CPacketLengthRegistry {
                 kind: PacketLengthKind::Fixed(6),
                 recorded: true,
                 min_length: 6,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C3D,
+                kind: PacketLengthKind::Fixed(6),
+                recorded: true,
+                min_length: 6,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C3E,
+                kind: PacketLengthKind::Fixed(8),
+                recorded: true,
+                min_length: 8,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C3F,
+                kind: PacketLengthKind::Fixed(7),
+                recorded: true,
+                min_length: 7,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C40,
+                kind: PacketLengthKind::Fixed(19),
+                recorded: true,
+                min_length: 19,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C41,
+                kind: PacketLengthKind::Fixed(2),
+                recorded: true,
+                min_length: 2,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C42,
+                kind: PacketLengthKind::Fixed(19),
+                recorded: true,
+                min_length: 19,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C43,
+                kind: PacketLengthKind::Fixed(18),
+                recorded: true,
+                min_length: 18,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C44,
+                kind: PacketLengthKind::Variable,
+                recorded: true,
+                min_length: 36,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C45,
+                kind: PacketLengthKind::Fixed(2),
+                recorded: true,
+                min_length: 2,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0C46,
+                kind: PacketLengthKind::Variable,
+                recorded: true,
+                min_length: 4,
             },
         ];
 
@@ -10702,7 +9506,7 @@ mod tests {
     #[test]
     fn c2s_registry_creation() {
         let reg = C2SPacketLengthRegistry::new();
-        assert_eq!(reg.entries.len(), 695);
+        assert_eq!(reg.entries.len(), 491);
         // Test a few known C2S packets - values from PacketRegistrations.inc
         assert_eq!(reg.fixed_length(0x0064), Some(55)); // CA_LOGIN: {0, 55, 55, 100}
         assert_eq!(reg.fixed_length(0x0085), Some(10)); // CZ_REQUEST_MOVE: {0, 10, 10, 133}
@@ -10713,7 +9517,7 @@ mod tests {
     #[test]
     fn s2c_registry_creation() {
         let reg = S2CPacketLengthRegistry::new();
-        assert_eq!(reg.entries.len(), 1052);
+        assert_eq!(reg.entries.len(), 1057);
         // Test a few known S2C packets - values from PacketRegistrations.inc
         assert!(reg.is_variable(0x0069)); // AC_ACCEPT_LOGIN: {0, 47, -1, 105} -> variable length
         assert_eq!(reg.fixed_length(0x0086), Some(16)); // ZC_NOTIFY_MOVE: {1, 16, 16, 134}
@@ -10781,9 +9585,8 @@ mod tests {
     fn total_entry_count_matches_registrations() {
         let c2s = C2SPacketLengthRegistry::new();
         let s2c = S2CPacketLengthRegistry::new();
-        // Total from PacketRegistrations.inc: 1744 entries + 4 SRPacketR2 = 1748
-        // But actual unique entries: C2S=695, S2C=1052, Total=1747
-        assert_eq!(c2s.entries.len() + s2c.entries.len(), 1747);
+        // But actual unique entries: C2S=491, S2C=1057, Total=1548
+        assert_eq!(c2s.entries.len() + s2c.entries.len(), 1548);
     }
 
     #[test]

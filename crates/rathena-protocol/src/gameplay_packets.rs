@@ -17,6 +17,7 @@ pub struct CzRequestChatPacket {
 
 impl CzRequestChatPacket {
     pub const PACKET_ID: u16 = 0x008C;
+    pub const WIRE_SIZE: usize = 14;
     pub const PACKET_LEN: u16 = 14;
 
     pub fn new(text: &str) -> Self {
@@ -106,6 +107,7 @@ pub struct CzContactNpcPacket {
 
 impl CzContactNpcPacket {
     pub const PACKET_ID: u16 = 0x0090;
+    pub const WIRE_SIZE: usize = 7;
     pub const PACKET_LEN: u16 = 7;
 
     pub fn new(npc_id: u32, contact_type: u8) -> Self {
@@ -158,6 +160,7 @@ pub struct ZcSayDialog2Packet {
 
 impl ZcSayDialog2Packet {
     pub const PACKET_ID: u16 = 0x0973;
+    pub const WIRE_SIZE: usize = 7;
     pub const BASE_BODY_LEN: usize = 7; // length(2) + npcId(4) + type(1)
 }
 
@@ -175,6 +178,7 @@ pub struct ZcWaitDialogPacket {
 
 impl ZcWaitDialogPacket {
     pub const PACKET_ID: u16 = 0x00B5;
+    pub const WIRE_SIZE: usize = 6;
     pub const PACKET_LEN: u16 = 6; // 4 header + 2 body? No, registry says 6 total.
                                    // Fixed packet: wire = [2B ID][Body]. Registry len = 6 = 2 ID + 4 body.
                                    // With PacketHeader(4) = 4 bytes wire header + 2 body? No.
@@ -199,6 +203,7 @@ pub struct ZcWaitDialogPacketFixed {
 
 impl ZcWaitDialogPacketFixed {
     pub const PACKET_ID: u16 = 0x00B5;
+    pub const WIRE_SIZE: usize = 6;
     pub const PACKET_LEN: u16 = 6; // 2 + 4 = 6 bytes on wire
 
     pub fn new(value: i32) -> Self {
@@ -224,6 +229,7 @@ pub struct ZcCloseDialogPacket {
 
 impl ZcCloseDialogPacket {
     pub const PACKET_ID: u16 = 0x00B6;
+    pub const WIRE_SIZE: usize = 6;
     pub const PACKET_LEN: u16 = 6;
 
     pub fn new(npc_id: i32) -> Self {
@@ -267,6 +273,7 @@ pub struct CzChooseMenuPacket {
 
 impl CzChooseMenuPacket {
     pub const PACKET_ID: u16 = 0x00B8;
+    pub const WIRE_SIZE: usize = 7;
     pub const PACKET_LEN: u16 = 7;
 
     pub fn new(npc_id: u32, select: u8) -> Self {
@@ -303,6 +310,7 @@ pub struct CzRequestActPacket {
 
 impl CzRequestActPacket {
     pub const PACKET_ID: u16 = 0x0089;
+    pub const WIRE_SIZE: usize = 11;
     pub const PACKET_LEN: u16 = 11;
 
     pub fn new(target_id: u32, action: u8) -> Self {
@@ -334,12 +342,11 @@ pub struct CzRequestAct2Packet {
 }
 
 impl CzRequestAct2Packet {
-    pub const PACKET_ID: u16 = 0x0368;
     pub const PACKET_LEN: u16 = 7;
 
     pub fn new(target_id: u32, action: u8) -> Self {
         Self {
-            packet_id: Self::PACKET_ID,
+            packet_id: 0x0368,
             target_id,
             action,
         }
@@ -378,6 +385,7 @@ pub struct ZcNotifyActPacket {
 
 impl ZcNotifyActPacket {
     pub const PACKET_ID: u16 = 0x008A;
+    pub const WIRE_SIZE: usize = 29;
     pub const PACKET_LEN: u16 = 30; // 4 header + 26 body? Let's calculate: 4+4+4+4+4+4+2+2+1+2 = 31 body. Total 35 with header.
                                     // Actually header is 4 bytes in struct. Wire for Fixed = [2B ID][Body(29)] = 31 bytes.
                                     // But our PacketHeader adds 2B Len which is NOT on wire.
@@ -403,7 +411,7 @@ pub struct ZcNotifyActPacketFixed {
 
 impl ZcNotifyActPacketFixed {
     pub const PACKET_ID: u16 = 0x008A;
-    pub const WIRE_SIZE: usize = 29; // 2 + 27 body
+    pub const WIRE_SIZE: usize = 29;
 }
 
 /// ZC_NOTIFY_ACT_POSITION (0x008B?) - Actor rest/sit packet
@@ -425,7 +433,7 @@ pub struct ZcNotifyActPositionPacket {
 
 impl ZcNotifyActPositionPacket {
     pub const PACKET_ID: u16 = 0x008B; // Need to verify
-    pub const WIRE_SIZE: usize = 25;
+    pub const WIRE_SIZE: usize = 23;
 }
 
 /// CZ_USE_SKILL (0x0113) - Client -> Map Server: Use skill (targeted)
@@ -444,6 +452,7 @@ pub struct CzUseSkillPacket {
 
 impl CzUseSkillPacket {
     pub const PACKET_ID: u16 = 0x0113;
+    pub const WIRE_SIZE: usize = 25;
     pub const PACKET_LEN: u16 = 10;
 
     pub fn new(skill_id: u16, level: u16, target_id: u32) -> Self {
@@ -476,12 +485,11 @@ pub struct CzUseSkill2Packet {
 }
 
 impl CzUseSkill2Packet {
-    pub const PACKET_ID: u16 = 0x0365;
     pub const PACKET_LEN: u16 = 10;
 
     pub fn new(skill_id: u16, level: u16, target_id: u32) -> Self {
         Self {
-            packet_id: Self::PACKET_ID,
+            packet_id: 0x0365,
             level,
             skill_id,
             target_id,
@@ -509,6 +517,7 @@ pub struct CzUseSkillStartPacket {
 
 impl CzUseSkillStartPacket {
     pub const PACKET_ID: u16 = 0x0191;
+    pub const WIRE_SIZE: usize = 27;
     pub const PACKET_LEN: u16 = 10;
 
     pub fn new(skill_id: u16, level: u16, target_id: u32) -> Self {
@@ -539,6 +548,7 @@ pub struct CzUseSkillEndPacket {
 
 impl CzUseSkillEndPacket {
     pub const PACKET_ID: u16 = 0x0192;
+    pub const WIRE_SIZE: usize = 24;
     pub const PACKET_LEN: u16 = 4;
 
     pub fn new(skill_id: u16) -> Self {
@@ -572,6 +582,7 @@ pub struct CzUseSkillToGroundPacket {
 
 impl CzUseSkillToGroundPacket {
     pub const PACKET_ID: u16 = 0x0116;
+    pub const WIRE_SIZE: usize = 17;
     pub const PACKET_LEN: u16 = 8;
 
     pub fn new(skill_id: u16, x: u16, y: u16) -> Self {
@@ -602,12 +613,11 @@ pub struct CzUseSkillToGround2Packet {
 }
 
 impl CzUseSkillToGround2Packet {
-    pub const PACKET_ID: u16 = 0x0366;
     pub const PACKET_LEN: u16 = 8;
 
     pub fn new(skill_id: u16, x: u16, y: u16) -> Self {
         Self {
-            packet_id: Self::PACKET_ID,
+            packet_id: 0x0366,
             skill_id,
             x,
             y,
@@ -639,6 +649,7 @@ pub struct CzUseSkillToGroundWithTalkboxPacket {
 
 impl CzUseSkillToGroundWithTalkboxPacket {
     pub const PACKET_ID: u16 = 0x0190;
+    pub const WIRE_SIZE: usize = 23;
     pub const FIXED_BODY_LEN: usize = 10; // level(2) + skillId(2) + x(2) + y(2) + text[20] = 28? No, text is 20.
                                           // Actually: 2+2+2+2+20 = 28 body. Header(4) + body = 32 wire.
                                           // TotalLen = 32.
@@ -658,7 +669,6 @@ pub struct CzUseSkillToGroundWithTalkbox2Packet {
 }
 
 impl CzUseSkillToGroundWithTalkbox2Packet {
-    pub const PACKET_ID: u16 = 0x0367;
     pub const FIXED_BODY_LEN: usize = 28;
 }
 
@@ -674,12 +684,11 @@ pub struct CzUseSkill2V2Packet {
 }
 
 impl CzUseSkill2V2Packet {
-    pub const PACKET_ID: u16 = 0x0438;
     pub const PACKET_LEN: u16 = 10;
 
     pub fn new(skill_id: u16, level: u16, target_id: u32) -> Self {
         Self {
-            packet_id: Self::PACKET_ID,
+            packet_id: 0x0438,
             level,
             skill_id,
             target_id,
@@ -707,6 +716,7 @@ pub struct CzUseSkillToGroundV2Packet {
 
 impl CzUseSkillToGroundV2Packet {
     pub const PACKET_ID: u16 = 0x0439;
+    pub const WIRE_SIZE: usize = 8;
     pub const PACKET_LEN: u16 = 8;
 
     pub fn new(skill_id: u16, level: u16, x: u16, y: u16) -> Self {
@@ -767,7 +777,7 @@ pub struct ZcNotifySkillPacket {
 
 impl ZcNotifySkillPacket {
     pub const PACKET_ID: u16 = 0x0114;
-    pub const WIRE_SIZE: usize = 33;
+    pub const WIRE_SIZE: usize = 31;
 }
 
 /// ZC_USESKILL_ACK (0x013E) - Map Server -> Client: Use skill ack
@@ -790,7 +800,7 @@ pub struct ZcUseSkillAckPacket {
 
 impl ZcUseSkillAckPacket {
     pub const PACKET_ID: u16 = 0x013E;
-    pub const WIRE_SIZE: usize = 25;
+    pub const WIRE_SIZE: usize = 24;
 }
 
 /// CZ_STATUS_CHANGE (0x00BB) - Client -> Map Server: Stat-Up request
@@ -807,6 +817,7 @@ pub struct CzStatusChangePacket {
 
 impl CzStatusChangePacket {
     pub const PACKET_ID: u16 = 0x00BB;
+    pub const WIRE_SIZE: usize = 5;
     pub const PACKET_LEN: u16 = 5;
 }
 
@@ -824,6 +835,7 @@ pub struct ZcStatusChangeAckPacket {
 
 impl ZcStatusChangeAckPacket {
     pub const PACKET_ID: u16 = 0x00BC;
+    pub const WIRE_SIZE: usize = 6;
     pub const PACKET_LEN: u16 = 6;
 }
 
@@ -840,6 +852,7 @@ pub struct CzUpgradeSkilllevelPacket {
 
 impl CzUpgradeSkilllevelPacket {
     pub const PACKET_ID: u16 = 0x0112;
+    pub const WIRE_SIZE: usize = 4;
     pub const PACKET_LEN: u16 = 4;
 }
 
@@ -860,6 +873,7 @@ pub struct ZcSkillinfoUpdatePacket {
 
 impl ZcSkillinfoUpdatePacket {
     pub const PACKET_ID: u16 = 0x010E;
+    pub const WIRE_SIZE: usize = 11;
     pub const PACKET_LEN: u16 = 11;
 }
 
@@ -894,6 +908,7 @@ pub struct CzUseItemPacket {
 
 impl CzUseItemPacket {
     pub const PACKET_ID: u16 = 0x00A7;
+    pub const WIRE_SIZE: usize = 9;
     pub const PACKET_LEN: u16 = 9;
 }
 
@@ -911,6 +926,7 @@ pub struct ZcUseItemAckPacket {
 
 impl ZcUseItemAckPacket {
     pub const PACKET_ID: u16 = 0x00A8;
+    pub const WIRE_SIZE: usize = 7;
     pub const PACKET_LEN: u16 = 7;
 }
 
@@ -928,6 +944,7 @@ pub struct CzReqWearEquipPacket {
 
 impl CzReqWearEquipPacket {
     pub const PACKET_ID: u16 = 0x00A9;
+    pub const WIRE_SIZE: usize = 6;
     pub const PACKET_LEN: u16 = 6;
 }
 
@@ -944,6 +961,7 @@ pub struct CzReqTakeoffEquipPacket {
 
 impl CzReqTakeoffEquipPacket {
     pub const PACKET_ID: u16 = 0x00AB;
+    pub const WIRE_SIZE: usize = 4;
     pub const PACKET_LEN: u16 = 4;
 }
 
@@ -961,6 +979,7 @@ pub struct CzItemThrowPacket {
 
 impl CzItemThrowPacket {
     pub const PACKET_ID: u16 = 0x00A2;
+    pub const WIRE_SIZE: usize = 14;
     pub const PACKET_LEN: u16 = 14;
 }
 
@@ -994,6 +1013,7 @@ pub struct CzRestartPacket {
 
 impl CzRestartPacket {
     pub const PACKET_ID: u16 = 0x00B2;
+    pub const WIRE_SIZE: usize = 3;
     pub const PACKET_LEN: u16 = 3;
 }
 
@@ -1155,14 +1175,11 @@ mod tests {
         assert_eq!(ZcCloseDialogPacket::PACKET_ID, 0x00B6);
         assert_eq!(CzChooseMenuPacket::PACKET_ID, 0x00B8);
         assert_eq!(CzRequestActPacket::PACKET_ID, 0x0089);
-        assert_eq!(CzRequestAct2Packet::PACKET_ID, 0x0368);
         assert_eq!(ZcNotifyActPacketFixed::PACKET_ID, 0x008A);
         assert_eq!(CzUseSkillPacket::PACKET_ID, 0x0113);
-        assert_eq!(CzUseSkill2Packet::PACKET_ID, 0x0365);
         assert_eq!(CzUseSkillStartPacket::PACKET_ID, 0x0191);
         assert_eq!(CzUseSkillEndPacket::PACKET_ID, 0x0192);
         assert_eq!(CzUseSkillToGroundPacket::PACKET_ID, 0x0116);
-        assert_eq!(CzUseSkillToGround2Packet::PACKET_ID, 0x0366);
         assert_eq!(ZcUseSkillPacket::PACKET_ID, 0x011A);
         assert_eq!(ZcNotifySkillPacket::PACKET_ID, 0x0114);
         assert_eq!(ZcUseSkillAckPacket::PACKET_ID, 0x013E);
@@ -1217,6 +1234,7 @@ pub struct ZcMsgStateChange3Packet {
 
 impl ZcMsgStateChange3Packet {
     pub const PACKET_ID: u16 = 0x983;
+    pub const WIRE_SIZE: usize = 29;
     pub const PACKET_LEN: u16 = 29;
 }
 

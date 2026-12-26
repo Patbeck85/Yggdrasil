@@ -34,28 +34,25 @@ fn verify_2a_packet_registrations_parity() {
     let c2s_registry = C2SPacketLengthRegistry::new();
     let s2c_registry = S2CPacketLengthRegistry::new();
 
-    // Parse .inc: {record, variable, length, id} — einfache Zeilen-weise Parsing ohne Regex
+    // Parse .inc: PACKET_LENGTH(id, length, variable, recorded) — einfache Zeilen-weise Parsing ohne Regex
     let mut inc_map: HashMap<u16, i16> = HashMap::new(); // id -> length (-1 für Variable)
     for line in content.lines() {
         let line = line.trim();
-        if !line.starts_with('{') {
+        if !line.starts_with("PACKET_LENGTH(") {
             continue;
         }
-        // Entferne führendes { und abschließendes } oder },
-        let inner = line
-            .trim_start_matches('{')
-            .trim_end_matches(',')
-            .trim_end_matches('}')
-            .trim();
+        let inner = line.trim_start_matches("PACKET_LENGTH(").trim_end_matches(')').trim();
         let parts: Vec<&str> = inner.split(',').map(|s| s.trim()).collect();
         if parts.len() != 4 {
             continue;
         }
-        let Ok(length) = parts[2].parse::<i16>() else {
-            panic!("Ungültige Länge in PacketRegistrations.inc Zeile: {line}");
-        };
-        let Ok(id) = parts[3].parse::<u16>() else {
+        // Format: PACKET_LENGTH(id, length, variable, recorded)
+        let id_str = parts[0].trim_start_matches("0x");
+        let Ok(id) = u16::from_str_radix(id_str, 16) else {
             panic!("Ungültige ID in PacketRegistrations.inc Zeile: {line}");
+        };
+        let Ok(length) = parts[1].parse::<i16>() else {
+            panic!("Ungültige Länge in PacketRegistrations.inc Zeile: {line}");
         };
         inc_map.insert(id, length);
     }
@@ -213,7 +210,13 @@ fn verify_2a_packet_registrations_parity() {
             let name = line[..eq_idx].trim();
             let hex_str = line[eq_idx + 3..].trim().trim_end_matches(',').trim_end_matches(';');
             if name.starts_with("ID_") {
-                if let Ok(id) = u16::from_str_radix(hex_str.trim_start_matches("0x"), 16) {
+                // Dezimal- oder Hex-ID parsen (PacketId.h ist seit dem Update dezimal)
+                let id = if let Some(rest) = hex_str.strip_prefix("0x") {
+                    u16::from_str_radix(rest, 16)
+                } else {
+                    hex_str.parse::<u16>()
+                };
+                if let Ok(id) = id {
                     id_to_name.insert(id, name.to_string());
                 }
             }
@@ -323,7 +326,13 @@ fn load_packet_id_map(root: &Path) -> HashMap<String, u16> {
             let name = line[..eq_idx].trim();
             let hex_str = line[eq_idx + 3..].trim().trim_end_matches(',').trim_end_matches(';');
             if name.starts_with("ID_CZ_") || name.starts_with("ID_CA_") || name.starts_with("ID_CH_") {
-                if let Ok(id) = u16::from_str_radix(hex_str.trim_start_matches("0x"), 16) {
+                // Dezimal- oder Hex-ID parsen (PacketId.h ist seit dem Update dezimal)
+                let id = if let Some(rest) = hex_str.strip_prefix("0x") {
+                    u16::from_str_radix(rest, 16)
+                } else {
+                    hex_str.parse::<u16>()
+                };
+                if let Ok(id) = id {
                     map.insert(name.to_string(), id);
                 }
             }

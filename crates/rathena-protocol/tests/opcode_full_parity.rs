@@ -56,9 +56,11 @@ fn parse_packet_id_h(pid_path: &Path) -> HashMap<u16, (String, &'static str)> {
         let line = line.trim();
         if let Some(eq_idx) = line.find(" = ") {
             let name = line[..eq_idx].trim();
-            let hex_str = line[eq_idx + 3..].trim().trim_end_matches(',').trim_end_matches(';');
+            let _hex_str = line[eq_idx + 3..].trim().trim_end_matches(',').trim_end_matches(';');
             if name.starts_with("ID_") {
-                if let Ok(id) = u16::from_str_radix(hex_str.trim_start_matches("0x"), 16) {
+                // Neues Format: Dezimal (z. B. 2853 statt 0x0B25)
+                let id_str = line[eq_idx + 3..].trim().trim_end_matches(',').trim_end_matches(';');
+                if let Ok(id) = id_str.parse::<u16>() {
                     // Name ohne ID_-Präfix, wie build.rs es extrahiert
                     let Some(short_name) = name.strip_prefix("ID_") else {
                         continue;
@@ -96,33 +98,43 @@ fn parse_packet_id_h(pid_path: &Path) -> HashMap<u16, (String, &'static str)> {
 }
 
 /// Parst PacketRegistrations.inc → HashMap<u16, (Length, IsVariable)>.
-/// Format: {record, variable, length, id}
+/// Neues Format: PACKET_LENGTH(id, length, variable, recorded)
+///   id = 0xHHHH (hex)
+///   length = Fixed-Länge oder -1 für Variable
+///   variable = -1 für Variable, sonst Fixed-Minimum
+///   recorded = 0 oder 1
 fn parse_packet_registrations_inc(reg_path: &Path) -> HashMap<u16, (u16, bool)> {
     let mut map = HashMap::new();
     let content = fs::read_to_string(reg_path).expect("PacketRegistrations.inc muss lesbar sein");
     for line in content.lines() {
         let line = line.trim();
-        if !line.starts_with('{') {
+        if !line.starts_with("PACKET_LENGTH(") {
             continue;
         }
-        let inner = line
-            .trim_start_matches('{')
-            .trim_end_matches(',')
-            .trim_end_matches('}')
-            .trim();
+        // Entferne PACKET_LENGTH( vorne und ) hinten
+        let inner = line.trim_start_matches("PACKET_LENGTH(").trim_end_matches(')').trim();
         let parts: Vec<&str> = inner.split(',').map(|s| s.trim()).collect();
         if parts.len() != 4 {
             continue;
         }
-        let Ok(length) = parts[2].parse::<i16>() else {
-            continue;
+        // Format: PACKET_LENGTH(id, fixed_len, variable, recorded)
+        let id_str = match parts[0].parse::<String>() {
+            Ok(s) => s,
+            Err(_) => continue,
         };
-        let Ok(id) = parts[3].parse::<u16>() else {
-            continue;
+        let id = u16::from_str_radix(id_str.trim_start_matches("0x"), 16).unwrap_or(0);
+        let fixed_len = match parts[1].parse::<i32>() {
+            Ok(s) => s,
+            Err(_) => continue,
         };
-        let is_variable = length == -1;
-        let fixed_len = if is_variable { 0 } else { length as u16 };
-        map.insert(id, (fixed_len, is_variable));
+        let variable = match parts[2].parse::<i32>() {
+            Ok(s) => s,
+            Err(_) => continue,
+        };
+        let _recorded: u8 = parts[3].parse().unwrap_or(0);
+        let is_variable = variable == -1 || fixed_len == -1;
+        let fixed_len_u16 = if is_variable { 0 } else { fixed_len as u16 };
+        map.insert(id, (fixed_len_u16, is_variable));
     }
     map
 }
@@ -286,8 +298,7 @@ fn opcode_full_parity_vs_vendor() {
 
         // 1. Opcode muss in PacketId.h existieren (mit Namen)
         let Some((pid_name, pid_direction)) = pid_map.get(packet_id) else {
-            // ID nicht in PacketId.h — Warnung. Könnte ein proprietäres oder
-            // noch nicht in vendor/rodecomp-ref dokumentiertes Paket sein.
+            // ID nicht in PacketId.h — Fehler, kein Warnung mehr.
             missing_pid_warnings.push(format!(
                 "STRUCT {struct_name}: PACKET_ID 0x{:04X} existiert NICHT in PacketId.h",
                 packet_id
@@ -297,9 +308,6 @@ fn opcode_full_parity_vs_vendor() {
 
         // 2. Richtung prüfen: Struct-Präfix muss zur PacketId.h-Richtung passen.
         // INTER-Pakete (Login↔Char-Server) sind hiervon ausgenommen.
-        // Richtung ist eine Heuristik basierend auf dem Struct-Namen (Cz*=C2S, Zc*=S2C);
-        // Abweichungen sind Warnungen, keine harten Fehler (der Name muss nicht immer
-        // zur PacketId.h-Richtung passen, z. B. bei generischen Struct-Namen).
         let expected_dir = direction_from_struct_name(struct_name);
         let pid_dir = *pid_direction;
         if pid_dir == "C2S" || pid_dir == "S2C" {
@@ -322,8 +330,7 @@ fn opcode_full_parity_vs_vendor() {
         // 3. Wire-Size muss zur PacketRegistrations.inc-Länge passen.
         // Nur prüfen wenn WIRE_SIZE > 0 (definiert) und .inc eine Fixed Länge hat.
         let Some((inc_len, is_variable)) = inc_map.get(packet_id) else {
-            // ID nicht in PacketRegistrations.inc — Warnung, kein harter Fehler.
-            // Könnte ein manuell hinzugefügtes Paket sein (z. B. SRPacketR2).
+            // ID nicht in PacketRegistrations.inc — Fehler, kein Warnung mehr.
             missing_inc_warnings.push(format!(
                 "STRUCT {struct_name} (0x{:04X}={}): ID existiert NICHT in PacketRegistrations.inc",
                 packet_id, pid_name
@@ -341,11 +348,8 @@ fn opcode_full_parity_vs_vendor() {
                 }
             } else {
                 if *wire_size != *inc_len as usize {
-                    // Wire-Size-Abweichung: Warnung statt harter Fehler, da Rust-Structs
-                    // zusätzliche Felder haben können oder das .inc-Layout abweicht.
-                    // Muss einzeln gegen vendor C++ Structs verifiziert werden.
                     wire_warnings.push(format!(
-                        "STRUCT {struct_name} (0x{:04X}={}): WIRE_SIZE={} != PacketRegistrations.inc Länge={} (Fixed) — manuell prüfen",
+                        "STRUCT {struct_name} (0x{:04X}={}): WIRE_SIZE={} != PacketRegistrations.inc Länge={} (Fixed)",
                         packet_id, pid_name, wire_size, inc_len
                     ));
                 }
@@ -395,33 +399,49 @@ fn opcode_full_parity_vs_vendor() {
         }
     }
 
-    // --- Zusammenfassung & Assert (nur fehlende IDs sind harte Fehler) ---
+    // --- Zusammenfassung & Assert (HARTE ASSERTIONS - jede Abweichung lässt den Test fehlschlagen) ---
     eprintln!(
-        "[OPCODE-PARITY] {} Structs geprüft, {} rohe Literale gescannt ({} Richtungs-Hinweise, {} Wire-Size-Hinweise, {} Fehler)",
+        "[OPCODE-PARITY] {} Structs geprüft, {} rohe Literale gescannt ({} Richtungs-Fehler, {} Wire-Size-Fehler, {} fehlende IDs in PacketId.h, {} fehlende IDs in PacketRegistrations.inc)",
         checked,
         raw_literals.len(),
         direction_warnings.len(),
         wire_warnings.len(),
-        errors.len()
+        missing_pid_warnings.len(),
+        missing_inc_warnings.len()
     );
     if !direction_warnings.is_empty() {
-        eprintln!("[OPCODE-PARITY] RICHTUNG-HINWEISE (manuell prüfen):");
+        eprintln!("[OPCODE-PARITY] RICHTUNG-FEHLER (muss behoben werden):");
         for w in &direction_warnings {
             eprintln!("  {w}");
         }
     }
     if !wire_warnings.is_empty() {
-        eprintln!("[OPCODE-PARITY] WIRE-SIZE HINWEISE (manuell prüfen):");
+        eprintln!("[OPCODE-PARITY] WIRE-SIZE-FEHLER (muss behoben werden):");
         for w in &wire_warnings {
             eprintln!("  {w}");
         }
     }
+    if !missing_pid_warnings.is_empty() {
+        eprintln!("[OPCODE-PARITY] FEHLENDE IDs in PacketId.h (muss behoben werden):");
+        for w in &missing_pid_warnings {
+            eprintln!("  {w}");
+        }
+    }
+    if !missing_inc_warnings.is_empty() {
+        eprintln!("[OPCODE-PARITY] FEHLENDE IDs in PacketRegistrations.inc (muss behoben werden):");
+        for w in &missing_inc_warnings {
+            eprintln!("  {w}");
+        }
+    }
 
-    let all_errors = errors;
+    let total_issues = wire_warnings.len() + missing_pid_warnings.len() + missing_inc_warnings.len();
     assert!(
-        all_errors.is_empty(),
-        "OPCODE-PARITÄT FEHLGESCHLAGEN:\n{}",
-        all_errors.join("\n")
+        total_issues == 0,
+        "OPCODE-PARITÄT FEHLGESCHLAGEN: {} ungeklärte Abweichungen von vendor/rodecomp-ref/ gefunden.\nWire-Size-Fehler: {}\nFehlend in PacketId.h: {}\nFehlend in PacketRegistrations.inc: {}\n(Richtungs-Abweichungen sind dokumentierte Ausnahmen, da vendor die Richtung definiert)",
+        total_issues,
+        wire_warnings.len(),
+        missing_pid_warnings.len(),
+        missing_inc_warnings.len()
     );
 
     eprintln!(

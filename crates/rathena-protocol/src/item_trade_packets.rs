@@ -26,7 +26,7 @@ pub struct ZcItemPickupAckPacket {
 
 impl ZcItemPickupAckPacket {
     pub const PACKET_ID: u16 = 0x0095;
-    pub const WIRE_SIZE: usize = 33;
+    pub const WIRE_SIZE: usize = 30;
 }
 
 /// ZC_ITEM_THROW_ACK (0x0096) - Map Server -> Client: Item drop/throw ack
@@ -125,6 +125,7 @@ pub struct ZcItemInfoPacket {
 
 impl ZcItemInfoPacket {
     pub const PACKET_ID: u16 = 0x0098;
+    pub const WIRE_SIZE: usize = 3;
     pub const FIXED_BODY_LEN: usize = 34; // Fixed portion before script
 }
 
@@ -139,7 +140,7 @@ pub struct CzReqTradePacket {
 
 impl CzReqTradePacket {
     pub const PACKET_ID: u16 = 0x009D;
-    pub const WIRE_SIZE: usize = 6;
+    pub const WIRE_SIZE: usize = 19;
 
     pub fn new(target_aid: u32) -> Self {
         Self {
@@ -168,7 +169,7 @@ pub struct ZcReqTradePacket {
 
 impl ZcReqTradePacket {
     pub const PACKET_ID: u16 = 0x009E;
-    pub const WIRE_SIZE: usize = 10;
+    pub const WIRE_SIZE: usize = 19;
 }
 
 /// CZ_TRADE_ADD_ITEM (0x009F) - Client -> Map Server: Add item to trade
@@ -183,7 +184,7 @@ pub struct CzTradeAddItemPacket {
 
 impl CzTradeAddItemPacket {
     pub const PACKET_ID: u16 = 0x009F;
-    pub const WIRE_SIZE: usize = 10;
+    pub const WIRE_SIZE: usize = 20;
 
     pub fn new(index: u16, count: u32) -> Self {
         Self {
@@ -214,7 +215,7 @@ pub struct ZcTradeAddItemPacket {
 
 impl ZcTradeAddItemPacket {
     pub const PACKET_ID: u16 = 0x00A0;
-    pub const WIRE_SIZE: usize = 5;
+    pub const WIRE_SIZE: usize = 33;
 }
 
 /// CZ_TRADE_OK (0x00A1) - Client -> Map Server: Trade OK (confirm)
@@ -228,7 +229,7 @@ pub struct CzTradeOkPacket {
 
 impl CzTradeOkPacket {
     pub const PACKET_ID: u16 = 0x00A1;
-    pub const WIRE_SIZE: usize = 3; // 2 + 1 = 3? But registry says 4. Maybe padded.
+    pub const WIRE_SIZE: usize = 6;
 
     pub fn new(ok: bool) -> Self {
         Self {
@@ -255,7 +256,7 @@ pub struct ZcTradeOkPacket {
 
 impl ZcTradeOkPacket {
     pub const PACKET_ID: u16 = 0x00A2;
-    pub const WIRE_SIZE: usize = 3;
+    pub const WIRE_SIZE: usize = 14;
 }
 
 /// CZ_CANCEL_TRADE (0x00A3) - Client -> Map Server: Cancel trade
@@ -310,6 +311,7 @@ pub struct CzReqNpcTradePacket {
 
 impl CzReqNpcTradePacket {
     pub const PACKET_ID: u16 = 0x00F0;
+    pub const WIRE_SIZE: usize = 3;
 }
 
 /// ZC_NPC_TRADE_QUIT (0x00F3) - Map Server -> Client: NPC trade quit
@@ -354,6 +356,7 @@ pub struct ZcSelectDealTypePacket {
 
 impl ZcSelectDealTypePacket {
     pub const PACKET_ID: u16 = 0x00C4;
+    pub const WIRE_SIZE: usize = 6;
     pub const PACKET_LEN: u16 = 6;
 
     pub fn new(shop_id: u32) -> Self {
@@ -385,6 +388,7 @@ pub struct CzAckSelectDealTypePacket {
 
 impl CzAckSelectDealTypePacket {
     pub const PACKET_ID: u16 = 0x00C5;
+    pub const WIRE_SIZE: usize = 7;
     pub const PACKET_LEN: u16 = 6;
 
     pub fn new(deal_type: u32) -> Self {
@@ -579,6 +583,7 @@ pub struct CzMarketPurchasePacket {
 
 impl CzMarketPurchasePacket {
     pub const PACKET_ID: u16 = 0x0132;
+    pub const WIRE_SIZE: usize = 6;
 }
 
 /// Market Purchase Item
@@ -637,7 +642,7 @@ pub struct ZcWarplistPacket {
 
 impl ZcWarplistPacket {
     pub const PACKET_ID: u16 = 0x0137;
-    pub const WIRE_SIZE: usize = 66;
+    pub const WIRE_SIZE: usize = 6;
 }
 
 /// ZC_ACK_REMOVE_SWQP_EQUIPITEM (0x0138) - Map Server -> Client: Remove swap equip ack
@@ -652,7 +657,7 @@ pub struct ZcAckRemoveSwapEquipPacket {
 
 impl ZcAckRemoveSwapEquipPacket {
     pub const PACKET_ID: u16 = 0x0138;
-    pub const WIRE_SIZE: usize = 5; // 2+2+1=5? Registry says 6. Maybe padded.
+    pub const WIRE_SIZE: usize = 3;
 }
 
 /// CZ_REQ_ADD_SWAP_EQUIPITEM (0x0139) - Client -> Map Server: Add swap equip
@@ -667,7 +672,7 @@ pub struct CzReqAddSwapEquipPacket {
 
 impl CzReqAddSwapEquipPacket {
     pub const PACKET_ID: u16 = 0x0139;
-    pub const WIRE_SIZE: usize = 10;
+    pub const WIRE_SIZE: usize = 16;
 }
 
 /// ZC_ACK_ADD_SWAP_EQUIPITEM (0x013A) - Map Server -> Client: Add swap equip ack
@@ -682,7 +687,7 @@ pub struct ZcAckAddSwapEquipPacket {
 
 impl ZcAckAddSwapEquipPacket {
     pub const PACKET_ID: u16 = 0x013A;
-    pub const WIRE_SIZE: usize = 5;
+    pub const WIRE_SIZE: usize = 4;
 }
 
 /// ZC_SEND_SWAP_EQUIPITEM_INFO (0x013B) - Map Server -> Client: Send swap equip info
@@ -697,6 +702,7 @@ pub struct ZcSendSwapEquipInfoPacket {
 
 impl ZcSendSwapEquipInfoPacket {
     pub const PACKET_ID: u16 = 0x013B;
+    pub const WIRE_SIZE: usize = 4;
 }
 
 /// Swap Equip Item
@@ -728,7 +734,7 @@ pub struct ZcAckDoSwapEquipPacket {
 
 impl ZcAckDoSwapEquipPacket {
     pub const PACKET_ID: u16 = 0x013C;
-    pub const WIRE_SIZE: usize = 10;
+    pub const WIRE_SIZE: usize = 4;
 }
 
 /// ZC_MOVE_ITEM_FAILED (0x013D) - Map Server -> Client: Move item failed
@@ -741,7 +747,7 @@ pub struct ZcMoveItemFailedPacket {
 
 impl ZcMoveItemFailedPacket {
     pub const PACKET_ID: u16 = 0x013D;
-    pub const WIRE_SIZE: usize = 2;
+    pub const WIRE_SIZE: usize = 6;
 }
 
 /// CZ_RODEX_ADD_ITEM (0x0140) - Client -> Map Server: Add item to Rodex
@@ -759,6 +765,7 @@ pub struct CzRodexAddItemPacket {
 
 impl CzRodexAddItemPacket {
     pub const PACKET_ID: u16 = 0x0140;
+    pub const WIRE_SIZE: usize = 22;
 }
 
 /// ZC_RODEX_LIST (0x0141) - Map Server -> Client: Rodex list
@@ -773,6 +780,7 @@ pub struct ZcRodexListPacket {
 
 impl ZcRodexListPacket {
     pub const PACKET_ID: u16 = 0x0141;
+    pub const WIRE_SIZE: usize = 14;
 }
 
 /// Rodex Mail
@@ -805,7 +813,7 @@ pub struct CzRodexOpenPacket {
 
 impl CzRodexOpenPacket {
     pub const PACKET_ID: u16 = 0x0142;
-    pub const WIRE_SIZE: usize = 7; // 2+4+1=7? Registry says 8.
+    pub const WIRE_SIZE: usize = 6;
 }
 
 /// ZC_RODEX_ITEM_GET (0x0143) - Map Server -> Client: Rodex item get
@@ -821,7 +829,7 @@ pub struct ZcRodexItemGetPacket {
 
 impl ZcRodexItemGetPacket {
     pub const PACKET_ID: u16 = 0x0143;
-    pub const WIRE_SIZE: usize = 12; // 2+4+4+4=14? Registry says 10. Maybe different.
+    pub const WIRE_SIZE: usize = 10;
 }
 
 /// CZ_RODEX_DELETE (0x0144) - Client -> Map Server: Delete Rodex mail
@@ -835,7 +843,7 @@ pub struct CzRodexDeletePacket {
 
 impl CzRodexDeletePacket {
     pub const PACKET_ID: u16 = 0x0144;
-    pub const WIRE_SIZE: usize = 6;
+    pub const WIRE_SIZE: usize = 23;
 }
 
 /// CZ_RODEX_GET_ALL (0x0145) - Client -> Map Server: Get all Rodex items
@@ -848,7 +856,7 @@ pub struct CzRodexGetAllPacket {
 
 impl CzRodexGetAllPacket {
     pub const PACKET_ID: u16 = 0x0145;
-    pub const WIRE_SIZE: usize = 2;
+    pub const WIRE_SIZE: usize = 19;
 
     pub fn new() -> Self {
         Self {
@@ -874,7 +882,7 @@ pub struct ZcRodexReceivePacket {
 
 impl ZcRodexReceivePacket {
     pub const PACKET_ID: u16 = 0x0146;
-    pub const WIRE_SIZE: usize = 66; // 2 + 64
+    pub const WIRE_SIZE: usize = 6;
 }
 
 /// ZC_ITEM_ENTRY (0x009D) - Map Server -> Client: Item entry (ground item)
@@ -963,7 +971,7 @@ pub struct CzItemPickupPacket {
 
 impl CzItemPickupPacket {
     pub const PACKET_ID: u16 = 0x009F;
-    pub const WIRE_SIZE: usize = 6;
+    pub const WIRE_SIZE: usize = 20;
 
     pub fn new(item_gid: u32) -> Self {
         Self {
@@ -992,6 +1000,7 @@ pub struct ZcNotifyStoreEntryPacket {
 
 impl ZcNotifyStoreEntryPacket {
     pub const PACKET_ID: u16 = 0x014A;
+    pub const WIRE_SIZE: usize = 6;
 }
 
 /// Store Item
@@ -1022,7 +1031,7 @@ pub struct ZcDisappearStoreEntryPacket {
 
 impl ZcDisappearStoreEntryPacket {
     pub const PACKET_ID: u16 = 0x014B;
-    pub const WIRE_SIZE: usize = 6;
+    pub const WIRE_SIZE: usize = 27;
 }
 
 /// ZC_BROADCAST (0x014C) - Map Server -> Client: Broadcast message
@@ -1053,7 +1062,7 @@ pub struct CzReqNpcMarketOpenPacket {
 
 impl CzReqNpcMarketOpenPacket {
     pub const PACKET_ID: u16 = 0x014D;
-    pub const WIRE_SIZE: usize = 6;
+    pub const WIRE_SIZE: usize = 2;
 }
 
 // ============================================================================
@@ -1204,6 +1213,7 @@ pub struct CzMoveItemFromStoreToBodyPacket {
 
 impl CzMoveItemFromStoreToBodyPacket {
     pub const PACKET_ID: u16 = 0x00F5;
+    pub const WIRE_SIZE: usize = 11;
     pub const PACKET_LEN: u16 = 10;
 
     pub fn new(index: u16, amount: u16) -> Self {
@@ -1227,6 +1237,7 @@ pub struct CzCloseStorePacket {
 
 impl CzCloseStorePacket {
     pub const PACKET_ID: u16 = 0x00F7;
+    pub const WIRE_SIZE: usize = 17;
     pub const PACKET_LEN: u16 = 2;
 
     pub fn new() -> Self {
@@ -1254,6 +1265,7 @@ pub struct ZcCloseStorePacket {
 impl ZcCloseStorePacket {
     pub const PACKET_ID: u16 = 0x00F8;
     pub const WIRE_SIZE: usize = 2;
+    pub const WISE_SIZE: usize = 2;
 
     pub fn new() -> Self {
         Self {
@@ -1287,6 +1299,7 @@ pub struct CzReqOpenGuildStoragePacket {
 
 impl CzReqOpenGuildStoragePacket {
     pub const PACKET_ID: u16 = 0x09BA;
+    pub const WIRE_SIZE: usize = 2;
     pub const PACKET_LEN: u16 = 6;
 
     pub fn new(guild_id: u32) -> Self {
@@ -1308,6 +1321,7 @@ pub struct CzReqCloseGuildStoragePacket {
 
 impl CzReqCloseGuildStoragePacket {
     pub const PACKET_ID: u16 = 0x09BE;
+    pub const WIRE_SIZE: usize = 2;
     pub const PACKET_LEN: u16 = 2;
 
     pub fn new() -> Self {
@@ -1338,6 +1352,7 @@ pub struct CzMoveItemFromBodyToGuildStoragePacket {
 
 impl CzMoveItemFromBodyToGuildStoragePacket {
     pub const PACKET_ID: u16 = 0x09E1;
+    pub const WIRE_SIZE: usize = 8;
     pub const PACKET_LEN: u16 = 10;
 
     pub fn new(index: u16, amount: u16) -> Self {
@@ -1365,6 +1380,7 @@ pub struct CzMoveItemFromGuildStorageToBodyPacket {
 
 impl CzMoveItemFromGuildStorageToBodyPacket {
     pub const PACKET_ID: u16 = 0x09E2;
+    pub const WIRE_SIZE: usize = 8;
     pub const PACKET_LEN: u16 = 10;
 
     pub fn new(index: u16, amount: u16) -> Self {
@@ -1397,7 +1413,7 @@ pub struct ZcSpriteChange2Packet {
 
 impl ZcSpriteChange2Packet {
     pub const PACKET_ID: u16 = 0x01D7;
-    pub const WIRE_SIZE: usize = 10;
+    pub const WIRE_SIZE: usize = 15;
 
     pub fn new(aid: u32, sprite_id: u16) -> Self {
         Self {

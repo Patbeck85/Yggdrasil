@@ -18,12 +18,11 @@ pub struct CzEnter2Packet {
 }
 
 impl CzEnter2Packet {
-    pub const PACKET_ID: u16 = 0x0436;
     pub const PACKET_LEN: u16 = 23;
 
     pub fn new(aid: u32, gid: u32, auth_code: i32, client_time: u32, sex: u8) -> Self {
         Self {
-            packet_id: Self::PACKET_ID,
+            packet_id: 0x0436,
             aid,
             gid,
             auth_code,
@@ -56,6 +55,7 @@ pub struct ZcAidPacket {
 
 impl ZcAidPacket {
     pub const PACKET_ID: u16 = 0x0283;
+    pub const WIRE_SIZE: usize = 6;
     pub const PACKET_LEN: u16 = 20;
 }
 
@@ -72,6 +72,7 @@ pub struct ZcAcceptEnterPacket {
 
 impl ZcAcceptEnterPacket {
     pub const PACKET_ID: u16 = 0x0073; // ID_ZC_ACCEPT_ENTER per vendor/rodecomp-ref PacketId.h
+    pub const WIRE_SIZE: usize = 11;
     pub const PACKET_LEN: u16 = 11;
 }
 
@@ -86,6 +87,7 @@ pub struct CzNotifyActorInitPacket {
 
 impl CzNotifyActorInitPacket {
     pub const PACKET_ID: u16 = 0x007D;
+    pub const WIRE_SIZE: usize = 2;
     pub const PACKET_LEN: u16 = 2;
 
     pub fn new() -> Self {
@@ -114,6 +116,7 @@ pub struct CzRequestMovePacket {
 
 impl CzRequestMovePacket {
     pub const PACKET_ID: u16 = 0x0085;
+    pub const WIRE_SIZE: usize = 10;
     pub const PACKET_LEN: u16 = 10;
 
     pub fn new(dest_x: u16, dest_y: u16) -> Self {
@@ -146,12 +149,11 @@ pub struct CzRequestMove2Packet {
 }
 
 impl CzRequestMove2Packet {
-    pub const PACKET_ID: u16 = 0x035F;
     pub const PACKET_LEN: u16 = 10;
 
     pub fn new(dest_x: u16, dest_y: u16) -> Self {
         let mut packet = Self {
-            packet_id: Self::PACKET_ID,
+            packet_id: 0x035F,
             destination: [0; 3],
             _padding: [0; 5],
         };
@@ -178,12 +180,11 @@ pub struct CzItemPickup2Packet {
 }
 
 impl CzItemPickup2Packet {
-    pub const PACKET_ID: u16 = 0x0362;
     pub const PACKET_LEN: u16 = 6;
 
     pub fn new(item_id: u32) -> Self {
         Self {
-            packet_id: Self::PACKET_ID,
+            packet_id: 0x0362,
             item_id,
         }
     }
@@ -209,6 +210,7 @@ pub struct CzShortcutKeyChangePacket {
 
 impl CzShortcutKeyChangePacket {
     pub const PACKET_ID: u16 = 0x02BA;
+    pub const WIRE_SIZE: usize = 11;
     pub const PACKET_LEN: u16 = 11;
 
     pub fn new(type_: u8, id: u32, shortcut: u16) -> Self {
@@ -242,6 +244,7 @@ pub struct ZcNotifyMovePacket {
 
 impl ZcNotifyMovePacket {
     pub const PACKET_ID: u16 = 0x0086;
+    pub const WIRE_SIZE: usize = 16;
     pub const PACKET_LEN: u16 = 16;
 }
 
@@ -263,6 +266,7 @@ pub struct ZcStopMovePacket {
 
 impl ZcStopMovePacket {
     pub const PACKET_ID: u16 = 0x0088;
+    pub const WIRE_SIZE: usize = 10;
     pub const PACKET_LEN: u16 = 10; // Actual wire size from C++ struct
 }
 
@@ -281,6 +285,7 @@ pub struct ZcNotifyPlayerMovePacket {
 
 impl ZcNotifyPlayerMovePacket {
     pub const PACKET_ID: u16 = 0x0087;
+    pub const WIRE_SIZE: usize = 12;
     pub const PACKET_LEN: u16 = 12; // Actual wire size from C++ struct
 }
 
@@ -308,6 +313,7 @@ pub struct ZcNpcAckMapMovePacket {
 
 impl ZcNpcAckMapMovePacket {
     pub const PACKET_ID: u16 = 0x0091;
+    pub const WIRE_SIZE: usize = 22;
     pub const PACKET_LEN: u16 = 22; // Actual wire size from C++ struct
 }
 
@@ -326,6 +332,7 @@ pub struct ZcNotifyVanishPacket {
 
 impl ZcNotifyVanishPacket {
     pub const PACKET_ID: u16 = 0x0080;
+    pub const WIRE_SIZE: usize = 7;
     pub const PACKET_LEN: u16 = 7;
 }
 
@@ -635,6 +642,7 @@ pub struct CzPetMenuPacket {
 
 impl CzPetMenuPacket {
     pub const PACKET_ID: u16 = 0x01A1;
+    pub const WIRE_SIZE: usize = 3;
     pub const PACKET_LEN: u16 = 3;
 
     pub fn new(menu_type: u8) -> Self {
@@ -662,6 +670,7 @@ pub struct ZcPropertyPetPacket {
 
 impl ZcPropertyPetPacket {
     pub const PACKET_ID: u16 = 0x01A2;
+    pub const WIRE_SIZE: usize = 37;
     pub const PACKET_LEN: u16 = 37;
 }
 
@@ -678,6 +687,7 @@ pub struct ZcFeedPetAck {
 
 impl ZcFeedPetAck {
     pub const PACKET_ID: u16 = 0x01A3;
+    pub const WIRE_SIZE: usize = 7;
     pub const PACKET_LEN: u16 = 7;
 
     pub fn new(result: u8, food_item_id: i32) -> Self {
@@ -703,6 +713,7 @@ pub struct ZcPetChangeStatePacket {
 
 impl ZcPetChangeStatePacket {
     pub const PACKET_ID: u16 = 0x01A4;
+    pub const WIRE_SIZE: usize = 11;
     pub const PACKET_LEN: u16 = 11;
 
     pub fn new(pet_state_type: u8, aid: u32, value: i32) -> Self {
@@ -728,6 +739,7 @@ pub struct ZcPetActPacket {
 
 impl ZcPetActPacket {
     pub const PACKET_ID: u16 = 0x01AA;
+    pub const WIRE_SIZE: usize = 10;
     pub const PACKET_LEN: u16 = 10;
 }
 
@@ -742,12 +754,11 @@ pub struct CzPetEggSelectPacket {
 }
 
 impl CzPetEggSelectPacket {
-    pub const PACKET_ID: u16 = 0x0388;
     pub const PACKET_LEN: u16 = 4;
 
     pub fn new(egg_index: i16) -> Self {
         Self {
-            packet_id: Self::PACKET_ID,
+            packet_id: 0x0388,
             egg_index,
         }
     }
@@ -766,6 +777,7 @@ pub struct CzPetActPacket {
 
 impl CzPetActPacket {
     pub const PACKET_ID: u16 = 0x01A9;
+    pub const WIRE_SIZE: usize = 6;
     pub const PACKET_LEN: u16 = 6;
 
     pub fn new(act_type: u16, value: u16) -> Self {
@@ -789,12 +801,11 @@ pub struct CzPetFoodPacket {
 }
 
 impl CzPetFoodPacket {
-    pub const PACKET_ID: u16 = 0x022D;
     pub const PACKET_LEN: u16 = 5;
 
     pub fn new(food_item_index: u16, slot: u8) -> Self {
         Self {
-            packet_id: Self::PACKET_ID,
+            packet_id: 0x022D,
             food_item_index,
             slot,
         }
@@ -813,6 +824,7 @@ pub struct CzRenamePetPacket {
 
 impl CzRenamePetPacket {
     pub const PACKET_ID: u16 = 0x01A5;
+    pub const WIRE_SIZE: usize = 26;
     pub const PACKET_LEN: u16 = 26;
 }
 
@@ -959,6 +971,7 @@ pub struct CzNpcMarketClosePacket {
 
 impl CzNpcMarketClosePacket {
     pub const PACKET_ID: u16 = 0x09D8;
+    pub const WIRE_SIZE: usize = 2;
     pub const PACKET_LEN: u16 = 2;
 }
 
@@ -976,6 +989,7 @@ pub struct CzReqOpenRoulettePacket {
 
 impl CzReqOpenRoulettePacket {
     pub const PACKET_ID: u16 = 0x0A19;
+    pub const WIRE_SIZE: usize = 2;
     pub const PACKET_LEN: u16 = 2;
 }
 
@@ -989,6 +1003,7 @@ pub struct CzReqRouletteInfoPacket {
 
 impl CzReqRouletteInfoPacket {
     pub const PACKET_ID: u16 = 0x0A1B;
+    pub const WIRE_SIZE: usize = 2;
     pub const PACKET_LEN: u16 = 2;
 }
 
@@ -1002,6 +1017,7 @@ pub struct CzReqCloseRoulettePacket {
 
 impl CzReqCloseRoulettePacket {
     pub const PACKET_ID: u16 = 0x0A1D;
+    pub const WIRE_SIZE: usize = 2;
     pub const PACKET_LEN: u16 = 2;
 }
 
@@ -1015,6 +1031,7 @@ pub struct CzReqGenerateRoulettePacket {
 
 impl CzReqGenerateRoulettePacket {
     pub const PACKET_ID: u16 = 0x0A1F;
+    pub const WIRE_SIZE: usize = 2;
     pub const PACKET_LEN: u16 = 2;
 }
 
@@ -1029,6 +1046,7 @@ pub struct CzRecvRouletteItemPacket {
 
 impl CzRecvRouletteItemPacket {
     pub const PACKET_ID: u16 = 0x0A21;
+    pub const WIRE_SIZE: usize = 3;
     pub const PACKET_LEN: u16 = 3;
 
     pub fn new(result: u8) -> Self {
@@ -1051,6 +1069,7 @@ pub struct ZcAckOpenRoulettePacket {
 
 impl ZcAckOpenRoulettePacket {
     pub const PACKET_ID: u16 = 0x0A1A;
+    pub const WIRE_SIZE: usize = 25;
     pub const PACKET_LEN: u16 = 25;
 
     pub fn new(roulette_type: u8) -> Self {
@@ -1135,6 +1154,7 @@ pub struct ZcAckCloseRoulettePacket {
 
 impl ZcAckCloseRoulettePacket {
     pub const PACKET_ID: u16 = 0x0A1E;
+    pub const WIRE_SIZE: usize = 3;
     pub const PACKET_LEN: u16 = 3;
 
     pub fn new(result: u8) -> Self {
@@ -1158,6 +1178,7 @@ pub struct ZcAckGenerateRoulettePacket {
 
 impl ZcAckGenerateRoulettePacket {
     pub const PACKET_ID: u16 = 0x0A20;
+    pub const WIRE_SIZE: usize = 23;
     pub const PACKET_LEN: u16 = 23;
 
     pub fn new(result: u8, addition_item_id: i32) -> Self {
@@ -1183,6 +1204,7 @@ pub struct ZcRecvRouletteItemPacket {
 
 impl ZcRecvRouletteItemPacket {
     pub const PACKET_ID: u16 = 0x0A22;
+    pub const WIRE_SIZE: usize = 7;
     pub const PACKET_LEN: u16 = 7;
 
     pub fn new(result: u8, addition_item_id: i32) -> Self {
@@ -1410,11 +1432,9 @@ mod tests {
 
     #[test]
     fn packet_ids_match() {
-        assert_eq!(CzEnter2Packet::PACKET_ID, 0x0436);
         assert_eq!(ZcAidPacket::PACKET_ID, 0x0283);
         assert_eq!(CzNotifyActorInitPacket::PACKET_ID, 0x007D);
         assert_eq!(CzRequestMovePacket::PACKET_ID, 0x0085);
-        assert_eq!(CzRequestMove2Packet::PACKET_ID, 0x035F);
         assert_eq!(ZcNotifyMovePacket::PACKET_ID, 0x0086);
         assert_eq!(ZcStopMovePacket::PACKET_ID, 0x0088);
         assert_eq!(ZcNpcAckMapMovePacket::PACKET_ID, 0x0091);

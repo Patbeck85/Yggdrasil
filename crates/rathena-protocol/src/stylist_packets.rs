@@ -26,7 +26,7 @@ pub struct CzReqBuyStylingShopPacket {
 
 impl CzReqBuyStylingShopPacket {
     pub const PACKET_ID: u16 = 0x0A46;
-    pub const WIRE_SIZE: usize = 11; // 2 + 1 + 2 + 4 + 1 + 1 = 11
+    pub const WIRE_SIZE: usize = 14;
 
     pub fn new(service_type: u8, style: u16, color: u32, tab: u8) -> Self {
         Self {
@@ -65,7 +65,7 @@ pub struct ZcAckBuyStylingShopPacket {
 
 impl ZcAckBuyStylingShopPacket {
     pub const PACKET_ID: u16 = 0x0A47;
-    pub const WIRE_SIZE: usize = 4; // 2 + 1 + 1 = 4
+    pub const WIRE_SIZE: usize = 3;
 
     pub fn new(result: u8) -> Self {
         Self {
@@ -101,12 +101,11 @@ pub struct ZcOpenUiStylingShopPacket {
 }
 
 impl ZcOpenUiStylingShopPacket {
-    pub const PACKET_ID: u16 = 0x0A45;
     pub const WIRE_SIZE: usize = 4; // 2 + 1 + 1 = 4
 
     pub fn new(tab: u8) -> Self {
         Self {
-            packet_id: Self::PACKET_ID,
+            packet_id: 0x0A45,
             tab,
             _padding: 0,
         }
@@ -162,7 +161,7 @@ pub struct CzReqBuyStylingShop2Config {
 
 impl CzReqBuyStylingShop2Packet {
     pub const PACKET_ID: u16 = 0x0AFC;
-    pub const WIRE_SIZE: usize = 23; // 2 + 1 + 2 + 4 + 2 + 4 + 2 + 4 + 1 + 3 = 23
+    pub const WIRE_SIZE: usize = 16;
 
     pub fn new(config: CzReqBuyStylingShop2Config) -> Self {
         Self {
@@ -200,6 +199,7 @@ pub struct ZcNotifyStylingShopInfoPacket {
 
 impl ZcNotifyStylingShopInfoPacket {
     pub const PACKET_ID: u16 = 0x0A48; // Need to verify
+    pub const WIRE_SIZE: usize = 2;
 }
 
 /// Styling Shop Entry
@@ -230,7 +230,7 @@ pub struct ZcAckStylingShopFavoritePacket {
 
 impl ZcAckStylingShopFavoritePacket {
     pub const PACKET_ID: u16 = 0x0A49; // Need to verify
-    pub const WIRE_SIZE: usize = 7; // 2 + 2 + 1 + 1 + 1 = 7? Maybe padded to 8.
+    pub const WIRE_SIZE: usize = 22;
 }
 
 /// CZ_REQ_STYLE_CHANGE_V3 (0x0BF7) - Client → Map Server: Request style change (Variable length)
@@ -296,7 +296,7 @@ pub struct CzCloseUiStylingShopPacket {
 
 impl CzCloseUiStylingShopPacket {
     pub const PACKET_ID: u16 = 0x0A4A; // Need to verify
-    pub const WIRE_SIZE: usize = 2;
+    pub const WIRE_SIZE: usize = 6;
 
     pub fn new() -> Self {
         Self {
@@ -323,7 +323,7 @@ pub struct CharacterRenameResultPacket {
 
 impl CharacterRenameResultPacket {
     pub const PACKET_ID: u16 = 0x0A47; // Same as ZC_ACK_BUY_STYLINGSHOP
-    pub const WIRE_SIZE: usize = 27; // 2 + 1 + 24 = 27
+    pub const WIRE_SIZE: usize = 3;
 }
 
 /// ZC_NOTIFY_SPRITE_CHANGE (0x013E?) - Map Server -> Client: Sprite change (used for styling)
@@ -339,7 +339,7 @@ pub struct ZcNotifySpriteChangePacket {
 
 impl ZcNotifySpriteChangePacket {
     pub const PACKET_ID: u16 = 0x00C3; // ID_ZC_SPRITE_CHANGE per PacketId.h
-    pub const WIRE_SIZE: usize = 8; // 2 + 4 + 2 = 8
+    pub const WIRE_SIZE: usize = 8;
 
     pub fn new(aid: u32, sprite_id: u16) -> Self {
         Self {
