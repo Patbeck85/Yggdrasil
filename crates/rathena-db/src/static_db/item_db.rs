@@ -14,6 +14,7 @@ pub struct ItemId(pub u32);
 
 /// Item data from item_db.yml.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase")]
 pub struct ItemData {
     pub name: String,
     #[serde(default)]
@@ -153,6 +154,7 @@ pub struct ComboId(pub u32);
 
 /// Combo data (skill combos).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase")]
 pub struct ComboData {
     pub name: String,
     #[serde(default)]
@@ -257,6 +259,7 @@ pub struct RandomOptId(pub u32);
 
 /// Random option data.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase")]
 pub struct RandomOptData {
     pub name: String,
     #[serde(default)]
@@ -363,6 +366,7 @@ pub struct EnchantGradeId(pub u32);
 
 /// Enchant grade data.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase")]
 pub struct EnchantGradeData {
     pub name: String,
     #[serde(default)]
@@ -467,6 +471,7 @@ pub struct ReformId(pub u32);
 
 /// Reform data.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase")]
 pub struct ReformData {
     pub name: String,
     #[serde(default)]
@@ -571,6 +576,7 @@ pub struct StylistId(pub u32);
 
 /// Stylist data.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase")]
 pub struct StylistData {
     pub name: String,
     #[serde(default)]
@@ -660,6 +666,7 @@ pub struct BarterId(pub u32);
 
 /// Barter data.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase")]
 pub struct BarterData {
     pub name: String,
     #[serde(default)]

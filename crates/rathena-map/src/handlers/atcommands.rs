@@ -21,7 +21,7 @@ use rathena_protocol::codec::PacketEncoder;
 use sqlx::Row;
 
 use std::sync::Arc;
-use tracing::{debug, info, warn};
+use tracing::{debug, error, info, warn};
 
 // === @atcommands / Chat (P100-2) — Paket-IDs wortgleich aus vendor/rodecomp-ref/PacketId.h ===
 /// CZ_REQUEST_CHAT (0x008C) — Chat-Nachricht (enthält @-Commands)
@@ -199,7 +199,11 @@ pub(crate) async fn execute_atcommand(
                     .bind(sess.character.last_y.cast_signed())
                     .bind(sess.character.char_id.cast_signed())
                     .execute(&state.db_pool.inner)
-                    .await;
+                    .await
+                    .map_err(|e| {
+                        error!("@warp DB-Fehler für char {}: {e}", sess.char_id.0);
+                        MapError::Db(e.to_string())
+                    })?;
                 debug!("@warp: {} {} {} für char {}", map_name, x, y, sess.char_id.0);
             } else {
                 debug!("@warp: Map {} nicht implementiert", map_name);
@@ -223,7 +227,11 @@ pub(crate) async fn execute_atcommand(
                 .bind(sess.character.sp.cast_signed())
                 .bind(sess.character.char_id.cast_signed())
                 .execute(&state.db_pool.inner)
-                .await;
+                .await
+                .map_err(|e| {
+                    error!("@heal DB-Fehler für char {}: {e}", sess.char_id.0);
+                    MapError::Db(e.to_string())
+                })?;
             debug!(
                 "@heal: hp={} sp={} für char {}",
                 sess.character.hp, sess.character.sp, sess.char_id.0
@@ -263,7 +271,11 @@ pub(crate) async fn execute_atcommand(
                 .bind(sess.character.sp.cast_signed())
                 .bind(sess.character.char_id.cast_signed())
                 .execute(&state.db_pool.inner)
-                .await;
+                .await
+                .map_err(|e| {
+                    error!("@blvl DB-Fehler für char {}: {e}", sess.char_id.0);
+                    MapError::Db(e.to_string())
+                })?;
             debug!(
                 "@blvl: base_level={} für char {}",
                 sess.character.base_level, sess.char_id.0
@@ -275,9 +287,18 @@ pub(crate) async fn execute_atcommand(
                     .bind(zeny.cast_signed())
                     .bind(sess.character.char_id.cast_signed())
                     .execute(&state.db_pool.inner)
-                    .await;
+                    .await
+                    .map_err(|e| {
+                        error!("@zeny DB-Fehler für char {}: {e}", sess.char_id.0);
+                        MapError::Db(e.to_string())
+                    })?;
                 sess.character.zeny = zeny;
-                let _ = state.player_manager.mark_dirty(sess.entity_id).await;
+                if !state.player_manager.mark_dirty(sess.entity_id).await {
+                    error!(
+                        "@zeny mark_dirty-Fehler für char {}: mark_dirty returned false",
+                        sess.char_id.0
+                    );
+                }
                 let zenylog = rathena_db::repositories::NewZenyLog {
                     char_id: sess.character.char_id,
                     src_id: sess.account_id,
@@ -285,7 +306,9 @@ pub(crate) async fn execute_atcommand(
                     amount: zeny.cast_signed(),
                     map: sess.character.last_map.clone(),
                 };
-                let _ = state.log_batcher.insert_zenylog(zenylog).await;
+                if let Err(e) = state.log_batcher.insert_zenylog(zenylog).await {
+                    error!("@zeny zenylog-Fehler für char {}: {e}", sess.char_id.0);
+                }
                 debug!("@zeny: {} für char {}", args, sess.char_id.0);
             }
         }
@@ -359,7 +382,11 @@ pub(crate) async fn execute_atcommand(
                 .bind(sess.character.last_y.cast_signed())
                 .bind(sess.character.char_id.cast_signed())
                 .execute(&state.db_pool.inner)
-                .await;
+                .await
+                .map_err(|e| {
+                    error!("@go DB-Fehler für char {}: {e}", sess.char_id.0);
+                    MapError::Db(e.to_string())
+                })?;
             debug!("@go: {} {} {} für char {}", map, x, y, sess.char_id.0);
         }
         "joblevelup" | "joblvup" | "jlevel" | "joblvlup" => {
@@ -384,7 +411,12 @@ pub(crate) async fn execute_atcommand(
                 }
             }
             sess.character.job_exp = 0;
-            let _ = state.player_manager.mark_dirty(sess.entity_id).await;
+            if !state.player_manager.mark_dirty(sess.entity_id).await {
+                error!(
+                    "@joblevelup mark_dirty-Fehler für char {}: mark_dirty returned false",
+                    sess.char_id.0
+                );
+            }
             let _ =
                 sqlx::query("UPDATE `char` SET `job_level` = ?, `skill_point` = ?, `job_exp` = ? WHERE `char_id` = ?")
                     .bind(sess.character.job_level.cast_signed())
@@ -392,7 +424,11 @@ pub(crate) async fn execute_atcommand(
                     .bind(0i32)
                     .bind(sess.character.char_id.cast_signed())
                     .execute(&state.db_pool.inner)
-                    .await;
+                    .await
+                    .map_err(|e| {
+                        error!("@joblevelup DB-Fehler für char {}: {e}", sess.char_id.0);
+                        MapError::Db(e.to_string())
+                    })?;
             debug!(
                 "@joblevelup: job_level={} skill_point={} für char {}",
                 sess.character.job_level, sess.character.skill_point, sess.char_id.0

@@ -29,6 +29,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - rathena-map (C++ client): CLIENT-6 Async GRF-Cache with 256-MB thread-safe LRU, async worker thread (GRF-I/O + zlib decompression only), clean atexit+join shutdown (WP-14.14 / CLIENT-6)
 
 ### Fixed
+- rathena-db: YAML-DB-Loader (`yaml_loader.rs`) bricht bei Parse-/Schema-Fehlern in vorhandenen Dateien jetzt mit Datei + Grund ab (Fail-Fast, K-03/H-05) statt still zu überspringen
+- rathena-map: `main.rs` lädt Pflicht-DBs (item_db, combos_db, refine_db, enchantgrade_db, randomopt_db, randomopt_group_db, laphine_synthesis_db, laphine_upgrade_db, mob_skill_db) fail-fast (`?`) statt `Db::empty()` (K-03/H-05)
+- rathena-map: `handlers/atcommands.rs` verschluckt SQL-Updates (`@warp`, `@heal`, `@blvl`, `@zeny`, `@go`, `@joblevelup`) und `mark_dirty()` nicht mehr — `error!`-Log + `MapError` statt falscher Erfolg (K-01/K-02)
+- rathena-map: `server.rs` Disconnect-Cleanup vollständig: Priority-Save → `remove_actor` → `walk_tx_map`/`walk_states` → `status_change_engine`/`regs` `clear_entity` → `player_manager.remove_player` (H-04/M-03), Relog desselben Charakters möglich
+- rathena-map: `handlers/combat.rs` tote Mobs via `remove_mob`/`remove_actor` aus Ziel/Grid/WorldDirectory entfernt (K-05); `grant_mob_exp`/`update_quest_kill_counter`/`update_achievement_kill_counter` nutzen echte `mob_id` statt hardcodierter `1002` (H-06)
+- rathena-db: `static_db/mob_db.rs` Debug-`eprintln!` entfernt (M-06)
+- rathena-db: `static_db/item_db.rs` — `#[serde(rename_all = "PascalCase")]` auf `ComboData`, `RandomOptData`, `EnchantGradeData`, `ReformData`, `StylistData`, `BarterData` ergänzt (K-04)
 
 - cpp-client: `CheckConnectionRuntime()` no longer returns hard `true` — fail-closed default, explicit opt-in via `SetSchannelVerificationEnabled()`
 - cpp-client: `ReadPacket()` validates packet length against packet-table bounds — disconnect instead of OOB-Read/-Write

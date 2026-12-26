@@ -15,6 +15,7 @@ pub struct QuestId(pub u32);
 
 /// Quest data.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase")]
 pub struct QuestData {
     pub name: String,
     #[serde(default)]
@@ -108,6 +109,7 @@ pub struct AchievementId(pub u32);
 
 /// Achievement data.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase")]
 pub struct AchievementData {
     pub name: String,
     #[serde(default)]

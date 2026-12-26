@@ -106,6 +106,7 @@ pub async fn handle_cz_use_skill2(
     ));
 
     let mut mob_died = false;
+    let mut mob_id_for_exp: u32 = 0;
     let mut extra_frames: Vec<u8> = Vec::new();
 
     if let Some(behavior) = behavior {
@@ -170,8 +171,10 @@ pub async fn handle_cz_use_skill2(
                             target_entity.0, amount, new_hp, mob.max_hp
                         );
                         if new_hp == 0 {
+                            mob_id_for_exp = mob.mob_id;
                             mob.dead = true;
                             mob_died = true;
+                            mob_ai.remove_mob(target_entity);
                             let _ = fire_system_event(&state, "OnNPCKillEvent").await;
                             let _ = fire_system_event(&state, "OnPCKillEvent").await;
                         }
@@ -228,8 +231,10 @@ pub async fn handle_cz_use_skill2(
             mob.target_id = Some(sess.entity_id);
             mob.skill_state = MobSkillState::Berserk;
             if new_hp == 0 {
+                mob_id_for_exp = mob.mob_id;
                 mob.dead = true;
                 mob_died = true;
+                mob_ai.remove_mob(EntityId(target_id));
                 let _ = fire_system_event(&state, "OnNPCKillEvent").await;
                 let _ = fire_system_event(&state, "OnPCKillEvent").await;
             }
@@ -261,6 +266,9 @@ pub async fn handle_cz_use_skill2(
             .await
             .ok_or_else(|| MapError::Packet("Map not found".into()))?;
 
+        // K-05: Toter Mob aus WorldDirectory/AOI entfernen (nicht länger targetable)
+        let _ = map.remove_actor(target_entity).await;
+
         // ZC_NOTIFY_VANISH (0x0080, Fixed 7): aid(4) + vanish_type(1)
         let mut vanish_body = Vec::with_capacity(5);
         vanish_body.extend_from_slice(&EntityId(target_id).0.to_le_bytes());
@@ -269,22 +277,22 @@ pub async fn handle_cz_use_skill2(
             .encode_s2c_into(ZcNotifyVanishPacket::PACKET_ID, &vanish_body, &mut scratch)?
             .to_vec();
 
-        let _ = grant_mob_exp(state.clone(), sess.char_id, 1002).await;
+        let _ = grant_mob_exp(state.clone(), sess.char_id, mob_id_for_exp).await;
         let _ = fire_system_event(&state, "OnPCBaseLvUpEvent").await;
         let _ = fire_system_event(&state, "OnPCJobLvUpEvent").await;
 
-        if is_mvp_mob(1002) {
+        if is_mvp_mob(mob_id_for_exp) {
             let mvplog = rathena_db::repositories::NewMvpLog {
                 kill_char_id: sess.character.char_id,
-                monster_id: i16::try_from(1002).unwrap_or(0),
+                monster_id: i16::try_from(mob_id_for_exp).unwrap_or(0),
                 prize: 0,
                 mvpexp: 0,
                 map: sess.character.last_map.clone(),
             };
             let _ = state.log_repo.insert_mvplog(&mvplog).await;
         }
-        let _ = crate::server::update_quest_kill_counter(&state.db_pool, sess.char_id.0, 1002).await;
-        let _ = crate::server::update_achievement_kill_counter(&state.db_pool, sess.char_id.0, 1002).await;
+        let _ = crate::server::update_quest_kill_counter(&state.db_pool, sess.char_id.0, mob_id_for_exp).await;
+        let _ = crate::server::update_achievement_kill_counter(&state.db_pool, sess.char_id.0, mob_id_for_exp).await;
 
         let drop_packet = spawn_item_drop(state.clone(), map, EntityId(target_id), 0).await?;
 
@@ -466,6 +474,7 @@ pub async fn handle_cz_request_act(
                 if new_hp == 0 {
                     mob.dead = true;
                     mob_died = true;
+                    mob_ai.remove_mob(target_entity);
                     // --- COMP-2a: OnNPCKillEvent — Mob wurde getötet (durch Spieler) ---
                     let _ = fire_system_event(&state, "OnNPCKillEvent").await;
                     // --- COMP-2a: OnPCKillEvent — Spieler hat einen Mob getötet ---
@@ -482,6 +491,8 @@ pub async fn handle_cz_request_act(
 
             if mob_died {
                 // Mob-Tod: ZC_NOTIFY_VANISH + EXP + Drop + Respawn
+                // K-05: Toter Mob aus WorldDirectory/AOI entfernen (nicht länger targetable)
+                let _ = map.remove_actor(target_entity).await;
                 let mut vanish_body = Vec::with_capacity(5);
                 vanish_body.extend_from_slice(&target_entity.0.to_le_bytes());
                 vanish_body.push(2u8); // vanish_type = CLR_DEAD
@@ -574,6 +585,7 @@ pub async fn handle_cz_use_skill(
     ));
 
     let mut mob_died = false;
+    let mut mob_id_for_exp: u32 = 0;
     let mut extra_frames: Vec<u8> = Vec::new();
 
     if let Some(behavior) = behavior {
@@ -700,8 +712,10 @@ pub async fn handle_cz_use_skill(
             mob.target_id = Some(sess.entity_id);
             mob.skill_state = MobSkillState::Berserk;
             if new_hp == 0 {
+                mob_id_for_exp = mob.mob_id;
                 mob.dead = true;
                 mob_died = true;
+                mob_ai.remove_mob(EntityId(target_id));
                 // --- COMP-2a: OnNPCKillEvent — Mob wurde getötet (durch Spieler via Fallback-Skill) ---
                 let _ = fire_system_event(&state, "OnNPCKillEvent").await;
                 // --- COMP-2a: OnPCKillEvent — Spieler hat einen Mob getötet (via Fallback-Skill) ---
@@ -735,6 +749,9 @@ pub async fn handle_cz_use_skill(
             .await
             .ok_or_else(|| MapError::Packet("Map not found".into()))?;
 
+        // K-05: Toter Mob aus WorldDirectory/AOI entfernen (nicht länger targetable)
+        let _ = map.remove_actor(target_entity).await;
+
         // ZC_NOTIFY_VANISH (0x0080, Fixed 7): aid(4) + vanish_type(1)
         // vanish_type: 0 = CLR_OUTSIGHT, 1 = CLR_DEAD
         let mut vanish_body = Vec::with_capacity(5);
@@ -745,14 +762,14 @@ pub async fn handle_cz_use_skill(
             .to_vec();
 
         // EXP an Charakter
-        let _ = grant_mob_exp(state.clone(), sess.char_id, 1002).await;
+        let _ = grant_mob_exp(state.clone(), sess.char_id, mob_id_for_exp).await;
         // --- COMP-2a: OnPCBaseLvUpEvent / OnPCJobLvUpEvent — Level-Up nach EXP-Gewinn (Skill) ---
         let _ = fire_system_event(&state, "OnPCBaseLvUpEvent").await;
         let _ = fire_system_event(&state, "OnPCJobLvUpEvent").await;
 
         // Quest- & Achievement-Kill-Counter bei Mob-Tod (P100-4b)
-        let _ = crate::server::update_quest_kill_counter(&state.db_pool, sess.char_id.0, 1002).await;
-        let _ = crate::server::update_achievement_kill_counter(&state.db_pool, sess.char_id.0, 1002).await;
+        let _ = crate::server::update_quest_kill_counter(&state.db_pool, sess.char_id.0, mob_id_for_exp).await;
+        let _ = crate::server::update_achievement_kill_counter(&state.db_pool, sess.char_id.0, mob_id_for_exp).await;
 
         // Drop spawnen
         let drop_packet = spawn_item_drop(state.clone(), map, EntityId(target_id), 0).await?;

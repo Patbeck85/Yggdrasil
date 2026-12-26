@@ -833,7 +833,12 @@ where
     }
 
     // On disconnect: Vollsave aller geaenderten Charakterdaten + Actor aus Slotmap/World entfernen.
-    // Sessions-Lock nur zum Kopieren halten und vor dem .await droppen.
+    // Reihenfolge (H-04 / M-03):
+    // 1. Prioritäts-Save / State-Snapshot (solange Player-Daten noch vorhanden)
+    // 2. AOI-Despawn / remove_actor aus WorldDirectory
+    // 3. walk_tx_map + walk_states bereinigen
+    // 4. Status-Change-Engine und Regs entitaeten-bereinigen (nach Save sicher)
+    // 5. player_manager.remove_player -> is_char_logged_in(char_id) wieder false
     if let Some(s) = session {
         let ClientSession {
             char_id,
@@ -841,9 +846,25 @@ where
             map_id,
             ..
         } = s;
-        // Disconnect ist ein kritisches Event: sofortiger Prioritäts-Save (vollst. Charakter-Save).
-        let _ = state.save_worker.request_priority_save(entity_id, char_id).await;
-        let _ = remove_actor(Arc::clone(&state), entity_id, map_id).await;
+        // 1. Prioritäts-Save (vollstaendiger Charakter-Save vor dem Entfernen)
+        if let Err(e) = state.save_worker.request_priority_save(entity_id, char_id).await {
+            error!(
+                "Disconnect Priority-Save fehlgeschlagen für entity {} char {}: {e}",
+                entity_id.0, char_id.0
+            );
+        }
+        // 2. AOI-Despawn / remove_actor aus WorldDirectory
+        if let Err(e) = remove_actor(Arc::clone(&state), entity_id, map_id).await {
+            error!("Disconnect remove_actor fehlgeschlagen für entity {}: {e}", entity_id.0);
+        }
+        // 3. Walk-Kanäle und Walk-Zustände bereinigen (M-03)
+        state.walk_tx_map.write().await.remove(&entity_id);
+        state.walk_states.write().await.remove(&entity_id);
+        // 4. Status-Change-Engine und Regs entitaeten-bereinigen (nach Save sicher)
+        state.status_change_engine.lock().await.clear_entity(entity_id);
+        state.regs.clear_entity(entity_id).await;
+        // 5. Spieler aus PlayerManager entfernen (H-04)
+        state.player_manager.remove_player(entity_id).await;
         state.sessions.write().await.remove(&entity_id);
     }
 

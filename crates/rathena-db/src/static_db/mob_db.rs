@@ -155,8 +155,6 @@ impl MobDb {
 
 impl FromYamlValue for MobData {
     fn from_yaml_value(value: &serde_yaml::Value) -> DbResult<Self> {
-        // Debug: print the raw value to see what we're trying to deserialize
-        eprintln!("[DEBUG] MobData::from_yaml_value input: {:?}", value);
         serde_yaml::from_value(value.clone())
             .map_err(|e| DbError::Serialization(format!("Failed to parse MobData: {e}")))
     }

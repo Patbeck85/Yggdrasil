@@ -123,10 +123,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     // Skill Registry laden — echte skill_db.yml mit allen Skill-Behaviors
     // (nur skill_db.yml aus den Layern pre-re -> re -> import, nicht alle *.yml)
     let skill_db_path = std::env::var("SKILL_DB_PATH").unwrap_or_else(|_| "db".to_string());
-    let skill_db = rathena_db::static_db::skill_db::SkillDb::load(&skill_db_path).unwrap_or_else(|e| {
-        tracing::warn!("Skill-DB konnte nicht geladen werden ({}), verwende leere Registry", e);
-        rathena_db::static_db::skill_db::SkillDb::empty()
-    });
+    let skill_db = rathena_db::static_db::skill_db::SkillDb::load(&skill_db_path)
+        .map_err(|e| format!("Skill-DB konnte nicht geladen werden ({skill_db_path}): {e}"))?;
     let skill_registry = Arc::new(rathena_map::skills::registry::SkillRegistry::from_skill_db(&skill_db));
     let skill_count = skill_registry.len();
     info!("Skill Registry geladen: {skill_count} Skills");
@@ -166,10 +164,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             YamlDbConfig::new(&mob_db_path).with_layers(mob_layers.clone()),
             "mob_db.yml",
         )
-        .unwrap_or_else(|e| {
-            tracing::warn!("Mob-DB konnte nicht geladen werden ({}), verwende leere DB", e);
-            MobDb::empty()
-        }),
+        .map_err(|e| format!("Mob-DB konnte nicht geladen werden ({mob_db_path}/mob_db.yml): {e}"))?,
     );
     info!("Mob-DB geladen: {} Einträge", mob_db.len());
     let mob_count = mob_db.len();
@@ -189,10 +184,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             YamlDbConfig::new(&item_db_path).with_layers(item_layers.clone()),
             "item_db.yml",
         )
-        .unwrap_or_else(|e| {
-            tracing::warn!("Item-DB konnte nicht geladen werden ({}), verwende leere DB", e);
-            ItemDb::empty()
-        }),
+        .map_err(|e| format!("Item-DB konnte nicht geladen werden ({item_db_path}/item_db.yml): {e}"))?,
     );
     info!("Item-DB geladen: {} Einträge", item_db.len());
 
@@ -201,10 +193,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             YamlDbConfig::new(&item_db_path).with_layers(item_layers.clone()),
             "item_combos.yml",
         )
-        .unwrap_or_else(|e| {
-            tracing::warn!("Combos-DB konnte nicht geladen werden ({}), verwende leere DB", e);
-            CombosDb::empty()
-        }),
+        .map_err(|e| format!("Combos-DB konnte nicht geladen werden ({item_db_path}/item_combos.yml): {e}"))?,
     );
     info!("Combos-DB geladen: {} Einträge", combos_db.len());
 
@@ -213,10 +202,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             YamlDbConfig::new(&item_db_path).with_layers(item_layers.clone()),
             "refine.yml",
         )
-        .unwrap_or_else(|e| {
-            tracing::warn!("Refine-DB konnte nicht geladen werden ({}), verwende leere DB", e);
-            ReformDb::empty()
-        }),
+        .map_err(|e| format!("Refine-DB konnte nicht geladen werden ({item_db_path}/refine.yml): {e}"))?,
     );
     info!("Refine-DB geladen: {} Einträge", refine_db.len());
 
@@ -225,10 +211,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             YamlDbConfig::new(&item_db_path).with_layers(item_layers.clone()),
             "enchantgrade.yml",
         )
-        .unwrap_or_else(|e| {
-            tracing::warn!("EnchantGrade-DB konnte nicht geladen werden ({}), verwende leere DB", e);
-            EnchantGradeDb::empty()
-        }),
+        .map_err(|e| format!("EnchantGrade-DB konnte nicht geladen werden ({item_db_path}/enchantgrade.yml): {e}"))?,
     );
     info!("EnchantGrade-DB geladen: {} Einträge", enchantgrade_db.len());
 
@@ -237,10 +220,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             YamlDbConfig::new(&item_db_path).with_layers(item_layers.clone()),
             "item_randomopt_db.yml",
         )
-        .unwrap_or_else(|e| {
-            tracing::warn!("RandomOpt-DB konnte nicht geladen werden ({}), verwende leere DB", e);
-            RandomOptDb::empty()
-        }),
+        .map_err(|e| format!("RandomOpt-DB konnte nicht geladen werden ({item_db_path}/item_randomopt_db.yml): {e}"))?,
     );
     info!("RandomOpt-DB geladen: {} Einträge", randomopt_db.len());
 
@@ -249,13 +229,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             YamlDbConfig::new(&item_db_path).with_layers(item_layers.clone()),
             "item_randomopt_group.yml",
         )
-        .unwrap_or_else(|e| {
-            tracing::warn!(
-                "RandomOptGroup-DB konnte nicht geladen werden ({}), verwende leere DB",
-                e
-            );
-            RandomOptDb::empty()
-        }),
+        .map_err(|e| {
+            format!("RandomOptGroup-DB konnte nicht geladen werden ({item_db_path}/item_randomopt_group.yml): {e}")
+        })?,
     );
     info!("RandomOptGroup-DB geladen: {} Einträge", randomopt_group_db.len());
 
@@ -264,13 +240,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             YamlDbConfig::new(&item_db_path).with_layers(item_layers.clone()),
             "laphine_synthesis.yml",
         )
-        .unwrap_or_else(|e| {
-            tracing::warn!(
-                "LaphineSynthesis-DB konnte nicht geladen werden ({}), verwende leere DB",
-                e
-            );
-            ReformDb::empty()
-        }),
+        .map_err(|e| {
+            format!("LaphineSynthesis-DB konnte nicht geladen werden ({item_db_path}/laphine_synthesis.yml): {e}")
+        })?,
     );
     info!("LaphineSynthesis-DB geladen: {} Einträge", laphine_synthesis_db.len());
 
@@ -279,13 +251,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             YamlDbConfig::new(&item_db_path).with_layers(item_layers.clone()),
             "laphine_upgrade.yml",
         )
-        .unwrap_or_else(|e| {
-            tracing::warn!(
-                "LaphineUpgrade-DB konnte nicht geladen werden ({}), verwende leere DB",
-                e
-            );
-            ReformDb::empty()
-        }),
+        .map_err(|e| {
+            format!("LaphineUpgrade-DB konnte nicht geladen werden ({item_db_path}/laphine_upgrade.yml): {e}")
+        })?,
     );
     info!("LaphineUpgrade-DB geladen: {} Einträge", laphine_upgrade_db.len());
 
@@ -295,10 +263,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             YamlDbConfig::new(&mob_db_path).with_layers(mob_layers.clone()),
             "mob_skill_db.txt",
         )
-        .unwrap_or_else(|e| {
-            tracing::warn!("MobSkill-DB konnte nicht geladen werden ({}), verwende leere DB", e);
-            MobSkillDbStatic::empty()
-        }),
+        .map_err(|e| format!("MobSkill-DB konnte nicht geladen werden ({mob_db_path}/mob_skill_db.txt): {e}"))?,
     );
     info!("MobSkill-DB geladen: {} Einträge", mob_skill_db.len());
 

@@ -29,6 +29,18 @@ backups/
 *.bak
 *.tmp
 
+# Hermes Superpowers workspace (per-session SDD ledger)
+.superpowers/
+
+# Python cache
+__pycache__/
+
+# Ad-hoc Test-Scripts (nicht ins Repo)
+scripts/kill_servers.ps1
+scripts/test_mob1002.ps1
+scripts/test_multi_mob.ps1
+scripts/test_web_only.ps1
+
 # Release-Assembly (nicht commiten)
 dist/
 

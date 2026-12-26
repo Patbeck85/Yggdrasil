@@ -442,11 +442,10 @@ where
                     }
                 }
                 Err(e) => {
-                    warn!(
-                        "Datei '{}' konnte nicht geladen werden ({}), wird übersprungen",
-                        path.display(),
-                        e
-                    );
+                    return Err(DbError::Serialization(format!(
+                        "Datei '{}' konnte nicht geladen werden: {e}",
+                        path.display()
+                    )));
                 }
             }
         }
