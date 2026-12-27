@@ -457,8 +457,8 @@ fn opcode_no_c2s_in_s2c_registry_and_vice_versa() {
     let pid_path = root.join("vendor/rodecomp-ref/Source/Network/Packets/PacketId.h");
     let pid_map = parse_packet_id_h(&pid_path);
 
-    let c2s_registry = rathena_protocol::C2sPacketLengthRegistry::new();
-    let s2c_registry = rathena_protocol::S2cPacketLengthRegistry::new();
+    let c2s_registry = rathena_protocol::C2SPacketLengthRegistry::new();
+    let s2c_registry = rathena_protocol::S2CPacketLengthRegistry::new();
 
     let mut violations = Vec::new();
 
@@ -515,8 +515,8 @@ fn opcode_all_inc_entries_in_registry() {
     let pid_path = root.join("vendor/rodecomp-ref/Source/Network/Packets/PacketId.h");
     let pid_map = parse_packet_id_h(&pid_path);
 
-    let c2s_registry = rathena_protocol::C2sPacketLengthRegistry::new();
-    let s2c_registry = rathena_protocol::S2cPacketLengthRegistry::new();
+    let c2s_registry = rathena_protocol::C2SPacketLengthRegistry::new();
+    let s2c_registry = rathena_protocol::S2CPacketLengthRegistry::new();
 
     let mut registry_ids: HashSet<u16> = HashSet::new();
     for entry in c2s_registry.entries {

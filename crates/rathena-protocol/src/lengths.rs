@@ -32,7 +32,7 @@ pub struct PacketLengthInfo {
 /// Contains 500 packet IDs from PacketRegistrations.inc + PacketId.h (C2S prefixes).
 #[derive(Debug)]
 pub struct C2SPacketLengthRegistry {
-    entries: &'static [PacketLengthEntry],
+    pub entries: &'static [PacketLengthEntry],
 }
 
 impl C2SPacketLengthRegistry {
@@ -3112,7 +3112,7 @@ impl Default for C2SPacketLengthRegistry {
 /// Contains 1058 packet IDs from PacketRegistrations.inc + PacketId.h (S2C prefixes).
 #[derive(Debug)]
 pub struct S2CPacketLengthRegistry {
-    entries: &'static [PacketLengthEntry],
+    pub entries: &'static [PacketLengthEntry],
 }
 
 impl S2CPacketLengthRegistry {
