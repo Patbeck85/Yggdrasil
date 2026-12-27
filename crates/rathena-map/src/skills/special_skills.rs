@@ -537,207 +537,6 @@ impl SkillBehavior for NpcHellJudgement {
 }
 
 // ============================================================================
-// Tests
-// ============================================================================
-#[cfg(test)]
-#[allow(
-    clippy::unwrap_used,
-    clippy::expect_fun_call,
-    clippy::panic,
-    clippy::indexing_slicing,
-    unused_imports
-)]
-mod tests {
-    use super::*;
-    use crate::{BattleConfig, BattleFormula};
-    use rathena_common::{EntityId, GridCoord};
-
-    fn battle() -> &'static BattleFormula {
-        Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))
-    }
-
-    fn targets() -> &'static [(EntityId, u32, u32)] {
-        &[(EntityId(10), 20, 0)]
-    }
-
-    fn exec_ctx(target: EntityId, level: u16, caster_atk: u32, caster_matk: u32) -> ExecuteContext<'static> {
-        ExecuteContext {
-            caster: EntityId(1),
-            target: crate::unit_controller::CastTarget::Id(target),
-            level,
-            battle: battle(),
-            caster_atk,
-            caster_matk,
-            targets: targets(),
-        }
-    }
-
-    // --- IDs ---
-    #[test]
-    fn test_su_picky_peck_id() {
-        assert_eq!(SuPickyPeck.skill_id(), 5033);
-        assert_eq!(SuPickyPeck.max_level(), 5);
-    }
-    #[test]
-    fn test_rl_fire_dance_id() {
-        assert_eq!(RlFireDance.skill_id(), 2561);
-        assert_eq!(RlFireDance.max_level(), 10);
-    }
-    #[test]
-    fn test_nj_issen_id() {
-        assert_eq!(NjIssen.skill_id(), 544);
-        assert_eq!(NjIssen.max_level(), 10);
-    }
-    #[test]
-    fn test_gd_battle_order_id() {
-        assert_eq!(GdBattleOrder.skill_id(), 10010);
-        assert_eq!(GdBattleOrder.max_level(), 1);
-    }
-    #[test]
-    fn test_gd_regeneration_id() {
-        assert_eq!(GdRegeneration.skill_id(), 10011);
-        assert_eq!(GdRegeneration.max_level(), 3);
-    }
-    #[test]
-    fn test_gd_emergency_call_id() {
-        assert_eq!(GdEmergencyCall.skill_id(), 10013);
-        assert_eq!(GdEmergencyCall.max_level(), 1);
-    }
-    #[test]
-    fn test_npc_earthquake_id() {
-        assert_eq!(NpcEarthquake.skill_id(), 653);
-        assert_eq!(NpcEarthquake.max_level(), 10);
-        assert!(NpcEarthquake.is_ground_skill());
-    }
-    #[test]
-    fn test_npc_summonslave_id() {
-        assert_eq!(NpcSummonslave.skill_id(), 196);
-        assert_eq!(NpcSummonslave.max_level(), 10);
-    }
-    #[test]
-    fn test_npc_dark_breath_id() {
-        assert_eq!(NpcDarkBreath.skill_id(), 202);
-        assert_eq!(NpcDarkBreath.max_level(), 5);
-    }
-    #[test]
-    fn test_npc_wide_freeze_id() {
-        assert_eq!(NpcWideFreeze.skill_id(), 664);
-        assert_eq!(NpcWideFreeze.max_level(), 5);
-    }
-    #[test]
-    fn test_npc_hell_judgement_id() {
-        assert_eq!(NpcHellJudgement.skill_id(), 662);
-        assert_eq!(NpcHellJudgement.max_level(), 10);
-    }
-
-    // --- Guild-Skills sind keine Angriffe ---
-    #[test]
-    fn test_guild_skills_not_attack() {
-        assert!(!GdBattleOrder.is_attack_skill());
-        assert!(!GdRegeneration.is_attack_skill());
-        assert!(!GdEmergencyCall.is_attack_skill());
-    }
-
-    // --- Mob-Skills: IsNpc (über DB-Flag, hier als Custom-ScType markiert) ---
-    #[test]
-    fn test_npc_earthquake_ground_unit() {
-        let skill = NpcEarthquake;
-
-        let pos = GridCoord { x: 100, y: 50 };
-        let ctx = ExecuteContext {
-            caster: EntityId(1),
-            target: crate::unit_controller::CastTarget::Position(pos),
-            level: 1,
-            battle: battle(),
-            caster_atk: 0,
-            caster_matk: 0,
-            targets: &[],
-        };
-        match skill.on_execute(1, &ctx) {
-            ExecuteResult::Success { effects } => match &effects[0] {
-                SkillEffect::CreateGroundUnit {
-                    center, duration_ms, ..
-                } => {
-                    assert_eq!(*center, pos);
-                    assert!(*duration_ms > 0);
-                }
-                other => panic!("erwartete CreateGroundUnit, bekam {:?}", other),
-            },
-            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
-        }
-    }
-
-    // --- NPC_WideFreeze wendet Freeze-Status an ---
-    #[test]
-    fn test_npc_wide_freeze_applies_freeze() {
-        let skill = NpcWideFreeze;
-        let ctx = exec_ctx(EntityId(10), 1, 0, 0);
-        match skill.on_execute(1, &ctx) {
-            ExecuteResult::Success { effects } => match &effects[0] {
-                SkillEffect::ApplyStatus {
-                    sc_type, duration_ms, ..
-                } => {
-                    assert_eq!(*sc_type, ScType::Freeze);
-                    assert!(*duration_ms > 0);
-                }
-                other => panic!("erwartete ApplyStatus, bekam {:?}", other),
-            },
-            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
-        }
-    }
-
-    // --- NPC_HellJudgement wendet Curse-Status an ---
-    #[test]
-    fn test_npc_hell_judgement_applies_curse() {
-        let skill = NpcHellJudgement;
-        let ctx = exec_ctx(EntityId(10), 1, 0, 0);
-        match skill.on_execute(1, &ctx) {
-            ExecuteResult::Success { effects } => match &effects[0] {
-                SkillEffect::ApplyStatus {
-                    sc_type, duration_ms, ..
-                } => {
-                    assert_eq!(*sc_type, ScType::Curse);
-                    assert!(*duration_ms > 0);
-                }
-                other => panic!("erwartete ApplyStatus, bekam {:?}", other),
-            },
-            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
-        }
-    }
-
-    // --- NJ_Issen liefert Kritisch ---
-    #[test]
-    fn test_nj_issen_critical() {
-        let skill = NjIssen;
-        let ctx = exec_ctx(EntityId(10), 5, 120, 0);
-        match skill.on_execute(5, &ctx) {
-            ExecuteResult::Success { effects } => match &effects[0] {
-                SkillEffect::Damage { critical, .. } => assert!(*critical),
-                other => panic!("erwartete Damage, bekam {:?}", other),
-            },
-            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
-        }
-    }
-
-    // --- RL_FireDance liefert Schaden ---
-    #[test]
-    fn test_rl_fire_dance_damage_positive() {
-        let skill = RlFireDance;
-        let ctx = exec_ctx(EntityId(10), 5, 120, 0);
-        match skill.on_execute(5, &ctx) {
-            ExecuteResult::Success { effects } => {
-                assert!(!effects.is_empty());
-                match &effects[0] {
-                    SkillEffect::Damage { amount, .. } => assert!(*amount > 0),
-                    other => panic!("erwartete Damage, bekam {:?}", other),
-                }
-            }
-            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
-        }
-    }
-}
-
-// ============================================================================
 // NPC-PULSESTRIKE (661) — Pulsender Nahkampf-Splash-Schaden
 // ============================================================================
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1215,5 +1014,206 @@ impl SkillBehavior for SrFlashCombo {
     }
     fn on_execute(&self, _level: u16, _ctx: &ExecuteContext<'_>) -> ExecuteResult {
         ExecuteResult::Success { effects: vec![] }
+    }
+}
+
+// ============================================================================
+// Tests
+// ============================================================================
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
+mod tests {
+    use super::*;
+    use crate::{BattleConfig, BattleFormula};
+    use rathena_common::{EntityId, GridCoord};
+
+    fn battle() -> &'static BattleFormula {
+        Box::leak(Box::new(BattleFormula::new(BattleConfig::default())))
+    }
+
+    fn targets() -> &'static [(EntityId, u32, u32)] {
+        &[(EntityId(10), 20, 0)]
+    }
+
+    fn exec_ctx(target: EntityId, level: u16, caster_atk: u32, caster_matk: u32) -> ExecuteContext<'static> {
+        ExecuteContext {
+            caster: EntityId(1),
+            target: crate::unit_controller::CastTarget::Id(target),
+            level,
+            battle: battle(),
+            caster_atk,
+            caster_matk,
+            targets: targets(),
+        }
+    }
+
+    // --- IDs ---
+    #[test]
+    fn test_su_picky_peck_id() {
+        assert_eq!(SuPickyPeck.skill_id(), 5033);
+        assert_eq!(SuPickyPeck.max_level(), 5);
+    }
+    #[test]
+    fn test_rl_fire_dance_id() {
+        assert_eq!(RlFireDance.skill_id(), 2561);
+        assert_eq!(RlFireDance.max_level(), 10);
+    }
+    #[test]
+    fn test_nj_issen_id() {
+        assert_eq!(NjIssen.skill_id(), 544);
+        assert_eq!(NjIssen.max_level(), 10);
+    }
+    #[test]
+    fn test_gd_battle_order_id() {
+        assert_eq!(GdBattleOrder.skill_id(), 10010);
+        assert_eq!(GdBattleOrder.max_level(), 1);
+    }
+    #[test]
+    fn test_gd_regeneration_id() {
+        assert_eq!(GdRegeneration.skill_id(), 10011);
+        assert_eq!(GdRegeneration.max_level(), 3);
+    }
+    #[test]
+    fn test_gd_emergency_call_id() {
+        assert_eq!(GdEmergencyCall.skill_id(), 10013);
+        assert_eq!(GdEmergencyCall.max_level(), 1);
+    }
+    #[test]
+    fn test_npc_earthquake_id() {
+        assert_eq!(NpcEarthquake.skill_id(), 653);
+        assert_eq!(NpcEarthquake.max_level(), 10);
+        assert!(NpcEarthquake.is_ground_skill());
+    }
+    #[test]
+    fn test_npc_summonslave_id() {
+        assert_eq!(NpcSummonslave.skill_id(), 196);
+        assert_eq!(NpcSummonslave.max_level(), 10);
+    }
+    #[test]
+    fn test_npc_dark_breath_id() {
+        assert_eq!(NpcDarkBreath.skill_id(), 202);
+        assert_eq!(NpcDarkBreath.max_level(), 5);
+    }
+    #[test]
+    fn test_npc_wide_freeze_id() {
+        assert_eq!(NpcWideFreeze.skill_id(), 664);
+        assert_eq!(NpcWideFreeze.max_level(), 5);
+    }
+    #[test]
+    fn test_npc_hell_judgement_id() {
+        assert_eq!(NpcHellJudgement.skill_id(), 662);
+        assert_eq!(NpcHellJudgement.max_level(), 10);
+    }
+
+    // --- Guild-Skills sind keine Angriffe ---
+    #[test]
+    fn test_guild_skills_not_attack() {
+        assert!(!GdBattleOrder.is_attack_skill());
+        assert!(!GdRegeneration.is_attack_skill());
+        assert!(!GdEmergencyCall.is_attack_skill());
+    }
+
+    // --- Mob-Skills: IsNpc (über DB-Flag, hier als Custom-ScType markiert) ---
+    #[test]
+    fn test_npc_earthquake_ground_unit() {
+        let skill = NpcEarthquake;
+
+        let pos = GridCoord { x: 100, y: 50 };
+        let ctx = ExecuteContext {
+            caster: EntityId(1),
+            target: crate::unit_controller::CastTarget::Position(pos),
+            level: 1,
+            battle: battle(),
+            caster_atk: 0,
+            caster_matk: 0,
+            targets: &[],
+        };
+        match skill.on_execute(1, &ctx) {
+            ExecuteResult::Success { effects } => match &effects[0] {
+                SkillEffect::CreateGroundUnit {
+                    center, duration_ms, ..
+                } => {
+                    assert_eq!(*center, pos);
+                    assert!(*duration_ms > 0);
+                }
+                other => panic!("erwartete CreateGroundUnit, bekam {:?}", other),
+            },
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        }
+    }
+
+    // --- NPC_WideFreeze wendet Freeze-Status an ---
+    #[test]
+    fn test_npc_wide_freeze_applies_freeze() {
+        let skill = NpcWideFreeze;
+        let ctx = exec_ctx(EntityId(10), 1, 0, 0);
+        match skill.on_execute(1, &ctx) {
+            ExecuteResult::Success { effects } => match &effects[0] {
+                SkillEffect::ApplyStatus {
+                    sc_type, duration_ms, ..
+                } => {
+                    assert_eq!(*sc_type, ScType::Freeze);
+                    assert!(*duration_ms > 0);
+                }
+                other => panic!("erwartete ApplyStatus, bekam {:?}", other),
+            },
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        }
+    }
+
+    // --- NPC_HellJudgement wendet Curse-Status an ---
+    #[test]
+    fn test_npc_hell_judgement_applies_curse() {
+        let skill = NpcHellJudgement;
+        let ctx = exec_ctx(EntityId(10), 1, 0, 0);
+        match skill.on_execute(1, &ctx) {
+            ExecuteResult::Success { effects } => match &effects[0] {
+                SkillEffect::ApplyStatus {
+                    sc_type, duration_ms, ..
+                } => {
+                    assert_eq!(*sc_type, ScType::Curse);
+                    assert!(*duration_ms > 0);
+                }
+                other => panic!("erwartete ApplyStatus, bekam {:?}", other),
+            },
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        }
+    }
+
+    // --- NJ_Issen liefert Kritisch ---
+    #[test]
+    fn test_nj_issen_critical() {
+        let skill = NjIssen;
+        let ctx = exec_ctx(EntityId(10), 5, 120, 0);
+        match skill.on_execute(5, &ctx) {
+            ExecuteResult::Success { effects } => match &effects[0] {
+                SkillEffect::Damage { critical, .. } => assert!(*critical),
+                other => panic!("erwartete Damage, bekam {:?}", other),
+            },
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        }
+    }
+
+    // --- RL_FireDance liefert Schaden ---
+    #[test]
+    fn test_rl_fire_dance_damage_positive() {
+        let skill = RlFireDance;
+        let ctx = exec_ctx(EntityId(10), 5, 120, 0);
+        match skill.on_execute(5, &ctx) {
+            ExecuteResult::Success { effects } => {
+                assert!(!effects.is_empty());
+                match &effects[0] {
+                    SkillEffect::Damage { amount, .. } => assert!(*amount > 0),
+                    other => panic!("erwartete Damage, bekam {:?}", other),
+                }
+            }
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        }
     }
 }
