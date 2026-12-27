@@ -677,6 +677,48 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let retention_task = LogRetentionTask::new((*pool).clone(), retention_days);
     tokio::spawn(retention_task.run(shutdown.clone()));
 
+    // Map-TCP-Listener SOFORT starten (vor dem langsamen NPC-Laden),
+    // damit der Port 5121 sofort erreichbar ist (Black-Box-E2E-Testbarkeit).
+    let bind_addr: SocketAddr = format!("127.0.0.1:{}", yaml_config.bind_port.unwrap_or(5121)).parse()?;
+    let actual_addr = start_map_server(Arc::clone(&state), bind_addr, shutdown.clone()).await?;
+    info!("rathena-map server started: map={} addr={}", map_name, actual_addr);
+
+    // HTTP-Server als eigene Aufgabe starten (vor dem langsamen NPC-Laden),
+    // damit /healthz und /readyz sofort verfuegbar sind (Black-Box-E2E-Testbarkeit).
+    let http_state = Arc::clone(&state);
+    let http_port = yaml_config.http_bind_port.unwrap_or(5123);
+    tokio::spawn(async move {
+        let http_addr: SocketAddr = match format!("127.0.0.1:{http_port}").parse() {
+            Ok(addr) => addr,
+            Err(e) => {
+                tracing::error!("HTTP addr parse failed: {e}");
+                return;
+            }
+        };
+        let app = Router::new()
+            .route("/healthz", get(healthz))
+            .route("/readyz", get(readyz))
+            .route("/metrics", get(metrics))
+            .route("/__admin_reload", post(reload_handler))
+            .route("/__admin_reload_battleconf", post(admin_reload_battleconf_handler))
+            .route("/__admin_broadcast", post(admin_broadcast_handler))
+            .route("/__admin_kick", post(admin_kick_handler))
+            .route("/__admin_woe", post(admin_woe_handler))
+            .with_state(Arc::clone(&http_state))
+            .route_layer(from_fn(correlation_middleware));
+        match TcpListener::bind(http_addr).await {
+            Ok(listener) => {
+                info!("HTTP health endpoints on {}", http_addr);
+                let _ = axum::serve(listener, app)
+                    .with_graceful_shutdown(async move {
+                        let _ = http_state.shutdown.subscribe().recv().await;
+                    })
+                    .await;
+            }
+            Err(e) => tracing::error!("HTTP server bind failed on {http_addr}: {e}"),
+        }
+    });
+
     // --- NPC Loader: lädt NPC-Scripts beim Boot und registriert sie im MapState ---
     let npc_loader_host = MapScriptHost::new(MapScriptHostParams {
         world: Arc::clone(&state.world),
@@ -828,26 +870,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         );
     }
 
-    let bind_addr: SocketAddr = format!("127.0.0.1:{}", yaml_config.bind_port.unwrap_or(5121)).parse()?;
-    let actual_addr = start_map_server(Arc::clone(&state), bind_addr, shutdown.clone()).await?;
-    info!("rathena-map server started: map={} addr={}", map_name, actual_addr);
-
-    let http_port = yaml_config.http_bind_port.unwrap_or(5123);
-    let http_addr: SocketAddr = format!("127.0.0.1:{}", http_port).parse()?;
-    let app = Router::new()
-        .route("/healthz", get(healthz))
-        .route("/readyz", get(readyz))
-        .route("/metrics", get(metrics))
-        .route("/__admin_reload", post(reload_handler))
-        .route("/__admin_reload_battleconf", post(admin_reload_battleconf_handler))
-        .route("/__admin_broadcast", post(admin_broadcast_handler))
-        .route("/__admin_kick", post(admin_kick_handler))
-        .route("/__admin_woe", post(admin_woe_handler))
-        .with_state(Arc::clone(&state));
-
-    let http_listener = TcpListener::bind(http_addr).await?;
-    info!("HTTP health endpoints on {}", http_addr);
-
     let shutdown_coord = Arc::clone(&state.shutdown);
     let shutdown_clone = shutdown.clone();
     let shutdown_mgr = Arc::clone(&shutdown_manager);
@@ -861,20 +883,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             // 4. CloseResources (ResilientPool::shutdown + restliche Tasks)
             if let Err(e) = shutdown_mgr.write().await.shutdown().await {
                 for err in e {
-                    tracing::warn!("Graceful shutdown error: {}", err);
+                    tracing::warn!("Graceful shutdown error: {err}");
                 }
             }
         }
     });
 
-    let app = app.route_layer(from_fn(correlation_middleware));
-
-    axum::serve(http_listener, app)
-        .with_graceful_shutdown(async move {
-            let _ = state.shutdown.subscribe().recv().await;
-        })
-        .await
-        .map_err(|e| format!("HTTP server error: {}", e))?;
+    // Main-Thread wartet auf Shutdown-Signal (HTTP-Server laeuft als eigene Aufgabe).
+    let _ = shutdown.cancelled().await;
 
     info!("rathena-map server stopped gracefully.");
     Ok(())

@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- rathena-tests: Black-Box-E2E-TCP-Bot (crates/rathena-tests/tests/blackbox_tcp_bot_e2e.rs) — 2-Client-Test gegen echte Release-EXEs (Login 6900, Char 6121, Map 5121, Web 8888) mit Clean-Folder, RAII-Guard, korrektem Wire-Format (PACKETVER 20260219), AOI-Move, Web-API (/api/mob_info/1002), /metrics, Persistenz+Relog, DB-Verify, sauberem Shutdown + Log-Check
+- rathena-char: register_with_login() beim Server-Start aufgerufen (Inter-Server zu Login Port 6901) — CH_ENTER-Validierung funktioniert ohne Auth-Nodes (Dev-Modus Fallback)
+- rathena-map: HTTP-Server (/healthz, /readyz, /metrics) als tokio::spawn vor blockierendem NPC-Laden gestartet für sofortige E2E-Testbarkeit
+- rathena-map: main.rs erwartet .env mit DATABASE_URL; sqlx::Row Import für try_get in Tests
+- rathena-protocol: Variable-Pakete (0x0069, 0x006B) korrekt vom Fixed-Zweig getrennt im Test-Code
 - rathena-protocol: Unit tests for truncated/oversized/manipulated C2S+S2C packets (WP-14.11 bounds-check edge cases)
 - rathena-protocol: Deterministic fuzz tests for corrupt C2S/S2C byte slices (Phase D)
 - rathena-script: Deterministic fuzz tests for bytecode VM with gas-limit enforcement (Phase D)

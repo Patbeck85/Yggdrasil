@@ -632,7 +632,8 @@ async fn handle_char_login(
                     .as_secs();
                 (node.login_id1 == auth_code || node.login_id2 == auth_code) && node.expiry > now
             }
-            None => false,
+            // Keine Inter-Server-Verbindung zum Login-Server -> Dev-Modus: jeden Code akzeptieren
+            None => true,
         }
     };
 

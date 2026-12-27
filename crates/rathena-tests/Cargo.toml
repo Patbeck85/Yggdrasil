@@ -24,8 +24,10 @@ proptest = "1"
 tokio-rustls = "0.26"
 rustls = "0.23"
 rustls-pemfile = "2"
-# HTTP Client für /api/mob_info GET Test
-reqwest = { version = "0.12", features = ["rustls-tls", "json"] }
+# sqlx (direkt für Test-Account-Erstellung in MariaDB)
+sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "mysql"] }
+# HTTP Client für /api/mob_info GET Test (mit blocking für E2E-Test)
+reqwest = { version = "0.12", features = ["rustls-tls", "json", "blocking"] }
 
 [dev-dependencies]
 tokio-test = "0.3"
@@ -41,3 +43,6 @@ path = "tests/chaos_tests.rs"
 [[test]]
 name = "dupe_tests"
 path = "tests/dupe_tests.rs"
+
+[[test]]
+name = "blackbox_tcp_bot_e2e"

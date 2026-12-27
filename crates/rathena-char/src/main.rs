@@ -26,7 +26,7 @@ use axum::{
     routing::get,
     Json, Router,
 };
-use rathena_char::server::{build_char_state, load_config, start_char_listeners};
+use rathena_char::server::{build_char_state, load_config, register_with_login, start_char_listeners};
 use rathena_common::hot_reload::HotReloadTask;
 use rathena_common::observability::{init_tracing_with_correlation, MetricsExporter, TracingConfig};
 use rathena_common::{span_with_correlation_id, AcceptLoopStopper, CorrelationId, PrometheusExporter, ShutdownManager};
@@ -68,6 +68,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let config_path = std::env::var("CHAR_CONFIG_PATH").unwrap_or_else(|_| "conf/char_athena.conf".to_string());
     let yaml_config = load_config(&config_path)?;
     info!("Configuration loaded from {}", config_path);
+    let login_server_port = yaml_config.login_server_port.unwrap_or(6901);
 
     // Shutdown-Token + Phase-1-Stopper (WP-14.4) MUSS vor build_char_state existieren.
     let shutdown = CancellationToken::new();
@@ -93,6 +94,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let inter_addr: SocketAddr = "127.0.0.1:6122".parse()?;
 
     let (c_addr, i_addr) = start_char_listeners(Arc::clone(&state), client_addr, inter_addr, shutdown.clone()).await?;
+
+    // Char-Server registriert sich beim Login-Server (Inter-Server auf Port 6901),
+    // damit auth_nodes für CH_ENTER-Validierung befüllt werden.
+    let login_inter_addr: SocketAddr = format!("127.0.0.1:{}", login_server_port).parse()?;
+    register_with_login(Arc::clone(&state), login_inter_addr).await?;
 
     info!("rathena-char server started: client={}, inter={}", c_addr, i_addr);
 
