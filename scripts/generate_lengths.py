@@ -148,6 +148,33 @@ def generate_lengths_rs(entries, id_to_name, output_path: Path):
     if 0x08CF not in s2c_map:
         s2c_map[0x08CF] = (10, 10, False)  # Fixed 10 Bytes — manuell, nicht im .inc
 
+    # Manuell ergänzte Pakete, die nicht mehr im vendor PacketRegistrations.inc
+    # stehen (RODecomp e228e00e5), aber dennoch von Server/Client-Code verwendet
+    # werden und daher in der Längen-Registrierung benötigt werden.
+    # Format: (variable, length, recorded) — für Fixed-Pakete ist variable == length.
+    # C2S-Pakete (Client → Server)
+    if 0x0436 not in c2s_map:
+        c2s_map[0x0436] = (23, 23, True)  # CZ_ENTER2 — benötigt für E2E-Handshake (autosave_integration_test)
+    if 0x035F not in c2s_map:
+        c2s_map[0x035F] = (10, 10, True)  # CZ_REQUEST_MOVE2
+    if 0x0362 not in c2s_map:
+        c2s_map[0x0362] = (6, 6, True)   # CZ_ITEM_PICKUP2
+    if 0x022D not in c2s_map:
+        c2s_map[0x022D] = (5, 5, True)   # CZ_PET_FOOD
+    if 0x0368 not in c2s_map:
+        c2s_map[0x0368] = (7, 7, True)   # CZ_REQUEST_ACT2
+    if 0x0365 not in c2s_map:
+        c2s_map[0x0365] = (10, 10, True)  # CZ_USE_SKILL2
+    if 0x0438 not in c2s_map:
+        c2s_map[0x0438] = (10, 10, True)  # CZ_USE_SKILL2_V2
+    if 0x0366 not in c2s_map:
+        c2s_map[0x0366] = (8, 8, True)   # CZ_USE_SKILL_TOGROUND2
+    if 0x0367 not in c2s_map:
+        c2s_map[0x0367] = (30, 30, True)  # CZ_USE_SKILL_TOGROUND_WITHTALKBOX2
+    # S2C-Pakete (Server → Client)
+    if 0x0A45 not in s2c_map:
+        s2c_map[0x0A45] = (4, 4, True)   # ZC_OPEN_UI_STYLINGSHOP
+
     # Sortiere nach packet_id
     c2s_entries = [(pid, c2s_map[pid]) for pid in sorted(c2s_map.keys())]
     s2c_entries = [(pid, s2c_map[pid]) for pid in sorted(s2c_map.keys())]

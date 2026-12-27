@@ -106,10 +106,13 @@ fn verify_2a_packet_registrations_parity() {
                 }
             }
             None => {
-                // SRPacketR2 C2S packets (0x02BE, 0x02C0) are manually added via generate_lengths.py
-                // and are intentionally NOT in PacketRegistrations.inc per RODecomp convention.
-                const SRPACKETR2_C2S_EXCEPTIONS: &[u16] = &[0x02BE, 0x02C0];
-                if !SRPACKETR2_C2S_EXCEPTIONS.contains(&id) {
+                // Manuell ergänzte Pakete via generate_lengths.py, die bewusst NICHT
+                // im vendor PacketRegistrations.inc stehen (RODecomp e228e00e5 hat sie entfernt),
+                // aber dennoch von Server/Client-Code benötigt werden (z. B. CZ_ENTER2 für E2E-Handshake).
+                const MANUALLY_ADDED_C2S_EXCEPTIONS: &[u16] = &[
+                    0x02BE, 0x02C0, 0x0436, 0x035F, 0x0362, 0x022D, 0x0368, 0x0365, 0x0438, 0x0366, 0x0367,
+                ];
+                if !MANUALLY_ADDED_C2S_EXCEPTIONS.contains(&id) {
                     mismatches.push(format!(
                         "0x{:04X} C2S: ist im Registry aber NICHT in PacketRegistrations.inc!",
                         id
@@ -158,10 +161,9 @@ fn verify_2a_packet_registrations_parity() {
                 }
             }
             None => {
-                // SRPacketR2 S2C packets (0x02BD, 0x02BF) are manually added via generate_lengths.py
-                // and are intentionally NOT in PacketRegistrations.inc per RODecomp convention.
-                const SRPACKETR2_S2C_EXCEPTIONS: &[u16] = &[0x02BD, 0x02BF];
-                if !SRPACKETR2_S2C_EXCEPTIONS.contains(&id) {
+                // Manuell ergänzte Pakete via generate_lengths.py (wie C2S-Ausnahmen oben)
+                const MANUALLY_ADDED_S2C_EXCEPTIONS: &[u16] = &[0x02BD, 0x02BF, 0x0A45];
+                if !MANUALLY_ADDED_S2C_EXCEPTIONS.contains(&id) {
                     mismatches.push(format!(
                         "0x{:04X} S2C: ist im Registry aber NICHT in PacketRegistrations.inc!",
                         id

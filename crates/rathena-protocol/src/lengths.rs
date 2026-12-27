@@ -29,7 +29,7 @@ pub struct PacketLengthInfo {
 }
 
 /// C2S (Client to Server) packet length registry for PACKETVER 20260219.
-/// Contains 491 packet IDs from PacketRegistrations.inc + PacketId.h (C2S prefixes).
+/// Contains 500 packet IDs from PacketRegistrations.inc + PacketId.h (C2S prefixes).
 #[derive(Debug)]
 pub struct C2SPacketLengthRegistry {
     entries: &'static [PacketLengthEntry],
@@ -983,6 +983,12 @@ impl C2SPacketLengthRegistry {
                 min_length: 18,
             },
             PacketLengthEntry {
+                packet_id: 0x022D,
+                kind: PacketLengthKind::Fixed(5),
+                recorded: true,
+                min_length: 5,
+            },
+            PacketLengthEntry {
                 packet_id: 0x0231,
                 kind: PacketLengthKind::Fixed(26),
                 recorded: true,
@@ -1367,10 +1373,58 @@ impl C2SPacketLengthRegistry {
                 min_length: 2,
             },
             PacketLengthEntry {
+                packet_id: 0x035F,
+                kind: PacketLengthKind::Fixed(10),
+                recorded: true,
+                min_length: 10,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0362,
+                kind: PacketLengthKind::Fixed(6),
+                recorded: true,
+                min_length: 6,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0365,
+                kind: PacketLengthKind::Fixed(10),
+                recorded: true,
+                min_length: 10,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0366,
+                kind: PacketLengthKind::Fixed(8),
+                recorded: true,
+                min_length: 8,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0367,
+                kind: PacketLengthKind::Fixed(30),
+                recorded: true,
+                min_length: 30,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0368,
+                kind: PacketLengthKind::Fixed(7),
+                recorded: true,
+                min_length: 7,
+            },
+            PacketLengthEntry {
                 packet_id: 0x03DE,
                 kind: PacketLengthKind::Fixed(18),
                 recorded: true,
                 min_length: 18,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0436,
+                kind: PacketLengthKind::Fixed(23),
+                recorded: true,
+                min_length: 23,
+            },
+            PacketLengthEntry {
+                packet_id: 0x0438,
+                kind: PacketLengthKind::Fixed(10),
+                recorded: true,
+                min_length: 10,
             },
             PacketLengthEntry {
                 packet_id: 0x0439,
@@ -3055,7 +3109,7 @@ impl Default for C2SPacketLengthRegistry {
 }
 
 /// S2C (Server to Client) packet length registry for PACKETVER 20260219.
-/// Contains 1057 packet IDs from PacketRegistrations.inc + PacketId.h (S2C prefixes).
+/// Contains 1058 packet IDs from PacketRegistrations.inc + PacketId.h (S2C prefixes).
 #[derive(Debug)]
 pub struct S2CPacketLengthRegistry {
     entries: &'static [PacketLengthEntry],
@@ -7345,6 +7399,12 @@ impl S2CPacketLengthRegistry {
                 min_length: 28,
             },
             PacketLengthEntry {
+                packet_id: 0x0A45,
+                kind: PacketLengthKind::Fixed(4),
+                recorded: true,
+                min_length: 4,
+            },
+            PacketLengthEntry {
                 packet_id: 0x0A47,
                 kind: PacketLengthKind::Fixed(3),
                 recorded: true,
@@ -9506,7 +9566,7 @@ mod tests {
     #[test]
     fn c2s_registry_creation() {
         let reg = C2SPacketLengthRegistry::new();
-        assert_eq!(reg.entries.len(), 491);
+        assert_eq!(reg.entries.len(), 500);
         // Test a few known C2S packets - values from PacketRegistrations.inc
         assert_eq!(reg.fixed_length(0x0064), Some(55)); // CA_LOGIN: {0, 55, 55, 100}
         assert_eq!(reg.fixed_length(0x0085), Some(10)); // CZ_REQUEST_MOVE: {0, 10, 10, 133}
@@ -9517,7 +9577,7 @@ mod tests {
     #[test]
     fn s2c_registry_creation() {
         let reg = S2CPacketLengthRegistry::new();
-        assert_eq!(reg.entries.len(), 1057);
+        assert_eq!(reg.entries.len(), 1058);
         // Test a few known S2C packets - values from PacketRegistrations.inc
         assert!(reg.is_variable(0x0069)); // AC_ACCEPT_LOGIN: {0, 47, -1, 105} -> variable length
         assert_eq!(reg.fixed_length(0x0086), Some(16)); // ZC_NOTIFY_MOVE: {1, 16, 16, 134}
@@ -9585,8 +9645,8 @@ mod tests {
     fn total_entry_count_matches_registrations() {
         let c2s = C2SPacketLengthRegistry::new();
         let s2c = S2CPacketLengthRegistry::new();
-        // But actual unique entries: C2S=491, S2C=1057, Total=1548
-        assert_eq!(c2s.entries.len() + s2c.entries.len(), 1548);
+        // But actual unique entries: C2S=500, S2C=1058, Total=1558
+        assert_eq!(c2s.entries.len() + s2c.entries.len(), 1558);
     }
 
     #[test]
