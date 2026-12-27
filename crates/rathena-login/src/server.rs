@@ -11,7 +11,7 @@ use crate::{
     shared::{AuthNode, CharServerSession, SharedLoginState},
     LoginServerConfig,
 };
-use bytes::BufMut;
+use bytes::{Buf, BufMut, BytesMut};
 use chrono::DateTime;
 use rathena_common::crypto::auth_hash::{md5_hex, verify_md5_hex};
 use rathena_common::graceful_shutdown::ShutdownCoordinator;
@@ -37,7 +37,7 @@ use tokio::net::TcpListener;
 use tokio::signal;
 use tokio_rustls::TlsAcceptor;
 use tokio_util::sync::CancellationToken;
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 
 // ---------------------------------------------------------------------------
 // LoginError – stark typisierte Fehler für den Server-Start
@@ -869,20 +869,55 @@ async fn handle_inter_server_connection(
                                                 break;
                                             }
                                         } else {
-                                            let mut session = CharServerSession {
-                                                server_id: 0,
-                                                name: String::new(),
-                                                ip: 0,
-                                                port: 0,
-                                                server_type: 0,
-                                                new_display: 0,
-                                                users: 0,
-                                                authenticated: true,
-                                            };
-                                            let _ = state
-                                                .loginchrif_handler
-                                                .process_packet(0, &mut session, &frame.body)
-                                                .await;
+                                            // ECHTE Inter-Server-Auth: ReqAuth (0x2714) vom Char-Server
+                                            if frame.packet_id == 0x2714 {
+                                                if frame.body.len() >= 4 {
+                                                    use std::io::Cursor;
+                                                    let mut cursor = Cursor::new(&frame.body);
+                                                    let req_account_id = cursor.get_u32_le();
+
+                                                    debug!(
+                                                        "ReqAuth from Char: account_id={}",
+                                                        req_account_id
+                                                    );
+
+                                                    let node = {
+                                                        let auth_db = state.shared_state.auth_db.read();
+                                                        auth_db.get(&req_account_id).cloned()
+                                                    };
+
+                                                    let mut buf = BytesMut::new();
+                                                    buf.put_u16_le(0x2713); // AuthReqAck
+                                                    buf.put_u16_le(4); // Length
+                                                    buf.put_u32_le(req_account_id);
+
+                                                    let auth_ok = node.is_some();
+
+                                                    if auth_ok {
+                                                        buf.put_u8(0); // result: ok
+                                                        // Remove auth node (single use, like rAthena)
+                                                        state.shared_state.auth_db.write().remove(&req_account_id);
+                                                    } else {
+                                                        buf.put_u8(1); // result: failed
+                                                    }
+                                                    let _ = write_half.write_all(&buf.freeze()).await;
+                                                }
+                                            } else {
+                                                let mut session = CharServerSession {
+                                                    server_id: 0,
+                                                    name: String::new(),
+                                                    ip: 0,
+                                                    port: 0,
+                                                    server_type: 0,
+                                                    new_display: 0,
+                                                    users: 0,
+                                                    authenticated: true,
+                                                };
+                                                let _ = state
+                                                    .loginchrif_handler
+                                                    .process_packet(0, &mut session, &frame.body)
+                                                    .await;
+                                            }
                                         }
                                     }
                                     Ok(None) => break,

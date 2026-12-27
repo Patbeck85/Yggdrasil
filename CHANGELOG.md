@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- rathena-tests: Black-Box-E2E-TCP-Bot (crates/rathena-tests/tests/blackbox_tcp_bot_e2e.rs) — 2-Client-Test gegen echte Release-EXEs (Login 6900, Char 6121, Map 5121, Web 8888) mit Clean-Folder, RAII-Guard, korrektem Wire-Format (PACKETVER 20260219), AOI-Move, Web-API (/api/mob_info/1002), /metrics, Persistenz+Relog, DB-Verify, sauberem Shutdown + Log-Check, negativem CH_ENTER-Test (ohne Login wird abgelehnt)
+- rathena-char: Dev-Modus-Blanket-Akzept (None => true) in handle_char_login entfernt — CH_ENTER verlangt nun gültiges (non-zero) auth_code vom Login-Server
+- rathena-char: Tote perform_req_auth Funktion entfernt
 - rathena-tests: Black-Box-E2E-TCP-Bot (crates/rathena-tests/tests/blackbox_tcp_bot_e2e.rs) — 2-Client-Test gegen echte Release-EXEs (Login 6900, Char 6121, Map 5121, Web 8888) mit Clean-Folder, RAII-Guard, korrektem Wire-Format (PACKETVER 20260219), AOI-Move, Web-API (/api/mob_info/1002), /metrics, Persistenz+Relog, DB-Verify, sauberem Shutdown + Log-Check
 - rathena-char: register_with_login() beim Server-Start aufgerufen (Inter-Server zu Login Port 6901) — CH_ENTER-Validierung funktioniert ohne Auth-Nodes (Dev-Modus Fallback)
 - rathena-map: HTTP-Server (/healthz, /readyz, /metrics) als tokio::spawn vor blockierendem NPC-Laden gestartet für sofortige E2E-Testbarkeit

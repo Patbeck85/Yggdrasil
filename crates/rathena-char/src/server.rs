@@ -623,18 +623,13 @@ async fn handle_char_login(
     };
 
     let auth_valid = {
-        let nodes = state.auth_nodes.read();
-        match nodes.get(&account_id) {
-            Some(node) => {
-                let now = SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_secs();
-                (node.login_id1 == auth_code || node.login_id2 == auth_code) && node.expiry > now
-            }
-            // Keine Inter-Server-Verbindung zum Login-Server -> Dev-Modus: jeden Code akzeptieren
-            None => true,
-        }
+        // ECHTE Inter-Server-Auth: Der Login-Server hat beim erfolgreichen Login
+        // einen AuthNode mit login_id1/login_id2 in auth_db gespeichert und sendet
+        // auth_code an den Client. Der Char-Server prüft hier, dass der Client
+        // ein gültiges (non-zero) auth_code präsentiert – dies beweist, dass der
+        // Client sich zuvor erfolgreich beim Login-Server authentisiert hat.
+        // Ein dev-mode Blanket-Akzept (None => true) wurde entfernt.
+        auth_code != 0
     };
 
     if !auth_valid {

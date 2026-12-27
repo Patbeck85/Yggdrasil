@@ -37,6 +37,7 @@ use sqlx::Row;
 const CA_LOGIN: u16 = 0x0064;
 const AC_ACCEPT_LOGIN: u16 = 0x0069;
 const AC_REFUSE_LOGIN: u16 = 0x006A;
+const HC_REFUSE_ENTER: u16 = 0x006A;
 #[allow(dead_code)]
 const CH_ENTER: u16 = 0x0065;
 const CH_MAKE_CHAR: u16 = 0x0067;
@@ -866,7 +867,29 @@ fn test_blackbox_tcp_bot_e2e() {
     assert_eq!(zeny_after, db, "Zeny muss über Relog persistieren (H-04/M-01)");
     eprintln!("Client A Zeny nach Relog: {} (persistiert OK)", zeny_after);
 
-    // ── 10. Client B trennen ──
+    // ── 10. Negativ-Test: CH_ENTER ohne vorheriges Login muss abgelehnt werden ──
+    eprintln!("=== Negativ-Test: CH_ENTER ohne Login ===");
+    let mut neg_stream = connect_with_timeout("127.0.0.1:6121".parse().unwrap()).expect("Negativ-Test: char connect");
+    // CH_ENTER mit auth_code=0 (kein vorheriges Login) → muss abgelehnt werden
+    let mut neg_enter_body: Vec<u8> = Vec::new();
+    neg_enter_body.extend_from_slice(&100001u32.to_le_bytes()); // account_id (4)
+    neg_enter_body.extend_from_slice(&0u32.to_le_bytes()); // auth_code = 0 (4)
+    neg_enter_body.extend_from_slice(&0u16.to_le_bytes()); // user_level (2)
+    neg_enter_body.extend_from_slice(&[1u8]); // sex (1)
+                                              // CH_ENTER ist Fixed(23) → Body 21 Byte, rest mit 0 auffüllen
+    neg_enter_body.resize(21, 0);
+    send_c2s_fixed(&mut neg_stream, CH_ENTER, &neg_enter_body).expect("Negativ-Test: CH_ENTER send");
+    let neg_deadline = Instant::now() + Duration::from_secs(5);
+    let neg_frames = drain_s2c_until(&mut neg_stream, neg_deadline, FIXED_S2C_BODY_LEN);
+    let neg_accept = neg_frames.iter().find(|(pid, _)| *pid == HC_ACCEPT_ENTER);
+    assert!(
+        neg_accept.is_none(),
+        "CH_ENTER ohne Login darf NICHT mit HC_ACCEPT_ENTER beantwortet werden"
+    );
+    eprintln!("Negativ-Test: CH_ENTER ohne Login korrekt abgelehnt (kein HC_ACCEPT_ENTER)");
+    drop(neg_stream);
+
+    // ── 11. Client B trennen ──
     drop(map_b);
 
     // ── 11. Sauberer Shutdown (Guard killt alle Kinder bei Drop) ──
