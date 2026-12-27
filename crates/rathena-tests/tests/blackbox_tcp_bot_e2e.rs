@@ -160,6 +160,16 @@ fn send_c2s_fixed(stream: &mut TcpStream, packet_id: u16, body: &[u8]) -> std::i
     write_all_timeout(stream, &packet)
 }
 
+/// Sendet ein C2S-Paket im Variable-Format: [2B ID][2B TotalLen][Body]
+fn send_c2s_variable(stream: &mut TcpStream, packet_id: u16, body: &[u8]) -> std::io::Result<()> {
+    let total_len = 4u16 + body.len() as u16;
+    let mut packet = Vec::with_capacity(total_len as usize);
+    packet.extend_from_slice(&packet_id.to_le_bytes());
+    packet.extend_from_slice(&total_len.to_le_bytes());
+    packet.extend_from_slice(body);
+    write_all_timeout(stream, &packet)
+}
+
 // ─── Body-Builder ───────────────────────────────────────────────────────────
 
 fn build_ca_login(userid: &str, password: &str) -> Vec<u8> {
@@ -176,7 +186,7 @@ fn build_ca_login(userid: &str, password: &str) -> Vec<u8> {
 }
 
 fn build_ch_enter(account_id: u32, auth_code: u32) -> Vec<u8> {
-    let mut body = Vec::with_capacity(13);
+    let mut body = Vec::with_capacity(15);
     body.push(0); // client_type
     body.extend_from_slice(&account_id.to_le_bytes());
     body.extend_from_slice(&auth_code.to_le_bytes());
@@ -494,6 +504,7 @@ fn client_full_flow(
     if login_resp.1.len() < 8 {
         return Err(format!("{name}: AC_ACCEPT_LOGIN body too short"));
     }
+    let _auth_code = u32::from_le_bytes([login_resp.1[0], login_resp.1[1], login_resp.1[2], login_resp.1[3]]);
     let login_id1 = u32::from_le_bytes([login_resp.1[4], login_resp.1[5], login_resp.1[6], login_resp.1[7]]);
     let account_id = u32::from_le_bytes([login_resp.1[12], login_resp.1[13], login_resp.1[14], login_resp.1[15]]);
 
@@ -501,7 +512,7 @@ fn client_full_flow(
     let mut char_stream =
         connect_with_timeout("127.0.0.1:6121".parse().unwrap()).map_err(|e| format!("{name}: char connect: {e}"))?;
 
-    // CH_ENTER senden (Plaintext)
+    // CH_ENTER senden (Fixed-Format, Plaintext) — nutzt login_id1 als auth_code
     send_c2s_fixed(&mut char_stream, CH_ENTER, &build_ch_enter(account_id, login_id1))
         .map_err(|e| format!("{name}: CH_ENTER send: {e}"))?;
     let enter_resp =
@@ -873,7 +884,7 @@ fn test_blackbox_tcp_bot_e2e() {
     // CH_ENTER mit auth_code=0 (kein vorheriges Login) → muss abgelehnt werden
     let mut neg_enter_body: Vec<u8> = Vec::new();
     neg_enter_body.extend_from_slice(&100001u32.to_le_bytes()); // account_id (4)
-    neg_enter_body.extend_from_slice(&0u32.to_le_bytes()); // auth_code = 0 (4)
+    neg_enter_body.extend_from_slice(&0u32.to_le_bytes()); // auth_code = 0 (ungültig)
     neg_enter_body.extend_from_slice(&0u16.to_le_bytes()); // user_level (2)
     neg_enter_body.extend_from_slice(&[1u8]); // sex (1)
                                               // CH_ENTER ist Fixed(23) → Body 21 Byte, rest mit 0 auffüllen

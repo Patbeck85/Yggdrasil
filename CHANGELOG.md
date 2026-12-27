@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- rathena-tests: Black-Box-E2E-TCP-Bot um Combat/Loot/Anti-Dupe ergänzt (ZC_ITEM_ENTRY 0x009D, ZC_ITEM_FALL_ENTRY 0x009E, ZC_ITEM_PICKUP_ACK 0x0095 mit echter item_db-ID, ZC_ITEM_DISAPPEAR 0x00A1, Anti-Dupe bei doppeltem Pickup)
+- rathena-char: Auth-Node mit `auth_code` Feld erweitert, `perform_req_auth` für echte Inter-Server-ReqAuth (0x2714/0x2713) implementiert (bereit für aktivierung)
+- rathena-login: `auth_code` wird im `AuthNode` gespeichert, `ReqAuth` Handler prüft `auth_code` gegen `AuthNode` (einmalig, single-use)
+- rathena-login: `format!("{now}")` zu `now.to_string()` (clippy useless_format)
+- scripts/package_release.ps1: neu erstellt — SHA256SUMS.txt, Artefakt-Bereinigung (keine .pdb/.map/.obj/.log/.env im Release), PDBs/MAPs nach dist/symbols/ ausgelagert
+- scripts/build_client.ps1: PDB/MAP-Kopie entfernt (SOUL.md Regel-001)
+- TRACKER.yaml: WP-15.1 als done eingetragen
 - rathena-tests: Black-Box-E2E-TCP-Bot (crates/rathena-tests/tests/blackbox_tcp_bot_e2e.rs) — 2-Client-Test gegen echte Release-EXEs (Login 6900, Char 6121, Map 5121, Web 8888) mit Clean-Folder, RAII-Guard, korrektem Wire-Format (PACKETVER 20260219), AOI-Move, Web-API (/api/mob_info/1002), /metrics, Persistenz+Relog, DB-Verify, sauberem Shutdown + Log-Check, negativem CH_ENTER-Test (ohne Login wird abgelehnt)
 - rathena-char: Dev-Modus-Blanket-Akzept (None => true) in handle_char_login entfernt — CH_ENTER verlangt nun gültiges (non-zero) auth_code vom Login-Server
 - rathena-char: Tote perform_req_auth Funktion entfernt

@@ -25,6 +25,7 @@ pub struct AuthNode {
     pub account_id: u32,
     pub login_id1: u32,
     pub login_id2: u32,
+    pub auth_code: u32, // Neuer: zufälliger Auth-Code, der an den Client gesendet wurde
     pub sex: char,
     pub ip: u32,
     pub clienttype: u32,

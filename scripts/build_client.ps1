@@ -292,12 +292,9 @@ foreach ($dll in (Get-ChildItem -Path $srcExeDir -Filter "*.dll" -File 2>$null))
   Copy-Item -Path $dll.FullName -Destination (Join-Path $distOut $dll.Name) -Force
   Write-Host "  DLL kopiert: $($dll.Name)" -ForegroundColor Gray
 }
-foreach ($pdb in (Get-ChildItem -Path $srcExeDir -Filter "*.pdb" -File 2>$null)) {
-  Copy-Item -Path $pdb.FullName -Destination (Join-Path $distOut $pdb.Name) -Force
-}
-foreach ($map in (Get-ChildItem -Path $srcExeDir -Filter "*.map" -File 2>$null)) {
-  Copy-Item -Path $map.FullName -Destination (Join-Path $distOut $map.Name) -Force
-}
+# KEINE PDBs/MAPs in dist/Yggdrasil/client/ kopieren (SOUL.md Regel-001: keine
+# Debug-Artefakte im Release-Ordner). PDBs/MAPs werden von package_release.ps1
+# in dist/symbols/ ausgegliedert.
 
 Write-Host "`n=========================================" -ForegroundColor Green
 Write-Host "CLIENT BUILD FERTIG: $distOut\Yggdrasil.exe" -ForegroundColor Green

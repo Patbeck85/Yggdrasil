@@ -173,6 +173,7 @@ impl LoginCharHandler {
             sex: 'S', // Server account
             login_id1: 0,
             login_id2: 0,
+            auth_code: 0,
             clienttype: 0,
             passwdenc: 0,
             has_client_hash: false,

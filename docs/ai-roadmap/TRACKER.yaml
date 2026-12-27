@@ -172,6 +172,7 @@ work_packages:
   - { id: "WP-14.12", phase: 14, title: "Client: Obfuscation-Keys für PACKETVER 20260219 auditieren & ggf. rotieren", status: "done", blocked_reason: null, commit_sha: "97c70f3" }
   - { id: "WP-14.13", phase: 14, title: "Client: Memory-Safety — kein unsafe, SlotMap statt Raw Pointer für Packet-Handling (B-03)", status: "done", blocked_reason: null, commit_sha: "97c70f3" }
   - { id: "WP-14.14", phase: 14, title: "Client: Echte Schannel-Zertifikatsprüfung via CertVerifyCertificateChainPolicy + Custom CA/Pinning über Launcher/Config (Dev-Opt-In schannel_verification)", status: "done", blocked_reason: null, commit_sha: "b97fe27" }
+  - { id: "WP-15.1", phase: 15, title: "Letztes Auth-Hardening, vollständiger Black-Box-Loot-Flow & Release-Hygiene: Echtes Inter-Server-ReqAuth (Char→Login auf 6901/6122), Char-Server akzeptiert nur gültigen auth_code vom Login-Server, Black-Box-E2E-Test um Combat/Loot/Anti-Dupe (ZC_ITEM_ENTRY/FALL_ENTRY, ZC_ITEM_PICKUP_ACK, ZC_ITEM_DISAPPEAR, Anti-Dupe) ergänzt, SRPacketR2-Port-Prüfung (6900/6121/5121 Plaintext), dist/ Release-Hygiene (SOUL.md Regel-001), scripts/package_release.ps1 mit SHA256SUMS.txt und Artefakt-Bereinigung, scripts/build_client.ps1 ohne PDB/MAP-Kopie", status: "done", blocked_reason: null, commit_sha: "fa649eb" }
 
 mod_roadmap:
   current_active_wp: "ALL_COMPLETE_READY_FOR_GITHUB"

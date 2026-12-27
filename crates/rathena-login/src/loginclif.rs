@@ -25,6 +25,7 @@ pub struct LoginClientSession {
     pub sex: char, // 'M', 'F', or 'S'
     pub login_id1: u32,
     pub login_id2: u32,
+    pub auth_code: u32, // Neuer: zufälliger Auth-Code für Inter-Server-ReqAuth
     pub clienttype: u32,
     pub passwdenc: u8, // 0 = raw, 1 = MD5, 2 = SSO token
     pub has_client_hash: bool,
@@ -617,6 +618,7 @@ impl LoginClifHandler {
                 account_id: session.account_id,
                 login_id1: session.login_id1,
                 login_id2: session.login_id2,
+                auth_code: session.auth_code,
                 sex: session.sex,
                 ip: client_ip,
                 clienttype: session.clienttype,
