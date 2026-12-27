@@ -286,11 +286,7 @@ impl LoginCharHandler {
 
         // Check if slot is free
         let char_servers = self.shared_state.char_sessions.read();
-        if char_servers[account.account_id as usize].authenticated {
-            return Ok(false);
-        }
-
-        Ok(true)
+        Ok(!char_servers[account.account_id as usize].authenticated)
     }
 
     /// Handle 0x2712: Char server requests auth for account
