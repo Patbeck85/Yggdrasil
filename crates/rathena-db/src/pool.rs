@@ -1,4 +1,5 @@
 use crate::error::{DbError, DbResult};
+use rathena_common::{counter_inc_by, gauge_set};
 use sqlx::mysql::{MySqlPool, MySqlPoolOptions};
 use sqlx::MySql;
 use std::collections::VecDeque;
@@ -7,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::time::sleep;
-use tracing::debug;
+use tracing::{debug, warn};
 
 /// Configuration for the database connection pool.
 #[derive(Debug, Clone)]
@@ -308,6 +309,16 @@ impl ResilientPool {
     pub async fn shutdown(&self) {
         self.shutdown.store(true, Ordering::Release);
         self.inner.close().await;
+        // Drain reconnect queue before shutdown completes so pending
+        // operations are not silently lost.
+        let pending = self.replay_pending().await;
+        if !pending.is_empty() {
+            warn!(
+                count = pending.len(),
+                "Pool shutdown: {} reconnect operation(s) drained and discarded",
+                pending.len()
+            );
+        }
     }
 
     /// Executes a read-only operation with automatic reconnection retry.
@@ -338,13 +349,28 @@ impl ResilientPool {
             match f().await {
                 Ok(result) => {
                     self.circuit_breaker.lock().await.record_success();
+                    gauge_set(
+                        "resilient_pool_circuit_breaker_state",
+                        "circuit breaker state (0=closed, 1=open, 2=half-open)",
+                        0,
+                    );
                     return Ok(result);
                 }
                 Err(e) => {
                     self.circuit_breaker.lock().await.record_failure();
+                    gauge_set(
+                        "resilient_pool_circuit_breaker_state",
+                        "circuit breaker state (0=closed, 1=open, 2=half-open)",
+                        1,
+                    );
                     let is_retryable = Self::is_retryable_error(&e);
 
                     if is_retryable && attempt < self.config.retry.max_attempts {
+                        counter_inc_by(
+                            "resilient_pool_deadlock_retries_total",
+                            "database deadlock/lock-wait retries total",
+                            1,
+                        );
                         attempt = attempt.wrapping_add(1);
                         let delay = self.calculate_backoff(attempt);
                         sleep(delay).await;
@@ -379,13 +405,28 @@ impl ResilientPool {
             match self.inner.acquire().await {
                 Ok(conn) => {
                     self.circuit_breaker.lock().await.record_success();
+                    gauge_set(
+                        "resilient_pool_circuit_breaker_state",
+                        "circuit breaker state (0=closed, 1=open, 2=half-open)",
+                        0,
+                    );
                     return Ok(conn);
                 }
                 Err(e) => {
                     self.circuit_breaker.lock().await.record_failure();
+                    gauge_set(
+                        "resilient_pool_circuit_breaker_state",
+                        "circuit breaker state (0=closed, 1=open, 2=half-open)",
+                        1,
+                    );
                     let is_retryable = Self::is_retryable_error(&DbError::ConnectionAcquire(e.to_string()));
 
                     if is_retryable && attempt < self.config.retry.max_attempts {
+                        counter_inc_by(
+                            "resilient_pool_deadlock_retries_total",
+                            "database deadlock/lock-wait retries total",
+                            1,
+                        );
                         attempt = attempt.wrapping_add(1);
                         let delay = self.calculate_backoff(attempt);
                         sleep(delay).await;
@@ -509,11 +550,18 @@ impl ResilientPool {
     /// Returns `false` if the reconnect queue is full.
     pub async fn enqueue_for_reconnect(&self, operation: String, sql: String) -> bool {
         let mut queue = self.reconnect_queue.lock().await;
-        queue.enqueue(PendingOperation {
+        if !queue.enqueue(PendingOperation {
             operation,
             sql,
             enqueued_at: Instant::now(),
-        })
+        }) {
+            warn!(
+                "Reconnect queue full (max_size={}) — operation discarded",
+                queue.max_size
+            );
+            return false;
+        }
+        true
     }
 
     /// Drains and returns all pending reconnect operations.

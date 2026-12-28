@@ -638,6 +638,7 @@ mod tests {
             instance_manager: None,
             quest_controller: None,
             encoder: Arc::new(PacketEncoder::new()),
+            rng: None,
         });
         let host = Arc::new(host);
         let loader = NpcLoader::new(NpcLoaderParams {

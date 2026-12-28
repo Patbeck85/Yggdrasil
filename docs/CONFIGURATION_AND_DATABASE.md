@@ -30,10 +30,22 @@ The `.env` file is secret-bearing and **not readable** here (defense-in-depth). 
 
 | Key | Required | Default (fallback in code) | Used by |
 |-----|----------|----------------------------|---------|
-| `DATABASE_URL` | Yes (for integration tests & DB pool) | `mysql://root:@127.0.0.1:3306/rathena` (code fallback, not .env) | All server crates (`rathena-login`, `rathena-char`, `rathena-map`, `rathena-web`) via `ResilientPool` / `PoolBuilder` |
+| `DATABASE_URL` | Yes (for integration tests & DB pool) | none in `rathena-char` (hard error if missing); other crates may still have a code fallback | All server crates (`rathena-login`, `rathena-map`, `rathena-web`) via `ResilientPool` / `PoolBuilder`; `rathena-char` requires it explicitly |
 | `MYSQL_PWD` | Used by Admin Panel backup | — | `crates/rathena-web/src/admin_handlers.rs` backup (passed to `mariadb-dump.exe` via env, no shell-injection) |
 
-Format: `DATABASE_URL=mysql://user:password@host:port/database`
+Format: `DATABASE_URL=mysql://user:***@host:port/database`
+
+For the Docker stack (`packaging/docker/docker-compose.yml`), the following variables control database credentials. All carry an explicit **dev-default (`ragnarok`)** and must be overridden via environment or `.env` for production:
+
+| Variable | Dev-default | Used by |
+|----------|-------------|---------|
+| `DB_USER` | `ragnarok` | login/char/map/web server containers |
+| `DB_PASSWORD` | `ragnarok` | login/char/map/web server containers |
+| `DB_NAME` | `ragnarok` | login/char/map/web server containers |
+| `MYSQL_ROOT_PASSWORD` | `ragnarok` | MariaDB service (`docker-compose.yml` `db`) |
+| `MYSQL_DATABASE` | `ragnarok` | MariaDB service |
+| `MYSQL_USER` | `ragnarok` | MariaDB service |
+| `MYSQL_PASSWORD` | `ragnarok` | MariaDB service |
 
 > **Verification:** `DATABASE_URL` reads in `crates/rathena-db/src/lib.rs:77`, `crates/rathena-web/src/main.rs:28`, `crates/rathena-map/src/main.rs:47`, `crates/rathena-login/src/server.rs:97`, `crates/rathena-char/src/server.rs:125`, `crates/rathena-web/src/admin_handlers.rs:2637`. Fallback `mysql://root:@127.0.0.1:3306/rathena` appears in `admin_handlers.rs`, `web` and `login` integration tests. No `.env.example` exists in the repo. `mysql_native_password` is **not referenced anywhere** in the codebase (verified by search) — sqlx connects via the standard `mysql://` URL scheme; auth plugin is negotiated by the MySQL client/server, not forced in config.
 

@@ -25,29 +25,52 @@ fn packet_registrations_parity() {
     let packet_id_content = fs::read_to_string(&packet_id_path).expect("Failed to read PacketId.h");
 
     // Parse PacketId.h for name -> id mapping
-    // C++ Enum Format: "  ID_ZC_SOMETHING = 0xHHHH,"
+    // Nach e228e00e5: IDs koennen dezimal (448) oder hexadezimal (0x1C0) sein
     let mut packet_id_map: HashMap<u16, String> = HashMap::new();
     for line in packet_id_content.lines() {
         let line = line.trim();
         if let Some(eq_idx) = line.find(" = ") {
             let name = line[..eq_idx].trim();
-            let hex_str = line[eq_idx + 3..].trim().trim_end_matches(',').trim_end_matches(';');
+            let value_str = line[eq_idx + 3..].trim().trim_end_matches(',').trim_end_matches(';');
             if name.starts_with("ID_") {
-                if let Ok(id) = u16::from_str_radix(hex_str.trim_start_matches("0x"), 16) {
+                let id: Option<u16> =
+                    if let Some(hex) = value_str.strip_prefix("0x").or_else(|| value_str.strip_prefix("0X")) {
+                        u16::from_str_radix(hex, 16).ok()
+                    } else {
+                        value_str.parse::<u16>().ok()
+                    };
+                if let Some(id) = id {
                     packet_id_map.insert(id, name.to_string());
                 }
             }
         }
     }
 
-    // Parse PacketRegistrations.inc: {record, variable, length, id}
-    let inc_regex = regex::Regex::new(r"\{\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\}").expect("Invalid regex");
+    // Parse PacketRegistrations.inc: PACKET_LENGTH(id, length, variable, recorded)
+    // Neues RODecomp e228e00e5-Format: runde Klammern, Feld-Reihenfolge (id, length, variable, recorded).
+    // IDs koennen hexadezimal (0xHHHH) oder dezimal sein, length/variable koennen -1 sein.
+    let inc_regex =
+        regex::Regex::new(r"PACKET_LENGTH\(\s*(0x[0-9A-Fa-f]+|\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*\)")
+            .expect("Invalid regex");
 
     let mut inc_map: HashMap<u16, u16> = HashMap::new(); // id -> length
     for cap in inc_regex.captures_iter(&registrations_content) {
-        let length: u16 = cap[3].parse().expect("length");
-        let id: u16 = cap[4].parse().expect("id");
-        inc_map.insert(id, length);
+        let id_str = &cap[1];
+        let id: u16 = if let Some(hex) = id_str.strip_prefix("0x").or_else(|| id_str.strip_prefix("0X")) {
+            u16::from_str_radix(hex, 16).expect("hex id")
+        } else {
+            id_str.parse().expect("decimal id")
+        };
+        let length_str = &cap[2];
+        let length: i16 = if length_str.starts_with('-') {
+            -1 // Variable length packets use -1 as sentinel
+        } else {
+            length_str.parse().expect("length")
+        };
+        // Nur Fixed-Length packets (length > 0) in die Map aufnehmen
+        if length > 0 {
+            inc_map.insert(id, length as u16);
+        }
     }
 
     assert!(!inc_map.is_empty(), "No entries parsed from PacketRegistrations.inc");
@@ -136,23 +159,33 @@ fn packet_registrations_direction_parity() {
     let packet_id_content = fs::read_to_string(&packet_id_path).expect("Failed to read PacketId.h");
 
     // Parse PacketId.h: id -> name (with prefix)
-    // C++ Enum Format: "  ID_ZC_SOMETHING = 0xHHHH,"
+    // Nach e228e00e5: IDs koennen dezimal (448) oder hexadezimal (0x1C0) sein
     let mut packet_id_map: HashMap<u16, String> = HashMap::new();
     for line in packet_id_content.lines() {
         let line = line.trim();
         if let Some(eq_idx) = line.find(" = ") {
             let name = line[..eq_idx].trim();
-            let hex_str = line[eq_idx + 3..].trim().trim_end_matches(',').trim_end_matches(';');
+            let value_str = line[eq_idx + 3..].trim().trim_end_matches(',').trim_end_matches(';');
             if name.starts_with("ID_") {
-                if let Ok(id) = u16::from_str_radix(hex_str.trim_start_matches("0x"), 16) {
+                let id: Option<u16> =
+                    if let Some(hex) = value_str.strip_prefix("0x").or_else(|| value_str.strip_prefix("0X")) {
+                        u16::from_str_radix(hex, 16).ok()
+                    } else {
+                        value_str.parse::<u16>().ok()
+                    };
+                if let Some(id) = id {
                     packet_id_map.insert(id, name.to_string());
                 }
             }
         }
     }
 
-    // Parse PacketRegistrations.inc: {record, variable, length, id}
-    let inc_regex = regex::Regex::new(r"\{\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\}").expect("Invalid regex");
+    // Parse PacketRegistrations.inc: PACKET_LENGTH(id, length, variable, recorded)
+    // Neues RODecomp e228e00e5-Format: runde Klammern, Feld-Reihenfolge (id, length, variable, recorded).
+    // IDs koennen hexadezimal (0xHHHH) oder dezimal sein.
+    let inc_regex =
+        regex::Regex::new(r"PACKET_LENGTH\(\s*(0x[0-9A-Fa-f]+|\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*\)")
+            .expect("Invalid regex");
 
     let c2s_registry = C2SPacketLengthRegistry::new();
     let s2c_registry = S2CPacketLengthRegistry::new();
@@ -170,7 +203,13 @@ fn packet_registrations_direction_parity() {
     let mut total_checked = 0u64;
 
     for cap in inc_regex.captures_iter(&registrations_content) {
-        let id: u16 = cap[4].parse().expect("id");
+        // Neue Feld-Reihenfolge: PACKET_LENGTH(id, length, variable, recorded)
+        let id_str = &cap[1];
+        let id: u16 = if let Some(hex) = id_str.strip_prefix("0x").or_else(|| id_str.strip_prefix("0X")) {
+            u16::from_str_radix(hex, 16).expect("hex id")
+        } else {
+            id_str.parse().expect("decimal id")
+        };
         total_checked += 1;
 
         let Some(name) = packet_id_map.get(&id) else {

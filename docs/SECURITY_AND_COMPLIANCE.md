@@ -137,6 +137,66 @@ The `PartyBooking` search endpoint (`/partybooking/search`) is the legacy SQLi h
 
 Source: `crates/rathena-web/src/server.rs:1184-1239`; B-01 row above.
 
+## 4. Client & Inter-Server Security Notes
+
+### 4.1 Client-side Schannel TLS (RODecomp client, PACKETVER 20260219)
+
+The client-side Schannel TLS integration implements **real certificate verification** (WP-14.14):
+
+* `CRagConnection::CheckConnectionRuntime()` returns `false` by default (fail-closed) — no connection without explicit opt-in via `SetSchannelVerificationEnabled(true)` from Launcher/Config
+* `CheckConnectionRuntime()` still performs the ws2_32.dll function-pointer integrity check when enabled
+* New public API: `SetSchannelVerificationEnabled(bool)` / `IsSchannelVerificationEnabled()` in `Connection.h`
+* New public API: `VerifyServerCertificate(PCtxtHandle, const char*)` — retrieves the server certificate via `QueryContextAttributes(..., SECPKG_ATTR_REMOTE_CERT_CONTEXT, ...)`, builds and verifies the SSL chain via `CertGetCertificateChain` + `CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL, ...)` against the expected hostname, and frees the certificate context via RAII (`CertFreeCertificateContext`)
+* Optional SHA-256 certificate/SPKI pinning via `yggdrasil_client.ini` `[Network] tls_cert_sha256=<hex>` — read by the Launcher (`settings.rs` `NetworkSettings.tls_cert_sha256`) and by the client (`LoadTlsCertPinningFromIni()`); fail-closed on mismatch
+* `g_schannelVerificationEnabled` / `g_tlsCertPinningEnabled` / `g_tlsCertSha256` configuration loaded from `yggdrasil_client.ini` at `InitializeConnections()`
+* WinHTTP-Handle-Leak in `UIMobLexiconWnd::StartMobLookup()` fixed: `hConnect` closed immediately, `hSession` stored as member and closed in `WinHttpCallback` (both `REQUEST_COMPLETE` and `ERROR` paths) and destructor
+* `hRequest` closed in callback (was already the case)
+
+**Fail-closed behavior:** If `schannel_verification` is not explicitly set to `1`/`true` in `yggdrasil_client.ini`, `CheckConnectionRuntime()` returns `false` and no connection is established. Certificate chain or pinning failures also abort the connection. No silent bypass in release mode. No secrets are logged.
+
+Source: `patches/rodecomp/0013-client-schannel-verify-and-pin.patch`, `.build-client/Source/Network/Connection/Connection.cpp`, `.build-client/Source/Network/Connection/Connection.h`, `crates/yggdrasil-launcher/src/settings.rs`.
+
+### 4.1b Client Packet-Buffer Bounds-Check (WP-14.11)
+
+The C++ client receive path was hardened against oversized/truncated/manipulated packets:
+
+* `CConnection::ReadPacket()` validates decoded packet length against plausibility rules:
+  * Fixed packets: size must match `GetPacketSize(id)` from the packet table exactly, range [2 .. MAX_PACKET_SIZE]
+  * Variable packets: size from header bytes 2-3 must be in range [4 .. MAX_PACKET_SIZE]
+  * `MAX_PACKET_SIZE = 0x0FFF` (4095 Byte, exceeds any known RO packet)
+  * Invalid length → `Close()` (clean disconnect) instead of OOB-Read/-Write
+* `CConnection::Receive()` limits a single `recv()` call to `MAX_RECV_BYTES = 0x0FFF` — larger receives trigger disconnect
+* `CPacketQueue::InsertData()` guards against `int` overflow in `m_write + bytes` and `GetSize() + bytes` — early return instead of buffer corruption
+
+Source: `.build-client/Source/Network/Connection/Connection.cpp:214-250, 345-375`, `.build-client/Source/Network/Connection/PacketQueue.cpp:33-55`.
+
+### 4.2 Inter-Server HMAC (ports 6901 Login, 6122 Char)
+
+All inter-server links use HMAC-SHA256 with constant-time verification:
+
+* Wire format: `[ServerID: u32 LE][Timestamp: u64 LE][Payload][HMAC: 32 B]`
+* `verify_inter_server_hmac_payload()` enforces: minimum body length (12 bytes), server-ID binding, replay window (300s), timestamp not in the future, constant-time `mac.verify_slice()`
+* **Fix applied (WP-14.x):** `verify_inter_server_hmac()` now passes `state.server_id` instead of hardcoded `0` — the server-ID binding was previously broken, allowing any server to authenticate as any other.
+* All inter-server listeners bind to `127.0.0.1` by default (fail-closed). Non-loopback binding requires explicit configuration.
+
+Source: `crates/rathena-char/src/server.rs:1203-1270`, `crates/rathena-char/src/server.rs:1262-1270`.
+
+### 4.3 Admin Panel GM-99 (port 8890)
+
+* Default bind: `127.0.0.1:8890` (fail-closed, kein versehentliches `0.0.0.0`) — `crates/rathena-web/src/lib.rs:127`
+* Auth: `group_id >= 99` gegen MariaDB `login` table, Argon2id password verification — `crates/rathena-web/src/admin_auth.rs:54-90`
+* Rate limiting: 5 fehlgeschlagene Logins pro IP → 5-min Lockout (HTTP 429) — `crates/rathena-web/src/admin_handlers.rs:256-267`
+* CSRF protection (Double-Submit-Cookie): Mutating requests (POST/DELETE/PUT/PATCH) müssen das `admin_session` Cookie als `X-CSRF-TOKEN` Header zurücksenden. API-Clients mit Bearer-Token sind weiterhin kompatibel. `GET /admin/login` ist ausgenommen (Entry-Point) — `crates/rathena-web/src/admin_server.rs:30-80`
+* Security headers auf jeder Antwort: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Content-Security-Policy: default-src 'self'` — `crates/rathena-web/src/admin_server.rs:60-77`
+* Cookie-Flags: `HttpOnly; SameSite=Strict`. `Secure` kann bei Klartext-Loopback nicht gesetzt werden (Browser-Einschränkung) — dokumentiert als konzeptionelles Limit
+* Audit-Log `logs/admin_audit.log`: Jede schreibende GM-Aktion (kick, broadcast, rates, mode, account state, IP ban, item/player intervention, backup, maintenance, save, reload, npcs_reload, login_ok, logout) protokolliert mit `account_id | ip | ACTION | correlation_id | details` — `crates/rathena-web/src/admin_handlers.rs:180-205`
+* Integrationstests: `admin_csrf_403_without_token`, `admin_csrf_403_with_wrong_token`, `admin_csrf_200_with_valid_token`, `admin_security_headers_present`, `admin_audit_log_contains_correlation_id` — `crates/rathena-web/tests/admin_integration_test.rs`
+
+### 4.4 Fuzzing (rathena-protocol & rathena-script)
+
+* `rathena-protocol`: Deterministische Fuzz-Tests für überlange, abgeschnittene und manipulierte C2S/S2C-Byte-Slices (PACKETVER 20260219). Ziel: 0 Panics, 0 Unwrap-Crashes, striktes `CodecError`-Handling. `MAX_BUFFER_SIZE` = 128 KB Slowloris-Schutz — `crates/rathena-protocol/src/codec.rs`
+* `rathena-script`: Deterministische Fuzz-Tests für Parser/Bytecode-VM mit manipuliertem Bytecode-Input und Gas-Limit-Prüfung. Ziel: keine Endlosschleife, kein Panic, `GasExhausted` bei Erschöpfung — `crates/rathena-script/src/lib.rs`
+
 ---
 
 ## 3. Compliance notes

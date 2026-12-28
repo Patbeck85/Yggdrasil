@@ -65,3 +65,137 @@ mod tests {
         assert!(!vm.halted());
     }
 }
+
+// ============================================================================
+// Phase D: Fuzz-Harness für rathena-script (WP-14.14)
+// Zufälliger/manipulierter Bytecode darf die VM nicht zum Panic bringen;
+// das Gas-Limit muss Erschöpfung sicher erzwingen (keine Endlosschleife).
+// ============================================================================
+#[cfg(test)]
+mod fuzz_tests {
+    use super::*;
+
+    fn make_bytecode(ops: Vec<(Opcode, i64)>) -> Bytecode {
+        Bytecode {
+            code: ops
+                .into_iter()
+                .map(|(op, operand)| Instruction {
+                    op,
+                    operand,
+                    span: Span::point(SourcePos { line: 1, column: 1 }),
+                })
+                .collect(),
+            local_count: 0,
+            instances: 0,
+            span: Span::point(SourcePos { line: 1, column: 1 }),
+        }
+    }
+
+    /// Deterministischer Fuzz-Test: Verschiedene Bytecode-Muster dürfen die VM nicht zum Panic bringen.
+    #[test]
+    fn fuzz_vm_edge_cases_no_panic() {
+        let opcodes = [
+            Opcode::Nop,
+            Opcode::Pos,
+            Opcode::Int,
+            Opcode::Str,
+            Opcode::ConstStr,
+            Opcode::Arg,
+            Opcode::Name,
+            Opcode::Eol,
+            Opcode::RetInfo,
+            Opcode::Func,
+            Opcode::UserFunc,
+            Opcode::UserFuncPos,
+            Opcode::Ref,
+            Opcode::Op3,
+            Opcode::LOr,
+            Opcode::LAnd,
+            Opcode::Le,
+            Opcode::Lt,
+            Opcode::Ge,
+            Opcode::Gt,
+            Opcode::Eq,
+            Opcode::Ne,
+            Opcode::Xor,
+            Opcode::Or,
+            Opcode::And,
+            Opcode::Add,
+            Opcode::Sub,
+            Opcode::Mul,
+            Opcode::Div,
+            Opcode::Mod,
+            Opcode::Neg,
+            Opcode::LNot,
+            Opcode::Not,
+            Opcode::RShift,
+            Opcode::LShift,
+            Opcode::AddPost,
+            Opcode::SubPost,
+            Opcode::AddPre,
+            Opcode::SubPre,
+        ];
+
+        // Muster 1: Alle Opcodes nacheinander
+        let all_ops: Vec<(Opcode, i64)> = opcodes
+            .iter()
+            .copied()
+            .enumerate()
+            .map(|(i, op)| (op, i as i64))
+            .collect();
+        let mut vm = Vm::new(make_bytecode(all_ops), 10000);
+        let _ = vm.run();
+
+        // Muster 2: Nur Nops (viele)
+        let nop_ops: Vec<(Opcode, i64)> = (0..100).map(|_| (Opcode::Nop, 0)).collect();
+        let mut vm = Vm::new(make_bytecode(nop_ops), 10000);
+        let _ = vm.run();
+
+        // Muster 3: Schleifen-ähnliche Sprünge (Op3, LOr, LAnd)
+        let jump_ops: Vec<(Opcode, i64)> = vec![
+            (Opcode::Op3, 1),
+            (Opcode::LOr, 2),
+            (Opcode::LAnd, 3),
+            (Opcode::Eq, 0),
+            (Opcode::Int, 42),
+        ];
+        let mut vm = Vm::new(make_bytecode(jump_ops), 10000);
+        let _ = vm.run();
+
+        // Muster 4: Division durch Null (Mod/Div mit 0)
+        let div_ops: Vec<(Opcode, i64)> = vec![
+            (Opcode::Int, 10),
+            (Opcode::Int, 0),
+            (Opcode::Div, 0),
+            (Opcode::Int, 5),
+            (Opcode::Int, 0),
+            (Opcode::Mod, 0),
+        ];
+        let mut vm = Vm::new(make_bytecode(div_ops), 10000);
+        let _ = vm.run();
+    }
+
+    /// Gas-Limit muss Erschöpfung sicher erzwingen (keine Endlosschleife).
+    #[test]
+    fn fuzz_vm_gas_exhaustion_no_panic() {
+        let endless_ops: Vec<(Opcode, i64)> = (0..10).map(|_| (Opcode::Nop, 0)).collect();
+        let mut vm = Vm::new(make_bytecode(endless_ops), 5);
+        let result = vm.run();
+        assert!(
+            matches!(result, ExecResult::Error(_)) || vm.halted(),
+            "VM must halt due to gas exhaustion, got {:?}, gas={}",
+            result,
+            vm.gas()
+        );
+        assert_eq!(vm.gas(), 0, "gas must be fully exhausted");
+    }
+
+    /// Leerer Bytecode muss sofort beenden.
+    #[test]
+    fn fuzz_vm_empty_bytecode() {
+        let mut vm = Vm::new(make_bytecode(vec![]), 1000);
+        let result = vm.run();
+        assert_eq!(result, ExecResult::Finished);
+        assert!(vm.halted());
+    }
+}

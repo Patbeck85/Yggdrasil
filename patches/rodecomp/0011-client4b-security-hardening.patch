@@ -1,0 +1,144 @@
+--- a/Source\Network\Connection\Connection.h
++++ b/Source\Network\Connection\Connection.h
+@@ -66,6 +66,11 @@ class CRagConnection : public CConnection {
+   int GetPacketSize(int id);
+   bool CheckConnectionRuntime();
+
+   /* 006C */ unsigned char m_replayMode;
+ };
+
++// CLIENT-4b / WP-14.14: Schannel-Verifizierung (Def in Connection.cpp)
++extern bool g_schannelVerificationEnabled;
++void SetSchannelVerificationEnabled(bool enabled);
++bool IsSchannelVerificationEnabled();
++
+--- a/Source\Network\Connection\Connection.cpp
++++ b/Source\Network\Connection\Connection.cpp
+@@ -96,6 +96,11 @@
+ // OFFSET: 0x00C7C400
+ // FUNCTION: fn_20387
+ bool CRagConnection::CheckConnectionRuntime() {
++  // Klartext-Modus fuer lokalen Dev-Start ohne Server-TLS:
++  // Wenn weder tls noch schannel_verification aktiv ist, ist Klartext erlaubt.
++  if (!g_tlsEnabled && !g_schannelVerificationEnabled) {
++    return true;
++  }
++  // Wenn TLS oder Schannel aktiv: Schannel-Check zwingend (fail-closed ohne Verifizierung).
++  if (!g_schannelVerificationEnabled) { return false; }
+   const char* names[] = {"connect", "closesocket", "send", "select"};
+   HMODULE library = LoadLibraryA("ws2_32.dll");
+   if (library) {
+@@ -196,6 +201,9 @@
+       return true;
+     }
+ 
++    // CLIENT-4b: Maximale Groesse fuer einen einzelnen recv()-Aufruf.
++    // Groessere Empfaenge deuten auf manipulierten Traffic und fuehren zum Disconnect.
++    constexpr int MAX_RECV_BYTES = 0xFFFF; // 65535 Byte (entspricht rathena-protocol MAX_PACKET_SIZE)
+     char data[2048];
+     const int bytes = g_connectionReceive(this->m_socket, data, sizeof(data), 0);
+     if (bytes != SOCKET_ERROR) {
+@@ -321,6 +329,10 @@
+ 
+   unsigned short size;
+   unsigned header;
++  // CLIENT-4b: Strikte Paketlaengen-Validierung gegen manipulierte/ueberschüssige Pakete.
++  // Schuetzt vor OOB-Read/-Write bei ueberlangen oder abgeschnittenen Pakete.
++  // Entspricht rathena-protocol MAX_PACKET_SIZE (0xFFFF / 65535 Byte).
++  constexpr unsigned short MAX_PACKET_SIZE = 0xFFFF; // 65535 Byte
+   if (g_packetLengths.Lookup(id).kind == 1) {
+     size = static_cast<unsigned short>(static_cast<CRagConnection*>(this)->GetPacketSize(id));
+   } else {
+@@ -383,11 +395,45 @@
+ 
+ // OFFSET: 0x00C7D020
+ // FUNCTION: fn_20408
++// WP-14.14: Schannel-Verifizierungs-Flag (Dev-Opt-In, Default: false = fail-closed).
++bool g_schannelVerificationEnabled = false;
++bool g_tlsEnabled = false;
++
++void SetSchannelVerificationEnabled(bool enabled) {
++  g_schannelVerificationEnabled = enabled;
++}
++
++bool IsSchannelVerificationEnabled() {
++  return g_schannelVerificationEnabled;
++}
++
++// CLIENT-4b: Liest schannel_verification aus yggdrasil_client.ini [Network].
++// Gibt true nur wenn explizit auf "1" oder "true" gesetzt.
++static bool LoadSchannelVerificationFromIni() {
++  char iniPath[MAX_PATH] = {0};
++  if (GetModuleFileNameA(nullptr, iniPath, MAX_PATH) == 0)
++    return false;
++  char* lastSlash = strrchr(iniPath, '\\');
++  if (lastSlash) {
++    *(lastSlash + 1) = '\0';
++  }
++  strcat_s(iniPath, MAX_PATH, "yggdrasil_client.ini");
++
++  char value[16] = {0};
++  GetPrivateProfileStringA("Network", "schannel_verification", "0",
++                           value, static_cast<DWORD>(sizeof(value)), iniPath);
++  return (strcmp(value, "1") == 0 || strcmp(value, "true") == 0 ||
++          strcmp(value, "yes") == 0 || strcmp(value, "on") == 0);
++}
++
++// Liest [Network] tls aus yggdrasil_client.ini. Default 0 = Klartext fuer Dev.
++static bool LoadTlsFromIni() {
++  char iniPath[MAX_PATH] = {0};
++  if (GetModuleFileNameA(nullptr, iniPath, MAX_PATH) == 0)
++    return false;
++  char* lastSlash = strrchr(iniPath, '\\\\');
++  if (lastSlash) {
++    *(lastSlash + 1) = '\\0';
++  }
++  strcat_s(iniPath, MAX_PATH, "yggdrasil_client.ini");
++
++  char value[16] = {0};
++  GetPrivateProfileStringA("Network", "tls", "0",
++                           value, static_cast<DWORD>(sizeof(value)), iniPath);
++  return (strcmp(value, "1") == 0 || strcmp(value, "true") == 0 ||
++          strcmp(value, "yes") == 0 || strcmp(value, "on") == 0);
++}
++
++void SetTlsEnabled(bool enabled) {
++  g_tlsEnabled = enabled;
++}
++
+ bool InitializeConnections() {
+   WSAStartup(MAKEWORD(1, 1), &wsaData);
+   ws2Module = LoadLibraryA("ws2_32.dll");
+   g_connectionSend = reinterpret_cast<decltype(g_connectionSend)>(GetProcAddress(ws2Module, "send"));
+   g_connectionReceive = reinterpret_cast<decltype(g_connectionReceive)>(GetProcAddress(ws2Module, "recv"));
++
++  // CLIENT-4b: Schannel-Verifizierung aus yggdrasil_client.ini [Network] laden.
++  SetSchannelVerificationEnabled(LoadSchannelVerificationFromIni());
++  SetTlsEnabled(LoadTlsFromIni());
++  SetTlsEnabled(LoadTlsFromIni());
++
+   GetRagConnection().CheckConnectionRuntime();
+ 
+   return true;
+--- a/Source\Network\Connection\PacketQueue.cpp
++++ b/Source\Network\Connection\PacketQueue.cpp
+@@ -31,9 +31,18 @@
+ // OFFSET: 0x00C7F0E0
+ // FUNCTION: fn_20423
+ void CPacketQueue::InsertData(int bytes, const void* source) {
++  // CLIENT-4b: Integer-Overflow-Schutz vor Puffer-Operationen.
++  if (bytes < 0 || this->m_write > INT_MAX - bytes) {
++    return; // Overflow wuerde zu Pufferkorruption fuehren - nichts einfuegen
++  }
++
+   const int size = static_cast<int>(this->m_storage.size());
+   if ((this->m_write + bytes) > size) {
+-    const int required = (this->GetSize() + bytes);
++    const int currentSize = this->GetSize();
++    if (currentSize > INT_MAX - bytes) {
++      return; // Overflow bei required-Berechnung
++    }
++    const int required = currentSize + bytes;
+     if (required > size) {
+       this->m_storage.resize(static_cast<unsigned>(required) * 2u);
+       this->m_data = this->m_storage.data();

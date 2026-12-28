@@ -15,6 +15,7 @@ pub struct PetId(pub u32);
 
 /// Pet data.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase")]
 pub struct PetData {
     pub name: String,
     #[serde(default)]
@@ -106,6 +107,7 @@ pub struct HomunculusId(pub u32);
 
 /// Homunculus data.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase")]
 pub struct HomunculusData {
     pub name: String,
     #[serde(default)]
@@ -195,6 +197,7 @@ pub struct MercenaryId(pub u32);
 
 /// Mercenary data.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase")]
 pub struct MercenaryData {
     pub name: String,
     #[serde(default)]
@@ -284,6 +287,7 @@ pub struct ElementalId(pub u32);
 
 /// Elemental data.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase")]
 pub struct ElementalData {
     pub name: String,
     #[serde(default)]

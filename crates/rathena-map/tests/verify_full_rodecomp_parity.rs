@@ -34,28 +34,25 @@ fn verify_2a_packet_registrations_parity() {
     let c2s_registry = C2SPacketLengthRegistry::new();
     let s2c_registry = S2CPacketLengthRegistry::new();
 
-    // Parse .inc: {record, variable, length, id} — einfache Zeilen-weise Parsing ohne Regex
+    // Parse .inc: PACKET_LENGTH(id, length, variable, recorded) — einfache Zeilen-weise Parsing ohne Regex
     let mut inc_map: HashMap<u16, i16> = HashMap::new(); // id -> length (-1 für Variable)
     for line in content.lines() {
         let line = line.trim();
-        if !line.starts_with('{') {
+        if !line.starts_with("PACKET_LENGTH(") {
             continue;
         }
-        // Entferne führendes { und abschließendes } oder },
-        let inner = line
-            .trim_start_matches('{')
-            .trim_end_matches(',')
-            .trim_end_matches('}')
-            .trim();
+        let inner = line.trim_start_matches("PACKET_LENGTH(").trim_end_matches(')').trim();
         let parts: Vec<&str> = inner.split(',').map(|s| s.trim()).collect();
         if parts.len() != 4 {
             continue;
         }
-        let Ok(length) = parts[2].parse::<i16>() else {
-            panic!("Ungültige Länge in PacketRegistrations.inc Zeile: {line}");
-        };
-        let Ok(id) = parts[3].parse::<u16>() else {
+        // Format: PACKET_LENGTH(id, length, variable, recorded)
+        let id_str = parts[0].trim_start_matches("0x");
+        let Ok(id) = u16::from_str_radix(id_str, 16) else {
             panic!("Ungültige ID in PacketRegistrations.inc Zeile: {line}");
+        };
+        let Ok(length) = parts[1].parse::<i16>() else {
+            panic!("Ungültige Länge in PacketRegistrations.inc Zeile: {line}");
         };
         inc_map.insert(id, length);
     }
@@ -109,10 +106,13 @@ fn verify_2a_packet_registrations_parity() {
                 }
             }
             None => {
-                // SRPacketR2 C2S packets (0x02BE, 0x02C0) are manually added via generate_lengths.py
-                // and are intentionally NOT in PacketRegistrations.inc per RODecomp convention.
-                const SRPACKETR2_C2S_EXCEPTIONS: &[u16] = &[0x02BE, 0x02C0];
-                if !SRPACKETR2_C2S_EXCEPTIONS.contains(&id) {
+                // Manuell ergänzte Pakete via generate_lengths.py, die bewusst NICHT
+                // im vendor PacketRegistrations.inc stehen (RODecomp e228e00e5 hat sie entfernt),
+                // aber dennoch von Server/Client-Code benötigt werden (z. B. CZ_ENTER2 für E2E-Handshake).
+                const MANUALLY_ADDED_C2S_EXCEPTIONS: &[u16] = &[
+                    0x02BE, 0x02C0, 0x0436, 0x035F, 0x0362, 0x022D, 0x0368, 0x0365, 0x0438, 0x0366, 0x0367,
+                ];
+                if !MANUALLY_ADDED_C2S_EXCEPTIONS.contains(&id) {
                     mismatches.push(format!(
                         "0x{:04X} C2S: ist im Registry aber NICHT in PacketRegistrations.inc!",
                         id
@@ -161,10 +161,9 @@ fn verify_2a_packet_registrations_parity() {
                 }
             }
             None => {
-                // SRPacketR2 S2C packets (0x02BD, 0x02BF) are manually added via generate_lengths.py
-                // and are intentionally NOT in PacketRegistrations.inc per RODecomp convention.
-                const SRPACKETR2_S2C_EXCEPTIONS: &[u16] = &[0x02BD, 0x02BF];
-                if !SRPACKETR2_S2C_EXCEPTIONS.contains(&id) {
+                // Manuell ergänzte Pakete via generate_lengths.py (wie C2S-Ausnahmen oben)
+                const MANUALLY_ADDED_S2C_EXCEPTIONS: &[u16] = &[0x02BD, 0x02BF, 0x0A45];
+                if !MANUALLY_ADDED_S2C_EXCEPTIONS.contains(&id) {
                     mismatches.push(format!(
                         "0x{:04X} S2C: ist im Registry aber NICHT in PacketRegistrations.inc!",
                         id
@@ -213,7 +212,13 @@ fn verify_2a_packet_registrations_parity() {
             let name = line[..eq_idx].trim();
             let hex_str = line[eq_idx + 3..].trim().trim_end_matches(',').trim_end_matches(';');
             if name.starts_with("ID_") {
-                if let Ok(id) = u16::from_str_radix(hex_str.trim_start_matches("0x"), 16) {
+                // Dezimal- oder Hex-ID parsen (PacketId.h ist seit dem Update dezimal)
+                let id = if let Some(rest) = hex_str.strip_prefix("0x") {
+                    u16::from_str_radix(rest, 16)
+                } else {
+                    hex_str.parse::<u16>()
+                };
+                if let Ok(id) = id {
                     id_to_name.insert(id, name.to_string());
                 }
             }
@@ -323,7 +328,13 @@ fn load_packet_id_map(root: &Path) -> HashMap<String, u16> {
             let name = line[..eq_idx].trim();
             let hex_str = line[eq_idx + 3..].trim().trim_end_matches(',').trim_end_matches(';');
             if name.starts_with("ID_CZ_") || name.starts_with("ID_CA_") || name.starts_with("ID_CH_") {
-                if let Ok(id) = u16::from_str_radix(hex_str.trim_start_matches("0x"), 16) {
+                // Dezimal- oder Hex-ID parsen (PacketId.h ist seit dem Update dezimal)
+                let id = if let Some(rest) = hex_str.strip_prefix("0x") {
+                    u16::from_str_radix(rest, 16)
+                } else {
+                    hex_str.parse::<u16>()
+                };
+                if let Ok(id) = id {
                     map.insert(name.to_string(), id);
                 }
             }

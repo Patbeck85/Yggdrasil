@@ -17,6 +17,8 @@ use crate::{
     social_systems::{GuildController, PartyController},
     world_directory::ShardedWorldDirectory,
 };
+use rand::Rng;
+use rand_chacha::ChaCha20Rng;
 use rathena_common::{EntityId, GridCoord, MapId};
 use rathena_db::{
     repositories::{Character, GuildStorageItem, InventoryItem, RegsRepository},
@@ -152,6 +154,8 @@ pub struct MapScriptHost {
     quest_controller: Option<Arc<QuestController>>,
     pub(crate) dialogs: Arc<NpcDialogBufferRegistry>,
     encoder: Arc<PacketEncoder>,
+    /// Zufallszahlengenerator für Skript-Builtins (z. B. `rand`).
+    rng: Option<Arc<Mutex<ChaCha20Rng>>>,
     next_entity_id: AtomicU32,
     /// Dynamic variables (`getd`/`setd`) keyed by variable name.
     dyn_vars: Arc<Mutex<HashMap<String, Value>>>,
@@ -208,6 +212,7 @@ impl Clone for MapScriptHost {
             quest_controller: self.quest_controller.clone(),
             dialogs: Arc::clone(&self.dialogs),
             encoder: Arc::clone(&self.encoder),
+            rng: self.rng.clone(),
             next_entity_id: AtomicU32::new(10_000),
             dyn_vars: Arc::clone(&self.dyn_vars),
             npc_states: Arc::clone(&self.npc_states),
@@ -257,6 +262,8 @@ pub struct MapScriptHostParams {
     pub instance_manager: Option<Arc<InstanceManager>>,
     pub quest_controller: Option<Arc<QuestController>>,
     pub encoder: Arc<PacketEncoder>,
+    /// Zufallszahlengenerator für Skript-Builtins (z. B. `rand`).
+    pub rng: Option<Arc<Mutex<ChaCha20Rng>>>,
 }
 
 impl MapScriptHost {
@@ -286,6 +293,7 @@ impl MapScriptHost {
             quest_controller: params.quest_controller,
             dialogs: Arc::new(NpcDialogBufferRegistry::new()),
             encoder: params.encoder,
+            rng: params.rng,
             next_entity_id: AtomicU32::new(10_000),
             dyn_vars: Arc::new(Mutex::new(HashMap::new())),
             npc_states: Arc::new(RwLock::new(HashMap::new())),
@@ -804,6 +812,18 @@ impl ScriptHost for MapScriptHost {
         }
         debug!("warp: rid={} -> {}:{},{}", self.attached_rid, map, x, y);
         Ok(())
+    }
+
+    fn random(&mut self, min: i32, max: i32) -> ScriptHostResult<i32> {
+        let rng = match &self.rng {
+            Some(r) => r.clone(),
+            None => return Ok(min),
+        };
+        let mut guard = rng.lock().unwrap_or_else(|e| e.into_inner());
+        let lo = min.min(max);
+        let hi = min.max(max);
+        let val = if lo == hi { lo } else { guard.random_range(lo..=hi) };
+        Ok(val)
     }
 
     fn set_var(&mut self, var_name: &str, value: Value) -> ScriptHostResult<()> {
@@ -2889,6 +2909,7 @@ mod tests {
             instance_manager: None,
             quest_controller: None,
             encoder: Arc::new(PacketEncoder::new()),
+            rng: None,
         })
     }
 

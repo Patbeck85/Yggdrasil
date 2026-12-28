@@ -19,7 +19,7 @@ use clap::Parser;
 use std::fs;
 use thiserror::Error;
 
-/// map-server-generator - generates rAthena map server configuration files.
+/// map-server-generator - generates rAthena map server config files.
 #[derive(Parser, Debug)]
 #[command(author, version, about = "Generate rAthena map server config files", long_about = None)]
 pub struct Args {
@@ -90,9 +90,9 @@ fn generate_login_config(args: &Args) -> String {
          // Database settings\n\
          db_hostname: \"127.0.0.1\"\n\
          db_port: 3306\n\
-         db_username: \"ragnarok\"\n\
-         db_password: \"ragnarok\"\n\
-         db_database: \"ragnarok\"\n\
+         db_username: \"${{DB_USER}}\"\n\
+         db_password: \"${{DB_PASSWORD}}\"\n\
+         db_database: \"${{DB_NAME}}\"\n\
          \n\
          // Encryption settings\n\
          encryption_key: \"\"\n",
@@ -118,9 +118,9 @@ fn generate_char_config(args: &Args) -> String {
          // Database settings\n\
          db_hostname: \"127.0.0.1\"\n\
          db_port: 3306\n\
-         db_username: \"ragnarok\"\n\
-         db_password: \"ragnarok\"\n\
-         db_database: \"ragnarok\"\n",
+         db_username: \"${{DB_USER}}\"\n\
+         db_password: \"${{DB_PASSWORD}}\"\n\
+         db_database: \"${{DB_NAME}}\"\n",
         args.bind_ip, args.port_char, args.port_login, args.port_map
     )
 }
@@ -139,9 +139,9 @@ fn generate_map_config(args: &Args) -> String {
          // Database settings\n\
          db_hostname: \"127.0.0.1\"\n\
          db_port: 3306\n\
-         db_username: \"ragnarok\"\n\
-         db_password: \"ragnarok\"\n\
-         db_database: \"ragnarok\"\n\
+         db_username: \"${{DB_USER}}\"\n\
+         db_password: \"${{DB_PASSWORD}}\"\n\
+         db_database: \"${{DB_NAME}}\"\n\
          \n\
          // Map settings\n\
          map_cache_dir: \"./mapcache\"\n\
@@ -233,6 +233,11 @@ mod tests {
         assert!(config.contains("127.0.0.1"));
         assert!(config.contains("bind_ip"));
         assert!(config.contains("bind_port"));
+        // Credentials must come from environment variables, not hardcoded.
+        assert!(config.contains("${DB_USER}"));
+        assert!(config.contains("${DB_PASSWORD}"));
+        assert!(config.contains("${DB_NAME}"));
+        assert!(!config.contains("ragnarok"));
     }
 
     #[test]
@@ -254,6 +259,10 @@ mod tests {
         assert!(config.contains("6902"));
         assert!(config.contains("login_ip"));
         assert!(config.contains("map_ip"));
+        assert!(config.contains("${DB_USER}"));
+        assert!(config.contains("${DB_PASSWORD}"));
+        assert!(config.contains("${DB_NAME}"));
+        assert!(!config.contains("ragnarok"));
     }
 
     #[test]
@@ -274,6 +283,10 @@ mod tests {
         assert!(config.contains("6901"));
         assert!(config.contains("char_ip"));
         assert!(config.contains("map_cache_dir"));
+        assert!(config.contains("${DB_USER}"));
+        assert!(config.contains("${DB_PASSWORD}"));
+        assert!(config.contains("${DB_NAME}"));
+        assert!(!config.contains("ragnarok"));
     }
 
     #[test]

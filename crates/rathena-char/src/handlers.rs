@@ -128,7 +128,7 @@ impl CharHandler {
         buf.put_u16_le(10); // Length
         buf.put_u32_le(char_id);
         buf.put_u8(CharResultCode::Success as u8); // Result
-        buf.put_u8(0); // Remaining days (TODO)
+        buf.put_u8(0); // Remaining days: 0 = immediate deletion (no delay timer)
         buf.put_u16_le(0); // Padding
 
         Ok(vec![buf.freeze().to_vec()])
@@ -164,7 +164,7 @@ impl CharHandler {
         let mut buf = BytesMut::new();
         buf.put_u16_le(0x0075); // ZC_NOTIFY_INITCHAR
         let len_pos = buf.len();
-        buf.put_u16_le(0); // Length TODO
+        buf.put_u16_le(0); // Length placeholder, filled below
 
         // Write CharacterInfo fields (0xAE = 174 bytes)
         buf.put_u32_le(char_info.gid);
@@ -208,9 +208,12 @@ impl CharHandler {
         buf.put_u8(char_info.sex);
 
         // Fill in length
-        let total_len = u16::try_from(buf.len()).unwrap_or(0);
-        buf.get_mut(len_pos..len_pos.saturating_add(2))
-            .unwrap_or_default()
+        let total_len = u16::try_from(buf.len()).map_err(|e| CharError::Packet(e.to_string()))?;
+        let end_pos = len_pos
+            .checked_add(2)
+            .ok_or_else(|| CharError::Packet("length position overflow".into()))?;
+        buf.get_mut(len_pos..end_pos)
+            .ok_or_else(|| CharError::Packet("length position out of bounds".into()))?
             .copy_from_slice(&total_len.to_le_bytes());
 
         Ok(buf)
@@ -248,7 +251,7 @@ mod tests {
         let mut buf = BytesMut::new();
         buf.put_u16_le(0x0075); // ZC_NOTIFY_INITCHAR
         let len_pos = buf.len();
-        buf.put_u16_le(0); // Length TODO
+        buf.put_u16_le(0); // Length placeholder, filled below
         buf.put_u32_le(char_info.gid);
         buf.put_i64_le(char_info.exp);
         buf.put_i32_le(char_info.zeny);
@@ -289,9 +292,17 @@ mod tests {
         buf.put_i32_le(char_info.name_change_count);
         buf.put_u8(char_info.sex);
         let total_len = u16::try_from(buf.len()).unwrap_or(0);
-        buf.get_mut(len_pos..len_pos + 2)
-            .unwrap_or(&mut [])
-            .copy_from_slice(&total_len.to_le_bytes());
+        let end_pos = len_pos.checked_add(2).unwrap_or(buf.len());
+        if let Some(slice) = buf.get_mut(len_pos..end_pos) {
+            slice.copy_from_slice(&total_len.to_le_bytes());
+        }
+
+        // Verify length field matches buffer length (length is u16::try_from(buf.len()))
+        if let (Some(&a), Some(&b)) = (buf.get(len_pos), buf.get(len_pos + 1)) {
+            let len = u16::from_le_bytes([a, b]);
+            assert_eq!(len, total_len, "packet length field must equal buffer byte length");
+        }
+
         // Packet header (2B id + 2B len) + CharacterInfo (175 bytes) = 179
         assert_eq!(buf.len(), 179);
     }

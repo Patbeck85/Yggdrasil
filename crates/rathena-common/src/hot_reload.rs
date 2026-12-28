@@ -456,8 +456,8 @@ mod tests {
 
         // Datei ändern
         write_conf_file(&dir, "battle.conf", "max_aspd: 196\nbase_exp_rate: 100\n");
-        // Kurze Pause für mtime-Änderung
-        std::thread::sleep(std::time::Duration::from_millis(10));
+        // Kurze Pause für mtime-Änderung (Windows-Dateisystem braucht länger)
+        std::thread::sleep(std::time::Duration::from_millis(100));
 
         assert!(handle.files_changed(), "Änderung muss erkannt werden");
         handle.reload()?;

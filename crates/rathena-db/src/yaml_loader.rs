@@ -432,14 +432,21 @@ where
             }
 
             debug!("Loading file: {}", path.display());
-            let (file_header, file_entries) = Self::load_file(&path)?;
-
-            if header.is_none() {
-                header = Some(file_header);
-            }
-
-            for (id, yaml_entry) in file_entries {
-                all_entries.insert(id, yaml_entry);
+            match Self::load_file(&path) {
+                Ok((file_header, file_entries)) => {
+                    if header.is_none() {
+                        header = Some(file_header);
+                    }
+                    for (id, yaml_entry) in file_entries {
+                        all_entries.insert(id, yaml_entry);
+                    }
+                }
+                Err(e) => {
+                    return Err(DbError::Serialization(format!(
+                        "Datei '{}' konnte nicht geladen werden: {e}",
+                        path.display()
+                    )));
+                }
             }
         }
 
@@ -650,6 +657,19 @@ where
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
+    }
+
+    /// Fügt alle Einträge einer anderen `YamlDb` ein. Bei doppelten IDs gewinnt
+    /// der Eintrag aus `other` (später geladene Layer/Dateien haben höhere
+    /// Priorität, analog zu rAthenas Import-Präzedenz).
+    pub fn extend(&mut self, other: YamlDb<T>) {
+        let YamlDb { entries, header } = other;
+        for (id, value) in entries {
+            self.entries.insert(id, value);
+        }
+        if self.header.is_none() {
+            self.header = header;
+        }
     }
 }
 

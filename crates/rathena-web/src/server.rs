@@ -1392,7 +1392,7 @@ pub struct MobInfoResponse {
 /// Ein Drop-Eintrag mit Item-Name und berechneter Rate.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MobDropInfo {
-    pub item_id: u32,
+    pub item_id: String,
     pub name: String,
     pub rate_percent: f64,
     pub is_card: bool,
@@ -1463,22 +1463,16 @@ fn size_name(size_id: u8) -> String {
     .to_string()
 }
 
-/// Prüft ob eine Item-ID eine Karte ist (Item-Typ 4 = Card in rAthena).
-fn is_card_item(item_id: u32, item_db: &ItemDb) -> bool {
-    if let Ok(Some(item)) = item_db.get(&rathena_db::static_db::item_db::ItemId(item_id)) {
-        matches!(item.type_, Some(4))
-    } else {
-        false
-    }
+/// Prüft ob ein Item eine Karte ist (Item-Typ 4 = Card in rAthena).
+/// Item-Daten haben in mob_db.yml Item-Namen als Strings; Karten-Items enden
+/// in rAthena typischerweise auf "_Card".
+fn is_card_item(item_name: &str, _item_db: &ItemDb) -> bool {
+    item_name.ends_with("_Card")
 }
 
 /// Löst einen Item-Namen über ItemDb auf.
-fn item_name(item_id: u32, item_db: &ItemDb) -> String {
-    if let Ok(Some(item)) = item_db.get(&rathena_db::static_db::item_db::ItemId(item_id)) {
-        item.name.clone()
-    } else {
-        format!("Unknown Item ({item_id})")
-    }
+fn item_name(item_name: &str, _item_db: &ItemDb) -> String {
+    item_name.to_string()
 }
 
 /// GET /api/mob_info/:mob_id — liefert Mob-Daten + Drop-Raten aus MobDb + BattleRates.
@@ -1527,10 +1521,10 @@ async fn mob_info_handler(
             // (rate / 10000) * item_rate_common = Prozent als u64 (0..=100).
             let rate_percent = ((drop.rate as u64).saturating_mul(rates.item_rate_common as u64)).saturating_div(10000);
             drops.push(MobDropInfo {
-                item_id: drop.nameid,
-                name: item_name(drop.nameid, item_db),
+                item_id: drop.nameid.clone(),
+                name: item_name(&drop.nameid, item_db),
                 rate_percent: rate_percent as f64,
-                is_card: is_card_item(drop.nameid, item_db),
+                is_card: is_card_item(&drop.nameid, item_db),
             });
         }
     }
@@ -1541,10 +1535,10 @@ async fn mob_info_handler(
         for drop in mvp_items {
             let rate_percent = ((drop.rate as u64).saturating_mul(rates.item_rate_mvp as u64)).saturating_div(10000);
             mvp_drops.push(MobDropInfo {
-                item_id: drop.nameid,
-                name: item_name(drop.nameid, item_db),
+                item_id: drop.nameid.clone(),
+                name: item_name(&drop.nameid, item_db),
                 rate_percent: rate_percent as f64,
-                is_card: is_card_item(drop.nameid, item_db),
+                is_card: is_card_item(&drop.nameid, item_db),
             });
         }
     }

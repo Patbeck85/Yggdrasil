@@ -254,6 +254,7 @@ pub async fn handle_cz_contact_npc(
         instance_manager: None,
         quest_controller: None,
         encoder: Arc::new(PacketEncoder::new()),
+        rng: None,
     });
     let mut host = host;
     host.attach_rid(sess.entity_id.0);

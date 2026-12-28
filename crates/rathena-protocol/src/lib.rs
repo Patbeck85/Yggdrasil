@@ -22,36 +22,39 @@ pub mod login_char_packets;
 pub mod obfuscation;
 pub mod rate_limit;
 
-/// Auto-generated C2S packet opcodes from RODecomp PacketId.h
-/// Exactly one definition per opcode — generated at build time.
+/// C2S packet opcodes for PACKETVER 20260219.
+/// Generated from vendor/rodecomp-ref/Source/Network/Packets/PacketId.h by build.rs.
 pub mod c2s {
-    include!(concat!(env!("OUT_DIR"), "/c2s_enum.rs"));
+    include!("generated_c2s_packet_ids.rs");
 }
 
-/// Auto-generated S2C packet opcodes from RODecomp PacketId.h
-/// Exactly one definition per opcode — generated at build time.
+/// S2C packet opcodes for PACKETVER 20260219.
+/// Generated from vendor/rodecomp-ref/Source/Network/Packets/PacketId.h by build.rs.
 pub mod s2c {
-    include!(concat!(env!("OUT_DIR"), "/s2c_enum.rs"));
+    include!("generated_s2c_packet_ids.rs");
 }
 
-/// Auto-generated combined packet length registry (all 1744+ entries)
-pub mod registry {
-    include!(concat!(env!("OUT_DIR"), "/combined_registry.rs"));
-}
-
-/// Auto-generated C2S packet length registry
+/// C2S packet length registry for PACKETVER 20260219.
+/// Generated at build time from vendor/rodecomp-ref/.
 pub mod c2s_registry {
-    include!(concat!(env!("OUT_DIR"), "/c2s_registry.rs"));
+    pub use crate::lengths::C2SPacketLengthRegistry;
 }
 
-/// Auto-generated S2C packet length registry
+/// S2C packet length registry for PACKETVER 20260219.
+/// Generated at build time from vendor/rodecomp-ref/.
 pub mod s2c_registry {
-    include!(concat!(env!("OUT_DIR"), "/s2c_registry.rs"));
+    pub use crate::lengths::S2CPacketLengthRegistry;
+}
+
+/// Combined packet length registry for PACKETVER 20260219.
+/// Combines C2S and S2C entries.
+pub mod registry {
+    pub use crate::lengths::{C2SPacketLengthRegistry as PacketLengthRegistry, S2CPacketLengthRegistry};
 }
 
 // Re-exports for convenience
 pub use c2s::C2sPacketId;
-pub use c2s_registry::C2sPacketLengthRegistry;
+pub use c2s_registry::C2SPacketLengthRegistry;
 pub use codec::{CodecError, PacketDecoder, PacketEncoder, PacketFrame};
 pub use inter_server::{
     AuthFailedPacket, AuthOkPacket, AuthReqAckPacket, AuthResponsePacket, BanNotificationPacket, CharConnectPacket,
@@ -76,10 +79,10 @@ pub use stylist_packets::*;
 
 pub use registry::PacketLengthRegistry;
 pub use s2c::S2cPacketId;
-pub use s2c_registry::S2cPacketLengthRegistry;
+pub use s2c_registry::S2CPacketLengthRegistry;
 
 // Re-export from lengths module for generated code
-pub use lengths::{C2SPacketLengthRegistry, PacketLengthEntry, PacketLengthInfo, S2CPacketLengthRegistry};
+pub use lengths::{PacketLengthEntry, PacketLengthInfo};
 
 /// Header for every packet: 2-byte ID + 2-byte length.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -142,8 +145,8 @@ impl PacketLengthKind {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::C2sPacketId::CZRequestMove;
-    use crate::S2cPacketId::ZCNotifyChat;
+    use crate::C2sPacketId::CzRequestMove;
+    use crate::S2cPacketId::ZcNotifyChat;
     use rathena_common::TARGET_PACKETVER;
 
     #[test]
@@ -158,12 +161,12 @@ mod tests {
 
     #[test]
     fn c2s_request_move_opcode() {
-        assert_eq!(CZRequestMove as u16, 0x0085);
+        assert_eq!(CzRequestMove as u16, 0x0085);
     }
 
     #[test]
     fn s2c_notify_chat_opcode() {
-        assert_eq!(ZCNotifyChat as u16, 0x008D);
+        assert_eq!(ZcNotifyChat as u16, 0x008D);
     }
 
     #[test]
@@ -182,34 +185,32 @@ mod tests {
     }
 
     #[test]
-    fn registry_builds() {
-        let reg = PacketLengthRegistry::new();
-        assert!(reg.entries.len() > 1700, "Registry should have ~1744 entries");
-    }
-
-    #[test]
     fn c2s_registry_builds() {
-        let reg = C2sPacketLengthRegistry::new();
+        let reg = C2SPacketLengthRegistry::new();
         assert!(reg.entries.len() > 400, "C2S registry should have ~448 entries");
     }
 
     #[test]
     fn s2c_registry_builds() {
-        let reg = S2cPacketLengthRegistry::new();
+        let reg = S2CPacketLengthRegistry::new();
         assert!(reg.entries.len() > 600, "S2C registry should have ~687 entries");
     }
 
     #[test]
     fn registry_lookup_known_packet() -> Result<(), String> {
-        let reg = PacketLengthRegistry::new();
-        let entry = reg.get(0x0085).ok_or("0x0085 should exist".to_string())?;
+        let reg = C2SPacketLengthRegistry::new();
+        let entry = reg
+            .entries
+            .iter()
+            .find(|e| e.packet_id == 0x0085)
+            .ok_or("0x0085 should exist".to_string())?;
         assert_eq!(entry.packet_id, 0x0085);
         Ok(())
     }
 
     #[test]
     fn no_collisions_in_c2s() {
-        let reg = C2sPacketLengthRegistry::new();
+        let reg = C2SPacketLengthRegistry::new();
         let mut seen = std::collections::HashSet::new();
         for e in reg.entries {
             assert!(seen.insert(e.packet_id), "Duplicate C2S opcode: 0x{:04X}", e.packet_id);
@@ -218,7 +219,7 @@ mod tests {
 
     #[test]
     fn no_collisions_in_s2c() {
-        let reg = S2cPacketLengthRegistry::new();
+        let reg = S2CPacketLengthRegistry::new();
         let mut seen = std::collections::HashSet::new();
         for e in reg.entries {
             assert!(seen.insert(e.packet_id), "Duplicate S2C opcode: 0x{:04X}", e.packet_id);

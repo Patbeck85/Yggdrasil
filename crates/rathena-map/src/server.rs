@@ -6,9 +6,9 @@ use crate::battle_formula::{BattleConfig, BattleFormula, DamageCalcParams};
 use crate::quest_system::AtCommandController;
 use crate::skills::registry::SkillRegistry;
 use crate::{
-    item_bonus_engine::ItemBonusEngine, status_change_engine::StatusChangeEngine, ElementalController, GuildController,
-    HomunculusController, InstanceManager, MapConfig, MapScriptHost, MarketplaceController, MercenaryController,
-    MobAiController, PartyController, PetController, PlayerManager, QuestController, RegsManager,
+    item_bonus_engine::ItemBonusEngine, status_change_engine::StatusChangeEngine, ElementalController, FloorItemDrop,
+    GuildController, HomunculusController, InstanceManager, MapConfig, MapScriptHost, MarketplaceController,
+    MercenaryController, MobAiController, PartyController, PetController, PlayerManager, QuestController, RegsManager,
     ShardedWorldDirectory, SocialSystemsController, WarpEntry,
 };
 use bytes::{BufMut, Bytes, BytesMut};
@@ -29,6 +29,7 @@ use rathena_db::{
     Character, CharacterRepository, MobDb, ResilientPool,
 };
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
+use rathena_protocol::item_trade_packets::ZcItemDisappearPacket;
 use rathena_protocol::rate_limit::RateLimiter;
 use rathena_script::script_coroutine::ScriptCoroutine;
 use rustc_hash::FxHashMap;
@@ -36,6 +37,7 @@ use serde::Deserialize;
 use sha2::Sha256;
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use thiserror::Error;
@@ -64,9 +66,9 @@ pub use crate::handlers::combat::{handle_cz_request_act, handle_cz_restart, hand
 
 pub use crate::handlers::items::{
     handle_cz_item_pickup, handle_cz_item_pickup2, handle_cz_item_throw, handle_cz_move_item_from_body_to_cart,
-    handle_cz_move_item_from_cart_to_body, handle_cz_req_takeoff_equip, handle_cz_req_wear_equip,
-    handle_cz_shortcut_key_change, handle_cz_status_change, handle_cz_upgrade_skilllevel, handle_cz_use_item,
-    handle_cz_use_item2,
+    handle_cz_move_item_from_cart_to_body, handle_cz_req_takeoff_equip, handle_cz_req_weapon_refine,
+    handle_cz_req_wear_equip, handle_cz_shortcut_key_change, handle_cz_status_change, handle_cz_upgrade_skilllevel,
+    handle_cz_use_item, handle_cz_use_item2,
 };
 
 pub use crate::handlers::npc::{
@@ -314,6 +316,8 @@ pub enum MapError {
     Packet(String),
     #[error("Bind error: {0}")]
     Bind(String),
+    #[error("Script error: {0}")]
+    Script(String),
     #[error("Shutdown in progress")]
     Shutdown,
 }
@@ -463,6 +467,19 @@ pub struct MapState {
     pub item_bonus_engine: Arc<ItemBonusEngine>,
     /// RNG Source for fair random generation (ChaCha20Rng in production).
     pub rng: Arc<Mutex<ChaCha20Rng>>,
+    /// Floor-Items auf der Map — Key: item_gid, Value: FloorItemDrop (String item_id).
+    /// Atomisches Entnehmen beim Pickup verhindert Duplikation.
+    pub floor_items: Arc<RwLock<HashMap<u32, FloorItemDrop>>>,
+    /// O(1) Name-zu-ID Auflösung für Item-Drop-Strings (z. B. „Jellopy“ -> 501).
+    /// Bei Boot aus item_db.yml aufgebaut; @reload itemdb baut neu.
+    pub item_name_to_id: Arc<RwLock<HashMap<String, u32>>>,
+    /// Atomischer GID-Generator für Floor-Items (kollisionsfrei mit Player/Mob/NPC-GIDs).
+    pub next_floor_item_gid: Arc<AtomicU32>,
+    /// TTL-Tracking für Floor-Items — Key: item_gid, Value: Instant wann das Item verfällt.
+    pub floor_item_ttls: Arc<RwLock<HashMap<u32, Instant>>>,
+    /// Send-Kanäle pro Client-Session — für server-initiierte Pakete (z. B. ZC_ITEM_DISAPPEAR beim TTL-Despawn).
+    /// Bei CZ_ENTER2 (0x0436) eingetragen, bei Disconnect entfernt.
+    pub session_out_tx: Arc<RwLock<HashMap<EntityId, mpsc::UnboundedSender<Bytes>>>>,
     /// Optional TLS-Acceptor für Client-Verbindungen (wenn tls_enabled).
     pub tls_acceptor: Option<Arc<TlsAcceptor>>,
 }
@@ -762,6 +779,11 @@ where
                                                     .write()
                                                     .await
                                                     .insert(sess.entity_id, out_tx.clone());
+                                                let _ = state
+                                                    .session_out_tx
+                                                    .write()
+                                                    .await
+                                                    .insert(sess.entity_id, out_tx.clone());
                                             }
                                         }
                                     }
@@ -827,7 +849,12 @@ where
     }
 
     // On disconnect: Vollsave aller geaenderten Charakterdaten + Actor aus Slotmap/World entfernen.
-    // Sessions-Lock nur zum Kopieren halten und vor dem .await droppen.
+    // Reihenfolge (H-04 / M-03):
+    // 1. Prioritäts-Save / State-Snapshot (solange Player-Daten noch vorhanden)
+    // 2. AOI-Despawn / remove_actor aus WorldDirectory
+    // 3. walk_tx_map + walk_states bereinigen
+    // 4. Status-Change-Engine und Regs entitaeten-bereinigen (nach Save sicher)
+    // 5. player_manager.remove_player -> is_char_logged_in(char_id) wieder false
     if let Some(s) = session {
         let ClientSession {
             char_id,
@@ -835,9 +862,26 @@ where
             map_id,
             ..
         } = s;
-        // Disconnect ist ein kritisches Event: sofortiger Prioritäts-Save (vollst. Charakter-Save).
-        let _ = state.save_worker.request_priority_save(entity_id, char_id).await;
-        let _ = remove_actor(Arc::clone(&state), entity_id, map_id).await;
+        // 1. Prioritäts-Save (vollstaendiger Charakter-Save vor dem Entfernen)
+        if let Err(e) = state.save_worker.request_priority_save(entity_id, char_id).await {
+            error!(
+                "Disconnect Priority-Save fehlgeschlagen für entity {} char {}: {e}",
+                entity_id.0, char_id.0
+            );
+        }
+        // 2. AOI-Despawn / remove_actor aus WorldDirectory
+        if let Err(e) = remove_actor(Arc::clone(&state), entity_id, map_id).await {
+            error!("Disconnect remove_actor fehlgeschlagen für entity {}: {e}", entity_id.0);
+        }
+        // 3. Walk-Kanäle und Walk-Zustände bereinigen (M-03)
+        state.walk_tx_map.write().await.remove(&entity_id);
+        state.walk_states.write().await.remove(&entity_id);
+        state.session_out_tx.write().await.remove(&entity_id);
+        // 4. Status-Change-Engine und Regs entitaeten-bereinigen (nach Save sicher)
+        state.status_change_engine.lock().await.clear_entity(entity_id);
+        state.regs.clear_entity(entity_id).await;
+        // 5. Spieler aus PlayerManager entfernen (H-04)
+        state.player_manager.remove_player(entity_id).await;
         state.sessions.write().await.remove(&entity_id);
     }
 
@@ -1030,6 +1074,7 @@ async fn handle_packet(
         0x00A7 => handle_cz_use_item(Arc::clone(&state), session, &frame.body, encoder).await,
         0x00A9 => handle_cz_req_wear_equip(Arc::clone(&state), session, &frame.body, encoder).await,
         0x00AB => handle_cz_req_takeoff_equip(Arc::clone(&state), session, &frame.body, encoder).await,
+        0x0222 => handle_cz_req_weapon_refine(Arc::clone(&state), session, &frame.body, encoder).await,
         0x00A2 => handle_cz_item_throw(Arc::clone(&state), session, &frame.body, encoder).await,
         crate::handlers::combat::ID_CZ_RESTART => {
             handle_cz_restart(Arc::clone(&state), session, &frame.body, encoder).await
@@ -1384,18 +1429,18 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
 
                 // --- OnMinuteXX (jede Minute) ---
                 if last_minute != Some(cur_minute) {
-                    fire_system_event(&state, &format!("OnMinute{}", cur_minute)).await;
+                    let _ = fire_system_event(&state, &format!("OnMinute{}", cur_minute)).await;
                     last_minute = Some(cur_minute);
                 }
 
                 // --- OnHourXX (jede Stunde) ---
                 if last_hour != Some(cur_hour) {
-                    fire_system_event(&state, &format!("OnHour{}", cur_hour)).await;
+                    let _ = fire_system_event(&state, &format!("OnHour{}", cur_hour)).await;
                     last_hour = Some(cur_hour);
                 }
 
                 // --- OnClockHHMM (jede Minute, wenn HH:MM passt) ---
-                fire_system_event(&state, &format!("OnClock{}", cur_hhmm)).await;
+                let _ = fire_system_event(&state, &format!("OnClock{}", cur_hhmm)).await;
 
                 // --- Mob-AI-Tick (Idle-Map-Sleep: Tick laeuft weiter, wenn Spieler online
                 // ODER aktive NPC-Timer auf der Map vorhanden sind, damit Timer-NPCs auf
@@ -1409,51 +1454,20 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
                     timers.values().any(|t| t.active && t.next_fire_ms <= now_ms)
                 };
                 if has_players || has_active_npc_timer {
-                    {
+                    // --- Mob Skill AI (mob_skill_db) --- Batch: ein Lock für alle Mobs
+                    // (ersetzt 3 Locks pro Mob: IDs, get_mob, process_mob_skills + get_mob_mut)
+                    let _skill_results = {
+                        let mut mob_ai = state.mob_ai.lock().await;
+                        mob_ai.tick_all_mobs(now_ms, &state.mob_skill_db)
+                    };
+                    // TODO: Skill-Results anwenden (Skill casten, Ziel anwählen, etc.)
+
+                    // --- Mob-AI-Tick: Angriff / Think-Time ---
+                    let mob_ids = {
                         let mob_ai = state.mob_ai.lock().await;
-                    let mob_ids = mob_ai.mob_ids();
-                    drop(mob_ai);
-
+                        mob_ai.mob_ids()
+                    };
                     for entity_id in mob_ids {
-                        // --- Mob Skill AI (mob_skill_db) ---
-                        // Kopiere Werte zuerst, dann rufe process_mob_skills mit eigenem Lock auf
-                        // (vermeidet mutable borrow conflict mit get_mob_mut weiter unten)
-                        {
-                            let mob_ai_ro = state.mob_ai.lock().await;
-                            let Some(mob_ro) = mob_ai_ro.get_mob(entity_id) else {
-                                continue;
-                            };
-                            if mob_ro.dead {
-                                continue;
-                            }
-                            let mob_skill_db = Arc::clone(&state.mob_skill_db);
-                            let current_hp_pct = if mob_ro.max_hp > 0 {
-                                let ratio = mob_ro
-                                    .hp
-                                    .saturating_mul(100)
-                                    .checked_div(mob_ro.max_hp)
-                                    .unwrap_or(0);
-                                u8::try_from(ratio.min(255)).unwrap_or(255)
-                            } else {
-                                0
-                            };
-                            let skill_state = mob_ro.skill_state;
-                            drop(mob_ai_ro); // Lock freigeben vor process_mob_skills
-
-                            let _skill_results = {
-                                let mut mob_ai_rw = state.mob_ai.lock().await;
-                                mob_ai_rw.process_mob_skills(
-                                    entity_id,
-                                    &mob_skill_db,
-                                    now_ms,
-                                    current_hp_pct,
-                                    skill_state,
-                                )
-                            };
-                            // TODO: Skill-Results anwenden (Skill casten, Ziel anwählen, etc.)
-                        }
-
-                        // --- Mob-AI-Tick: Angriff / Think-Time ---
                         let mut mob_ai = state.mob_ai.lock().await;
                         let Some(mob) = mob_ai.get_mob_mut(entity_id) else {
                             drop(mob_ai);
@@ -1506,9 +1520,8 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
                         }
 
                         drop(mob_ai);
-                    } // inner block
+                    }
                 } // if has_players
-            } // if let arm
 
                 // --- Status Change Engine Tick (alle Entities: Spieler + Mobs) ---
                 {
@@ -1563,6 +1576,47 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
                         info!("Cleaning up idle instance {}", instance_id);
                         let mut instances = state.instance_manager.instances.write().await;
                         instances.remove(&instance_id);
+                    }
+                }
+
+                // --- H-03: Floor-Item TTL-Cleanup ---
+                // Entfernt abgelaufene Floor-Items und sendet ZC_ITEM_DISAPPEAR an alle Clients.
+                {
+                    let now = Instant::now();
+                    let expired_gids = {
+                        let ttls = state.floor_item_ttls.read().await;
+                        ttls.iter()
+                            .filter_map(|(gid, expiry)| if now >= *expiry { Some(*gid) } else { None })
+                            .collect::<Vec<_>>()
+                    };
+                    if !expired_gids.is_empty() {
+                        let mut floor_items = state.floor_items.write().await;
+                        let mut ttls = state.floor_item_ttls.write().await;
+                        let mut disappear_packets = Vec::new();
+                        let mut scratch = BytesMut::new();
+                        for gid in &expired_gids {
+                            floor_items.remove(gid);
+                            ttls.remove(gid);
+                            // ZC_ITEM_DISAPRE (0x00A1): item_gid(4)
+                            let mut body = Vec::with_capacity(4);
+                            body.extend_from_slice(&gid.to_le_bytes());
+                            if let Ok(pkt) = encode_packet_into(ZcItemDisappearPacket::PACKET_ID, &body, &mut scratch) {
+                                disappear_packets.push(pkt);
+                            }
+                        }
+                        drop(floor_items);
+                        drop(ttls);
+
+                        // Broadcast an alle verbundenen Clients über session_out_tx
+                        let out_tx_entries = state.session_out_tx.read().await;
+                        for out_tx in out_tx_entries.values() {
+                            for pkt in &disappear_packets {
+                                let _ = out_tx.send(pkt.clone());
+                            }
+                        }
+                        drop(out_tx_entries);
+
+                        debug!("TTL-Cleanup: {} Floor-Items entfernt", expired_gids.len());
                     }
                 }
 

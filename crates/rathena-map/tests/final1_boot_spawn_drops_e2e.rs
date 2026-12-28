@@ -150,7 +150,7 @@ async fn final1_mob_death_drops_items() {
     // bleibt die Rate 5000/10000 = 50%. Nicht deterministisch, also prüfe nur Struktur.
     for drop in &drops {
         assert_eq!(drop.first_char_id, Some(42), "Killer-Char-ID sollte gesetzt sein");
-        assert!(drop.item_id > 0, "Item-ID muss gesetzt sein");
+        assert!(!drop.item_id.is_empty(), "Item-ID muss gesetzt sein");
         assert!(drop.item_gid > 0, "Item-GID muss gesetzt sein");
         assert_eq!(drop.x, 150, "Drop-X sollte Mob-Position sein");
         assert_eq!(drop.y, 150, "Drop-Y sollte Mob-Position sein");
@@ -203,6 +203,6 @@ async fn final1_mvp_drop_on_death() {
     // MVP hat mvpitem mit 10% Rate - nicht deterministisch, prüfe nur Struktur
     for drop in &drops {
         assert_eq!(drop.first_char_id, Some(99));
-        assert!(drop.item_id > 0);
+        assert!(!drop.item_id.is_empty());
     }
 }

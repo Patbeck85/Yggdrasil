@@ -22,6 +22,9 @@ pub struct PlayerSession {
     /// seit dem letzten erfolgreichen Save geändert haben. Der gestaffelte Save-Worker
     /// schreibt nur `dirty == true`-Sessions -> AFK-/Vending-Chars ohne Änderung erzeugen 0 DB-Writes.
     pub dirty: bool,
+    /// Unix-Millis, wann `mark_dirty` das letzte Mal aufgerufen wurde (None = nicht dirty).
+    /// Wird für save_worker_oldest_dirty_age_seconds verwendet.
+    pub dirty_since: Option<u64>,
 }
 
 impl Default for PlayerSession {
@@ -34,6 +37,7 @@ impl Default for PlayerSession {
             last_activity: 0,
             is_afk: false,
             dirty: false,
+            dirty_since: None,
         }
     }
 }
@@ -73,6 +77,7 @@ impl PlayerManager {
                 last_activity: now,
                 is_afk: false,
                 dirty: false,
+                dirty_since: None,
             },
         );
 
@@ -169,6 +174,12 @@ impl PlayerManager {
         let mut sessions = self.sessions.write().await;
         if let Some(session) = sessions.get_mut(&entity_id) {
             session.dirty = true;
+            session.dirty_since = Some(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_millis() as u64,
+            );
             true
         } else {
             false
@@ -180,6 +191,7 @@ impl PlayerManager {
         let mut sessions = self.sessions.write().await;
         if let Some(session) = sessions.get_mut(&entity_id) {
             session.dirty = false;
+            session.dirty_since = None;
             true
         } else {
             false
@@ -192,8 +204,8 @@ impl PlayerManager {
         sessions.get(&entity_id).map(|s| s.dirty)
     }
 
-    /// Liefert alle Entity-IDs, die schmutzig sind UND nicht AFK ->
-    /// nur diese werden vom gestaffelten Save-Worker in die DB geschrieben.
+    /// Liefert alle Entity-IDs, die schmutzig sind UND nicht AFK -> nur diese
+    /// werden vom gestaffelten Save-Worker in die DB geschrieben.
     pub async fn dirty_non_afk_ids(&self) -> Vec<EntityId> {
         let sessions = self.sessions.read().await;
         sessions
@@ -201,6 +213,22 @@ impl PlayerManager {
             .filter(|(_, s)| s.dirty && !s.is_afk)
             .map(|(id, _)| *id)
             .collect()
+    }
+
+    /// Liefert das Alter (in Sekunden) des ältesten dirty Eintrags oder 0,
+    /// wenn keine dirty Sessions vorhanden sind. Wird für
+    /// save_worker_oldest_dirty_age_seconds verwendet.
+    pub async fn oldest_dirty_age_seconds(&self) -> u64 {
+        let sessions = self.sessions.read().await;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u64;
+        sessions
+            .values()
+            .filter_map(|s| s.dirty_since.map(|ds| now.saturating_sub(ds) / 1000))
+            .max()
+            .unwrap_or(0)
     }
 
     /// Get player count

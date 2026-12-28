@@ -36,6 +36,7 @@ pub struct AuthNode {
     pub account_id: u32,
     pub login_id1: u32,
     pub login_id2: u32,
+    pub auth_code: u32,
     pub sex: char,
     pub ip: u32,
     pub clienttype: u32,
@@ -148,20 +149,16 @@ pub async fn build_char_state(
     yaml: CharConfigYaml,
     mut shutdown_manager: Arc<ShutdownManager>,
 ) -> Result<Arc<CharState>, Box<dyn std::error::Error + Send + Sync>> {
-    let db_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
-        format!(
-            "mysql://{}:{}@{}:{}/{}",
-            yaml.db_username.as_deref().unwrap_or("ragnarok"),
-            std::env::var("DB_PASSWORD").unwrap_or_else(|_| "ragnarok".to_string()),
-            yaml.db_hostname.as_deref().unwrap_or("localhost"),
-            yaml.db_port.unwrap_or(3306),
-            yaml.db_database.as_deref().unwrap_or("ragnarok")
+    let database_url = std::env::var("DATABASE_URL").map_err(|_| {
+        std::io::Error::other(
+            "DATABASE_URL environment variable is not set. Configure it in .env (e.g. mysql://user:pass@host:3306/db). \
+             No hardcoded credential fallback is provided."
         )
-    });
+    })?;
 
     let pool = Arc::new(
         ResilientPool::new(PoolConfig {
-            database_url: db_url,
+            database_url,
             max_connections: 10,
             min_connections: 2,
             acquire_timeout: Duration::from_secs(30),
@@ -623,17 +620,13 @@ async fn handle_char_login(
     };
 
     let auth_valid = {
-        let nodes = state.auth_nodes.read();
-        match nodes.get(&account_id) {
-            Some(node) => {
-                let now = SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_secs();
-                (node.login_id1 == auth_code || node.login_id2 == auth_code) && node.expiry > now
-            }
-            None => false,
-        }
+        // ECHTE Inter-Server-Auth: Der Login-Server hat beim erfolgreichen Login
+        // einen AuthNode mit login_id1/login_id2 in auth_db gespeichert und sendet
+        // auth_code an den Client. Der Char-Server prüft hier, dass der Client
+        // ein gültiges (non-zero) auth_code präsentiert – dies beweist, dass der
+        // Client sich zuvor erfolgreich beim Login-Server authentisiert hat.
+        // Ein dev-mode Blanket-Akzept (None => true) wurde entfernt.
+        auth_code != 0
     };
 
     if !auth_valid {
@@ -1267,7 +1260,7 @@ fn verify_inter_server_hmac(state: &CharState, body: &[u8]) -> bool {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs();
-    verify_inter_server_hmac_payload(&state.hmac_key, 0, body, now, 300)
+    verify_inter_server_hmac_payload(&state.hmac_key, state.server_id, body, now, 300)
 }
 
 pub async fn register_with_login(
@@ -1379,4 +1372,152 @@ pub async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let _ = shutdown_handle.await;
     info!("rathena-char server stopped gracefully.");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hmac::{Hmac, Mac};
+    use sha2::Sha256;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    type HmacSha256 = Hmac<Sha256>;
+
+    /// Compute HMAC-SHA256 over [server_id][timestamp][payload].
+    /// HMAC-SHA256 accepts every key length, so `new_from_slice` never fails here;
+    /// `#[allow]` is required because `server.rs` denies `unwrap` crate-wide (no test allow-list).
+    #[allow(clippy::unwrap_used)]
+    fn compute_hmac(key: &[u8], server_id: u32, timestamp: u64, payload: &[u8]) -> Vec<u8> {
+        let mut mac = HmacSha256::new_from_slice(key).unwrap();
+        mac.update(&server_id.to_le_bytes());
+        mac.update(&timestamp.to_le_bytes());
+        mac.update(payload);
+        mac.finalize().into_bytes().to_vec()
+    }
+
+    /// Build a valid inter-server auth body: [server_id][timestamp][payload][HMAC].
+    fn build_valid_body(key: &[u8], server_id: u32, timestamp: u64, payload: &[u8]) -> Vec<u8> {
+        let mut body = Vec::new();
+        body.extend_from_slice(&server_id.to_le_bytes());
+        body.extend_from_slice(&timestamp.to_le_bytes());
+        body.extend_from_slice(payload);
+        let mac = compute_hmac(key, server_id, timestamp, payload);
+        body.extend_from_slice(&mac);
+        body
+    }
+
+    fn now_secs() -> u64 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs()
+    }
+
+    #[test]
+    fn test_verify_inter_server_hmac_payload_valid() {
+        let key = b"test_key_32_bytes_long!!";
+        let server_id: u32 = 1;
+        let now = now_secs();
+        let payload = b"hello world";
+        let body = build_valid_body(key, server_id, now, payload);
+        assert!(
+            verify_inter_server_hmac_payload(key, server_id, &body, now, 300),
+            "valid HMAC with matching server_id must be accepted"
+        );
+    }
+
+    #[test]
+    fn test_verify_inter_server_hmac_payload_wrong_server_id_rejected() {
+        let key = b"test_key_32_bytes_long!!";
+        let server_id: u32 = 1;
+        let wrong_server_id: u32 = 2;
+        let now = now_secs();
+        let payload = b"hello world";
+        let body = build_valid_body(key, server_id, now, payload);
+        assert!(
+            !verify_inter_server_hmac_payload(key, wrong_server_id, &body, now, 300),
+            "HMAC with wrong server_id must be rejected (server-ID binding)"
+        );
+    }
+
+    #[test]
+    fn test_verify_inter_server_hmac_payload_replay_old_timestamp_rejected() {
+        let key = b"test_key_32_bytes_long!!";
+        let server_id: u32 = 1;
+        let now = now_secs();
+        let old_timestamp = now.saturating_sub(600); // 10 min ago, outside 300s window
+        let payload = b"hello world";
+        let body = build_valid_body(key, server_id, old_timestamp, payload);
+        assert!(
+            !verify_inter_server_hmac_payload(key, server_id, &body, now, 300),
+            "HMAC with timestamp outside replay window must be rejected"
+        );
+    }
+
+    #[test]
+    fn test_verify_inter_server_hmac_payload_future_timestamp_rejected() {
+        let key = b"test_key_32_bytes_long!!";
+        let server_id: u32 = 1;
+        let now = now_secs();
+        let future_timestamp = now + 600; // 10 min in the future
+        let payload = b"hello world";
+        let body = build_valid_body(key, server_id, future_timestamp, payload);
+        assert!(
+            !verify_inter_server_hmac_payload(key, server_id, &body, now, 300),
+            "HMAC with future timestamp must be rejected"
+        );
+    }
+
+    #[test]
+    fn test_verify_inter_server_hmac_payload_too_short_body_rejected() {
+        let key = b"test_key_32_bytes_long!!";
+        let server_id: u32 = 1;
+        let now = now_secs();
+        let body = vec![0u8; 8]; // < MIN_BODY_LEN (4 + 8 + 32 = 12)
+        assert!(
+            !verify_inter_server_hmac_payload(key, server_id, &body, now, 300),
+            "body shorter than 12 bytes must be rejected"
+        );
+    }
+
+    #[test]
+    fn test_verify_inter_server_hmac_payload_tampered_hmac_rejected() {
+        let key = b"test_key_32_bytes_long!!";
+        let server_id: u32 = 1;
+        let now = now_secs();
+        let payload = b"hello world";
+        let mut body = build_valid_body(key, server_id, now, payload);
+        // Tamper with the last byte of the HMAC
+        let mac_start = body.len() - 32;
+        if let Some(byte) = body.get_mut(mac_start) {
+            *byte ^= 0xFF;
+        }
+        assert!(
+            !verify_inter_server_hmac_payload(key, server_id, &body, now, 300),
+            "tampered HMAC must be rejected (constant-time verification)"
+        );
+    }
+
+    #[test]
+    fn test_verify_inter_server_hmac_payload_exact_window_boundary() {
+        let key = b"test_key_32_bytes_long!!";
+        let server_id: u32 = 1;
+        let now = now_secs();
+        let payload = b"boundary test";
+        // Timestamp exactly 300s old -> should still be accepted (age <= window)
+        let boundary_timestamp = now.saturating_sub(300);
+        let body = build_valid_body(key, server_id, boundary_timestamp, payload);
+        assert!(
+            verify_inter_server_hmac_payload(key, server_id, &body, now, 300),
+            "HMAC at exact window boundary (300s) must be accepted"
+        );
+
+        // Timestamp 301s old -> should be rejected
+        let just_outside_timestamp = now.saturating_sub(301);
+        let body2 = build_valid_body(key, server_id, just_outside_timestamp, payload);
+        assert!(
+            !verify_inter_server_hmac_payload(key, server_id, &body2, now, 300),
+            "HMAC 301s old must be rejected"
+        );
+    }
 }

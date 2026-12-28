@@ -1,21 +1,21 @@
-diff '--exclude=.git' -u -r -N a/Source/Client/Application/Launcher.cpp b/Source/Client/Application/Launcher.cpp
+diff --git a/Source/Client/Application/Launcher.cpp b/Source/Client/Application/Launcher.cpp
+index 8a81769..6c5d151 100644
 --- a/Source/Client/Application/Launcher.cpp
 +++ b/Source/Client/Application/Launcher.cpp
-@@ -1578,6 +1578,47 @@
-   SetPriorityClass(GetCurrentProcess(), g_priorityClass);
-
+@@ -1584,6 +1584,51 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR commandLine, in
+ 
    g_modeMgr.Run(0, "login.rsw");
-+
+ 
 +  // CLIENT-10: Yggdrasil-Launcher-INI einlesen (neben Yggdrasil.exe)
-+  // Überschreibt klassische RO-Setup-Werte mit Launcher-Einstellungen.
++  // Uebersetzt klassische RO-Setup-Werte mit Launcher-Einstellungen.
 +  {
-+    const std::array<char, 22> iniName = OBFUSCATE_SOURCE_ARRAY_CHAR("yggdrasil_client.ini", 0xC3D4E5F6A7B8C9D0ULL);
++    const auto iniName = OBFUSCATE_SOURCE_ARRAY_CHAR("yggdrasil_client.ini", 0xC3D4E5F6A7B8C9D0ULL);
 +    FILE* iniFile = nullptr;
 +    errno_t err = fopen_s(&iniFile, iniName.Text(), "r");
 +    if (err == 0 && iniFile) {
 +      char line[256];
 +      while (fgets(line, sizeof(line), iniFile)) {
-+        // Einfache key = value Parsing (keine Sektionen benötigt für Custom-Features)
++        // Einfache key = value Parsing (keine Sektionen benoetigt fuer Custom-Features)
 +        char* eq = strchr(line, '=');
 +        if (!eq) continue;
 +        *eq = '\0';
@@ -50,19 +50,23 @@ diff '--exclude=.git' -u -r -N a/Source/Client/Application/Launcher.cpp b/Source
 +      fclose(iniFile);
 +    }
 +  }
-
-diff '--exclude=.git' -u -r -N a/Source/Contents/Configuration/ServiceConfiguration.cpp b/Source/Contents/Configuration/ServiceConfiguration.cpp
++
+   g_windowMgr.DestroyBackgroundSurface();
+   GetRagConnection().Close();
+   Cleanup();
+diff --git a/Source/Contents/Configuration/ServiceConfiguration.cpp b/Source/Contents/Configuration/ServiceConfiguration.cpp
+index 119e76e..ae130b5 100644
 --- a/Source/Contents/Configuration/ServiceConfiguration.cpp
 +++ b/Source/Contents/Configuration/ServiceConfiguration.cpp
-@@ -86,6 +86,15 @@
- const char* g_serviceHost = "";
+@@ -94,6 +94,12 @@ bool g_readFolder;
+ // GLOBAL: gl_25279
+ bool g_clientInfoLoaded;
  
 +// CLIENT-10: Yggdrasil-Launcher Custom-Features (gelesen aus yggdrasil_client.ini)
 +bool g_borderless = false;
 +bool g_multiclient = false;
-+float g_cameraMaxDistance = 1800.0f;
 +unsigned char g_effectAlpha = 100;
-+bool g_screenShakeEnabled = true;
 +bool g_skillInputQueue = true;
 +
- // GLOBAL: gl_24669
+ // GLOBAL: gl_25280
+ char g_homepageUrl[256];

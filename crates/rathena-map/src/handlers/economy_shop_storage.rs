@@ -14,6 +14,7 @@ use rathena_protocol::item_trade_packets::{
 };
 use rathena_script::script_host::ScriptHost;
 use std::sync::Arc;
+use tracing::error;
 
 /// CZ_ACK_SELECT_DEALTYPE (0x00C5) - Client acknowledges deal type (buy/sell).
 /// Body: deal_type(4) — 0 = buy, 1 = sell.
@@ -66,6 +67,7 @@ pub async fn handle_cz_ack_select_dealtype(
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
         encoder: Arc::clone(encoder),
+        rng: None,
     });
 
     // Attach the character to the script host
@@ -166,6 +168,7 @@ pub async fn handle_cz_pc_purchase_itemlist(
             instance_manager: Some(Arc::clone(&state.instance_manager)),
             quest_controller: Some(Arc::clone(&state.quest_controller)),
             encoder: Arc::clone(encoder),
+            rng: None,
         });
         script_host.attach_rid(sess.char_id.0);
 
@@ -204,6 +207,7 @@ pub async fn handle_cz_pc_purchase_itemlist(
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
         encoder: Arc::clone(encoder),
+        rng: None,
     });
     script_host.attach_rid(sess.char_id.0);
 
@@ -232,6 +236,14 @@ pub async fn handle_cz_pc_purchase_itemlist(
         script_host
             .add_item(sess.char_id.0, nameid, amount)
             .map_err(|e| MapError::Db(e.to_string()))?;
+    }
+
+    // mark_dirty: NPC-Kauf veraendert Zeny + Inventar (M-01)
+    if !state.player_manager.mark_dirty(sess.entity_id).await {
+        error!(
+            "mark_dirty (NPC-Kauf, char {}) fehlgeschlagen: mark_dirty returned false",
+            sess.char_id.0
+        );
     }
 
     // Send purchase result: success
@@ -297,6 +309,7 @@ pub async fn handle_cz_pc_sell_itemlist(
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
         encoder: Arc::clone(encoder),
+        rng: None,
     });
     script_host.attach_rid(sess.char_id.0);
 
@@ -345,6 +358,14 @@ pub async fn handle_cz_pc_sell_itemlist(
     script_host
         .add_zeny(sess.char_id.0, total_gain_u32)
         .map_err(|e| MapError::Db(e.to_string()))?;
+
+    // mark_dirty: NPC-Verkauf veraendert Zeny (M-01)
+    if !state.player_manager.mark_dirty(sess.entity_id).await {
+        error!(
+            "mark_dirty (NPC-Verkauf, char {}) fehlgeschlagen: mark_dirty returned false",
+            sess.char_id.0
+        );
+    }
 
     // Send sell result: success
     let result_pkt = ZcPcSellResultPacket::new(0);
@@ -411,6 +432,7 @@ pub async fn handle_cz_move_item_from_body_to_store(
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
         encoder: Arc::new(PacketEncoder::new()),
+        rng: None,
     });
     script_host.attach_rid(sess.char_id.0);
 
@@ -418,6 +440,14 @@ pub async fn handle_cz_move_item_from_body_to_store(
     script_host
         .move_item_to_storage(sess.char_id.0, sess.character.account_id, index, amount)
         .map_err(|e| MapError::Db(e.to_string()))?;
+
+    // mark_dirty: Kafra-Einlagerung veraendert Inventar (M-01)
+    if !state.player_manager.mark_dirty(sess.entity_id).await {
+        error!(
+            "mark_dirty (Kafra In, char {}) fehlgeschlagen: mark_dirty returned false",
+            sess.char_id.0
+        );
+    }
 
     // Sende aktualisierte Kafra-Storage-Itemliste an den Client
     let body = encoder.encode_s2c(ZcStoreItemListNormalPacket::PACKET_ID, &[])?;
@@ -478,6 +508,7 @@ pub async fn handle_cz_move_item_from_store_to_body(
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
         encoder: Arc::new(PacketEncoder::new()),
+        rng: None,
     });
     script_host.attach_rid(sess.char_id.0);
 
@@ -485,6 +516,14 @@ pub async fn handle_cz_move_item_from_store_to_body(
     script_host
         .move_item_from_storage(sess.char_id.0, sess.character.account_id, index, amount)
         .map_err(|e| MapError::Db(e.to_string()))?;
+
+    // mark_dirty: Kafra-Auslagerung veraendert Inventar (M-01)
+    if !state.player_manager.mark_dirty(sess.entity_id).await {
+        error!(
+            "mark_dirty (Kafra Out, char {}) fehlgeschlagen: mark_dirty returned false",
+            sess.char_id.0
+        );
+    }
 
     // Sende aktualisierte Kafra-Storage-Itemliste an den Client
     let body = encoder.encode_s2c(ZcStoreItemListNormalPacket::PACKET_ID, &[])?;
@@ -542,6 +581,7 @@ pub async fn handle_cz_req_open_guild_storage(
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
         encoder: Arc::clone(encoder),
+        rng: None,
     });
     script_host.attach_rid(sess.char_id.0);
 
@@ -638,6 +678,7 @@ pub async fn handle_cz_move_item_from_body_to_guild_storage(
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
         encoder: Arc::new(PacketEncoder::new()),
+        rng: None,
     });
     script_host.attach_rid(sess.char_id.0);
 
@@ -652,6 +693,14 @@ pub async fn handle_cz_move_item_from_body_to_guild_storage(
     script_host
         .move_item_to_guild_storage(sess.char_id.0, guild_id, index, amount)
         .map_err(|e| MapError::Db(e.to_string()))?;
+
+    // mark_dirty: Guild-Storage-Einlagerung veraendert Inventar (M-01)
+    if !state.player_manager.mark_dirty(sess.entity_id).await {
+        error!(
+            "mark_dirty (Guild-Storage In, char {}) fehlgeschlagen: mark_dirty returned false",
+            sess.char_id.0
+        );
+    }
 
     // Sende aktualisierte Guild-Storage-Itemliste an den Client
     let body = encoder.encode_s2c(ZcStoreItemListNormalPacket::PACKET_ID, &[])?;
@@ -712,6 +761,7 @@ pub async fn handle_cz_move_item_from_guild_storage_to_body(
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
         encoder: Arc::new(PacketEncoder::new()),
+        rng: None,
     });
     script_host.attach_rid(sess.char_id.0);
 
@@ -725,6 +775,14 @@ pub async fn handle_cz_move_item_from_guild_storage_to_body(
     script_host
         .move_item_from_guild_storage(sess.char_id.0, guild_id, index, amount)
         .map_err(|e| MapError::Db(e.to_string()))?;
+
+    // mark_dirty: Guild-Storage-Auslagerung veraendert Inventar (M-01)
+    if !state.player_manager.mark_dirty(sess.entity_id).await {
+        error!(
+            "mark_dirty (Guild-Storage Out, char {}) fehlgeschlagen: mark_dirty returned false",
+            sess.char_id.0
+        );
+    }
 
     // Sende aktualisierte Guild-Storage-Itemliste an den Client
     let body = encoder.encode_s2c(ZcStoreItemListNormalPacket::PACKET_ID, &[])?;

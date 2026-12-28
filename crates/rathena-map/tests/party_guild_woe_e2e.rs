@@ -113,6 +113,7 @@ fn test_character_a() -> Character {
         disable_call: 0,
         disable_partyinvite: 0,
         disable_showcostumes: 0,
+        max_weight: None,
     }
 }
 
@@ -199,6 +200,7 @@ fn test_character_b() -> Character {
         disable_call: 0,
         disable_partyinvite: 0,
         disable_showcostumes: 0,
+        max_weight: None,
     }
 }
 

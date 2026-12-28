@@ -25,6 +25,7 @@ pub struct LoginClientSession {
     pub sex: char, // 'M', 'F', or 'S'
     pub login_id1: u32,
     pub login_id2: u32,
+    pub auth_code: u32, // Neuer: zufälliger Auth-Code für Inter-Server-ReqAuth
     pub clienttype: u32,
     pub passwdenc: u8, // 0 = raw, 1 = MD5, 2 = SSO token
     pub has_client_hash: bool,
@@ -344,7 +345,7 @@ impl LoginClifHandler {
         session: &mut LoginClientSession,
         _is_char_server: bool,
     ) -> Result<Vec<Vec<u8>>, LoginClifError> {
-        let client_ip = 0u32; // TODO: get from session
+        let client_ip = 0u32; // Placeholder: client IP not stored in LoginClientSession yet; source from TCP peer_addr in connection layer
 
         // Check IP ban
         if self.config.ipban_enabled && self.ip_ban.check(Ipv4Addr::from(client_ip)).await? {
@@ -507,7 +508,7 @@ impl LoginClifHandler {
         // HEADER_AC_ACCEPT_LOGIN = 0x0069 (per WP-3.2 generated)
         buf.put_u16_le(0x0069); // Packet ID
         let len_pos = buf.len();
-        buf.put_u16_le(0); // Length TODO
+        buf.put_u16_le(0); // Length placeholder, filled below
 
         buf.put_u32_le(session.login_id1);
         buf.put_u32_le(session.account_id);
@@ -547,8 +548,13 @@ impl LoginClifHandler {
         }
 
         // Fill length
-        let total_len = buf.len() as u16;
-        buf[len_pos..len_pos + 2].copy_from_slice(&total_len.to_le_bytes());
+        let total_len = u16::try_from(buf.len()).map_err(|e| LoginClifError::Internal(e.to_string()))?;
+        let end_pos = len_pos
+            .checked_add(2)
+            .ok_or_else(|| LoginClifError::Internal("length position overflow".into()))?;
+        buf.get_mut(len_pos..end_pos)
+            .ok_or_else(|| LoginClifError::Internal("length position out of bounds".into()))?
+            .copy_from_slice(&total_len.to_le_bytes());
 
         // Create auth node
         self.add_auth_node(session, client_ip).await?;
@@ -617,6 +623,7 @@ impl LoginClifHandler {
                 account_id: session.account_id,
                 login_id1: session.login_id1,
                 login_id2: session.login_id2,
+                auth_code: session.auth_code,
                 sex: session.sex,
                 ip: client_ip,
                 clienttype: session.clienttype,

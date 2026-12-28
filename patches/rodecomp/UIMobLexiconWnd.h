@@ -1,16 +1,20 @@
 #ifndef UIMOBLEXICONWND_H
 #define UIMOBLEXICONWND_H
 
-#include "Client/UI/UIFrameWnd.h"
+#include "UI/Window/FrameSkin.h"
 #include <string>
 #include <unordered_map>
+#include <set>
 #include <mutex>
 #include <queue>
+#include <atomic>
 #include <winhttp.h>
 
 // CLIENT-4b: Mob/Drop Lexikon Fenster (RO-UI Look, schließbar)
 // Wird ausgelöst per Alt+Rechtsklick auf Mob oder /mi <id>
 // Thread-Sicherheit: WinHTTP-Worker schreibt in m_pending_queue, Main-Thread zeichnet.
+// Remote: liest server_ip / web_port aus yggdrasil_client.ini (Fallback 127.0.0.1:8888).
+// Use-After-Free-Schutz: Generation-Counter + m_shutdown Flag.
 
 struct MobLexiconEntry {
   uint32_t mob_id = 0;
@@ -24,7 +28,7 @@ struct MobLexiconEntry {
   std::string race;
   std::string size;
   struct Drop {
-    uint32_t item_id = 0;
+    std::string item_id;
     std::string name;
     double rate_percent = 0.0;
     bool is_card = false;
@@ -37,6 +41,9 @@ class UIMobLexiconWnd : public CUIFrameWnd {
 public:
   UIMobLexiconWnd();
   virtual ~UIMobLexiconWnd();
+
+  // CUIFrameWndPureVirtual-Impl (Window-Manager-Lifecycle)
+  void Initialize() override;
 
   // Fenster erstellen (Main-Thread)
   bool Create();
@@ -58,6 +65,9 @@ public:
     LPVOID lpvStatusInformation,
     DWORD dwStatusInformationLength);
 
+  // WinHTTP asynchrone Anfrage starten (greift auf Cache/Dedup-Member zu)
+  void StartMobLookup(uint32_t mob_id);
+
 private:
   // UI-Elemente erstellen
   void CreateControls();
@@ -68,8 +78,8 @@ private:
   // Parsing der JSON-Antwort (vereinfacht)
   static bool ParseMobJson(const std::string& json, MobLexiconEntry& out);
 
-  // WinHTTP asynchrone Anfrage starten (Worker-Thread)
-  static void StartMobLookup(uint32_t mob_id);
+  // Hinweis: INI-Lesung (GetIniPath/LoadIniNetworkSettings/BuildMobUrl) sind
+  // file-lokale statische Freifunktionen in der .cpp — keine Member.
 
   std::mutex m_queue_mutex;
   std::queue<MobLexiconEntry> m_pending_queue;
@@ -79,6 +89,21 @@ private:
   int m_window_y = 100;
   int m_window_w = 320;
   int m_window_h = 420;
+
+  // CLIENT-4b: WinHTTP-Session-Handle für sauberes Schließen im Callback
+  HINTERNET m_hSession = nullptr;
+  std::mutex m_session_mutex;        // schützt m_hSession
+  std::atomic<uint64_t> m_generation{0};   // Use-After-Free Schutz
+  std::atomic<bool> m_shutdown{false};     // gesetzt bei CloseWindow/Destruktor
+
+  // In-Memory Cache & Request-Deduplizierung
+  std::mutex m_cache_mutex;
+  std::unordered_map<uint32_t, MobLexiconEntry> m_cache;   // max 256 Einträge
+  // std::set statt std::unordered_set: identische API (count/insert/erase),
+  // aber _Tree- statt _Hash_vec-Internals -> vermeidet LNK2005-Konflikt mit
+  // GameMode.cpp (std::unordered_set<std::uint32_t> in UpdateNoticeIds).
+  std::set<uint32_t> m_inflight;                 // In-Flight Requests
+  static constexpr size_t kMaxCacheSize = 256;
 };
 
 #endif // UIMOBLEXICONWND_H

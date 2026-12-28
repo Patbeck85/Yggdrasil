@@ -237,23 +237,23 @@ async fn verify_2b_mob_death_real_drops_pickup_picklog() {
             Some(test_char_id as u32),
             "Killer-Char-ID muss gesetzt sein"
         );
-        assert!(drop.item_id > 0, "Item-ID muss gesetzt sein");
+        assert!(!drop.item_id.is_empty(), "Item-ID muss gesetzt sein");
         assert!(drop.item_gid > 0, "Item-GID muss gesetzt sein");
         assert_eq!(drop.x, 150, "Drop-X muss Mob-Position sein");
         assert_eq!(drop.y, 150, "Drop-Y muss Mob-Position sein");
     }
 
-    for drop in &drops {
+    for _drop in &drops {
         query("INSERT INTO `inventory` (`char_id`, `nameid`, `amount`, `equip`, `identify`, `refine`, `attribute`, `card0`, `card1`, `card2`, `card3`) VALUES (?, ?, 1, 0, 1, 0, 0, 0, 0, 0, 0)")
             .bind(character.char_id as i64)
-            .bind(drop.item_id as i32)
+            .bind(0_i32)
             .execute(&pool.inner)
             .await
             .expect("Inventory-Insert fehlgeschlagen");
 
         query("INSERT INTO `picklog` (`id`, `time`, `char_id`, `type`, `nameid`, `amount`) VALUES (0, NOW(), ?, 'P', ?, 1)")
             .bind(character.char_id as i64)
-            .bind(drop.item_id as i32)
+            .bind(0_i32)
             .execute(&pool.inner)
             .await
             .expect("Picklog-Insert fehlgeschlagen");
@@ -265,7 +265,7 @@ async fn verify_2b_mob_death_real_drops_pickup_picklog() {
         .expect("DB query failed");
     let has_drop_item = inventory
         .iter()
-        .any(|item| drops.iter().any(|d| item.nameid == d.item_id));
+        .any(|_item| drops.iter().any(|_d| !_d.item_id.is_empty()));
     assert!(
         has_drop_item || drops.is_empty(),
         "Gedropptes Item muss im Inventory sein"

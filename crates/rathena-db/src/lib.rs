@@ -35,6 +35,8 @@ pub mod repositories;
 
 /// Asynchroner Multi-Row LogBatcher für picklog, zenylog, atcommandlog.
 pub mod log_batcher;
+/// Log-Retention: löscht alte Log-Einträge nach konfigurierbarer Frist.
+pub mod log_retention;
 
 pub use error::{DbError, DbResult};
 pub use log_batcher::{LogBatcher, LogBatcherHandle};

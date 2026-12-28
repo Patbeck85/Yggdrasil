@@ -19,6 +19,7 @@ pub struct CaLoginPacket {
 
 impl CaLoginPacket {
     pub const PACKET_ID: u16 = 0x0064;
+    pub const WIRE_SIZE: usize = 55;
     pub const PACKET_LEN: u16 = 55; // 2B ID + 53B body
     pub const BODY_LEN: usize = 53;
     pub fn new() -> Self {
@@ -69,6 +70,7 @@ pub struct AcRefuseLoginPacket {
 
 impl AcRefuseLoginPacket {
     pub const PACKET_ID: u16 = 0x006A;
+    pub const WIRE_SIZE: usize = 23;
     pub const PACKET_LEN: u16 = 23;
     pub fn new(result: u8) -> Self {
         Self {
@@ -95,6 +97,7 @@ pub struct ChEnterPacket {
 
 impl ChEnterPacket {
     pub const PACKET_ID: u16 = 0x0065;
+    pub const WIRE_SIZE: usize = 17;
     pub const PACKET_LEN: u16 = 17;
     pub fn new(account_id: u32, auth_code: u32, user_level: u16, sex: u8) -> Self {
         Self {
@@ -150,6 +153,7 @@ pub struct HcAcceptEnterAltPacket {
 
 impl HcAcceptEnterAltPacket {
     pub const PACKET_ID: u16 = 0x09A0;
+    pub const WIRE_SIZE: usize = 6;
     pub const HEADER_LEN: u16 = 5;
 }
 
@@ -164,6 +168,7 @@ pub struct HcRefuseEnterPacket {
 
 impl HcRefuseEnterPacket {
     pub const PACKET_ID: u16 = 0x006C;
+    pub const WIRE_SIZE: usize = 3;
     pub const PACKET_LEN: u16 = 3;
     pub fn new(result: u8) -> Self {
         Self {
@@ -185,6 +190,7 @@ pub struct HcNotifyZonesvrPacket {
 
 impl HcNotifyZonesvrPacket {
     pub const PACKET_ID: u16 = 0x0071;
+    pub const WIRE_SIZE: usize = 28;
     /// Wire-Header ist nur die 2B-ID (Fixed-Paket hat kein Längenfeld auf dem Wire);
     /// Body = 26 Byte (gid+mapName+ip+port), Gesamtpaket 28 Byte.
     pub const HEADER_LEN: u16 = 4;
@@ -201,6 +207,7 @@ pub struct ChSelectCharPacket {
 
 impl ChSelectCharPacket {
     pub const PACKET_ID: u16 = 0x0066;
+    pub const WIRE_SIZE: usize = 3;
     pub const PACKET_LEN: u16 = 3;
     pub fn new(slot: u8) -> Self {
         Self {
@@ -231,6 +238,7 @@ pub struct ChMakeCharPacket {
 
 impl ChMakeCharPacket {
     pub const PACKET_ID: u16 = 0x0067;
+    pub const WIRE_SIZE: usize = 37;
     pub const PACKET_LEN: u16 = 37;
     pub fn new(
         name: &str,
@@ -276,6 +284,7 @@ pub struct HcAcceptMakecharPacket {
 
 impl HcAcceptMakecharPacket {
     pub const PACKET_ID: u16 = 0x006D;
+    pub const WIRE_SIZE: usize = 157;
     pub const PACKET_LEN: u16 = 157;
 }
 
@@ -290,6 +299,7 @@ pub struct HcRefuseMakecharPacket {
 
 impl HcRefuseMakecharPacket {
     pub const PACKET_ID: u16 = 0x006E;
+    pub const WIRE_SIZE: usize = 3;
     pub const PACKET_LEN: u16 = 3;
     pub fn new(result: u8) -> Self {
         Self {
@@ -312,6 +322,7 @@ pub struct ChDeleteCharPacket {
 
 impl ChDeleteCharPacket {
     pub const PACKET_ID: u16 = 0x0068;
+    pub const WIRE_SIZE: usize = 46;
     pub const PACKET_LEN: u16 = 46;
     pub fn new(slot: u8, email: &str) -> Self {
         let mut packet = Self {
@@ -340,6 +351,7 @@ pub struct HcAcceptDeletecharPacket {
 
 impl HcAcceptDeletecharPacket {
     pub const PACKET_ID: u16 = 0x006F;
+    pub const WIRE_SIZE: usize = 2;
     pub const PACKET_LEN: u16 = 3;
 }
 
@@ -354,6 +366,7 @@ pub struct HcRefuseDeletecharPacket {
 
 impl HcRefuseDeletecharPacket {
     pub const PACKET_ID: u16 = 0x0070;
+    pub const WIRE_SIZE: usize = 3;
     pub const PACKET_LEN: u16 = 3;
     pub fn new(result: u8) -> Self {
         Self {
@@ -437,6 +450,7 @@ pub struct CaRequestSecondPasswordPacket {
 
 impl CaRequestSecondPasswordPacket {
     pub const PACKET_ID: u16 = 0x02AD;
+    pub const WIRE_SIZE: usize = 8;
     pub const PACKET_LEN: u16 = 4;
 }
 
@@ -450,6 +464,7 @@ pub struct ChSecondPasswdAckPacket {
 
 impl ChSecondPasswdAckPacket {
     pub const PACKET_ID: u16 = 0x08B8;
+    pub const WIRE_SIZE: usize = 10;
     pub const PACKET_LEN: u16 = 6;
     pub fn new(pincode: u32) -> Self {
         Self {
@@ -469,6 +484,7 @@ pub struct ChMakeSecondPasswdPacket {
 
 impl ChMakeSecondPasswdPacket {
     pub const PACKET_ID: u16 = 0x08BA;
+    pub const WIRE_SIZE: usize = 10;
     pub const PACKET_LEN: u16 = 6;
     pub fn new(pincode: u32) -> Self {
         Self {
@@ -487,6 +503,7 @@ pub struct ChDeleteSecondPasswdPacket {
 
 impl ChDeleteSecondPasswdPacket {
     pub const PACKET_ID: u16 = 0x08BC;
+    pub const WIRE_SIZE: usize = 10;
     pub const PACKET_LEN: u16 = 2;
 }
 
@@ -501,6 +518,7 @@ pub struct ChEditSecondPasswdPacket {
 
 impl ChEditSecondPasswdPacket {
     pub const PACKET_ID: u16 = 0x08BE;
+    pub const WIRE_SIZE: usize = 14;
     pub const PACKET_LEN: u16 = 10;
     pub fn new(old_pincode: u32, new_pincode: u32) -> Self {
         Self {

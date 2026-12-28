@@ -453,12 +453,12 @@ impl MobAiController {
             // Normale Drops würfeln
             if let Some(drop_items) = db_entry.dropitem.as_ref() {
                 for drop in drop_items {
-                    let drop_rate = self.calculate_drop_rate(drop.rate, battle_rates, drop.nameid, mob.is_boss);
+                    let drop_rate = self.calculate_drop_rate(drop.rate, battle_rates, &drop.nameid, mob.is_boss);
 
                     if self.roll_drop(drop_rate) {
                         let floor_drop = FloorItemDrop {
                             item_gid: next_gid,
-                            item_id: drop.nameid,
+                            item_id: drop.nameid.clone(),
                             amount: 1,
                             identify: true,
                             x: mob.position.x,
@@ -479,12 +479,12 @@ impl MobAiController {
             if mob.is_boss {
                 if let Some(mvp_items) = db_entry.mvpitem.as_ref() {
                     for mvp_drop in mvp_items {
-                        let drop_rate = self.calculate_drop_rate(mvp_drop.rate, battle_rates, mvp_drop.nameid, true);
+                        let drop_rate = self.calculate_drop_rate(mvp_drop.rate, battle_rates, &mvp_drop.nameid, true);
 
                         if self.roll_drop(drop_rate) {
                             let floor_drop = FloorItemDrop {
                                 item_gid: next_gid,
-                                item_id: mvp_drop.nameid,
+                                item_id: mvp_drop.nameid.clone(),
                                 amount: 1,
                                 identify: true,
                                 x: mob.position.x,
@@ -511,24 +511,14 @@ impl MobAiController {
         &self,
         base_rate: u32,
         battle_rates: &crate::BattleRates,
-        item_id: u32,
+        item_name: &str,
         is_mvp: bool,
     ) -> u32 {
-        // Item-Typ bestimmen (vereinfacht über ItemId-Ranges)
+        // Item-Typ bestimmen (vereinfacht über Item-Namen; Karten enden auf "_Card")
         let rate_type = if is_mvp {
             battle_rates.item_rate_mvp
-        } else if (5000..6000).contains(&item_id) {
-            // Karten
+        } else if item_name.ends_with("_Card") {
             battle_rates.item_rate_card
-        } else if (10000..20000).contains(&item_id) {
-            // Ausrüstung
-            battle_rates.item_rate_equip
-        } else if (500..1000).contains(&item_id) {
-            // Heilitems
-            battle_rates.item_rate_heal
-        } else if (1000..2000).contains(&item_id) {
-            // Verbrauchsitems
-            battle_rates.item_rate_use
         } else {
             battle_rates.item_rate_common
         };
@@ -614,6 +604,47 @@ impl MobAiController {
 
         results
     }
+
+    /// Führt einen AI-Tick über alle registrierten Mobs durch (Batch).
+    /// Alles läuft in einem `&mut self`-Aufruf — der Aufrufer hält den
+    /// `tokio::sync::Mutex<MobAiController>` nur **einmal pro Tick**, statt
+    /// 3× pro Mob (IDs, get_mob, process_mob_skills + get_mob_mut). Das
+    /// eliminiert wiederholtes Lock/Unlock und reduziert Lock-Contention
+    /// bei vielen Mobs deutlich. Keine `.await`-Punkte im Lock (alle Arbeit
+    /// ist synchron In-Memory).
+    pub fn tick_all_mobs(
+        &mut self,
+        now_ms: u64,
+        mob_skill_db: &MobSkillDbStatic,
+    ) -> Vec<(EntityId, MobSkillCheckResult)> {
+        let mut results = Vec::new();
+        let ids: Vec<EntityId> = self.mob_ids();
+        for eid in ids {
+            let mob = match self.get_mob(eid) {
+                Some(m) => m.clone(),
+                None => continue,
+            };
+            if mob.dead {
+                continue;
+            }
+            // HP-Prozent für Low-Hp-Skill-Bedingung berechnen
+            let current_hp_pct = if mob.max_hp > 0 {
+                let ratio = mob.hp.saturating_mul(100).checked_div(mob.max_hp).unwrap_or(0);
+                u8::try_from(ratio.min(255)).unwrap_or(255)
+            } else {
+                0
+            };
+            let skill_results = self.process_mob_skills(eid, mob_skill_db, now_ms, current_hp_pct, mob.skill_state);
+            for sr in skill_results {
+                results.push((eid, sr));
+            }
+            // Target-Cleanup Pfad (wie im Tick-Loop: unlock_target bei totem Ziel)
+            if mob.target_id.is_some() {
+                let _ = self.get_mob_mut(eid);
+            }
+        }
+        results
+    }
 }
 
 /// Loot ownership — pick-up priority for dropped items.
@@ -673,7 +704,7 @@ pub struct MvpDropEntry {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FloorItemDrop {
     pub item_gid: u32,
-    pub item_id: u32,
+    pub item_id: String,
     pub amount: u16,
     pub identify: bool,
     pub x: u16,
@@ -735,10 +766,24 @@ impl MobSkillCondition {
     clippy::indexing_slicing,
     unused_imports
 )]
+/// Löst einen Item-Namen (String aus mob_db.yml "Item"-Feld) in eine numerische item_db-ID auf.
+/// Durchsucht alle ItemDb-Einträge nach passendem Namen. Gibt None zurück wenn nicht gefunden.
+pub fn resolve_item_id_by_name(item_db: &rathena_db::static_db::item_db::ItemDb, item_name: &str) -> Option<u32> {
+    for (id, _yaml_value) in item_db.entries() {
+        if let Ok(Some(item)) = item_db.get(id) {
+            if item.name == item_name {
+                return Some(id.0);
+            }
+        }
+    }
+    None
+}
+
 mod tests {
     use super::*;
     use rathena_common::{EntityId, MapId};
 
+    #[allow(dead_code)]
     fn test_mob() -> MobData {
         MobData::new(EntityId(1), 1002, MapId(5), GridCoord { x: 100, y: 100 }, 500)
     }
@@ -909,6 +954,109 @@ mod tests {
         assert_eq!(MobSize::Small as u8, 0);
         assert_eq!(MobSize::Medium as u8, 1);
         assert_eq!(MobSize::Big as u8, 2);
+        assert_eq!(MobSize::All as u8, 3);
+    }
+
+    // --- Lock-Contention Benchmark -----------------------------------------
+    // Misst die Tick-Latenz der aktuellen "3 Locks pro Mob"-Strategie über den
+    // tokio::sync::Mutex<MobAiController> (wie in MapState). Dient als
+    // Vorher-Vergleich für Schritt 2.2 (Batch-Methode tick_all_mobs).
+
+    #[tokio::test]
+    async fn mob_ai_lock_contention_benchmark_baseline() {
+        use std::sync::Arc;
+        use std::time::Instant;
+        use tokio::sync::Mutex;
+
+        let controller = Arc::new(Mutex::new(MobAiController::new()));
+        const MOB_COUNT: usize = 1000;
+        for i in 0..MOB_COUNT {
+            let eid = EntityId(1000 + i as u32);
+            controller
+                .lock()
+                .await
+                .register_mob(MobData::new(eid, 1002, MapId(1), GridCoord { x: 100, y: 100 }, 500));
+        }
+        // Einige Mobs mit Ziel -> aktiviert den get_mob_mut Pfad im Tick.
+        controller.lock().await.set_target(EntityId(1000), EntityId(5000));
+
+        let mob_skill_db = Arc::new(MobSkillDbStatic::empty());
+        let mut durations = Vec::with_capacity(1000);
+
+        for _ in 0..1000 {
+            let start = Instant::now();
+            // Aktuelle Strategie: 3 Locks pro Mob (IDs, get_mob, process + get_mob_mut).
+            let ids = controller.lock().await.mob_ids();
+            for eid in ids {
+                let mob = controller.lock().await.get_mob(eid).cloned();
+                if let Some(m) = mob {
+                    if !m.dead {
+                        let _ =
+                            controller
+                                .lock()
+                                .await
+                                .process_mob_skills(eid, &mob_skill_db, 1000, 100, m.skill_state);
+                    }
+                    if m.target_id.is_some() {
+                        let _ = controller.lock().await.get_mob_mut(eid);
+                    }
+                }
+            }
+            durations.push(start.elapsed());
+        }
+
+        durations.sort();
+        let last = durations.len() - 1;
+        let p95 = durations[(last * 95 / 100).min(last)];
+        let p99 = durations[(last * 99 / 100).min(last)];
+        let max = durations[last];
+        eprintln!(
+            "BASELINE 3-lock-per-mob: p95={:?}, p99={:?}, max={:?} ({} mobs, 1000 ticks)",
+            p95, p99, max, MOB_COUNT
+        );
+        // Regression-Grenze: p99 muss deutlich unter dem 100-ms-Tick-Budget liegen.
+        assert!(p99.as_millis() < 50, "Mob-AI Tick p99 zu hoch: {:?}", p99);
+    }
+
+    #[tokio::test]
+    async fn mob_ai_lock_contention_benchmark_batch() {
+        use std::sync::Arc;
+        use std::time::Instant;
+        use tokio::sync::Mutex;
+
+        let controller = Arc::new(Mutex::new(MobAiController::new()));
+        const MOB_COUNT: usize = 1000;
+        for i in 0..MOB_COUNT {
+            let eid = EntityId(1000 + i as u32);
+            controller
+                .lock()
+                .await
+                .register_mob(MobData::new(eid, 1002, MapId(1), GridCoord { x: 100, y: 100 }, 500));
+        }
+        // Einige Mobs mit Ziel -> aktiviert den get_mob_mut Pfad im Tick.
+        controller.lock().await.set_target(EntityId(1000), EntityId(5000));
+
+        let mob_skill_db = Arc::new(MobSkillDbStatic::empty());
+        let mut durations = Vec::with_capacity(1000);
+
+        for _ in 0..1000 {
+            let start = Instant::now();
+            // Neue Strategie: tick_all_mobs = ein Lock pro Tick (Batch über alle Mobs).
+            let _results = controller.lock().await.tick_all_mobs(1000, &mob_skill_db);
+            durations.push(start.elapsed());
+        }
+
+        durations.sort();
+        let last = durations.len() - 1;
+        let p95 = durations[(last * 95 / 100).min(last)];
+        let p99 = durations[(last * 99 / 100).min(last)];
+        let max = durations[last];
+        eprintln!(
+            "BATCH tick_all_mobs: p95={:?}, p99={:?}, max={:?} ({} mobs, 1000 ticks)",
+            p95, p99, max, MOB_COUNT
+        );
+        // Regression-Grenze: p99 muss deutlich unter dem 100-ms-Tick-Budget liegen.
+        assert!(p99.as_millis() < 50, "Mob-AI Tick p99 zu hoch: {:?}", p99);
     }
 
     #[test]

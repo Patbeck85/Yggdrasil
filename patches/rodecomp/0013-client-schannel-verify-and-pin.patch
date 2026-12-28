@@ -1,0 +1,196 @@
+--- a/Source/Network/Connection/Connection.h+++ b/Source/Network/Connection/Connection.h@@ -5,6 +5,7 @@ 
+ #include <cstddef>
+ #include <winsock2.h>
++#include <wincrypt.h>
+ 
+ class PacketLengths;
+ 
+@@ -71,6 +72,14 @@ void SetSchannelVerificationEnabled(bool enabled);
+ bool IsSchannelVerificationEnabled();
+ 
++// WP-14.14: Echte Schannel-Zertifikatspruefung + optionales SHA-256 Pinning
++bool VerifyServerCertificate(PCtxtHandle hCtxt, const char* hostName);
++
++// Optionales SHA-256 Zertifikat-/SPKI-Pinning (aus yggdrasil_client.ini [Network]).
++// Default: leer = kein Pinning (nur Standard-Chain-Validierung).
++extern bool g_tlsCertPinningEnabled;
++extern char g_tlsCertSha256[65];
++
+   /* 006C */ unsigned char m_replayMode;
+ };
+ 
+
+--- a/Source/Network/Connection/Connection.cpp+++ b/Source/Network/Connection/Connection.cpp@@ -13,6 +13,8 @@ #include <timeapi.h>
+ #include <memory>
+ #include <string>
++#include <security.h>
++#include <bcrypt.h>
+ 
+ // OFFSET: 0x00C7C970
+ // FUNCTION: fn_20391
+@@ -431,6 +433,148 @@           strcmp(value, "yes") == 0 || strcmp(value, "on") == 0);
+ }
+ 
++// WP-14.14: Pinning-Konfiguration (aus yggdrasil_client.ini [Network] geladen).
++bool g_tlsCertPinningEnabled = false;
++char g_tlsCertSha256[65] = {0};
++
++// SHA-256-Hash ueber Rohdaten via Windows CNG (bcrypt.lib).
++bool Sha256HashBytes(const std::uint8_t* data, std::size_t dataLen,
++                     std::uint8_t* outHash, DWORD* outHashLen) {
++  BCRYPT_ALG_HANDLE hAlg = nullptr;
++  BCRYPT_HASH_HANDLE hHash = nullptr;
++  if (BCryptOpenAlgorithmProvider(&hAlg, BCRYPT_SHA256_ALGORITHM, nullptr, 0) != 0)
++    return false;
++
++  DWORD hashLen = 0;
++  DWORD result = 0;
++  if (BCryptGetProperty(hAlg, BCRYPT_HASH_LENGTH,
++                        reinterpret_cast<PUCHAR>(&hashLen),
++                        sizeof(hashLen), &result, 0) != 0) {
++    BCryptCloseAlgorithmProvider(hAlg, 0);
++    return false;
++  }
++  if (*outHashLen < hashLen) {
++    *outHashLen = hashLen;
++    BCryptCloseAlgorithmProvider(hAlg, 0);
++    return false;
++  }
++
++  if (BCryptCreateHash(hAlg, &hHash, nullptr, 0, nullptr, 0, 0) != 0) {
++    BCryptCloseAlgorithmProvider(hAlg, 0);
++    return false;
++  }
++
++  bool ok = (BCryptHash(hHash, const_cast<std::uint8_t*>(data),
++                        static_cast<ULONG>(dataLen),
++                        outHash, hashLen, 0) == 0);
++  if (ok) {
++    *outHashLen = hashLen;
++  }
++
++  BCryptDestroyHash(hHash);
++  BCryptCloseAlgorithmProvider(hAlg, 0);
++  return ok;
++}
++
++// Liest tls_cert_sha256 aus yggdrasil_client.ini [Network].
++static void LoadTlsCertPinningFromIni() {
++  char iniPath[MAX_PATH] = {0};
++  if (GetModuleFileNameA(nullptr, iniPath, MAX_PATH) == 0)
++    return;
++  char* lastSlash = strrchr(iniPath, '\\');
++  if (lastSlash) {
++    *(lastSlash + 1) = '\0';
++  }
++  strcat_s(iniPath, MAX_PATH, "yggdrasil_client.ini");
++
++  char value[128] = {0};
++  GetPrivateProfileStringA("Network", "tls_cert_sha256", "", value,
++                           static_cast<DWORD>(sizeof(value)), iniPath);
++  if (value[0] != '\0') {
++    g_tlsCertPinningEnabled = true;
++    strncpy_s(g_tlsCertSha256, sizeof(g_tlsCertSha256), value, _TRUNCATE);
++  }
++}
++
++// Prueft das Server-Zertifikat nach dem Schannel-Handshake.
++// 1. Zertifikat via QueryContextAttributes(SECPKG_ATTR_REMOTE_CERT_CONTEXT) abrufen
++// 2. Bei aktivem SHA-256 Pinning: exakter Match authentisiert AUCH self-signed
++//    Dev-/Private-Server-Zertifikate (ohne CERT_E_UNTRUSTEDROOT). Mismatch = fail-closed.
++// 3. Ohne Pinning: volle Windows-CA-Chain-Validierung gegen den Hostnamen.
++bool VerifyServerCertificate(PCtxtHandle hCtxt, const char* hostName) {
++  if (!hCtxt || !hostName || hostName[0] == '\0') {
++    return false;
++  }
++
++  // 1. Remote-Zertifikat aus dem Schannel-Security-Kontext holen
++  PCCERT_CONTEXT pCertContext = nullptr;
++  SECURITY_STATUS secStatus = QueryContextAttributes(
++      hCtxt, SECPKG_ATTR_REMOTE_CERT_CONTEXT, &pCertContext);
++  if (secStatus != SEC_E_OK || !pCertContext) {
++    return false;
++  }
++
++  struct CertContextReleaser {
++    PCCERT_CONTEXT p;
++    ~CertContextReleaser() {
++      if (p) {
++        CertFreeCertificateContext(p);
++      }
++    }
++  } releaser{pCertContext};
++
++  // 2. Optionales SHA-256 Pinning (fail-closed wenn aktiviert)
++  if (g_tlsCertPinningEnabled && g_tlsCertSha256[0] != '\0') {
++    std::uint8_t hash[32];
++    DWORD hashLen = static_cast<DWORD>(sizeof(hash));
++    if (!Sha256HashBytes(pCertContext->pbCertEncoded,
++                     pCertContext->cbCertEncoded,
++                     hash, &hashLen)) {
++      return false;
++    }
++
++    char hashHex[65];
++    for (DWORD i = 0; i < hashLen; ++i) {
++      sprintf_s(hashHex + i * 2, sizeof(hashHex) - static_cast<std::size_t>(i * 2),
++                "%02x", hash[i]);
++    }
++    hashHex[hashLen * 2] = '\0';
++
++    if (_stricmp(hashHex, g_tlsCertSha256) == 0) {
++      return true; // Pin-Match -> Verbindung akzeptieren (auch self-signed)
++    }
++    return false; // Pin-Mismatch -> fail-closed
++  }
++
++  // 3. Kein Pinning: volle Windows-CA-Chain-Validierung gegen den Hostnamen.
++  PCCERT_CHAIN_CONTEXT pChainContext = nullptr;
++  if (!CertGetCertificateChain(nullptr, pCertContext, nullptr, nullptr, nullptr, 0,
++                               nullptr, &pChainContext)) {
++    return false;
++  }
++
++  struct ChainReleaser {
++    PCCERT_CHAIN_CONTEXT p;
++    ~ChainReleaser() {
++      if (p) {
++        CertFreeCertificateChain(p);
++      }
++    }
++  } chainReleaser{pChainContext};
++
++  SSL_EXTRA_CERT_CHAIN_POLICY_PARA sslExtra = {0};
++  sslExtra.cbSize = sizeof(sslExtra);
++  sslExtra.dwAuthType = AUTHTYPE_SERVER;
++  sslExtra.pwszServerName = hostName;
++
++  CERT_CHAIN_POLICY_PARA policyPara = {0};
++  policyPara.cbSize = sizeof(policyPara);
++  policyPara.pvExtraPolicyPara = &sslExtra;
++
++  CERT_CHAIN_POLICY_STATUS policyStatus = {0};
++  policyStatus.cbSize = sizeof(policyStatus);
++  return CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL, pChainContext,
++                                          &policyPara, &policyStatus) == 0 &&
++         policyStatus.dwError == 0;
++}
++
+ bool LoadSchannelVerificationFromIni() {
+  char value[16] = {0};
+  GetPrivateProfileStringA("Network", "schannel_verification", "0", value,
+                           static_cast<DWORD>(sizeof(value)), "yggdrasil_client.ini");
+  return std::strcmp(value, "1") == 0;
+}
+
+bool InitializeConnections() {
+   WSAStartup(MAKEWORD(1, 1), &wsaData);
+   ws2Module = LoadLibraryA("ws2_32.dll");
+@@ -439,6 +583,7 @@ 
+   // CLIENT-4b: Schannel-Verifizierung aus yggdrasil_client.ini [Network] laden.
+   SetSchannelVerificationEnabled(LoadSchannelVerificationFromIni());
++  LoadTlsCertPinningFromIni();
+ 
+   GetRagConnection().CheckConnectionRuntime();
+ 
+

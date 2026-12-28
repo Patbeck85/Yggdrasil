@@ -289,20 +289,6 @@ impl ItemBonusEngine {
 
         agg
     }
-
-    /// Execute a CZ_USE_ITEM consumable script (potions, food, teleport, etc.).
-    /// The `script` parameter contains the rAthena script body to execute.
-    /// Returns the effect description.
-    pub fn execute_use_item_script(&self, _entity_id: EntityId, _item_id: u32, _script: &str) -> Option<String> {
-        // Placeholder: in a full implementation, this would invoke the script host
-        // to execute the rAthena script attached to the consumable item.
-        // For now, return a descriptive effect.
-        debug!(
-            "Executing CZ_USE_ITEM script for item {} on entity {}",
-            _item_id, _entity_id.0
-        );
-        Some(format!("Item {} consumed (script executed)", _item_id))
-    }
 }
 
 // ============================================================================
@@ -483,14 +469,5 @@ mod tests {
         let equipped = [1001, 1002];
         let result = check_item_combo(&combo, &equipped);
         assert!(result.is_none());
-    }
-
-    #[test]
-    fn test_use_item_script() {
-        let engine = ItemBonusEngine::new();
-        let entity = EntityId(42);
-        let result = engine.execute_use_item_script(entity, 701, " healpc 100,100; ");
-        assert!(result.is_some());
-        assert!(result.unwrap().contains("701"));
     }
 }

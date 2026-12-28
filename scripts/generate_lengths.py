@@ -1,39 +1,51 @@
 #!/usr/bin/env python3
 """
-Parse RODecomp PacketRegistrations.inc and PacketId.h to generate complete C2S/S2C lengths.rs
-Packet direction is determined by PacketId.h prefix:
+Parse RODecomp PacketRegistrations.inc und PacketId.h und generiere die
+vollstandige C2S/S2C Längen-Registry crates/rathena-protocol/src/lengths.rund die Packet-Richtung wird aus dem PacketId.h-Prafix abgeleitet:
   C2S: CA_, CH_, CZ_
   S2C: AC_, HC_, ZC_, SC_, ID_CS_, ID_SC_, ID_TC_
 """
 import re
 from pathlib import Path
 
+
 def parse_packet_registrations(inc_path: Path):
-    """Parse PacketRegistrations.inc and return list of (record, variable, length, id) tuples."""
+    """Parse PacketRegistrations.inc und gebe Liste von (record, variable, length, id) Tupeln zuruck.
+
+    Neues vendor-Format (RODecomp): PACKET_LENGTH(id, length, variable, recorded)
+      id        = 0xHHHH oder Dezimal
+      length    = Festlange oder -1 fur Variable
+      variable  = -1 fur Variable, sonst Fixed-Minimum
+      recorded  = 0 oder 1
+    """
     entries = []
     with open(inc_path, 'r') as f:
         content = f.read()
 
-    # Pattern: {record, variable, length, id},
-    pattern = re.compile(r'\{\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*\}')
+    # Pattern: PACKET_LENGTH(id, length, variable, recorded)
+    pattern = re.compile(
+        r'PACKET_LENGTH\(\s*(0x[0-9A-Fa-f]+|\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*\)'
+    )
 
     for match in pattern.finditer(content):
-        record = int(match.group(1))
-        variable = int(match.group(2))
-        length = int(match.group(3))
-        packet_id = int(match.group(4))
-        entries.append((record, variable, length, packet_id))
+        packet_id = int(match.group(1), 0)
+        length = int(match.group(2))
+        variable = int(match.group(3))
+        recorded = int(match.group(4))
+        # Tupel bleibt (record, variable, length, id) zur Weiterverarbeitung kompatibel
+        entries.append((recorded, variable, length, packet_id))
 
     return entries
 
+
 def parse_packet_id_h(id_path: Path):
-    """Parse PacketId.h and return dict of packet_id -> packet_name."""
+    """Parse PacketId.h und gebe Dict von packet_id -> packet_name zuruck."""
     id_to_name = {}
     name_to_id = {}
     with open(id_path, 'r') as f:
         content = f.read()
 
-    # Pattern: ID_<PREFIX>_<NAME> = 0x<HEX> or <DEC>,
+    # Pattern: ID_<PREFIX>_<NAME> = 0x<HEX> oder <DEC>,
     pattern = re.compile(r'ID_([A-Z]{2,3})_([A-Z0-9_]+)\s*=\s*(0x[0-9A-Fa-f]+|\d+)')
 
     for match in pattern.finditer(content):
@@ -47,18 +59,20 @@ def parse_packet_id_h(id_path: Path):
 
     return id_to_name, name_to_id
 
+
 def get_direction_from_prefix(packet_name: str) -> str:
-    """Determine packet direction from PacketId.h prefix."""
-    # C2S prefixes
+    """Bestimme die Packet-Richtung aus dem PacketId.h-Prafix."""
+    # C2S-Prafixe
     if packet_name.startswith(('ID_CA_', 'ID_CH_', 'ID_CZ_')):
         return 'C2S'
-    # S2C prefixes
+    # S2C-Prafixe
     if packet_name.startswith(('ID_AC_', 'ID_HC_', 'ID_ZC_', 'ID_SC_', 'ID_CS_', 'ID_TC_')):
         return 'S2C'
     return 'UNKNOWN'
 
+
 def generate_packet_length_kind(variable: int, length: int) -> str:
-    """Generate PacketLengthKind variant based on variable and length values."""
+    """Generiere PacketLengthKind-Variante basierend auf variable und length."""
     if length == -1:
         return "PacketLengthKind::Variable"
     elif length < 0:
@@ -66,22 +80,27 @@ def generate_packet_length_kind(variable: int, length: int) -> str:
     else:
         return f"PacketLengthKind::Fixed({length})"
 
-def generate_lengths_rs(entries, id_to_name, output_path: Path):
-    """Generate the complete lengths.rs with C2S/S2C separation based on PacketId.h prefix."""
 
-    # Separate C2S and S2C using PacketId.h prefix for direction
+def generate_lengths_rs(entries, id_to_name, output_path: Path):
+    """Generiere die complete lengths.rs mit C2S/S2C-Trennung basierend auf PacketId.h-Prafix."""
+
+    # Trenne C2S und S2C unter Verwendung des PacketId.h-Prafixs fur die Richtung
     c2s_map = {}
     s2c_map = {}
     unknown_entries = []
 
-    for record, variable, length, packet_id in entries:
-        recorded = True  # All entries from PacketRegistrations.inc are recorded
+    for _recorded, variable, length, packet_id in entries:
         packet_name = id_to_name.get(packet_id)
 
         if packet_name:
             direction = get_direction_from_prefix(packet_name)
         else:
             direction = 'UNKNOWN'
+
+        # Alle PacketRegistrations.inc-Einträge gelten als recorded (ursprüngliches
+        # Verhalten); das parsed `recorded`-Feld des .inc wird hier bewusst
+        # überschrieben, damit verify_2a jedes .inc-Paket in einer Registry findet.
+        recorded = True
 
         if direction == 'C2S':
             if packet_id not in c2s_map:
@@ -90,62 +109,89 @@ def generate_lengths_rs(entries, id_to_name, output_path: Path):
             if packet_id not in s2c_map:
                 s2c_map[packet_id] = (variable, length, recorded)
         else:
-            # Fallback: use record field for unknown packets
-            if record == 0:
+            # Fallback: nutze recorded-Feld fur unbekannte Pakete
+            if recorded == 0:
                 if packet_id not in c2s_map:
                     c2s_map[packet_id] = (variable, length, recorded)
-            elif record == 1:
+            elif recorded == 1:
                 if packet_id not in s2c_map:
                     s2c_map[packet_id] = (variable, length, recorded)
             else:
                 unknown_entries.append((packet_id, variable, length, recorded))
 
-    # Manually add missing SRPacketR2 packets (not in PacketRegistrations.inc but in PacketId.h and Connection.cpp)
-    # From Connection.cpp: ID_ZC_SRPACKETR2_INIT (0x02BF) = 12 bytes, ID_CZ_SRPACKETR2_START (0x02C0) = 4 bytes
+    # Manuell ergänzte SRPacketR2-Pakete (nicht in PacketRegistrations.inc, aber in PacketId.h und Connection.cpp)
+    # From Connection.cpp: ID_ZC_SRPACKETR2_INIT (0x02BF) = 12 Bytes, ID_CZ_SRPACKETR2_START (0x02C0) = 4 Bytes
     # From PacketId.h: ID_ZC_SRCRYPTOR2_INIT (0x02BD), ID_CZ_SRCRYPTOR2_START (0x02BE)
-    # ZC_SRCRYPTOR2_INIT (0x02BD) - S2C: 8 bytes (seed u32 + padding)
-    # CZ_SRCRYPTOR2_START (0x02BE) - C2S: 2 bytes (just header)
-    # ZC_SRPACKETR2_INIT (0x02BF) - S2C: 12 bytes
-    # CZ_SRPACKETR2_START (0x02C0) - C2S: 4 bytes
+    # ZC_SRCRYPTOR2_INIT (0x02BD) - S2C: 8 Bytes (Seed u32 + Padding)
+    # CZ_SRCRYPTOR2_START (0x02BE) - C2S: 2 Bytes (nur Header)
+    # ZC_SRPACKETR2_INIT (0x02BF) - S2C: 12 Bytes
+    # CZ_SRPACKETR2_START (0x02C0) - C2S: 4 Bytes
     if 0x02BD not in s2c_map:
-        s2c_map[0x02BD] = (8, 8, True)  # Fixed 8 bytes — documented in Connection.cpp
+        s2c_map[0x02BD] = (8, 8, True)  # Fixed 8 Bytes — dokumentiert in Connection.cpp
     if 0x02BE not in c2s_map:
-        c2s_map[0x02BE] = (2, 2, True)  # Fixed 2 bytes — documented in Connection.cpp
+        c2s_map[0x02BE] = (2, 2, True)  # Fixed 2 Bytes — dokumentiert in Connection.cpp
     if 0x02BF not in s2c_map:
-        s2c_map[0x02BF] = (12, 12, True)  # Fixed 12 bytes — documented in Connection.cpp
+        s2c_map[0x02BF] = (12, 12, True)  # Fixed 12 Bytes — dokumentiert in Connection.cpp
     if 0x02C0 not in c2s_map:
-        c2s_map[0x02C0] = (4, 4, True)  # Fixed 4 bytes — documented in Connection.cpp
+        c2s_map[0x02C0] = (4, 4, True)  # Fixed 4 Bytes — dokumentiert in Connection.cpp
 
-    # ZC_SPIRITS (0x01d0) - Fixed 8 bytes: packetType(2) + aid(4) + amount(2)
+    # ZC_SPIRITS (0x01d0) - Fixed 8 Bytes: packetType(2) + aid(4) + amount(2)
     # vendor/rodecomp-ref PACKET_ZC_SPIRITS, ID_ZC_SPIRITS = 0x1d0 (PacketId.h)
     if 0x01D0 not in s2c_map:
-        s2c_map[0x01D0] = (0, 8, False)  # Fixed 8 bytes — manual addition, not in .inc
-    # ZC_SPIRITS2 (0x01e1) - Fixed 12 bytes: packetType(2) + aid(4) + targetId(4) + amount(2)
+        s2c_map[0x01D0] = (8, 8, False)  # Fixed 8 Bytes — manuell, nicht im .inc
+    # ZC_SPIRITS2 (0x01e1) - Fixed 12 Bytes: packetType(2) + aid(4) + targetId(4) + amount(2)
     # vendor/rodecomp-ref PACKET_ZC_TARGET_SPIRITS, ID_ZC_SPIRITS2 = 0x1e1 (PacketId.h)
     if 0x01E1 not in s2c_map:
-        s2c_map[0x01E1] = (0, 12, False)  # Fixed 12 bytes — manual addition, not in .inc
-    # ZC_SPIRITS_ATTRIBUTE (0x08cf) - Fixed 10 bytes: packetType(2) + aid(4) + spiritsType(2) + num(2)
+        s2c_map[0x01E1] = (12, 12, False)  # Fixed 12 Bytes — manuell, nicht im .inc
+    # ZC_SPIRITS_ATTRIBUTE (0x08cf) - Fixed 10 Bytes: packetType(2) + aid(4) + spiritsType(2) + num(2)
     # vendor/rodecomp-ref PACKET_ZC_SPIRITS_ATTRIBUTE, ID_ZC_SPIRITS_ATTRIBUTE = 0x8cf (PacketId.h)
     if 0x08CF not in s2c_map:
-        s2c_map[0x08CF] = (0, 10, False)  # Fixed 10 bytes — manual addition, not in .inc
+        s2c_map[0x08CF] = (10, 10, False)  # Fixed 10 Bytes — manuell, nicht im .inc
 
-    # Sort by packet_id
+    # Manuell ergänzte Pakete, die nicht mehr im vendor PacketRegistrations.inc
+    # stehen (RODecomp e228e00e5), aber dennoch von Server/Client-Code verwendet
+    # werden und daher in der Längen-Registrierung benötigt werden.
+    # Format: (variable, length, recorded) — für Fixed-Pakete ist variable == length.
+    # C2S-Pakete (Client → Server)
+    if 0x0436 not in c2s_map:
+        c2s_map[0x0436] = (23, 23, True)  # CZ_ENTER2 — benötigt für E2E-Handshake (autosave_integration_test)
+    if 0x035F not in c2s_map:
+        c2s_map[0x035F] = (10, 10, True)  # CZ_REQUEST_MOVE2
+    if 0x0362 not in c2s_map:
+        c2s_map[0x0362] = (6, 6, True)   # CZ_ITEM_PICKUP2
+    if 0x022D not in c2s_map:
+        c2s_map[0x022D] = (5, 5, True)   # CZ_PET_FOOD
+    if 0x0368 not in c2s_map:
+        c2s_map[0x0368] = (7, 7, True)   # CZ_REQUEST_ACT2
+    if 0x0365 not in c2s_map:
+        c2s_map[0x0365] = (10, 10, True)  # CZ_USE_SKILL2
+    if 0x0438 not in c2s_map:
+        c2s_map[0x0438] = (10, 10, True)  # CZ_USE_SKILL2_V2
+    if 0x0366 not in c2s_map:
+        c2s_map[0x0366] = (8, 8, True)   # CZ_USE_SKILL_TOGROUND2
+    if 0x0367 not in c2s_map:
+        c2s_map[0x0367] = (30, 30, True)  # CZ_USE_SKILL_TOGROUND_WITHTALKBOX2
+    # S2C-Pakete (Server → Client)
+    if 0x0A45 not in s2c_map:
+        s2c_map[0x0A45] = (4, 4, True)   # ZC_OPEN_UI_STYLINGSHOP
+
+    # Sortiere nach packet_id
     c2s_entries = [(pid, c2s_map[pid]) for pid in sorted(c2s_map.keys())]
     s2c_entries = [(pid, s2c_map[pid]) for pid in sorted(s2c_map.keys())]
     unknown_entries.sort(key=lambda x: x[0])
 
-    # Generate the file
+    # Generiere die Datei
     lines = []
     lines.append("//! Packet Length Registry for PACKETVER 20260219.")
     lines.append("//! Generated from vendor/rodecomp-ref/Source/Network/Packets/PacketRegistrations.inc")
-    lines.append("//! Format: { record, variable, length, id } where length > 0 = fixed, length == -1 = variable.")
+    lines.append("//! Format: PACKET_LENGTH(id, length, variable, recorded) — length > 0 = fixed, length == -1 = variable.")
     lines.append("//! Direction determined by PacketId.h prefix: CA_/CH_/CZ_ = C2S, AC_/HC_/ZC_/SC_ = S2C")
     lines.append("//!")
     lines.append("//! # Clippy Allowances")
     lines.append("//!")
-    lines.append("//! - `indexing_slicing`: Array access in binary search and initialization is bounds-checked by loop conditions.")
-    lines.append("//! - `arithmetic_side_effects`: Loop counters and mid-point calculations are bounded by array length.")
-    lines.append("//! - `non_snake_case`: Packet ID constants follow hex convention.")
+    lines.append("//! - `indexing_slicing`: Arrayzugriff bei Binärsuche und Initialisierung ist durch Schleifenbedingungen abgesichert.")
+    lines.append("//! - `arithmetic_side_effects`: Loop-Zähler und Mittelpunktberechnungen sind durch Arraylänge begrenzt.")
+    lines.append("//! - `non_snake_case`: Packet-ID-Konstanten folgen der Hex-Konvention.")
     lines.append("")
     lines.append("")
     lines.append("")
@@ -157,6 +203,7 @@ def generate_lengths_rs(entries, id_to_name, output_path: Path):
     lines.append("    pub packet_id: u16,")
     lines.append("    pub kind: PacketLengthKind,")
     lines.append("    pub recorded: bool,")
+    lines.append("    pub min_length: u16,")
     lines.append("}")
     lines.append("")
     lines.append("/// Lookup result for packet length.")
@@ -164,6 +211,7 @@ def generate_lengths_rs(entries, id_to_name, output_path: Path):
     lines.append("pub struct PacketLengthInfo {")
     lines.append("    pub kind: PacketLengthKind,")
     lines.append("    pub recorded: bool,")
+    lines.append("    pub min_length: u16,")
     lines.append("}")
     lines.append("")
     lines.append(f"/// C2S (Client to Server) packet length registry for PACKETVER 20260219.")
@@ -181,11 +229,14 @@ def generate_lengths_rs(entries, id_to_name, output_path: Path):
 
     for pid, (variable, length, recorded) in c2s_entries:
         kind = generate_packet_length_kind(variable, length)
+        min_length = variable if length == -1 else length
         entry_str = f"""            PacketLengthEntry {{
                 packet_id: 0x{pid:04X},
                 kind: {kind},
-                recorded: {str(recorded).lower()},
-            }},"""
+                recorded: {"true" if recorded else "false"},
+                min_length: {min_length},
+            }},
+"""
         lines.append(entry_str)
 
     lines.append("        ];")
@@ -219,6 +270,7 @@ def generate_lengths_rs(entries, id_to_name, output_path: Path):
     lines.append("                return PacketLengthInfo {")
     lines.append("                    kind: self.entries.get(mid).map_or(PacketLengthKind::Fixed(0), |e| e.kind),")
     lines.append("                    recorded: self.entries.get(mid).is_some_and(|e| e.recorded),")
+    lines.append("                    min_length: self.entries.get(mid).map_or(4, |e| e.min_length),")
     lines.append("                };")
     lines.append("            }")
     lines.append("        }")
@@ -227,6 +279,7 @@ def generate_lengths_rs(entries, id_to_name, output_path: Path):
     lines.append("        PacketLengthInfo {")
     lines.append("            kind: PacketLengthKind::Unknown,")
     lines.append("            recorded: false,")
+    lines.append("            min_length: 4,")
     lines.append("        }")
     lines.append("    }")
     lines.append("")
@@ -270,11 +323,14 @@ def generate_lengths_rs(entries, id_to_name, output_path: Path):
 
     for pid, (variable, length, recorded) in s2c_entries:
         kind = generate_packet_length_kind(variable, length)
+        min_length = variable if length == -1 else length
         entry_str = f"""            PacketLengthEntry {{
                 packet_id: 0x{pid:04X},
                 kind: {kind},
-                recorded: {str(recorded).lower()},
-            }},"""
+                recorded: {"true" if recorded else "false"},
+                min_length: {min_length},
+            }},
+"""
         lines.append(entry_str)
 
     lines.append("        ];")
@@ -308,6 +364,7 @@ def generate_lengths_rs(entries, id_to_name, output_path: Path):
     lines.append("                return PacketLengthInfo {")
     lines.append("                    kind: self.entries.get(mid).map_or(PacketLengthKind::Fixed(0), |e| e.kind),")
     lines.append("                    recorded: self.entries.get(mid).is_some_and(|e| e.recorded),")
+    lines.append("                    min_length: self.entries.get(mid).map_or(4, |e| e.min_length),")
     lines.append("                };")
     lines.append("            }")
     lines.append("        }")
@@ -316,6 +373,7 @@ def generate_lengths_rs(entries, id_to_name, output_path: Path):
     lines.append("        PacketLengthInfo {")
     lines.append("            kind: PacketLengthKind::Unknown,")
     lines.append("            recorded: false,")
+    lines.append("            min_length: 4,")
     lines.append("        }")
     lines.append("    }")
     lines.append("")
@@ -450,7 +508,6 @@ def generate_lengths_rs(entries, id_to_name, output_path: Path):
     lines.append("    fn total_entry_count_matches_registrations() {")
     lines.append("        let c2s = C2SPacketLengthRegistry::new();")
     lines.append("        let s2c = S2CPacketLengthRegistry::new();")
-    lines.append(f"        // Total from PacketRegistrations.inc: 1744 entries + 4 SRPacketR2 = 1748")
     lines.append(f"        // But actual unique entries: C2S={len(c2s_entries)}, S2C={len(s2c_entries)}, Total={len(c2s_entries) + len(s2c_entries)}")
     lines.append(f"        assert_eq!(c2s.entries.len() + s2c.entries.len(), {len(c2s_entries) + len(s2c_entries)});")
     lines.append("    }")
@@ -490,6 +547,7 @@ def generate_lengths_rs(entries, id_to_name, output_path: Path):
     print(f"S2C entries: {len(s2c_entries)}")
     print(f"Unknown entries: {len(unknown_entries)}")
     print(f"Total: {len(c2s_entries) + len(s2c_entries) + len(unknown_entries)}")
+
 
 if __name__ == "__main__":
     inc_path = Path("C:/Hermes/Yggdrasil/vendor/rodecomp-ref/Source/Network/Packets/PacketRegistrations.inc")

@@ -178,6 +178,7 @@ fn test_character() -> Character {
         disable_call: 0,
         disable_partyinvite: 0,
         disable_showcostumes: 0,
+        max_weight: None,
     }
 }
 
@@ -542,7 +543,7 @@ async fn net_opt1_diagonal_pathfinding_parity_e2e() {
 
     // Corner-Cutting: Diagonaler Schritt (0,0)->(1,1) ist nur erlaubt, wenn
     // (1,0) UND (0,1) begehbar sind. Blockiere (1,0) -> direkte Diagonale untersagt,
-    // aber ein Umwegpfad über (0,1) sollte noch gefunden werden.
+    // aber ein Umwegpfad ueber (0,1) sollte noch gefunden werden.
     let result = pf.find_path_diagonal(GridCoord { x: 0, y: 0 }, GridCoord { x: 1, y: 1 }, |c| {
         c == GridCoord { x: 1, y: 0 }
     });

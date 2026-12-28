@@ -553,6 +553,7 @@ async fn test_full_stack_login_char_map_web_e2e() {
             account_id: ln.account_id,
             login_id1: ln.login_id1,
             login_id2: ln.login_id2,
+            auth_code: ln.auth_code,
             sex: ln.sex,
             ip: ln.ip,
             clienttype: ln.clienttype,

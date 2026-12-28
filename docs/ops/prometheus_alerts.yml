@@ -1,0 +1,49 @@
+groups:
+  - name: yggdrasil-perf3-saveworker
+    rules:
+      - alert: SaveWorkerQueueDepthHigh
+        expr: save_worker_queue_depth > 50
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "SaveWorker dirty queue depth is high"
+          description: "The SaveWorker dirty queue has {{ $value }} entries. Consider increasing save_worker_batch_per_tick or investigating DB saturation."
+
+      - alert: SaveWorkerOldestDirtyAgeHigh
+        expr: save_worker_oldest_dirty_age_seconds > 30
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Oldest dirty character save is delayed"
+          description: "The oldest dirty character has not been saved for {{ $value }} seconds. Persistence lag may cause data loss on crash."
+
+      - alert: SaveWorkerBatchDurationHigh
+        expr: save_worker_batch_duration_seconds > 0.5
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "SaveWorker batch duration exceeds budget"
+          description: "A save batch took {{ $value }}s, approaching the 100-ms tick budget. DB may be overloaded."
+
+  - name: yggdrasil-perf3-resilientpool
+    rules:
+      - alert: ResilientPoolDeadlockRetriesHigh
+        expr: rate(resilient_pool_deadlock_retries_total[5m]) > 5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ResilientPool deadlock retries are frequent"
+          description: "{{ $value }} deadlock/lock-wait retries per second over the last 5m. Check for lock contention in long-running transactions."
+
+      - alert: ResilientPoolCircuitBreakerOpen
+        expr: resilient_pool_circuit_breaker_state == 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "ResilientPool circuit breaker is open"
+          description: "The database circuit breaker is OPEN. All DB operations are being rejected. Check MariaDB availability."

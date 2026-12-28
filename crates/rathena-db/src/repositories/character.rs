@@ -6,7 +6,7 @@ use chrono::NaiveDateTime;
 use sqlx::{query, query_as, Row};
 
 /// Character entity matching the `char` table.
-#[derive(Debug, Clone, sqlx::FromRow)]
+#[derive(Debug, Clone, Default, sqlx::FromRow)]
 pub struct Character {
     pub char_id: u32,
     pub account_id: u32,
@@ -88,6 +88,9 @@ pub struct Character {
     pub disable_call: u16,
     pub disable_partyinvite: u8,
     pub disable_showcostumes: u8,
+    /// Maximales Gewicht des Charakters (in 10-Einheiten, wie in rAthena).
+    /// None bedeutet: Standardwert wird verwendet.
+    pub max_weight: Option<u32>,
 }
 
 /// New character data for insertion.
@@ -544,6 +547,63 @@ impl CharacterRepository {
         .bind(i64::from(c.last_y))
         .bind(char_id.cast_signed())
         .execute(&self.pool.inner)
+        .await
+        .map_err(|e| DbError::Query(e.to_string()))?;
+
+        Ok(result.rows_affected() > 0)
+    }
+
+    /// Wie [`update_full`], führt das UPDATE aber innerhalb einer übergebenen
+    /// MariaDB-Transaktion aus (ein Commit für mehrere Charaktere = ein Batch).
+    pub async fn update_full_in_tx(
+        &self,
+        conn: &mut sqlx::mysql::MySqlConnection,
+        char_id: u64,
+        c: &Character,
+    ) -> DbResult<bool> {
+        let result = query(
+            r#"
+            UPDATE `char` SET
+                `base_level` = ?, `job_level` = ?, `base_exp` = ?, `job_exp` = ?,
+                `zeny` = ?, `str` = ?, `agi` = ?, `vit` = ?, `int` = ?, `dex` = ?, `luk` = ?,
+                `pow` = ?, `sta` = ?, `wis` = ?, `spl` = ?, `con` = ?, `crt` = ?,
+                `max_hp` = ?, `hp` = ?, `max_sp` = ?, `sp` = ?, `max_ap` = ?, `ap` = ?,
+                `status_point` = ?, `skill_point` = ?, `trait_point` = ?,
+                `last_map` = ?, `last_x` = ?, `last_y` = ?
+            WHERE `char_id` = ?
+            "#,
+        )
+        .bind(i64::from(c.base_level))
+        .bind(i64::from(c.job_level))
+        .bind(c.base_exp.cast_signed())
+        .bind(c.job_exp.cast_signed())
+        .bind(i64::from(c.zeny))
+        .bind(i64::from(c.str))
+        .bind(i64::from(c.agi))
+        .bind(i64::from(c.vit))
+        .bind(i64::from(c.int))
+        .bind(i64::from(c.dex))
+        .bind(i64::from(c.luk))
+        .bind(i64::from(c.pow))
+        .bind(i64::from(c.sta))
+        .bind(i64::from(c.wis))
+        .bind(i64::from(c.spl))
+        .bind(i64::from(c.con))
+        .bind(i64::from(c.crt))
+        .bind(i64::from(c.max_hp))
+        .bind(i64::from(c.hp))
+        .bind(i64::from(c.max_sp))
+        .bind(i64::from(c.sp))
+        .bind(i64::from(c.max_ap))
+        .bind(i64::from(c.ap))
+        .bind(i64::from(c.status_point))
+        .bind(i64::from(c.skill_point))
+        .bind(i64::from(c.trait_point))
+        .bind(&c.last_map)
+        .bind(i64::from(c.last_x))
+        .bind(i64::from(c.last_y))
+        .bind(char_id.cast_signed())
+        .execute(conn)
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
 

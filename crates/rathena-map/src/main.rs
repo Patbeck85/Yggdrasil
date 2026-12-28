@@ -22,6 +22,7 @@ use rathena_common::{
     PrometheusExporter, ShutdownManager, ShutdownPhase,
 };
 use rathena_db::log_batcher::LogBatcher;
+use rathena_db::log_retention::LogRetentionTask;
 use rathena_db::yaml_loader::YamlDbConfig;
 use rathena_db::{
     repositories::{CharacterRepository, InventoryRepository, MailRepository, StorageRepository},
@@ -49,6 +50,7 @@ use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
+use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpListener;
@@ -122,10 +124,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     // Skill Registry laden — echte skill_db.yml mit allen Skill-Behaviors
     // (nur skill_db.yml aus den Layern pre-re -> re -> import, nicht alle *.yml)
     let skill_db_path = std::env::var("SKILL_DB_PATH").unwrap_or_else(|_| "db".to_string());
-    let skill_db = rathena_db::static_db::skill_db::SkillDb::load(&skill_db_path).unwrap_or_else(|e| {
-        tracing::warn!("Skill-DB konnte nicht geladen werden ({}), verwende leere Registry", e);
-        rathena_db::static_db::skill_db::SkillDb::empty()
-    });
+    let skill_db = rathena_db::static_db::skill_db::SkillDb::load(&skill_db_path)
+        .map_err(|e| format!("Skill-DB konnte nicht geladen werden ({skill_db_path}): {e}"))?;
     let skill_registry = Arc::new(rathena_map::skills::registry::SkillRegistry::from_skill_db(&skill_db));
     let skill_count = skill_registry.len();
     info!("Skill Registry geladen: {skill_count} Skills");
@@ -165,10 +165,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             YamlDbConfig::new(&mob_db_path).with_layers(mob_layers.clone()),
             "mob_db.yml",
         )
-        .unwrap_or_else(|e| {
-            tracing::warn!("Mob-DB konnte nicht geladen werden ({}), verwende leere DB", e);
-            MobDb::empty()
-        }),
+        .map_err(|e| format!("Mob-DB konnte nicht geladen werden ({mob_db_path}/mob_db.yml): {e}"))?,
     );
     info!("Mob-DB geladen: {} Einträge", mob_db.len());
     let mob_count = mob_db.len();
@@ -184,14 +181,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     };
 
     let item_db = Arc::new(
-        ItemDb::load_named(
-            YamlDbConfig::new(&item_db_path).with_layers(item_layers.clone()),
-            "item_db.yml",
-        )
-        .unwrap_or_else(|e| {
-            tracing::warn!("Item-DB konnte nicht geladen werden ({}), verwende leere DB", e);
-            ItemDb::empty()
-        }),
+        ItemDb::load_all(&item_db_path)
+            .map_err(|e| format!("Item-DB konnte nicht geladen werden ({item_db_path}): {e}"))?,
     );
     info!("Item-DB geladen: {} Einträge", item_db.len());
 
@@ -200,10 +191,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             YamlDbConfig::new(&item_db_path).with_layers(item_layers.clone()),
             "item_combos.yml",
         )
-        .unwrap_or_else(|e| {
-            tracing::warn!("Combos-DB konnte nicht geladen werden ({}), verwende leere DB", e);
-            CombosDb::empty()
-        }),
+        .map_err(|e| format!("Combos-DB konnte nicht geladen werden ({item_db_path}/item_combos.yml): {e}"))?,
     );
     info!("Combos-DB geladen: {} Einträge", combos_db.len());
 
@@ -212,10 +200,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             YamlDbConfig::new(&item_db_path).with_layers(item_layers.clone()),
             "refine.yml",
         )
-        .unwrap_or_else(|e| {
-            tracing::warn!("Refine-DB konnte nicht geladen werden ({}), verwende leere DB", e);
-            ReformDb::empty()
-        }),
+        .map_err(|e| format!("Refine-DB konnte nicht geladen werden ({item_db_path}/refine.yml): {e}"))?,
     );
     info!("Refine-DB geladen: {} Einträge", refine_db.len());
 
@@ -224,10 +209,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             YamlDbConfig::new(&item_db_path).with_layers(item_layers.clone()),
             "enchantgrade.yml",
         )
-        .unwrap_or_else(|e| {
-            tracing::warn!("EnchantGrade-DB konnte nicht geladen werden ({}), verwende leere DB", e);
-            EnchantGradeDb::empty()
-        }),
+        .map_err(|e| format!("EnchantGrade-DB konnte nicht geladen werden ({item_db_path}/enchantgrade.yml): {e}"))?,
     );
     info!("EnchantGrade-DB geladen: {} Einträge", enchantgrade_db.len());
 
@@ -236,10 +218,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             YamlDbConfig::new(&item_db_path).with_layers(item_layers.clone()),
             "item_randomopt_db.yml",
         )
-        .unwrap_or_else(|e| {
-            tracing::warn!("RandomOpt-DB konnte nicht geladen werden ({}), verwende leere DB", e);
-            RandomOptDb::empty()
-        }),
+        .map_err(|e| format!("RandomOpt-DB konnte nicht geladen werden ({item_db_path}/item_randomopt_db.yml): {e}"))?,
     );
     info!("RandomOpt-DB geladen: {} Einträge", randomopt_db.len());
 
@@ -248,13 +227,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             YamlDbConfig::new(&item_db_path).with_layers(item_layers.clone()),
             "item_randomopt_group.yml",
         )
-        .unwrap_or_else(|e| {
-            tracing::warn!(
-                "RandomOptGroup-DB konnte nicht geladen werden ({}), verwende leere DB",
-                e
-            );
-            RandomOptDb::empty()
-        }),
+        .map_err(|e| {
+            format!("RandomOptGroup-DB konnte nicht geladen werden ({item_db_path}/item_randomopt_group.yml): {e}")
+        })?,
     );
     info!("RandomOptGroup-DB geladen: {} Einträge", randomopt_group_db.len());
 
@@ -263,13 +238,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             YamlDbConfig::new(&item_db_path).with_layers(item_layers.clone()),
             "laphine_synthesis.yml",
         )
-        .unwrap_or_else(|e| {
-            tracing::warn!(
-                "LaphineSynthesis-DB konnte nicht geladen werden ({}), verwende leere DB",
-                e
-            );
-            ReformDb::empty()
-        }),
+        .map_err(|e| {
+            format!("LaphineSynthesis-DB konnte nicht geladen werden ({item_db_path}/laphine_synthesis.yml): {e}")
+        })?,
     );
     info!("LaphineSynthesis-DB geladen: {} Einträge", laphine_synthesis_db.len());
 
@@ -278,13 +249,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             YamlDbConfig::new(&item_db_path).with_layers(item_layers.clone()),
             "laphine_upgrade.yml",
         )
-        .unwrap_or_else(|e| {
-            tracing::warn!(
-                "LaphineUpgrade-DB konnte nicht geladen werden ({}), verwende leere DB",
-                e
-            );
-            ReformDb::empty()
-        }),
+        .map_err(|e| {
+            format!("LaphineUpgrade-DB konnte nicht geladen werden ({item_db_path}/laphine_upgrade.yml): {e}")
+        })?,
     );
     info!("LaphineUpgrade-DB geladen: {} Einträge", laphine_upgrade_db.len());
 
@@ -294,10 +261,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             YamlDbConfig::new(&mob_db_path).with_layers(mob_layers.clone()),
             "mob_skill_db.txt",
         )
-        .unwrap_or_else(|e| {
-            tracing::warn!("MobSkill-DB konnte nicht geladen werden ({}), verwende leere DB", e);
-            MobSkillDbStatic::empty()
-        }),
+        .map_err(|e| format!("MobSkill-DB konnte nicht geladen werden ({mob_db_path}/mob_skill_db.txt): {e}"))?,
     );
     info!("MobSkill-DB geladen: {} Einträge", mob_skill_db.len());
 
@@ -642,8 +606,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         status_change_engine: Arc::new(tokio::sync::Mutex::new(StatusChangeEngine::new())),
         item_bonus_engine: Arc::new(ItemBonusEngine::new()),
         rng: Arc::new(Mutex::new(ChaCha20Rng::from_os_rng())),
+        floor_items: Arc::new(RwLock::new(HashMap::new())),
+        item_name_to_id: Arc::new(RwLock::new(HashMap::new())),
+        next_floor_item_gid: Arc::new(AtomicU32::new(10000)),
+        floor_item_ttls: Arc::new(RwLock::new(HashMap::new())),
+        session_out_tx: Arc::new(RwLock::new(HashMap::new())),
         tls_acceptor: None,
     });
+
+    // O(1) Name-zu-ID Lookup aus item_db.yml aufbauen (für String item_id von mob_db.yml Drops)
+    {
+        let item_db_guard = state.item_db.read().await;
+        let mut name_to_id = state.item_name_to_id.write().await;
+        for (item_id, _yaml_value) in item_db_guard.entries() {
+            if let Ok(Some(item)) = item_db_guard.get(item_id) {
+                name_to_id.insert(item.name.clone(), item_id.0);
+            }
+        }
+        drop(name_to_id);
+        drop(item_db_guard);
+        info!(
+            "item_name_to_id Lookup gebaut: {} Einträge",
+            state.item_name_to_id.read().await.len()
+        );
+    }
 
     // Gestaffelter Save-Worker (PERF-2): Platzhalter durch echten Sender ersetzen
     // und Worker-Task starten (ersetzt den 60s-Alle-Spieler-Burst).
@@ -677,6 +663,59 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .await
         .register(Arc::new(log_batcher_handle_for_shutdown) as Arc<dyn GracefulShutdown>);
 
+    // Log-Retention: alte Log-Einträge (picklog, zenylog, atcommandlog) nach
+    // konfigurierbarer Frist löschen (PERF-3). Kein GracefulShutdown nötig —
+    // der Task beendet sich selbst bei shutdown-Signal.
+    let retention_days = state
+        .config_handle
+        .get_int("log_retention_days")
+        .map(|v| v.clamp(1, 365) as u32)
+        .unwrap_or(rathena_db::log_retention::DEFAULT_RETENTION_DAYS);
+    let retention_task = LogRetentionTask::new((*pool).clone(), retention_days);
+    tokio::spawn(retention_task.run(shutdown.clone()));
+
+    // Map-TCP-Listener SOFORT starten (vor dem langsamen NPC-Laden),
+    // damit der Port 5121 sofort erreichbar ist (Black-Box-E2E-Testbarkeit).
+    let bind_addr: SocketAddr = format!("127.0.0.1:{}", yaml_config.bind_port.unwrap_or(5121)).parse()?;
+    let actual_addr = start_map_server(Arc::clone(&state), bind_addr, shutdown.clone()).await?;
+    info!("rathena-map server started: map={} addr={}", map_name, actual_addr);
+
+    // HTTP-Server als eigene Aufgabe starten (vor dem langsamen NPC-Laden),
+    // damit /healthz und /readyz sofort verfuegbar sind (Black-Box-E2E-Testbarkeit).
+    let http_state = Arc::clone(&state);
+    let http_port = yaml_config.http_bind_port.unwrap_or(5123);
+    tokio::spawn(async move {
+        let http_addr: SocketAddr = match format!("127.0.0.1:{http_port}").parse() {
+            Ok(addr) => addr,
+            Err(e) => {
+                tracing::error!("HTTP addr parse failed: {e}");
+                return;
+            }
+        };
+        let app = Router::new()
+            .route("/healthz", get(healthz))
+            .route("/readyz", get(readyz))
+            .route("/metrics", get(metrics))
+            .route("/__admin_reload", post(reload_handler))
+            .route("/__admin_reload_battleconf", post(admin_reload_battleconf_handler))
+            .route("/__admin_broadcast", post(admin_broadcast_handler))
+            .route("/__admin_kick", post(admin_kick_handler))
+            .route("/__admin_woe", post(admin_woe_handler))
+            .with_state(Arc::clone(&http_state))
+            .route_layer(from_fn(correlation_middleware));
+        match TcpListener::bind(http_addr).await {
+            Ok(listener) => {
+                info!("HTTP health endpoints on {}", http_addr);
+                let _ = axum::serve(listener, app)
+                    .with_graceful_shutdown(async move {
+                        let _ = http_state.shutdown.subscribe().recv().await;
+                    })
+                    .await;
+            }
+            Err(e) => tracing::error!("HTTP server bind failed on {http_addr}: {e}"),
+        }
+    });
+
     // --- NPC Loader: lädt NPC-Scripts beim Boot und registriert sie im MapState ---
     let npc_loader_host = MapScriptHost::new(MapScriptHostParams {
         world: Arc::clone(&state.world),
@@ -701,6 +740,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         instance_manager: None,
         quest_controller: None,
         encoder: Arc::new(PacketEncoder::new()),
+        rng: None,
     });
     let npc_loader_host = Arc::new(npc_loader_host);
     let npc_loader = NpcLoader::new(NpcLoaderParams {
@@ -828,26 +868,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         );
     }
 
-    let bind_addr: SocketAddr = format!("127.0.0.1:{}", yaml_config.bind_port.unwrap_or(5121)).parse()?;
-    let actual_addr = start_map_server(Arc::clone(&state), bind_addr, shutdown.clone()).await?;
-    info!("rathena-map server started: map={} addr={}", map_name, actual_addr);
-
-    let http_port = yaml_config.http_bind_port.unwrap_or(5123);
-    let http_addr: SocketAddr = format!("127.0.0.1:{}", http_port).parse()?;
-    let app = Router::new()
-        .route("/healthz", get(healthz))
-        .route("/readyz", get(readyz))
-        .route("/metrics", get(metrics))
-        .route("/__admin_reload", post(reload_handler))
-        .route("/__admin_reload_battleconf", post(admin_reload_battleconf_handler))
-        .route("/__admin_broadcast", post(admin_broadcast_handler))
-        .route("/__admin_kick", post(admin_kick_handler))
-        .route("/__admin_woe", post(admin_woe_handler))
-        .with_state(Arc::clone(&state));
-
-    let http_listener = TcpListener::bind(http_addr).await?;
-    info!("HTTP health endpoints on {}", http_addr);
-
     let shutdown_coord = Arc::clone(&state.shutdown);
     let shutdown_clone = shutdown.clone();
     let shutdown_mgr = Arc::clone(&shutdown_manager);
@@ -861,20 +881,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             // 4. CloseResources (ResilientPool::shutdown + restliche Tasks)
             if let Err(e) = shutdown_mgr.write().await.shutdown().await {
                 for err in e {
-                    tracing::warn!("Graceful shutdown error: {}", err);
+                    tracing::warn!("Graceful shutdown error: {err}");
                 }
             }
         }
     });
 
-    let app = app.route_layer(from_fn(correlation_middleware));
-
-    axum::serve(http_listener, app)
-        .with_graceful_shutdown(async move {
-            let _ = state.shutdown.subscribe().recv().await;
-        })
-        .await
-        .map_err(|e| format!("HTTP server error: {}", e))?;
+    // Main-Thread wartet auf Shutdown-Signal (HTTP-Server laeuft als eigene Aufgabe).
+    let _ = shutdown.cancelled().await;
 
     info!("rathena-map server stopped gracefully.");
     Ok(())

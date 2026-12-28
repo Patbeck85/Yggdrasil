@@ -11,7 +11,7 @@ use crate::{
     shared::{AuthNode, CharServerSession, SharedLoginState},
     LoginServerConfig,
 };
-use bytes::BufMut;
+use bytes::{Buf, BufMut, BytesMut};
 use chrono::DateTime;
 use rathena_common::crypto::auth_hash::{md5_hex, verify_md5_hex};
 use rathena_common::graceful_shutdown::ShutdownCoordinator;
@@ -37,7 +37,7 @@ use tokio::net::TcpListener;
 use tokio::signal;
 use tokio_rustls::TlsAcceptor;
 use tokio_util::sync::CancellationToken;
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 
 // ---------------------------------------------------------------------------
 // LoginError – stark typisierte Fehler für den Server-Start
@@ -678,6 +678,7 @@ async fn handle_client_login(
                 account_id: updated_account.account_id,
                 login_id1,
                 login_id2,
+                auth_code, // auth_code, der an den Client gesendet wurde (für Inter-Server-ReqAuth)
                 sex: sex_char,
                 ip: u32::from_be_bytes([0, 0, 0, 0]),
                 clienttype: 0,
@@ -690,7 +691,7 @@ async fn handle_client_login(
                 .insert(updated_account.account_id, auth_node);
 
             let mut time_buf = [0u8; 24];
-            let time_str = format!("{now}");
+            let time_str = now.to_string();
             time_buf[..time_str.len().min(24)].copy_from_slice(time_str.as_bytes());
 
             counter_inc("login_success_total", "successful logins");
@@ -869,20 +870,57 @@ async fn handle_inter_server_connection(
                                                 break;
                                             }
                                         } else {
-                                            let mut session = CharServerSession {
-                                                server_id: 0,
-                                                name: String::new(),
-                                                ip: 0,
-                                                port: 0,
-                                                server_type: 0,
-                                                new_display: 0,
-                                                users: 0,
-                                                authenticated: true,
-                                            };
-                                            let _ = state
-                                                .loginchrif_handler
-                                                .process_packet(0, &mut session, &frame.body)
-                                                .await;
+                                            // ECHTE Inter-Server-Auth: ReqAuth (0x2714) vom Char-Server
+                                            if frame.packet_id == 0x2714 {
+                                                if frame.body.len() >= 8 {
+                                                    use std::io::Cursor;
+                                                    let mut cursor = Cursor::new(&frame.body);
+                                                    let req_account_id = cursor.get_u32_le();
+                                                    let req_auth_code = cursor.get_u32_le();
+
+                                                    debug!(
+                                                        "ReqAuth from Char: account_id={}, auth_code=0x{:08X}",
+                                                        req_account_id, req_auth_code
+                                                    );
+
+                                                    let node = {
+                                                        let auth_db = state.shared_state.auth_db.read();
+                                                        auth_db.get(&req_account_id).cloned()
+                                                    };
+
+                                                    let mut buf = BytesMut::new();
+                                                    buf.put_u16_le(0x2713); // AuthReqAck
+                                                    buf.put_u16_le(5); // Length = ID(2)+Len(2)+Body(1) = 5
+                                                    buf.put_u8(0); // result: ok
+
+                                                    let auth_ok = match node {
+                                                        Some(n) => n.auth_code == req_auth_code,
+                                                        None => false,
+                                                    };
+
+                                                    if auth_ok {
+                                                        buf.put_u8(0); // result: ok
+                                                    } else {
+                                                        buf.put_u8(1); // result: failed
+                                                    }
+                                                    let _ = write_half.write_all(&buf.freeze()).await;
+                                                }
+                                            } else {
+                                                let mut session = CharServerSession {
+                                                    server_id: 0,
+                                                    name: String::new(),
+                                                    ip: 0,
+                                                    port: 0,
+                                                    server_type: 0,
+                                                    new_display: 0,
+                                                    users: 0,
+                                                    authenticated: true,
+                                                };
+                                                let _ = state
+                                                    .loginchrif_handler
+                                                    .process_packet(0, &mut session, &frame.body)
+                                                    .await;
+                                            }
                                         }
                                     }
                                     Ok(None) => break,

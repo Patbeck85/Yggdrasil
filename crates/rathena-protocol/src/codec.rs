@@ -880,4 +880,236 @@ mod tests {
         assert_eq!(frame.packet_id, 0x0064);
         assert_eq!(frame.body.len(), 53);
     }
+
+    // ============================================================================
+    // WP-14.11: Additional Bounds-Check Edge Cases
+    // Truncation, underflow, oversized lengths — must never cause OOB-Read/Write or panic.
+    // ============================================================================
+
+    /// WP-14.11: Truncated C2S packet after ID only (2 bytes) → Ok(None), no OOB-Read.
+    #[test]
+    fn test_truncated_c2s_after_id_only_returns_none() -> CodecResult<()> {
+        let mut decoder = PacketDecoder::new();
+        // Only 2 bytes: packet ID, no length/body follows.
+        decoder.buffer_mut().extend_from_slice(&[0x85, 0x00]);
+        let result = decoder.decode_next_c2s()?;
+        assert!(
+            result.is_none(),
+            "truncated packet after ID must return None, not OOB-Read"
+        );
+        Ok(())
+    }
+
+    /// WP-14.11: Truncated C2S variable packet after header (4 bytes), no body → Ok(None).
+    #[test]
+    fn test_truncated_c2s_variable_header_only_returns_none() -> CodecResult<()> {
+        let mut decoder = PacketDecoder::new();
+        // 0x0096 is C2S Variable; header says total_len=28, but only 4 bytes present.
+        let mut wire = Vec::new();
+        wire.extend_from_slice(&0x0096u16.to_le_bytes());
+        wire.extend_from_slice(&28u16.to_le_bytes());
+        decoder.buffer_mut().extend_from_slice(&wire);
+        let result = decoder.decode_next_c2s()?;
+        assert!(
+            result.is_none(),
+            "truncated variable packet must return None, not OOB-Read"
+        );
+        Ok(())
+    }
+
+    /// WP-14.11: Truncated S2C packet after 3 bytes (ID + 1 length byte) → Ok(None).
+    #[test]
+    fn test_truncated_s2c_after_three_bytes_returns_none() -> CodecResult<()> {
+        let mut decoder = PacketDecoder::new();
+        // 3 bytes: ID + 1 byte of length field, incomplete header.
+        decoder.buffer_mut().extend_from_slice(&[0x86, 0x00, 0x10]);
+        let result = decoder.decode_next_s2c()?;
+        assert!(result.is_none(), "truncated S2C packet must return None, not OOB-Read");
+        Ok(())
+    }
+
+    /// WP-14.11: C2S variable packet with total_len=0 → InvalidLength (underflow protection).
+    #[test]
+    fn test_c2s_variable_length_zero_rejected() -> CodecResult<()> {
+        let mut decoder = PacketDecoder::new();
+        // 0x0096 is C2S Variable; total_len=0 is below min [4, MAX_PACKET_SIZE].
+        let mut wire = Vec::new();
+        wire.extend_from_slice(&0x0096u16.to_le_bytes());
+        wire.extend_from_slice(&0u16.to_le_bytes());
+        decoder.buffer_mut().extend_from_slice(&wire);
+        let result = decoder.decode_next_c2s();
+        assert!(result.is_err(), "total_len=0 must be rejected");
+        match result.expect_err("expected Err") {
+            CodecError::InvalidLength(msg) => {
+                assert!(msg.contains("out of range"), "expected 'out of range', got: {}", msg);
+            }
+            other => unreachable!("Expected InvalidLength, got {:?}", other),
+        }
+        Ok(())
+    }
+
+    /// WP-14.11: C2S fixed packet with total_len=1 → InvalidLength (below [2, MAX]).
+    #[test]
+    fn test_c2s_fixed_length_below_minimum_rejected() -> CodecResult<()> {
+        let encoder = PacketEncoder::new();
+        // 0x0064 is C2S Fixed length=55 (2B ID + 53 body). 0 body bytes → wrong length.
+        let body = vec![0u8; 0];
+        let result = encoder.encode_c2s(0x0064, &body);
+        assert!(result.is_err(), "fixed packet with wrong body length must be rejected");
+        Ok(())
+    }
+
+    /// WP-14.11: Unknown opcode (0xFFFF) with 4-byte header and sufficient data → Unknown path.
+    #[test]
+    fn test_unknown_opcode_variable_succeeds_with_enough_data() -> CodecResult<()> {
+        let mut decoder = PacketDecoder::new();
+        // 0xFFFF likely not in registry → PacketLengthKind::Unknown.
+        // Wire: [0xFF, 0xFF][0x08, 0x00][4 body bytes] = total_len 8.
+        let body = [0xDEu8, 0xADu8, 0xBEu8, 0xEFu8];
+        let mut wire = Vec::new();
+        wire.extend_from_slice(&0xFFFFu16.to_le_bytes());
+        wire.extend_from_slice(&8u16.to_le_bytes());
+        wire.extend_from_slice(&body);
+        decoder.buffer_mut().extend_from_slice(&wire);
+        let result = decoder.decode_next_c2s();
+        // Unknown packets go through the Unknown path (4-byte header, variable body).
+        assert!(
+            result.is_ok() || matches!(result, Err(CodecError::UnknownPacket(_))),
+            "unknown opcode must not panic"
+        );
+        Ok(())
+    }
+
+    /// WP-14.11: Feed exceeding MAX_BUFFER_SIZE → TooLarge (Slowloris protection).
+    #[test]
+    fn test_feed_exceeding_buffer_ceiling_rejected() {
+        let mut decoder = PacketDecoder::new();
+        let large_data = vec![0xFFu8; MAX_BUFFER_SIZE + 1];
+        let result = decoder.feed(&large_data);
+        assert!(result.is_err(), "feed exceeding MAX_BUFFER_SIZE must return TooLarge");
+        match result.expect_err("expected Err") {
+            CodecError::TooLarge { size, max } => {
+                assert_eq!(max, MAX_BUFFER_SIZE);
+                assert!(size > max);
+            }
+            other => unreachable!("Expected TooLarge, got {:?}", other),
+        }
+    }
+
+    /// WP-14.11: C2S variable packet with total_len=4 (header only, empty body) -> accepted via Unknown path.
+    #[test]
+    fn test_c2s_variable_header_only_empty_body_accepted() -> CodecResult<()> {
+        let mut decoder = PacketDecoder::new();
+        // 0xFFFF likely not in registry -> PacketLengthKind::Unknown (no min_length).
+        // Wire: [0xFF, 0xFF][0x04, 0x00][0B body] = total_len 4.
+        let mut wire = Vec::new();
+        wire.extend_from_slice(&0xFFFFu16.to_le_bytes());
+        wire.extend_from_slice(&4u16.to_le_bytes());
+        decoder.buffer_mut().extend_from_slice(&wire);
+        let result = decoder.decode_next_c2s().expect("decode_next_c2s failed");
+        assert!(result.is_some());
+        let frame = result.expect("decode_next_c2s returned Some");
+        assert_eq!(frame.packet_id, 0xFFFF);
+        assert_eq!(frame.body.len(), 0);
+        Ok(())
+    }
+
+    /// WP-14.11: Multiple truncated chunks fed incrementally -> no panic, no false frames.
+    #[test]
+    fn test_incremental_truncation_no_panic() -> CodecResult<()> {
+        let mut decoder = PacketDecoder::new();
+        // Feed a valid fixed-16 packet split into 1-byte chunks (feed only, no decode during feed).
+        let body = [0x42u8; 14];
+        let encoded: Vec<u8> = [0x86u8, 0x00].iter().chain(body.iter()).copied().collect();
+        assert_eq!(encoded.len(), 16);
+        for byte in &encoded {
+            decoder.buffer_mut().extend_from_slice(std::slice::from_ref(byte));
+        }
+        // After all bytes, exactly one frame should be decodable.
+        let frames = decoder.decode_all_s2c()?;
+        assert_eq!(frames.len(), 1);
+        assert_eq!(frames.first().map(|f| f.packet_id), Some(0x0086));
+        Ok(())
+    }
+}
+
+// ============================================================================
+// Phase D: Fuzz-Harness für rathena-protocol (WP-14.14)
+// Zufällige/korrupte C2S- und S2C-Byte-Slices dürfen nie paniken oder
+// unwrap/expect-crashen; der Decoder muss strikt CodecError zurückgeben.
+// ============================================================================
+#[cfg(test)]
+mod fuzz_tests {
+    use super::*;
+
+    /// Deterministischer Fuzz-Test: C2S-Edge-Case-Muster dürfen nie paniken.
+    #[test]
+    fn fuzz_c2s_edge_cases_no_panic() {
+        let patterns: Vec<Vec<u8>> = vec![
+            vec![],
+            vec![0x00],
+            vec![0xFF],
+            vec![0x00, 0x00],
+            vec![0xFF, 0xFF],
+            vec![0x85, 0x00],                                                // CZRequestMove ID only
+            vec![0x85, 0x00, 0x01, 0x02, 0x03],                              // truncated body
+            vec![0x00, 0x00, 0x00, 0x00],                                    // zero header
+            vec![0xFF, 0xFF, 0xFF, 0xFF],                                    // max header
+            (0..2000).map(|i| u8::try_from(i % 256).unwrap_or(0)).collect(), // repeating pattern
+            vec![0xFFu8; 500],                                               // all 0xFF
+            vec![0x00u8; 500],                                               // all 0x00
+        ];
+        for data in patterns {
+            let mut decoder = PacketDecoder::new();
+            let _ = decoder.feed(&data);
+            let _ = decoder.decode_next_c2s();
+            let _ = decoder.decode_next_s2c();
+        }
+    }
+
+    /// Deterministischer Fuzz-Test: S2C-Edge-Case-Muster dürfen nie paniken.
+    #[test]
+    fn fuzz_s2c_edge_cases_no_panic() {
+        let patterns: Vec<Vec<u8>> = vec![
+            vec![],
+            vec![0x86, 0x00],       // ZCNotifyChat ID only
+            vec![0x86, 0x00, 0x01], // 1 byte body
+            vec![0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09],
+            vec![0xFFu8; 1000],
+            (0..1500).rev().map(|i| u8::try_from(i % 256).unwrap_or(0)).collect(),
+        ];
+        for data in patterns {
+            let mut decoder = PacketDecoder::new();
+            let _ = decoder.feed(&data);
+            let _ = decoder.decode_next_s2c();
+        }
+    }
+
+    /// Deterministischer Fuzz-Test: Inkrementale Fütterung darf nie paniken.
+    #[test]
+    fn fuzz_incremental_feed_no_panic() {
+        let data: Vec<u8> = (0..2000).map(|i| u8::try_from((i * 7) % 256).unwrap_or(0)).collect();
+        let mut decoder = PacketDecoder::new();
+        for chunk in data.chunks(13) {
+            let _ = decoder.feed(chunk);
+            let _ = decoder.decode_next_c2s();
+            let _ = decoder.decode_next_s2c();
+        }
+    }
+
+    /// Überlange Feeds müssen TooLarge zurückgeben, nicht paniken.
+    #[test]
+    fn test_feed_ceiling_rejected() {
+        let mut decoder = PacketDecoder::new();
+        let large_data = vec![0xFFu8; MAX_BUFFER_SIZE + 1];
+        let result = decoder.feed(&large_data);
+        assert!(
+            matches!(
+                result,
+                Err(CodecError::TooLarge { size, max })
+                    if max == MAX_BUFFER_SIZE && size > max
+            ),
+            "oversized feed must return TooLarge with correct size/max"
+        );
+    }
 }

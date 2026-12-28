@@ -111,8 +111,8 @@ Per server:
 
 | Port | Server | `/healthz` | `/readyz` | Additional routes |
 |---|---|---|---|---|
-| 6902 | Login | ✓ | ✓ | `POST /__admin/maintenance` (maintenance hook) |
-| 6123 | Char | ✓ | ✓ | — |
+| 6902 | Login | ✓ | ✓ | `/metrics`, `POST /__admin/maintenance` (maintenance hook) |
+| 6123 | Char | ✓ | ✓ | `/metrics` |
 | 8888 | Web | ✓ | ✓ | `/metrics`, `/embulum/*`, `/userconfig/*`, `/charconfig/*`, `/MerchantStore/*`, `/partybooking/*` |
 | 5123 | Map | ✓ | ✓ | `/metrics`, `POST /__admin_reload`, `POST /__admin_reload_battleconf`, `POST /__admin_broadcast`, `POST /__admin_kick` |
 
@@ -122,16 +122,22 @@ Source: `crates/rathena-login/src/main.rs:26-35,102-106`, `crates/rathena-char/s
 
 | Port | Endpoint | Format | Metric names (verified from code) |
 |---|---|---|---|
-| 5123 | `/metrics` | Prometheus text | `map_server_up` (gauge, `1` when up) — `# HELP map_server_up Whether the map server is up` / `# TYPE map_server_up gauge` |
+| 5123 | `/metrics` | Prometheus text | `map_server_up` (gauge), `tick_duration_ms` (histogram), `active_players` (gauge), `db_query_latency_seconds` (histogram), `save_worker_queue_depth` (gauge), `save_worker_batch_duration_seconds` (histogram), `save_worker_oldest_dirty_age_seconds` (gauge), `resilient_pool_deadlock_retries_total` (counter), `resilient_pool_circuit_breaker_state` (gauge) |
 | 8888 | `/metrics` | JSON | `{"status":"ok","endpoints":13}` — exposes the count of web endpoints |
-| 6902 | — | — | No `/metrics` route on Login; only `/healthz`, `/readyz`, `/__admin/maintenance` |
-| 6123 | — | — | No `/metrics` route on Char; only `/healthz`, `/readyz` |
+| 6902 | `/metrics` | Prometheus text | Same metric family as Map server (via shared `rathena-common::observability`) |
+| 6123 | `/metrics` | Prometheus text | Same metric family as Map server (via shared `rathena-common::observability`) |
 
 The `rathena-common::observability` crate defines a `MetricsExporter` trait with a `NoopMetricsExporter` placeholder (JSON logs, level INFO by default) pending the real exporter in WP-6.1.
 
 Source: `crates/rathena-map/src/main.rs:309-314`, `crates/rathena-web/src/server.rs:415-420`, `crates/rathena-common/src/observability/mod.rs:64-79`.
 
-### 5.3 Logging
+### 5.3 Log Retention (picklog, zenylog, atcommandlog)
+
+The `LogRetentionTask` (PERF-3) runs every 24h and deletes log entries older than `log_retention_days` (Default: 30, configurable in `conf/map_athena.conf`) from `picklog`, `zenylog` and `atcommandlog`. Deletions are executed in batched `DELETE ... LIMIT 1000` statements with deadlock retry (MariaDB 1213/1205) via `ResilientPool::query_with_retry`, so the DB pool is not blocked by long-running cleanup transactions. The task shuts down gracefully on `CancellationToken` and participates in the `FlushState` phase alongside `SaveWorker` and `LogBatcher`.
+
+Source: `crates/rathena-db/src/log_retention.rs`, `crates/rathena-map/src/main.rs:678-690`, `conf/map_athena.conf`.
+
+### 5.4 Logging
 
 All servers use `tracing` with a JSON subscriber (`init_tracing`, `Level::INFO`, `json: true`, `with_ansi(false)`). Logs are written to `logs/<server>.log` via `start_servers.ps1` stdout redirection. Graceful shutdown is driven by `tokio-util::sync::CancellationToken` on `Ctrl+C`.
 

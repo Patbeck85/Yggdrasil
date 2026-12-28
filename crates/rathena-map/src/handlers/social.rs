@@ -398,12 +398,18 @@ pub async fn handle_cz_party_invite_by_name(
     let copy_len = name_bytes.len().min(24);
     name_buf[..copy_len].copy_from_slice(&name_bytes[..copy_len]);
     invite_body.extend_from_slice(&name_buf);
-    let _invite_packet = encoder
+    let invite_packet = encoder
         .encode_s2c(ID_ZC_PARTY_JOIN_REQ, &invite_body)
         .map_err(|e| MapError::Codec(e.to_string()))?;
 
-    // TODO: Paket an target_sess senden (über Session-Handle)
-    // Für jetzt nur lokal loggen
+    // Sende Einladung an Ziel-Session über Session-Handle
+    {
+        let out_tx = state.session_out_tx.read().await;
+        if let Some(tx) = out_tx.get(&target_sess.entity_id) {
+            let _ = tx.send(invite_packet.clone().into());
+        }
+    }
+
     debug!(
         "@party invite: {} invited {} to party {}",
         sess.character.name, target_name, party_id
@@ -771,11 +777,18 @@ pub async fn handle_cz_guild_invite_by_name(
     // Guild name (24B) - placeholder
     let guild_name_buf = vec![0u8; 24];
     invite_body.extend_from_slice(&guild_name_buf);
-    let _invite_packet = encoder
+    let invite_packet = encoder
         .encode_s2c(ID_CZ_REQ_JOIN_GUILD, &invite_body)
         .map_err(|e| MapError::Codec(e.to_string()))?;
 
-    // TODO: Paket an target_sess senden
+    // Sende Einladung an Ziel-Session über Session-Handle
+    {
+        let out_tx = state.session_out_tx.read().await;
+        if let Some(tx) = out_tx.get(&target_sess.entity_id) {
+            let _ = tx.send(invite_packet.clone().into());
+        }
+    }
+
     debug!(
         "@guild invite: {} invited {} to guild {}",
         sess.character.name, target_name, guild_id
@@ -922,7 +935,7 @@ pub async fn handle_cz_guild_kick(
 // === CZ_GUILD_CHAT (0x017E, Variable): Gilde-Chat Nachricht. =========================
 // Body: len(2) + message(null-terminated)
 pub async fn handle_cz_guild_chat(
-    _state: Arc<MapState>,
+    state: Arc<MapState>,
     session: &mut Option<ClientSession>,
     body: &[u8],
     encoder: &PacketEncoder,
@@ -966,10 +979,21 @@ pub async fn handle_cz_guild_chat(
         .encode_s2c(ID_CZ_GUILD_CHAT, &resp_body)
         .map_err(|e| MapError::Codec(e.to_string()))?;
 
-    // TODO: An alle Online-Member der Gilde senden (über Sessions iterieren)
-    // Für jetzt: nur an Absender zurück (Echo)
+    // Broadcast an alle Online-Member der Gilde (über Sessions iterieren)
+    {
+        let sessions = state.sessions.read().await;
+        let out_tx = state.session_out_tx.read().await;
+        for s in sessions.values() {
+            if s.character.guild_id == guild_id {
+                if let Some(tx) = out_tx.get(&s.entity_id) {
+                    let _ = tx.send(packet.clone().into());
+                }
+            }
+        }
+    }
+
     debug!("@guild chat: guild {} - {}", guild_id, formatted);
-    Ok(Some(packet))
+    Ok(Some(packet)) // Echo an Absender
 }
 
 // === CZ_REQ_GUILD_EMBLEM_IMG (0x0151, Fixed 6): Gilde-Emblem abfragen. ===============

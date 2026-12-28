@@ -359,3 +359,50 @@ impl InventoryRepository {
         u64::try_from(count).map_err(|e| DbError::Query(format!("inventory count overflow: {e}")))
     }
 }
+
+/// Trait für Inventar-Repository-Operationen (ermöglicht Mocking in Tests).
+///
+/// Alle Methoden sind `async` und geben `DbResult` zurück, damit der Trait
+/// sowohl vom echten `InventoryRepository` als auch von Mock-Implementierungen
+/// in Tests genutzt werden kann.
+#[allow(dead_code)]
+#[async_trait::async_trait]
+pub trait InventoryRepositoryTrait: Send + Sync {
+    /// Gibt alle Inventar-Items eines Charakters zurück.
+    async fn find_by_char(&self, char_id: u64) -> DbResult<Vec<InventoryItem>>;
+
+    /// Gibt ein Inventar-Item nach ID zurück.
+    async fn find_by_id(&self, id: u64) -> DbResult<Option<InventoryItem>>;
+
+    /// Gibt Inventar-Items nach Char und nameid zurück.
+    async fn find_by_char_and_nameid(&self, char_id: u64, nameid: u32) -> DbResult<Vec<InventoryItem>>;
+
+    /// Setzt den Betrag eines Items.
+    async fn update_amount(&self, id: u64, amount: u32) -> DbResult<bool>;
+
+    /// Löscht ein Inventar-Item.
+    async fn delete(&self, id: u64) -> DbResult<bool>;
+}
+
+#[async_trait::async_trait]
+impl InventoryRepositoryTrait for InventoryRepository {
+    async fn find_by_char(&self, char_id: u64) -> DbResult<Vec<InventoryItem>> {
+        self.find_by_char(char_id).await
+    }
+
+    async fn find_by_id(&self, id: u64) -> DbResult<Option<InventoryItem>> {
+        self.find_by_id(id).await
+    }
+
+    async fn find_by_char_and_nameid(&self, char_id: u64, nameid: u32) -> DbResult<Vec<InventoryItem>> {
+        self.find_by_char_and_nameid(char_id, nameid).await
+    }
+
+    async fn update_amount(&self, id: u64, amount: u32) -> DbResult<bool> {
+        self.update_amount(id, amount).await
+    }
+
+    async fn delete(&self, id: u64) -> DbResult<bool> {
+        self.delete(id).await
+    }
+}

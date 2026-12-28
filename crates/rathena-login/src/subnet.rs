@@ -96,14 +96,14 @@ impl SubnetConfig {
     /// Check an IP against all subnets and return the matching char server IP
     /// Returns 0 if no match (client is WAN), or the subnet's char_ip if LAN
     pub fn check(&self, client_ip: u32) -> u32 {
-        for i in 0..self.count {
-            if self.entries[i].contains(client_ip) {
+        for entry in self.entries.iter().take(self.count) {
+            if entry.contains(client_ip) {
                 debug!(
                     "Subnet match: client {:?} -> char_ip {:?}",
                     Ipv4Addr::from(client_ip),
-                    Ipv4Addr::from(self.entries[i].char_ip)
+                    Ipv4Addr::from(entry.char_ip)
                 );
-                return self.entries[i].char_ip;
+                return entry.char_ip;
             }
         }
         0

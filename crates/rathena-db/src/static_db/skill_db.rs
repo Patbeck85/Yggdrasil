@@ -12,6 +12,7 @@ pub struct SkillId(pub u32);
 
 /// Skill data from skill_db.yml.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase")]
 pub struct SkillData {
     pub name: String,
     #[serde(default)]
