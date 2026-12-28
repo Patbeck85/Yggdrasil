@@ -48,3 +48,6 @@ dist/
 .tc/
 .tc2/
 build/
+
+# Veralteter clippy-Log (Release-Hygiene SOUL.md RULE-001)
+clippy_full.txt
