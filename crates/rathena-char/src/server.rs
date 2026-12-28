@@ -149,20 +149,16 @@ pub async fn build_char_state(
     yaml: CharConfigYaml,
     mut shutdown_manager: Arc<ShutdownManager>,
 ) -> Result<Arc<CharState>, Box<dyn std::error::Error + Send + Sync>> {
-    let db_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
-        format!(
-            "mysql://{}:{}@{}:{}/{}",
-            yaml.db_username.as_deref().unwrap_or("ragnarok"),
-            std::env::var("DB_PASSWORD").unwrap_or_else(|_| "ragnarok".to_string()),
-            yaml.db_hostname.as_deref().unwrap_or("localhost"),
-            yaml.db_port.unwrap_or(3306),
-            yaml.db_database.as_deref().unwrap_or("ragnarok")
+    let database_url = std::env::var("DATABASE_URL").map_err(|_| {
+        std::io::Error::other(
+            "DATABASE_URL environment variable is not set. Configure it in .env (e.g. mysql://user:pass@host:3306/db). \
+             No hardcoded credential fallback is provided."
         )
-    });
+    })?;
 
     let pool = Arc::new(
         ResilientPool::new(PoolConfig {
-            database_url: db_url,
+            database_url,
             max_connections: 10,
             min_connections: 2,
             acquire_timeout: Duration::from_secs(30),
