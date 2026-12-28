@@ -1,0 +1,13 @@
+[package]
+name = "rathena-game"
+description = "Pure game rules for rAthena: no Tokio, no sqlx, no network, no packets"
+version = "0.1.0"
+license = "MIT"
+edition = "2021"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+
+[dev-dependencies]
+proptest = "1"

@@ -4,6 +4,7 @@ members = [
     "crates/rathena-common",
     "crates/rathena-protocol",
     "crates/rathena-db",
+    "crates/rathena-game",
     "crates/rathena-script",
     "crates/rathena-login",
     "crates/rathena-char",
