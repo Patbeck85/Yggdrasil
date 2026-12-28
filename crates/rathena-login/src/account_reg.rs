@@ -223,12 +223,12 @@ impl AccountReg2Service {
 
         // Packet ID (0x2726)
         buf.put_u16_le(0x2726);
-        // Length TODO (will fill in at end)
+        // Packet length: placeholder, filled in after the payload is complete (below)
         let len_pos = buf.len();
         buf.put_u16_le(0);
         // Account ID
         buf.put_u32_le(account_id);
-        // Count TODO
+        // Entry count: placeholder, filled in after the payload is complete (below)
         let count_pos = buf.len();
         buf.put_u16_le(0);
 
@@ -252,8 +252,9 @@ impl AccountReg2Service {
             count += 1;
         }
 
-        // Fill in length and count
-        let total_len = buf.len() as u16;
+        // Fill in length and count from the actual payload (checked, no as-cast)
+        let total_len = u16::try_from(buf.len())
+            .map_err(|_| sqlx::Error::Protocol("global accreg packet length exceeds u16".into()))?;
         buf[len_pos..len_pos + 2].copy_from_slice(&total_len.to_le_bytes());
         buf[count_pos..count_pos + 2].copy_from_slice(&count.to_le_bytes());
 
@@ -398,6 +399,7 @@ mod tests {
         let mut regs = HashMap::new();
         regs.insert("STR#VAR1".to_string(), ("test_value".to_string(), 0));
         regs.insert("INT#VAR2".to_string(), ("42".to_string(), 1));
+        let entry_count = regs.len();
 
         let mut buf = Vec::new();
         buf.put_u16_le(0x2726); // Packet ID
@@ -423,14 +425,30 @@ mod tests {
             count += 1;
         }
 
-        let total_len = buf.len() as u16;
+        let total_len = u16::try_from(buf.len()).expect("test packet fits in u16");
         buf[len_pos..len_pos + 2].copy_from_slice(&total_len.to_le_bytes());
         buf[count_pos..count_pos + 2].copy_from_slice(&count.to_le_bytes());
 
         // Verify packet structure
         assert_eq!(buf[0..2], 0x2726u16.to_le_bytes()); // Packet ID
         assert_eq!(&buf[4..8], &12345u32.to_le_bytes()); // Account ID
-        assert_eq!(&buf[8..10], &2u16.to_le_bytes()); // Count
+
+        // Length field must equal the actual byte length of the buffer
+        let len = u16::from_le_bytes([buf[len_pos], buf[len_pos + 1]]);
+        assert_eq!(
+            len,
+            buf.len() as u16,
+            "packet length field must equal buffer byte length"
+        );
+        assert_eq!(len, total_len);
+
+        // Count field must equal the number of reg entries written
+        let cnt = u16::from_le_bytes([buf[count_pos], buf[count_pos + 1]]);
+        assert_eq!(
+            cnt, entry_count as u16,
+            "packet count field must equal number of entries"
+        );
+        assert_eq!(cnt, count);
 
         // Verify we can parse it back
         use bytes::Buf;
