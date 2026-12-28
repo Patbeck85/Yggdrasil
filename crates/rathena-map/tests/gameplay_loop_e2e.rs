@@ -7,6 +7,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use rathena_common::{EntityId, MapId};
+use rathena_db::static_db::item_db::ItemDb;
 use rathena_db::{Character, ResilientPool};
 use rathena_map::server::{
     handle_cz_item_throw, handle_cz_req_takeoff_equip, handle_cz_req_wear_equip, handle_cz_restart,
@@ -17,6 +18,7 @@ use rathena_map::MapConfig;
 use rathena_protocol::codec::PacketEncoder;
 use sqlx::{query, Row};
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -342,6 +344,12 @@ async fn gameplay_loop_e2e() {
         assert_eq!(u16::from_le_bytes([resp[0], resp[1]]), ID_ZC_SKILLINFO_UPDATE);
         println!("C1: Skill-Up handler OK");
     }
+
+    // Item-DB bestücken, damit `handle_cz_use_item` die Konsumierbarkeit aus
+    // `item_db` prüfen kann (Phase 1: ersetzt die alte HEAL_ITEMS-Hartkodierung).
+    let item_db_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../db");
+    let item_db = Arc::new(ItemDb::load_all(item_db_path).expect("ItemDb::load_all muss laden"));
+    *state.item_db.write().await = item_db;
 
     // ---- Item-Use via direct handler call ----
     {

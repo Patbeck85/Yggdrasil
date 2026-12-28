@@ -9,6 +9,7 @@ use crate::FloorItemDrop;
 use rathena_common::{EntityId, GridCoord};
 use rathena_db::{
     repositories::{CharacterStats, HotkeyRepository, NewCartItem, NewHotkey, NewInventoryItem, NewPickLog},
+    static_db::item_db::{ItemId, IT_CASH, IT_ETC, IT_HEALING, IT_USABLE},
     Character,
 };
 use rathena_protocol::codec::PacketEncoder;
@@ -17,13 +18,11 @@ use rathena_protocol::item_trade_packets::{
     ZcItemDisappearPacket, ZcItemFallEntryPacket, ZcItemThrowAckPacket, ZcReqTakeoffEquipAckPacket,
     ZcReqWearEquipAckPacket,
 };
+use sqlx::query;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tracing::{debug, error};
-
-/// HEAL_ITEMS: Item IDs that are consumable heal items (nameid -> hp heal amount).
-const HEAL_ITEMS: &[(u32, u32)] = &[(501, 50), (503, 100)]; // Apple, Orange
 
 /// Encodes a Fixed S2C packet manually (no bytemuck dependency).
 fn encode_fixed_packet(packet_id: u16, body: &[u8]) -> Vec<u8> {
@@ -31,6 +30,83 @@ fn encode_fixed_packet(packet_id: u16, body: &[u8]) -> Vec<u8> {
     wire.extend_from_slice(&packet_id.to_le_bytes());
     wire.extend_from_slice(body);
     wire
+}
+
+/// Ergebnis eines CZ_USE_ITEM / CZ_USE_ITEM2-Requests.
+/// Eine Ablehnung (`Rejected`) hat niemals einen Seiteneffekt auf das Inventar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum UseItemOutcome {
+    /// Item wurde verbraucht; `remaining` ist die verbleibende Menge für den ACK.
+    Consumed { remaining: u16 },
+    /// Anfrage abgelehnt (ungültiger Slot, nicht konsumierbar, nicht genug Menge).
+    Rejected,
+}
+
+/// Führt den verbrauchenden Teil eines Item-Use aus (Phase 1: Datenintegrität).
+///
+/// Verhalten gemäß rAthena `pc_useitem` / `clif_parse_UseItem`
+/// (vendor/rathena-ref/src/map/pc.cpp, clif.cpp):
+///  * Slot = Position in der (durch `id` sortierten) Inventarliste des Charakters.
+///  * Konsumierbarkeit aus `item_db` Typ (`IT_HEALING`, `IT_USABLE`, `IT_CASH`),
+///    niemals aus einer hardcodierten Liste.
+///  * Menge aus dem Paket respektieren (nicht fest 1).
+///  * Verbrauch in einer DB-Transaktion, sodass nichts teilweise passiert.
+///  * Bei ungültigem Slot: `Rejected`, kein Seiteneffekt.
+async fn run_use_item(
+    state: &Arc<MapState>,
+    char_id: u64,
+    slot_index: u16,
+    consume_amount: u32,
+) -> Result<UseItemOutcome, MapError> {
+    let items = state
+        .inventory_repo
+        .find_by_char(char_id)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    // Slot-Auflösung: Position in der Inventarliste (rAthena nutzt den
+    // Client-Index direkt als Slot in inventory.u.items_inventory[]).
+    let item = match items.get(slot_index as usize) {
+        Some(it) => it,
+        None => return Ok(UseItemOutcome::Rejected), // ungültiger Slot: kein Seiteneffekt
+    };
+
+    // Konsumierbarkeit aus item_db (nicht aus HEAL_ITEMS).
+    let item_db = state.item_db.read().await;
+    let data = match item_db.get(&ItemId(item.nameid)) {
+        Ok(Some(d)) => d,
+        _ => return Ok(UseItemOutcome::Rejected), // unbekannt / nicht in DB -> nicht konsumierbar
+    };
+    drop(item_db);
+
+    let consumable = matches!(data.type_.unwrap_or(IT_ETC), IT_HEALING | IT_USABLE | IT_CASH);
+    if !consumable {
+        return Ok(UseItemOutcome::Rejected); // Ausrüstung etc. wird nicht verbraucht
+    }
+
+    if item.amount < consume_amount {
+        return Ok(UseItemOutcome::Rejected);
+    }
+
+    // Atomarer Verbrauch in einer DB-Transaktion (nichts passiert teilweise).
+    let remaining = item.amount.saturating_sub(consume_amount);
+    let mut tx = state
+        .db_pool
+        .inner
+        .begin()
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+    query("UPDATE `inventory` SET `amount` = ? WHERE `id` = ?")
+        .bind(remaining) // u32 wird von sqlx direkt encodiert (siehe InventoryRepository)
+        .bind(i64::try_from(item.id).unwrap_or(0))
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+    tx.commit().await.map_err(|e| MapError::Db(e.to_string()))?;
+
+    Ok(UseItemOutcome::Consumed {
+        remaining: u16::try_from(remaining).unwrap_or(u16::MAX),
+    })
 }
 
 /// CZ_USE_ITEM (0x00A7, Fixed 9): Item use request.
@@ -49,91 +125,99 @@ pub async fn handle_cz_use_item(
         .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
 
     let index = u16::from_le_bytes([
-        body.first()
-            .copied()
-            .ok_or_else(|| MapError::Packet("body index 0".into()))?,
-        body.get(1)
-            .copied()
-            .ok_or_else(|| MapError::Packet("body index 1".into()))?,
+        *body
+            .first()
+            .ok_or_else(|| MapError::Packet("CZ_USE_ITEM body index 0".into()))?,
+        *body
+            .get(1)
+            .ok_or_else(|| MapError::Packet("CZ_USE_ITEM body index 1".into()))?,
     ]);
-    let _amount = u16::from_le_bytes([
-        body.get(2)
-            .copied()
-            .ok_or_else(|| MapError::Packet("body index 2".into()))?,
-        body.get(3)
-            .copied()
-            .ok_or_else(|| MapError::Packet("body index 3".into()))?,
-    ]);
+    let amount = u16::from_le_bytes([
+        *body
+            .get(2)
+            .ok_or_else(|| MapError::Packet("CZ_USE_ITEM body index 2".into()))?,
+        *body
+            .get(3)
+            .ok_or_else(|| MapError::Packet("CZ_USE_ITEM body index 3".into()))?,
+    ]) as u32;
 
-    // Find inventory item for this character
-    let items = state
-        .inventory_repo
-        .find_by_char(sess.character.char_id as u64)
-        .await
-        .map_err(|e| MapError::Db(e.to_string()))?;
+    let char_id = sess.character.char_id as u64;
+    let outcome = run_use_item(&state, char_id, index, amount).await?;
 
-    let item = items.get(index as usize).cloned();
-    let Some(item) = item else {
-        // No consumable item -> send failed ACK
-        let body = [
-            index.to_le_bytes()[0],
-            index.to_le_bytes()[1],
-            0u16.to_le_bytes()[0],
-            0u16.to_le_bytes()[1],
-            0u8,
-        ];
-        return Ok(Some(encode_fixed_packet(ZcUseItemAckPacket::PACKET_ID, &body)));
+    let (remaining, result) = match outcome {
+        UseItemOutcome::Consumed { remaining } => (remaining, 1u8),
+        UseItemOutcome::Rejected => (0u16, 0u8),
     };
-
-    // Check if it's a heal item
-    let heal_hp = HEAL_ITEMS
-        .iter()
-        .find(|(nid, _)| *nid == item.nameid)
-        .map(|(_, hp)| *hp);
-    let mut result = 0u8;
-    if let Some(hp_heal) = heal_hp {
-        // Heal HP
-        let new_hp = (sess.character.hp as u64).saturating_add(hp_heal as u64);
-        let new_hp = u32::try_from(new_hp.min(sess.character.max_hp as u64)).unwrap_or(u32::MAX);
-        sess.character.hp = new_hp;
-        result = 1u8; // success
-
-        // Persist HP
-        let char_id = sess.character.char_id as u64;
-        let stats = build_character_stats(&sess.character);
-        state
-            .character_repo
-            .update_stats(char_id, &stats)
-            .await
-            .map_err(|e| MapError::Db(e.to_string()))?;
-    }
-
-    // Decrease item amount (consume 1)
-    let _ = state
-        .inventory_repo
-        .update_amount(item.id, item.amount.saturating_sub(1))
-        .await
-        .map_err(|e| MapError::Db(e.to_string()))?;
-
     let body = [
         index.to_le_bytes()[0],
         index.to_le_bytes()[1],
-        1u16.to_le_bytes()[0], // amount (1 used)
-        1u16.to_le_bytes()[1],
+        remaining.to_le_bytes()[0],
+        remaining.to_le_bytes()[1],
         result,
     ];
     Ok(Some(encode_fixed_packet(ZcUseItemAckPacket::PACKET_ID, &body)))
 }
 
-/// CZ_USE_ITEM2 (0x0439): V2-Item benutzen.
+/// CZ_USE_ITEM2 (0x0439, Fixed 8): V2-Item benutzen (RODecomp-Client).
+/// Rodecomp-Referenz (Source-of-Truth): PACKET_CZ_USE_ITEM2 =
+/// { packetType u16, index u16 @2, aid u32 @4 }. Der Client sendet den
+/// rohen Slot (kein `+2`) und keine Menge; rAthena verbraucht 1 pro Gebrauch.
 pub async fn handle_cz_use_item2(
-    _state: Arc<MapState>,
-    _session: &mut Option<ClientSession>,
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
     body: &[u8],
     _encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
-    debug!("UseItem2: body len={}", body.len());
-    Ok(None)
+    if body.len() < 6 {
+        // Zu kurz für PACKET_CZ_USE_ITEM2 (index u16 @2 + aid u32 @4 = 6 Byte).
+        // Wie rAthena clif_parse_UseItem: ungültige Item-Use-Requests still ignorieren.
+        return Ok(None);
+    }
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let index = u16::from_le_bytes([
+        *body
+            .get(2)
+            .ok_or_else(|| MapError::Packet("CZ_USE_ITEM2 body index 2".into()))?,
+        *body
+            .get(3)
+            .ok_or_else(|| MapError::Packet("CZ_USE_ITEM2 body index 3".into()))?,
+    ]);
+    // aid bei body[4..8] gehört zum Client und wird hier nicht für die
+    // Slot-Auflösung benötigt.
+    let _aid = u32::from_le_bytes([
+        *body
+            .get(4)
+            .ok_or_else(|| MapError::Packet("CZ_USE_ITEM2 body index 4".into()))?,
+        *body
+            .get(5)
+            .ok_or_else(|| MapError::Packet("CZ_USE_ITEM2 body index 5".into()))?,
+        *body
+            .get(6)
+            .ok_or_else(|| MapError::Packet("CZ_USE_ITEM2 body index 6".into()))?,
+        *body
+            .get(7)
+            .ok_or_else(|| MapError::Packet("CZ_USE_ITEM2 body index 7".into()))?,
+    ]); // aid wird nicht für die Slot-Auflösung benötigt
+    let consume_amount: u32 = 1; // CZ_USE_ITEM2 sendet keine Menge; rAthena verbraucht 1
+
+    let char_id = sess.character.char_id as u64;
+    let outcome = run_use_item(&state, char_id, index, consume_amount).await?;
+
+    let (remaining, result) = match outcome {
+        UseItemOutcome::Consumed { remaining } => (remaining, 1u8),
+        UseItemOutcome::Rejected => (0u16, 0u8),
+    };
+    let body = [
+        index.to_le_bytes()[0],
+        index.to_le_bytes()[1],
+        remaining.to_le_bytes()[0],
+        remaining.to_le_bytes()[1],
+        result,
+    ];
+    Ok(Some(encode_fixed_packet(ZcUseItemAckPacket::PACKET_ID, &body)))
 }
 
 /// CZ_REQ_WEAR_EQUIP (0x00A9, Fixed 6): Equip item request.
@@ -1337,5 +1421,169 @@ fn build_character_stats(c: &Character) -> CharacterStats {
         costume_robe: 0,
         costume_weapon: 0,
         costume_shield: 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{run_use_item, UseItemOutcome};
+    use crate::test_helpers::for_test;
+    use rathena_db::{
+        repositories::NewInventoryItem,
+        static_db::item_db::{ItemDb, ItemId, IT_HEALING},
+        ResilientPool,
+    };
+    use std::env;
+    use std::path::PathBuf;
+    use std::sync::Arc;
+
+    async fn test_pool() -> Option<Arc<ResilientPool>> {
+        let database_url = match env::var("DATABASE_URL") {
+            Ok(url) => url,
+            Err(_) => {
+                eprintln!("SKIP: DATABASE_URL ist nicht gesetzt");
+                return None;
+            }
+        };
+        let config = rathena_db::pool::PoolConfig {
+            database_url,
+            ..Default::default()
+        };
+        match ResilientPool::new(config).await {
+            Ok(pool) => Some(Arc::new(pool)),
+            Err(e) => {
+                eprintln!("SKIP: MariaDB nicht erreichbar: {e}");
+                None
+            }
+        }
+    }
+
+    fn db_root() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../db")
+    }
+
+    fn test_inventory_item(char_id: u64, nameid: u32, amount: u32, id: u64) -> NewInventoryItem {
+        NewInventoryItem {
+            char_id,
+            nameid,
+            amount,
+            equip: 0,
+            identify: 1,
+            refine: 0,
+            attribute: 0,
+            card0: 0,
+            card1: 0,
+            card2: 0,
+            card3: 0,
+            option_id0: 0,
+            option_val0: 0,
+            option_parm0: 0,
+            option_id1: 0,
+            option_val1: 0,
+            option_parm1: 0,
+            option_id2: 0,
+            option_val2: 0,
+            option_parm2: 0,
+            option_id3: 0,
+            option_val3: 0,
+            option_parm3: 0,
+            option_id4: 0,
+            option_val4: 0,
+            option_parm4: 0,
+            expire_time: 0,
+            bound: 0,
+            unique_id: id,
+            favorite: 0,
+            equip_switch: 0,
+            enchantgrade: 0,
+        }
+    }
+
+    #[tokio::test]
+    async fn test_run_use_item_consumes_amount_and_returns_remaining() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let state = for_test(Arc::clone(&pool));
+
+        let item_db = Arc::new(ItemDb::load_all(db_root()).expect("ItemDb::load_all muss laden"));
+        assert_eq!(
+            item_db.get(&ItemId(501)).unwrap().unwrap().type_,
+            Some(IT_HEALING),
+            "501 Red_Potion muss konsumierbar sein"
+        );
+        *state.item_db.write().await = item_db;
+
+        let char_id: u64 = 10_000;
+        let item_id = state
+            .inventory_repo
+            .insert(&test_inventory_item(char_id, 501, 5, 1))
+            .await
+            .expect("inventory insert");
+
+        // 3 Einheiten verbrauchen -> 2 verbleiben (ACK meldet Restmenge)
+        let outcome = run_use_item(&state, char_id, 0, 3)
+            .await
+            .expect("run_use_item darf nicht scheitern");
+        assert!(
+            matches!(outcome, UseItemOutcome::Consumed { remaining } if remaining == 2),
+            "erwartete Consumed{{remaining: 2}}, erhielt {outcome:?}"
+        );
+
+        let after = state
+            .inventory_repo
+            .find_by_id(item_id)
+            .await
+            .expect("find_by_id")
+            .expect("Item muss existieren");
+        assert_eq!(after.amount, 2, "Inventar-Menge muss auf 2 gesunken sein");
+    }
+
+    #[tokio::test]
+    async fn test_run_use_item_invalid_slot_no_side_effect() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let state = for_test(Arc::clone(&pool));
+        let item_db = Arc::new(ItemDb::load_all(db_root()).expect("ItemDb::load_all muss laden"));
+        *state.item_db.write().await = item_db;
+
+        let char_id: u64 = 10_001;
+        // Leeres Inventar: jeder Slot ist ungültig, darf keinen Seiteneffekt haben
+        let outcome = run_use_item(&state, char_id, 999, 1)
+            .await
+            .expect("run_use_item darf nicht scheitern");
+        assert_eq!(outcome, UseItemOutcome::Rejected);
+    }
+
+    #[tokio::test]
+    async fn test_run_use_item_not_enough_amount_not_consumed() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let state = for_test(Arc::clone(&pool));
+        let item_db = Arc::new(ItemDb::load_all(db_root()).expect("ItemDb::load_all muss laden"));
+        *state.item_db.write().await = item_db;
+
+        let char_id: u64 = 10_002;
+        // Nur 1x Red_Potion, aber 3 verlangt -> abgelehnt, nichts verbraucht
+        let item_id = state
+            .inventory_repo
+            .insert(&test_inventory_item(char_id, 501, 1, 2))
+            .await
+            .expect("inventory insert");
+
+        let outcome = run_use_item(&state, char_id, 0, 3)
+            .await
+            .expect("run_use_item darf nicht scheitern");
+        assert_eq!(outcome, UseItemOutcome::Rejected);
+
+        let after = state
+            .inventory_repo
+            .find_by_id(item_id)
+            .await
+            .expect("find_by_id")
+            .expect("Item muss existieren");
+        assert_eq!(after.amount, 1, "Menge darf nicht unverhofft gesunken sein");
     }
 }

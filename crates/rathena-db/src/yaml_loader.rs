@@ -658,6 +658,19 @@ where
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
+
+    /// Fügt alle Einträge einer anderen `YamlDb` ein. Bei doppelten IDs gewinnt
+    /// der Eintrag aus `other` (später geladene Layer/Dateien haben höhere
+    /// Priorität, analog zu rAthenas Import-Präzedenz).
+    pub fn extend(&mut self, other: YamlDb<T>) {
+        let YamlDb { entries, header } = other;
+        for (id, value) in entries {
+            self.entries.insert(id, value);
+        }
+        if self.header.is_none() {
+            self.header = header;
+        }
+    }
 }
 
 /// Convenience function to load a database with default config.

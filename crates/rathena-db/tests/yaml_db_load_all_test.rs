@@ -8,7 +8,7 @@
 use rathena_db::static_db::pet_db::{ElementalDb, HomunculusDb, MercenaryDb, PetId};
 use rathena_db::static_db::quest_db::{AchievementId, QuestId};
 use rathena_db::static_db::{
-    item_db::{ItemDb, ItemId},
+    item_db::{ItemDb, ItemId, IT_HEALING},
     mob_db::{MobDb, MobId},
     skill_db::SkillDb,
 };
@@ -169,4 +169,19 @@ fn test_all_critical_dbs_have_entries() {
         skill_db.len(),
         mob_db.len()
     );
+}
+
+#[test]
+fn test_item_db_load_all_resolves_red_potion() {
+    // load_all muss nutzbare Items aus item_db_usable.yml einschließen,
+    // damit 501 Red_Potion (Type: Healing) auffindbar und konsumierbar ist.
+    let item_db = ItemDb::load_all(db_root()).expect("ItemDb::load_all muss laden");
+    assert!(!item_db.is_empty(), "ItemDb::load_all darf nicht leer sein");
+
+    let red_potion = item_db
+        .get(&ItemId(501))
+        .expect("ItemDb::get darf nicht fehlschlagen")
+        .expect("501 Red_Potion muss in item_db_usable.yml enthalten sein");
+    assert_eq!(red_potion.name, "Red Potion");
+    assert_eq!(red_potion.type_, Some(IT_HEALING));
 }

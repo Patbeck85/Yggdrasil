@@ -181,11 +181,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     };
 
     let item_db = Arc::new(
-        ItemDb::load_named(
-            YamlDbConfig::new(&item_db_path).with_layers(item_layers.clone()),
-            "item_db.yml",
-        )
-        .map_err(|e| format!("Item-DB konnte nicht geladen werden ({item_db_path}/item_db.yml): {e}"))?,
+        ItemDb::load_all(&item_db_path)
+            .map_err(|e| format!("Item-DB konnte nicht geladen werden ({item_db_path}): {e}"))?,
     );
     info!("Item-DB geladen: {} Einträge", item_db.len());
 

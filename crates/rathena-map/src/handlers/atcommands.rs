@@ -726,21 +726,11 @@ pub(crate) async fn execute_atcommand(
                     }
                 }
                 "itemdb" => {
-                    // item_db.yml neu laden und atomar in MapState tauschen.
-                    // Der innere Arc wird unter der RwLock getauscht — das funktioniert
-                    // auch unter voller Last, wenn Tick-Loop, HTTP-Server und Sessions
-                    // weitere Arc<MapState> halten (Arc::get_mut liefert dort immer None).
-                    let is_renewal = matches!(state.server_status.read().await.mode, ServerMode::Renewal);
-                    let item_layers = if is_renewal {
-                        vec!["pre-re".to_string(), "re".to_string(), "import".to_string()]
-                    } else {
-                        vec!["re".to_string(), "pre-re".to_string(), "import".to_string()]
-                    };
+                    // Alle Item-Datenbanken (item_db.yml + item_db_etc.yml +
+                    // item_db_usable.yml + item_db_equip.yml) neu laden und
+                    // atomar in MapState tauschen.
                     let item_db_path = std::env::var("ITEM_DB_PATH").unwrap_or_else(|_| "db".to_string());
-                    match ItemDb::load_named(
-                        YamlDbConfig::new(&item_db_path).with_layers(item_layers.clone()),
-                        "item_db.yml",
-                    ) {
+                    match ItemDb::load_all(&item_db_path) {
                         Ok(new_item_db) => {
                             *state.item_db.write().await = Arc::new(new_item_db);
                             info!("@reload itemdb: item database neu geladen");

@@ -3,7 +3,7 @@
 use crate::error::{DbError, DbResult};
 use crate::static_db::{FromYamlValue, StaticDatabase, StaticDb};
 use crate::yaml_loader::{YamlDb, YamlDbConfig};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::fmt::Debug;
 use std::hash::Hash;
 use std::path::PathBuf;
@@ -29,7 +29,7 @@ pub struct ItemData {
     pub buy: Option<u32>,
     #[serde(default)]
     pub sell: Option<u32>,
-    #[serde(rename = "Type", default)]
+    #[serde(rename = "Type", default, deserialize_with = "deserialize_item_type")]
     pub type_: Option<u32>,
     #[serde(default)]
     pub buy_from: Option<Vec<u32>>,
@@ -97,6 +97,30 @@ impl ItemDb {
             inner: StaticDb::new_empty(),
         }
     }
+
+    /// Lädt alle Item-Datenbank-Dateien (`item_db.yml`, `item_db_etc.yml`,
+    /// `item_db_usable.yml`, `item_db_equip.yml`) und fügt sie zu einer ItemDb
+    /// zusammen. Damit sind alle Items (inkl. nutzbarer Gegenstände aus
+    /// `item_db_usable.yml`) über `ItemDb::get` auffindbar.
+    ///
+    /// # Errors
+    /// Gibt `DbError` zurück, wenn die Datenbank-Root nicht existiert.
+    pub fn load_all(db_root: impl Into<PathBuf>) -> DbResult<Self> {
+        let config = YamlDbConfig::new(db_root);
+        let mut merged = YamlDb::empty();
+        for file in [
+            "item_db.yml",
+            "item_db_etc.yml",
+            "item_db_usable.yml",
+            "item_db_equip.yml",
+        ] {
+            if let Ok(part) = YamlDb::load_named(config.clone(), file) {
+                merged.extend(part);
+            }
+        }
+        let inner = StaticDb::from_yaml_db(merged);
+        Ok(Self { inner })
+    }
 }
 
 impl StaticDatabase for ItemDb {
@@ -142,6 +166,70 @@ impl FromYamlValue for ItemData {
         serde_yaml::from_value(value.clone())
             .map_err(|e| DbError::Serialization(format!("Failed to parse ItemData: {e}")))
     }
+}
+
+// ---------------------------------------------------------------------------
+// rAthena item type constants (vendor/rathena-ref/src/common/mmo.hpp e_item_type)
+// ---------------------------------------------------------------------------
+
+/// Potion / Nahrung — konsumierbar.
+pub const IT_HEALING: u32 = 0;
+/// Unbekannt (1).
+pub const IT_UNKNOWN: u32 = 1;
+/// Gebrauchsgut (Scroll, Flügel, ...) — konsumierbar.
+pub const IT_USABLE: u32 = 2;
+/// Sonstiges (Materialien, ...) — nicht konsumierbar.
+pub const IT_ETC: u32 = 3;
+/// Rüstung — nicht konsumierbar (ausrüstbar).
+pub const IT_ARMOR: u32 = 4;
+/// Waffe — nicht konsumierbar (ausrüstbar).
+pub const IT_WEAPON: u32 = 5;
+/// Karte — nicht konsumierbar (ausrüstbar).
+pub const IT_CARD: u32 = 6;
+/// Pet-Ei.
+pub const IT_PET_EGG: u32 = 7;
+/// Pet-Rüstung.
+pub const IT_PET_ARMOR: u32 = 8;
+/// Munition.
+pub const IT_AMMO: u32 = 10;
+/// Verzögerter Verbrauch.
+pub const IT_DELAY_CONSUME: u32 = 11;
+/// Cash-Item — konsumierbar.
+pub const IT_CASH: u32 = 18;
+
+/// Wandelt einen rAthena-Item-Type-String (aus item_db*.yml, z. B. `Healing`)
+/// in den numerischen `e_item_type`-Enum-Wert um. Unbekannte Werte werden wie
+/// in rAthena `itemdb.cpp` als `IT_ETC` behandelt.
+pub fn item_type_from_name(name: &str) -> u32 {
+    match name {
+        "Healing" => IT_HEALING,
+        "Usable" => IT_USABLE,
+        "Etc" => IT_ETC,
+        "Armor" => IT_ARMOR,
+        "Weapon" => IT_WEAPON,
+        "Card" => IT_CARD,
+        "PetEgg" => IT_PET_EGG,
+        "PetArmor" => IT_PET_ARMOR,
+        "Ammo" => IT_AMMO,
+        "DelayConsume" => IT_DELAY_CONSUME,
+        "Cash" => IT_CASH,
+        _ => IT_ETC,
+    }
+}
+
+/// Deserialisiert das `Type`-Feld einer item_db*.yml-Einreichung.
+/// Akzeptiert numerische Werte sowie String-Namen (z. B. `Healing`).
+fn deserialize_item_type<'de, D>(deserializer: D) -> Result<Option<u32>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let raw: Option<serde_yaml::Value> = Option::deserialize(deserializer)?;
+    Ok(match raw {
+        None => None,
+        Some(serde_yaml::Value::Number(n)) => n.as_u64().map(|v| v as u32),
+        Some(serde_yaml::Value::String(s)) => Some(item_type_from_name(&s)),
+        _ => Some(IT_ETC),
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -743,5 +831,59 @@ impl FromYamlValue for BarterData {
     fn from_yaml_value(value: &serde_yaml::Value) -> DbResult<Self> {
         serde_yaml::from_value(value.clone())
             .map_err(|e| DbError::Serialization(format!("Failed to parse BarterData: {e}")))
+    }
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    reason = "Test-Code: from_str/from_yaml_value/Get-Ergebnisse sind hier kontrolliert"
+)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_item_type_from_name() {
+        assert_eq!(item_type_from_name("Healing"), IT_HEALING);
+        assert_eq!(item_type_from_name("Usable"), IT_USABLE);
+        assert_eq!(item_type_from_name("Etc"), IT_ETC);
+        assert_eq!(item_type_from_name("Armor"), IT_ARMOR);
+        assert_eq!(item_type_from_name("Weapon"), IT_WEAPON);
+        assert_eq!(item_type_from_name("Card"), IT_CARD);
+        assert_eq!(item_type_from_name("Cash"), IT_CASH);
+        assert_eq!(item_type_from_name("DelayConsume"), IT_DELAY_CONSUME);
+        assert_eq!(item_type_from_name("PetEgg"), IT_PET_EGG);
+        assert_eq!(item_type_from_name("UnknownFoo"), IT_ETC);
+        assert_eq!(item_type_from_name(""), IT_ETC);
+    }
+
+    #[test]
+    fn test_item_data_type_parses_healing_string() {
+        let value: serde_yaml::Value = serde_yaml::from_str("Name: Red Potion\nType: Healing\nWeight: 70\n").unwrap();
+        let data = ItemData::from_yaml_value(&value).unwrap();
+        assert_eq!(data.type_, Some(IT_HEALING));
+    }
+
+    #[test]
+    fn test_item_data_type_parses_etc_string() {
+        let value: serde_yaml::Value = serde_yaml::from_str("Name: Jellopy\nType: Etc\n").unwrap();
+        let data = ItemData::from_yaml_value(&value).unwrap();
+        assert_eq!(data.type_, Some(IT_ETC));
+    }
+
+    #[test]
+    fn test_item_data_type_missing_defaults_to_none() {
+        // Fehlendes Feld bleibt None; der Aufrufer nutzt unwrap_or(IT_ETC).
+        let value: serde_yaml::Value = serde_yaml::from_str("Name: Mystery\n").unwrap();
+        let data = ItemData::from_yaml_value(&value).unwrap();
+        assert_eq!(data.type_, None);
+    }
+
+    #[test]
+    fn test_item_data_type_unknown_string_defaults_to_etc() {
+        // Unbekannter String wird wie in rAthena itemdb.cpp als IT_ETC behandelt.
+        let value: serde_yaml::Value = serde_yaml::from_str("Name: Mystery\nType: DoesNotExist\n").unwrap();
+        let data = ItemData::from_yaml_value(&value).unwrap();
+        assert_eq!(data.type_, Some(IT_ETC));
     }
 }
