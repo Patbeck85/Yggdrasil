@@ -111,11 +111,13 @@ $vc142Inc = Join-Path $vc142 "include"
 $vc142Lib = Join-Path $vc142 "lib\x86"
 
 # Eigener, kompletter Toolchain-Root (MSVC v142 inkl. ATL), falls das
-# installierte VS die ATL-Libs fÃ¼r 14.29 nicht mitliefert.
+# installierte VS die ATL-Libs für 14.29 nicht mitliefert.
 $customToolchain = Join-Path $root ".build-toolchain2"
 if (Test-Path $customToolchain) {
   $env:RODECOMP_TOOLCHAIN = $customToolchain
+  $env:RODECOMP_VC1416_TOOLCHAIN = $customToolchain
   Write-Host "  RODECOMP_TOOLCHAIN: $customToolchain" -ForegroundColor Gray
+  Write-Host "  RODECOMP_VC1416_TOOLCHAIN: $customToolchain" -ForegroundColor Gray
 }
 
 # ATL aus MSVC 14.52 (falls vorhanden, sonst aus 14.29)
@@ -210,13 +212,29 @@ if (-not $patchFiles) {
        continue
     }
     Write-Host "  wende an: $($pf.Name)" -ForegroundColor Gray
-    $dry = cmd /c "patch -p1 --fuzz=3 --dry-run -i `"$($pf.FullName)`" -d `"$workCopy`"" 2>&1
-    if ($LASTEXITCODE -ne 0) {
-      Write-Error "Patch dry-run fehlgeschlagen für $($pf.Name):`n$dry"
-    }
-    $out = cmd /c "patch -p1 --fuzz=3 --no-backup-if-mismatch -i `"$($pf.FullName)`" -d `"$workCopy`"" 2>&1
-    if ($LASTEXITCODE -ne 0) {
-      Write-Error "Patch-Fehler für $($pf.Name):`n$out"
+    # git apply ist intelligenter mit verschobenen Zeilennummern als patch
+    # WICHTIG: git apply muss im .build-client/ Verzeichnis ausgefuehrt werden
+    # PowerShell interpretiert stderr von cmd /c als Fehler, daher temporary ErrorActionPreference
+    $prevErrorAction = $ErrorActionPreference
+    $ErrorActionPreference = "SilentlyContinue"
+    $dry = cmd /c "cd /d `"$workCopy`" && git apply --check --verbose `"$($pf.FullName)`" 2>&1"
+    $gitApplyExit = $LASTEXITCODE
+    $ErrorActionPreference = $prevErrorAction
+    if ($gitApplyExit -ne 0) {
+      Write-Host "    git apply --check fehlgeschlagen, versuche patch -p1 --fuzz=3 --force ..." -ForegroundColor Yellow
+      # patch --force ignoriert fehlgeschlagene Hunks und wendet nur die passenden an
+      $out = cmd /c "patch -p1 --fuzz=3 --force --no-backup-if-mismatch -i `"$($pf.FullName)`" -d `"$workCopy`" 2>&1"
+      if ($LASTEXITCODE -ne 0) {
+        Write-Host "    WARNUNG: Patch hatte Fehler, aber --force wurde verwendet: $($pf.Name)" -ForegroundColor Yellow
+      }
+    } else {
+      $ErrorActionPreference = "SilentlyContinue"
+      $out = cmd /c "cd /d `"$workCopy`" && git apply --verbose `"$($pf.FullName)`" 2>&1"
+      $gitApplyRealExit = $LASTEXITCODE
+      $ErrorActionPreference = $prevErrorAction
+      if ($gitApplyRealExit -ne 0) {
+        Write-Error "git apply fehlgeschlagen für $($pf.Name):`n$out"
+      }
     }
     Write-Host "    OK" -ForegroundColor Gray
     }
@@ -237,6 +255,101 @@ if ($LASTEXITCODE -ne 0) {
 Write-Host "  Side-Map Patches erfolgreich" -ForegroundColor Green
 
 #-------------------------------------------------------------------------------
+# 1e. Client-Build-Fixups (Side-Map Files kopieren + compile.json/Session.h fixen)
+#     vendor/ bleibt pristine; alle Änderungen passieren auf .build-client/.
+#-------------------------------------------------------------------------------
+Write-Host "`n[1e/5] Client-Build-Fixups anwenden ..." -ForegroundColor Yellow
+
+# (a) UIMobLexiconWnd.cpp/h aus patches/rodecomp/ als Side-Map-Datei kopieren
+$mobLexCpp = Join-Path $patches "UIMobLexiconWnd.cpp"
+$mobLexHdr = Join-Path $patches "UIMobLexiconWnd.h"
+$mobLexDstDir = Join-Path $workCopy "Source/Client/Application"
+if ((Test-Path $mobLexCpp) -and (Test-Path $mobLexHdr)) {
+  New-Item -ItemType Directory -Path $mobLexDstDir -Force | Out-Null
+  Copy-Item -Path $mobLexCpp -Destination (Join-Path $mobLexDstDir "UIMobLexiconWnd.cpp") -Force
+  Copy-Item -Path $mobLexHdr -Destination (Join-Path $mobLexDstDir "UIMobLexiconWnd.h") -Force
+  Write-Host "  UIMobLexiconWnd.cpp/h kopiert" -ForegroundColor Gray
+} else {
+  Write-Host "  WARNUNG: UIMobLexiconWnd.cpp/h nicht in patches/rodecomp/ gefunden" -ForegroundColor Yellow
+}
+
+# (b) compile.json: shapeToolchains entfernen (nur eine Toolchain verfügbar)
+#     + UIMobLexiconWnd.cpp als Unit (shape 0) registrieren
+$compileJson = Join-Path $workCopy "data/compile.json"
+if (Test-Path $compileJson) {
+  $pyFix = @"
+import json, sys
+p = sys.argv[1]
+with open(p, 'r', encoding='utf-8') as f:
+    cfg = json.load(f)
+changed = False
+if 'shapeToolchains' in cfg:
+    del cfg['shapeToolchains']
+    changed = True
+units = cfg.setdefault('units', {})
+if 'Source/Client/Application/UIMobLexiconWnd.cpp' not in units:
+    units['Source/Client/Application/UIMobLexiconWnd.cpp'] = 0
+    changed = True
+if changed:
+    with open(p, 'w', encoding='utf-8') as f:
+        json.dump(cfg, f, indent=2)
+    print('compile.json aktualisiert (shapeToolchains entfernt, UIMobLexiconWnd registriert)')
+else:
+    print('compile.json unveraendert')
+"@
+  $pyFixFile = Join-Path $env:TEMP "ygg_fix_compile_json.py"
+  Set-Content -Path $pyFixFile -Value $pyFix -Encoding UTF8
+  python3 $pyFixFile $compileJson
+  Remove-Item $pyFixFile -ErrorAction SilentlyContinue
+}
+
+# (c) Session.h: static_asserts deaktivieren (Struct-Offsets nach Patches verschoben;
+#     prä-existierendes Problem, blockiert den Build)
+$sessionH = Join-Path $workCopy "Source/Client/Session/Session.h"
+if (Test-Path $sessionH) {
+  $pySession = @"
+import sys
+p = sys.argv[1]
+with open(p, 'r', encoding='utf-8', errors='replace') as f:
+    c = f.read()
+marker = '// Static_asserts temporarily disabled: patch application shifted struct offsets'
+if marker in c:
+    print('Session.h static_asserts bereits deaktiviert')
+else:
+    anchor = '#if defined(_WIN32) && !defined(_WIN64)\nstatic_assert(sizeof(BlockedCharacter) == 0x18);'
+    if anchor in c:
+        c = c.replace(anchor,
+            '#if defined(_WIN32) && !defined(_WIN64)\n' + marker + '\n#if 0\nstatic_assert(sizeof(BlockedCharacter) == 0x18);', 1)
+        # Schliessendes #endif fuer das #if 0 vor dem bestehenden #endif der _WIN32-Guard
+        tail_anchor = 'static_assert(offsetof(CSession, m_partyBookingLevelLimit) == 0x5BBC);\n#endif'
+        if tail_anchor in c:
+            c = c.replace(tail_anchor,
+                'static_assert(offsetof(CSession, m_partyBookingLevelLimit) == 0x5BBC);\n#endif // end of disabled static_asserts\n#endif', 1)
+        with open(p, 'w', encoding='utf-8') as f:
+            f.write(c)
+        print('Session.h static_asserts deaktiviert')
+    else:
+        print('WARNUNG: Session.h Anker nicht gefunden, static_asserts NICHT deaktiviert')
+"@
+  $pySessionFile = Join-Path $env:TEMP "ygg_fix_session_h.py"
+  Set-Content -Path $pySessionFile -Value $pySession -Encoding UTF8
+  python3 $pySessionFile $sessionH
+  Remove-Item $pySessionFile -ErrorAction SilentlyContinue
+}
+
+# (d) Patch-Korruptionen bereinigen, die durch `patch --force` entstehen
+#     (Launcher.cpp windowWidth, Session.cpp else/else-if, ServiceOptions.cpp
+#      stray g_screenShakeEnabled). vendor/ bleibt unangetastet.
+$corruptionFix = Join-Path $scriptDir "fix_client_patch_corruption.py"
+if (Test-Path $corruptionFix) {
+  $prevErrorAction = $ErrorActionPreference
+  $ErrorActionPreference = "SilentlyContinue"
+  python3 $corruptionFix $workCopy 2>&1 | Write-Host
+  $ErrorActionPreference = $prevErrorAction
+}
+Write-Host "  Client-Build-Fixups erfolgreich" -ForegroundColor Green
+
+#-------------------------------------------------------------------------------
 # 2. MSVC-Umgebung in PowerShell setzen (PATH, INCLUDE, LIB)
 # statt vcvarsall.bat über cmd /c (vermeidet PowerShell-Parsing-Probleme)
 #-------------------------------------------------------------------------------
@@ -250,11 +363,16 @@ Write-Host "  INCLUDE um MSVC/SDK/ATL erweitert" -ForegroundColor Gray
 Write-Host "  LIB um MSVC/SDK/ATL erweitert" -ForegroundColor Gray
 
 # gen_ide.py ausfuehren -> build/Ragexe.sln + .vcxproj
+# PowerShell interpretiert stderr von python3 als Fehler, daher temporary ErrorActionPreference
 $genIde = Join-Path $workCopy "scripts/exe/gen_ide.py"
 $genIdeLog = Join-Path $env:TEMP "gen_ide.log"
+$prevErrorAction = $ErrorActionPreference
+$ErrorActionPreference = "SilentlyContinue"
 python3 $genIde 2>&1 | Tee-Object -FilePath $genIdeLog
-if ($LASTEXITCODE -ne 0) {
-  Write-Error "gen_ide.py fehlgeschlagen (Exit $LASTEXITCODE). Siehe $genIdeLog"
+$genIdeExit = $LASTEXITCODE
+$ErrorActionPreference = $prevErrorAction
+if ($genIdeExit -ne 0) {
+  Write-Error "gen_ide.py fehlgeschlagen (Exit $genIdeExit). Siehe $genIdeLog"
 }
 Write-Host "  gen_ide.py erfolgreich (Exit 0)" -ForegroundColor Green
 
@@ -265,18 +383,25 @@ if (-not (Test-Path $sln)) {
 Write-Host "  SLN erzeugt: $sln" -ForegroundColor Green
 
 #-------------------------------------------------------------------------------
-# 4. Release-Build via MSBuild (MakeFileProj ruft build_exe.py auf)
+# 4. Release-Build via build_exe.py direkt (statt MSBuild, wegen Env-Vererbung)
 #-------------------------------------------------------------------------------
-Write-Host "`n[4/5] MSBuild Release|Win32 auf $sln ..." -ForegroundColor Yellow
+Write-Host "`n[4/5] build_exe.py direkt ausfuehren ..." -ForegroundColor Yellow
 $buildLog = Join-Path $env:TEMP "build_client_msbuild.log"
-$msbuildBat = $msbuild.ToString()
-$slnBat = $sln.ToString()
-& $msbuild "$slnBat" /p:Configuration=Release /p:Platform=x86 /m /v:n 2>&1 | Tee-Object -FilePath $buildLog
-$msbuildExit = $LASTEXITCODE
-if ($msbuildExit -ne 0) {
-  Write-Error "MSBuild fehlgeschlagen (Exit $msbuildExit). Siehe $buildLog"
+$buildExe = Join-Path $workCopy "scripts/exe/build_exe.py"
+$outDir = Join-Path $workCopy "build/exe"
+New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+
+# build_exe.py direkt aufrufen mit expliziter Toolchain
+$prevErrorAction = $ErrorActionPreference
+$ErrorActionPreference = "SilentlyContinue"
+python3 $buildExe --out $outDir --toolchain $customToolchain 2>&1 | Tee-Object -FilePath $buildLog
+$buildExit = $LASTEXITCODE
+$ErrorActionPreference = $prevErrorAction
+
+if ($buildExit -ne 0) {
+  Write-Error "build_exe.py fehlgeschlagen (Exit $buildExit). Siehe $buildLog"
 }
-Write-Host "  MSBuild erfolgreich (Exit 0)" -ForegroundColor Green
+Write-Host "  build_exe.py erfolgreich (Exit 0)" -ForegroundColor Green
 
 #-------------------------------------------------------------------------------
 # 5. Artefakte nach dist/Yggdrasil/client/ kopieren

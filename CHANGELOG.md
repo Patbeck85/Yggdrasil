@@ -46,8 +46,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - rathena-db: Vollständiger DB-Integritätstest (Ebene 1: Load-Count & Schema-Treue aller YAML-DBs; Ebene 2: Cross-DB-Referenzen mob_db→item_db, mob_skill_db→mob_db/skill_db; Ebene 3: MariaDB SQL-Integrität)
 - rathena-protocol: Längen-Registrierung `lengths.rs` neu gegen `vendor/rodecomp-ref/ e228e00e5` generiert (C2S=554, S2C=994); alle 1.544 `PacketRegistrations.inc`-Einträge in C2S/S2C-Registrierungen (bisher fehlend: `0x0298`, `0x0442`, `0x0444`, `0x0448`, `0x0990`, `0x0992`); `generate_lengths.py` auf neues Vendor-Format (Dezimal-IDs, `PACKET_LENGTH`) umgestellt
 - rathena-map: Opcode-Richtungskorrektur `verify_2a` — `PacketId.h` wird jetzt auch im Dezimal-Format geparst
+- cpp-client: `UIMobLexiconWnd` liest `server_ip`/`web_port` aus `yggdrasil_client.ini` `[Network]` (Fallback 127.0.0.1:8888) mit Port-Validierung (1..=65535) und Host-Trimming — ermöglicht Remote-Mob-Info-Abfragen (WP-14.14 / CLIENT-4b)
+- cpp-client: `UIMobLexiconWnd` In-Memory-Cache (max. 256 Einträge) + Request-Deduplizierung (`std::set<uint32_t> m_inflight`) — verhindert doppelte HTTP-Requests bei schnellem Mehrfachklick (WP-14.14 / CLIENT-4b)
+- scripts/build_client.ps1: Client-Build-Pipeline um `UIMobLexiconWnd.cpp/h` Side-Map-Dateien, `compile.json`-Fixups (shapeToolchains entfernt, UIMobLexiconWnd + GrfPreload registriert), `Session.h` static_assert-Deaktivierung, Patch-Korruptions-Bereinigung erweitert (WP-14.14 / CLIENT-4b)
+- scripts/fix_client_patch_corruption.py: Neu — bereinigt Patch-Korruptionen (Launcher.cpp windowWidth, Session.cpp else/else-if-Merge, ServiceOptions.cpp stray g_screenShakeEnabled) und schreibt GrfPreload.cpp-Stub (WP-14.14 / CLIENT-4b)
 
 ### Fixed
+- cpp-client: `UIMobLexiconWnd` WinHTTP-Async mit kurzen Timeouts (3 Sek) statt Windows-Standard — FPS friert nicht ein wenn rathena-web offline (WP-14.14 / CLIENT-4b)
+- cpp-client: `UIMobLexiconWnd` Use-After-Free-Schutz via Generation-Counter + `m_shutdown` Flag + saubere `WinHttpCloseHandle` + Session-Handle-Freigabe im Callback (WP-14.14 / CLIENT-4b)
+- cpp-client: `UIMobLexiconWnd` Thread-Safety: `m_session_mutex` schützt `m_hSession`, `m_cache_mutex` schützt `m_cache`/`m_inflight`, `m_queue_mutex` schützt `m_pending_queue` (WP-14.14 / CLIENT-4b)
+- cpp-client: `UIMobLexiconWnd` WinHTTP-Handles (`hSession`, `hConnect`, `hRequest`) in allen Pfaden geschlossen — kein Handle-Leak (WP-14.14 / CLIENT-4b)
 - rathena-db: YAML-DB-Loader (`yaml_loader.rs`) bricht bei Parse-/Schema-Fehlern in vorhandenen Dateien jetzt mit Datei + Grund ab (Fail-Fast, K-03/H-05) statt still zu überspringen
 - rathena-map: `main.rs` lädt Pflicht-DBs (item_db, combos_db, refine_db, enchantgrade_db, randomopt_db, randomopt_group_db, laphine_synthesis_db, laphine_upgrade_db, mob_skill_db) fail-fast (`?`) statt `Db::empty()` (K-03/H-05)
 - rathena-map: `handlers/atcommands.rs` verschluckt SQL-Updates (`@warp`, `@heal`, `@blvl`, `@zeny`, `@go`, `@joblevelup`) und `mark_dirty()` nicht mehr — `error!`-Log + `MapError` statt falscher Erfolg (K-01/K-02)
