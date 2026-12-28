@@ -155,6 +155,38 @@ pub fn check_equipable(char: &CharacterData, item: &ItemEquipData, item_equip: u
     EquipOutcome::Equipped { sprite: 0 }
 }
 
+// ============================================================================
+// Item-Regeln — Stack-Arithmetik (Schritt 6)
+// Referenz: rAthena pc_useitem (vendor/rathena-ref/src/map/pc.cpp)
+// ============================================================================
+
+/// Fehler bei der Stack-Arithmetik.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum StackError {
+    /// Nicht genug Menge vorhanden (`amount < consume`).
+    #[error("nicht genug Menge: {available} vorhanden, {requested} benötigt")]
+    InsufficientAmount { available: u32, requested: u32 },
+    /// Überlauf bei der Subtraktion (sollte nie auftreten, da amount >= consume).
+    #[error("Überlauf bei der Stack-Berechnung")]
+    Overflow,
+}
+
+/// Verarbeitet den Verbrauch einer Item-Menge mit checked Arithmetik.
+///
+/// Prüft, ob `amount >= consume`, und berechnet den Restbetrag `remaining = amount - consume`.
+/// Gibt `Err(StackError::InsufficientAmount)` zurück, wenn nicht genug Menge vorhanden ist.
+/// Gibt `Err(StackError::Overflow)` zurück, wenn die Subtraktion überlaufen würde
+/// (sollte nie auftreten, da `amount >= consume` geprüft wird).
+pub fn consume_amount(amount: u32, consume: u32) -> Result<u32, StackError> {
+    if amount < consume {
+        return Err(StackError::InsufficientAmount {
+            available: amount,
+            requested: consume,
+        });
+    }
+    amount.checked_sub(consume).ok_or(StackError::Overflow)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -398,6 +430,77 @@ mod tests {
             check_equipable(&char, &item, 0, 25000),
             EquipOutcome::Rejected,
             "Gewicht über der Grenze muss abgelehnt werden"
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // consume_amount Tests — Restbetrag 0, Überlauf, Menge > Bestand, Menge 0
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn consume_amount_exact_returns_zero() {
+        // amount == consume → remaining == 0
+        assert_eq!(consume_amount(5, 5), Ok(0), "5 - 5 muss 0 ergeben");
+    }
+
+    #[test]
+    fn consume_amount_partial_returns_remainder() {
+        // amount > consume → remaining > 0
+        assert_eq!(consume_amount(10, 3), Ok(7), "10 - 3 muss 7 ergeben");
+    }
+
+    #[test]
+    fn consume_amount_insufficient_returns_error() {
+        // amount < consume → InsufficientAmount
+        let result = consume_amount(2, 5);
+        assert!(
+            matches!(
+                result,
+                Err(StackError::InsufficientAmount {
+                    available: 2,
+                    requested: 5
+                })
+            ),
+            "Menge größer als Bestand muss InsufficientAmount liefern"
+        );
+    }
+
+    #[test]
+    fn consume_amount_zero_consume_returns_same() {
+        // consume == 0 → remaining == amount
+        assert_eq!(consume_amount(100, 0), Ok(100), "100 - 0 muss 100 ergeben");
+    }
+
+    #[test]
+    fn consume_amount_zero_amount_zero_consume_returns_zero() {
+        // amount == 0, consume == 0 → remaining == 0
+        assert_eq!(consume_amount(0, 0), Ok(0), "0 - 0 muss 0 ergeben");
+    }
+
+    #[test]
+    fn consume_amount_zero_amount_positive_consume_returns_insufficient() {
+        // amount == 0, consume > 0 → InsufficientAmount
+        let result = consume_amount(0, 1);
+        assert!(
+            matches!(
+                result,
+                Err(StackError::InsufficientAmount {
+                    available: 0,
+                    requested: 1
+                })
+            ),
+            "0 verfügbar, 1 benötigt muss InsufficientAmount liefern"
+        );
+    }
+
+    #[test]
+    fn consume_amount_overflow_impossible() {
+        // checked_sub sollte nie überlaufen, da amount >= consume geprüft wird.
+        // Aber wir testen den Edge-Case: amount = u32::MAX, consume = 0.
+        assert_eq!(
+            consume_amount(u32::MAX, 0),
+            Ok(u32::MAX),
+            "u32::MAX - 0 muss u32::MAX ergeben"
         );
     }
 }

@@ -17,8 +17,8 @@ use rathena_db::{
     Character,
 };
 use rathena_game::{
-    check_equipable as game_check_equipable, is_consumable, CharacterData, Gender as GameGender, ItemEquipData,
-    ItemKind,
+    check_equipable as game_check_equipable, consume_amount as game_consume_amount, is_consumable, CharacterData,
+    Gender as GameGender, ItemEquipData, ItemKind,
 };
 use rathena_protocol::codec::PacketEncoder;
 use rathena_protocol::gameplay_packets::{
@@ -134,9 +134,11 @@ async fn run_use_item(
         return Ok(UseItemOutcome::Rejected); // Ausrüstung etc. wird nicht verbraucht
     }
 
-    if item.amount < consume_amount {
-        return Ok(UseItemOutcome::Rejected);
-    }
+    // Stack-Arithmetik über rathena-game (checked subtraction, Restbetrag).
+    let remaining = match game_consume_amount(item.amount, consume_amount) {
+        Ok(r) => r,
+        Err(_) => return Ok(UseItemOutcome::Rejected),
+    };
 
     // Item-Skript ausführen (falls vorhanden), VOR dem Verbrauch.
     // Bei Skript-Fehler bleibt das Item erhalten (kein Item-Verlust).
@@ -154,7 +156,6 @@ async fn run_use_item(
     // `UPDATE ... SET amount = amount - ? WHERE amount >= ?` stellt sicher,
     // dass nur verbraucht wird, wenn genug vorhanden ist. Zwei gleichzeitige
     // Requests können nicht beide erfolgreich sein (Race Condition ausgeschlossen).
-    let remaining = item.amount.saturating_sub(consume_amount);
     let item_id = item.id; // u64, wie in InventoryItem
     let mut tx = state
         .db_pool
