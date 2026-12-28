@@ -526,7 +526,7 @@ impl LoginCharHandler {
         let mut buf = BytesMut::new();
         buf.put_u16_le(0x2721);
         let len_pos = buf.len();
-        buf.put_u16_le(0); // TODO
+        buf.put_u16_le(0); // Length placeholder, filled below
 
         buf.put_u32_le(map_fd);
         buf.put_u32_le(u_fd);
@@ -594,8 +594,13 @@ impl LoginCharHandler {
             buf.put_u8(0);
         }
 
-        let total_len = buf.len() as u16;
-        buf[len_pos..len_pos + 2].copy_from_slice(&total_len.to_le_bytes());
+        let total_len = u16::try_from(buf.len()).map_err(|e| LoginCharError::InvalidData(e.to_string()))?;
+        let end_pos = len_pos
+            .checked_add(2)
+            .ok_or_else(|| LoginCharError::InvalidData("length position overflow".into()))?;
+        buf.get_mut(len_pos..end_pos)
+            .ok_or_else(|| LoginCharError::InvalidData("length position out of bounds".into()))?
+            .copy_from_slice(&total_len.to_le_bytes());
 
         Ok(vec![buf.freeze().to_vec()])
     }
