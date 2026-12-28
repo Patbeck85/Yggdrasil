@@ -508,7 +508,7 @@ impl LoginClifHandler {
         // HEADER_AC_ACCEPT_LOGIN = 0x0069 (per WP-3.2 generated)
         buf.put_u16_le(0x0069); // Packet ID
         let len_pos = buf.len();
-        buf.put_u16_le(0); // Length TODO
+        buf.put_u16_le(0); // Length placeholder, filled below
 
         buf.put_u32_le(session.login_id1);
         buf.put_u32_le(session.account_id);
@@ -548,8 +548,13 @@ impl LoginClifHandler {
         }
 
         // Fill length
-        let total_len = buf.len() as u16;
-        buf[len_pos..len_pos + 2].copy_from_slice(&total_len.to_le_bytes());
+        let total_len = u16::try_from(buf.len()).map_err(|e| LoginClifError::Internal(e.to_string()))?;
+        let end_pos = len_pos
+            .checked_add(2)
+            .ok_or_else(|| LoginClifError::Internal("length position overflow".into()))?;
+        buf.get_mut(len_pos..end_pos)
+            .ok_or_else(|| LoginClifError::Internal("length position out of bounds".into()))?
+            .copy_from_slice(&total_len.to_le_bytes());
 
         // Create auth node
         self.add_auth_node(session, client_ip).await?;
