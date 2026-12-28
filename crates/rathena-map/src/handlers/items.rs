@@ -904,7 +904,7 @@ pub async fn handle_cz_move_item_from_body_to_cart(
     state: Arc<MapState>,
     session: &mut Option<ClientSession>,
     body: &[u8],
-    _encoder: &PacketEncoder,
+    encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
     if body.len() < 6 {
         return Err(MapError::Packet("CZ_MOVE_ITEM_FROM_BODY_TO_CART body too short".into()));
@@ -1065,8 +1065,25 @@ pub async fn handle_cz_move_item_from_body_to_cart(
             .map_err(|e| MapError::Db(e.to_string()))?;
     }
 
-    // TODO: Send cart update packet to client
-    Ok(None)
+    // Cart-Update-Paket an Client senden (ZC_ADD_ITEM_TO_CART, 0x0124)
+    // Wire: index.W amount.L nameid.W identified.B damaged.B refine.B card1.W card2.W card3.W card4.W
+    let mut cart_body = Vec::with_capacity(19);
+    let cart_index = u16::try_from(item.id).unwrap_or(0);
+    cart_body.extend_from_slice(&cart_index.to_le_bytes());
+    cart_body.extend_from_slice(&(amount).to_le_bytes());
+    let nameid = u16::try_from(item.nameid).unwrap_or(0);
+    cart_body.extend_from_slice(&nameid.to_le_bytes());
+    cart_body.push(item.identify as u8);
+    cart_body.push(0u8); // damaged
+    cart_body.push(item.refine);
+    cart_body.extend_from_slice(&item.card0.to_le_bytes());
+    cart_body.extend_from_slice(&item.card1.to_le_bytes());
+    cart_body.extend_from_slice(&item.card2.to_le_bytes());
+    cart_body.extend_from_slice(&item.card3.to_le_bytes());
+    let cart_packet = encoder
+        .encode_s2c(0x0124, &cart_body)
+        .map_err(|e| MapError::Codec(e.to_string()))?;
+    Ok(Some(cart_packet))
 }
 
 /// CZ_MOVE_ITEM_FROM_CART_TO_BODY (0x0127, Fixed 10): Move item from cart to inventory.
@@ -1075,7 +1092,7 @@ pub async fn handle_cz_move_item_from_cart_to_body(
     state: Arc<MapState>,
     session: &mut Option<ClientSession>,
     body: &[u8],
-    _encoder: &PacketEncoder,
+    encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
     if body.len() < 6 {
         return Err(MapError::Packet("CZ_MOVE_ITEM_FROM_CART_TO_BODY body too short".into()));
@@ -1232,8 +1249,25 @@ pub async fn handle_cz_move_item_from_cart_to_body(
             .map_err(|e| MapError::Db(e.to_string()))?;
     }
 
-    // TODO: Send cart update packet to client
-    Ok(None)
+    // Cart-Update-Paket an Client senden (ZC_DELETE_ITEM_FROM_CART oder ZC_ADD_ITEM_TO_CART)
+    // Wire (ZC_ADD_ITEM_TO_CART, 0x0124): index.W amount.L nameid.W identified.B damaged.B refine.B card1.W card2.W card3.W card4.W
+    let mut cart_body = Vec::with_capacity(19);
+    let cart_index = u16::try_from(cart_item.id).unwrap_or(0);
+    cart_body.extend_from_slice(&cart_index.to_le_bytes());
+    cart_body.extend_from_slice(&(amount).to_le_bytes());
+    let nameid = u16::try_from(cart_item.nameid).unwrap_or(0);
+    cart_body.extend_from_slice(&nameid.to_le_bytes());
+    cart_body.push(cart_item.identify as u8);
+    cart_body.push(0u8); // damaged
+    cart_body.push(cart_item.refine);
+    cart_body.extend_from_slice(&cart_item.card0.to_le_bytes());
+    cart_body.extend_from_slice(&cart_item.card1.to_le_bytes());
+    cart_body.extend_from_slice(&cart_item.card2.to_le_bytes());
+    cart_body.extend_from_slice(&cart_item.card3.to_le_bytes());
+    let cart_packet = encoder
+        .encode_s2c(0x0124, &cart_body)
+        .map_err(|e| MapError::Codec(e.to_string()))?;
+    Ok(Some(cart_packet))
 }
 
 /// Helper: Build CharacterStats from a Character snapshot for DB persistence.
