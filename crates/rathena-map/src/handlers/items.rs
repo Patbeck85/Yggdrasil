@@ -472,8 +472,12 @@ fn check_equipable(
     }
 }
 
-/// CZ_REQ_WEAR_EQUIP (0x00A9, Fixed 8): Equip item request.
-/// Body: index(2) + location(4).
+/// CZ_REQ_WEAR_EQUIP_V5 (0x0998, Fixed 8): Equip item request.
+/// Der RODecomp-Client (PACKETVER 20260219) sendet beim Anlegen den V5-Opcode
+/// 0x0998 (index.W + location.L), nicht den Legacy-Opcode 0x00A9 (6 Bytes).
+/// Quelle: vendor/rodecomp-ref GameMode.cpp (PACKET_CZ_REQ_WEAR_EQUIP_V5,
+/// static_assert(sizeof)==8) + rathena-ref clif.cpp:12112.
+/// Body (ohne 2B packet_id): index(2) + location(4).
 pub async fn handle_cz_req_wear_equip(
     state: Arc<MapState>,
     session: &mut Option<ClientSession>,

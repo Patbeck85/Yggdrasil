@@ -26,7 +26,6 @@ use std::path::PathBuf;
 
 // 1. PACKET_REGISTRATIONS_PARITY — alle Längen aus PacketRegistrations.inc
 #[test]
-#[ignore = "Packet 0x00A9 (CZ_REQ_WEAR_EQUIP) hat Längen-Mismatch: .inc=Fixed(6), Registry=Fixed(8). Echtes Parität-Problem — separates Fix-WP nötig."]
 fn verify_2a_packet_registrations_parity() {
     let root = repo_root();
     let reg_path = root.join("vendor/rodecomp-ref/Source/Network/Packets/PacketRegistrations.inc");

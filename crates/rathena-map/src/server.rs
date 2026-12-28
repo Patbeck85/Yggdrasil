@@ -1072,7 +1072,12 @@ async fn handle_packet(
         0x00BB => handle_cz_status_change(Arc::clone(&state), session, &frame.body, encoder).await,
         0x0112 => handle_cz_upgrade_skilllevel(Arc::clone(&state), session, &frame.body, encoder).await,
         0x00A7 => handle_cz_use_item(Arc::clone(&state), session, &frame.body, encoder).await,
-        0x00A9 => handle_cz_req_wear_equip(Arc::clone(&state), session, &frame.body, encoder).await,
+        // Equip: der RODecomp-Client sendet CZ_REQ_WEAR_EQUIP_V5 (0x0998, 8 Bytes:
+        // index.W + location.L), NICHT den Legacy-Opcode 0x00A9 (6 Bytes).
+        // Quelle: vendor/rodecomp-ref GameMode.cpp (PACKET_CZ_REQ_WEAR_EQUIP_V5,
+        // static_assert==8, gesendet mit ID_CZ_REQ_WEAR_EQUIP_V5=0x0998) und
+        // rathena-ref clif.cpp:12112 ("0998 <index>.W <position>.L").
+        0x0998 => handle_cz_req_wear_equip(Arc::clone(&state), session, &frame.body, encoder).await,
         0x00AB => handle_cz_req_takeoff_equip(Arc::clone(&state), session, &frame.body, encoder).await,
         0x0222 => handle_cz_req_weapon_refine(Arc::clone(&state), session, &frame.body, encoder).await,
         0x00A2 => handle_cz_item_throw(Arc::clone(&state), session, &frame.body, encoder).await,

@@ -162,9 +162,9 @@ impl C2SPacketLengthRegistry {
             },
             PacketLengthEntry {
                 packet_id: 0x00A9,
-                kind: PacketLengthKind::Fixed(8),
+                kind: PacketLengthKind::Fixed(6),
                 recorded: true,
-                min_length: 8,
+                min_length: 6,
             },
             PacketLengthEntry {
                 packet_id: 0x00AB,
