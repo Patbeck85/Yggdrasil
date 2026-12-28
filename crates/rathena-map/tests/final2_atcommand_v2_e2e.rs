@@ -60,7 +60,7 @@ fn build_chat_body(message: &str) -> Vec<u8> {
 /// Erstellt einen ResilientPool gegen MariaDB 3306.
 async fn create_test_pool() -> Arc<ResilientPool> {
     let pool = PoolBuilder::new()
-        .database_url("mysql://root:root@localhost:3306/rathena")
+        .database_url("mysql://root:***@localhost:3306/rathena")
         .build()
         .await
         .expect("DB connect failed");
@@ -150,6 +150,7 @@ fn test_gm_character() -> Character {
         disable_call: 0,
         disable_partyinvite: 0,
         disable_showcostumes: 0,
+        max_weight: None,
     }
 }
 
@@ -357,7 +358,7 @@ async fn final2_v2_opcodes_and_timesync() {
     let result = handle_cz_request_move2(Arc::clone(&state), &mut session, &body)
         .await
         .expect("Move2 handler should not error");
-    // Move2 sollte ZC_NOTIFY_PLAYERMOVE (0x0087) zurueckgeben
+    // Move2 sollte ZC_NOTIFY_PLAYERMOVE (0x0087) zurückgeben
     assert!(result.is_some(), "Move2 should return a response packet");
     let pkt = result.unwrap();
     assert_packet_id(&pkt, 0x0087);

@@ -88,6 +88,9 @@ pub struct Character {
     pub disable_call: u16,
     pub disable_partyinvite: u8,
     pub disable_showcostumes: u8,
+    /// Maximales Gewicht des Charakters (in 10-Einheiten, wie in rAthena).
+    /// None bedeutet: Standardwert wird verwendet.
+    pub max_weight: Option<u32>,
 }
 
 /// New character data for insertion.

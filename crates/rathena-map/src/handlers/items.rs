@@ -898,6 +898,25 @@ pub async fn handle_cz_item_throw(
     Ok(Some(combined))
 }
 
+/// Berechnet das aktuelle Gesamtgewicht eines Charakters im Inventar.
+/// Summiert weight * amount aller nicht-ausgestatteten Items.
+async fn calculate_current_weight(state: &Arc<MapState>, char_id: u64) -> Result<u32, MapError> {
+    let items = state
+        .inventory_repo
+        .find_by_char(char_id)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+    let item_db = state.item_db.read().await;
+    let mut total = 0u32;
+    for it in &items {
+        if let Ok(Some(d)) = item_db.get(&ItemId(it.nameid)) {
+            total = total.saturating_add(d.weight.unwrap_or(0).saturating_mul(it.amount));
+        }
+    }
+    drop(item_db);
+    Ok(total)
+}
+
 /// CZ_ITEM_PICKUP (0x009F): Item vom Boden aufheben und in MariaDB inventory speichern.
 pub async fn handle_cz_item_pickup(
     state: Arc<MapState>,
@@ -961,50 +980,121 @@ pub async fn handle_cz_item_pickup(
         item_gid, floor_drop.item_id, item_id_num, sess.char_id.0
     );
 
-    // Item in MariaDB inventory des Charakters speichern (mit echter nameid)
-    let new_item = NewInventoryItem {
-        char_id: sess.char_id.0 as u64,
-        nameid: item_id_num,
-        amount: floor_drop.amount as u32,
-        equip: 0,
-        identify: if floor_drop.identify { 1 } else { 0 },
-        refine: 0,
-        attribute: 0,
-        card0: 0,
-        card1: 0,
-        card2: 0,
-        card3: 0,
-        option_id0: 0,
-        option_val0: 0,
-        option_parm0: 0,
-        option_id1: 0,
-        option_val1: 0,
-        option_parm1: 0,
-        option_id2: 0,
-        option_val2: 0,
-        option_parm2: 0,
-        option_id3: 0,
-        option_val3: 0,
-        option_parm3: 0,
-        option_id4: 0,
-        option_val4: 0,
-        option_parm4: 0,
-        expire_time: 0,
-        bound: 0,
-        unique_id: 0,
-        favorite: 0,
-        equip_switch: 0,
-        enchantgrade: 0,
+    // Item-Daten laden für Stack-Limit und Gewicht
+    let item_db = state.item_db.read().await;
+    let data = match item_db.get(&ItemId(item_id_num)) {
+        Ok(Some(d)) => d.clone(),
+        _ => {
+            return Err(MapError::Packet(format!(
+                "Item '{}' nicht in item_db",
+                floor_drop.item_id
+            )));
+        }
     };
-    state
+    drop(item_db);
+
+    let stack_limit = data.stack.unwrap_or(1);
+    let item_weight = data.weight.unwrap_or(0);
+    let amount = floor_drop.amount as u32;
+
+    // Bestehendes Item mit gleichem nameid finden (nicht ausgestattet, unter Stack-Limit)
+    let existing_items = state
         .inventory_repo
-        .insert(&new_item)
+        .find_by_char_and_nameid(sess.character.char_id as u64, item_id_num)
         .await
         .map_err(|e| MapError::Db(e.to_string()))?;
-    debug!(
-        "CZ_ITEM_PICKUP: Item in MariaDB inventory gespeichert (char_id={}, nameid={})",
-        sess.char_id.0, item_id_num
-    );
+
+    let stackable = existing_items
+        .iter()
+        .find(|it| it.equip == 0 && it.amount < stack_limit);
+
+    if let Some(existing) = stackable {
+        // Zum bestehenden Item addieren (Stacking)
+        let new_amount = existing.amount.saturating_add(amount);
+        let final_amount = new_amount.min(stack_limit);
+
+        // Gewicht prüfen: bestehendes Gewicht + hinzukommendes Gewicht
+        let current_weight = calculate_current_weight(&state, sess.character.char_id as u64)
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+        let added_weight = item_weight.saturating_mul(final_amount.saturating_sub(existing.amount));
+        if current_weight.saturating_add(added_weight) > sess.character.max_weight.unwrap_or(25000) {
+            return Err(MapError::Packet("Maximalgewicht überschritten".into()));
+        }
+
+        // amount aktualisieren (atomar)
+        state
+            .inventory_repo
+            .update_amount(existing.id, final_amount)
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+    } else {
+        // Neuer Slot: Inventarplatz prüfen
+        let all_items = state
+            .inventory_repo
+            .find_by_char(sess.character.char_id as u64)
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+
+        let max_slots = sess.character.inventory_slots.max(0) as usize;
+        if all_items.len() >= max_slots {
+            return Err(MapError::Packet("Inventar voll".into()));
+        }
+
+        // Gewicht prüfen
+        let current_weight = calculate_current_weight(&state, sess.character.char_id as u64)
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+        let added_weight = item_weight.saturating_mul(amount);
+        if current_weight.saturating_add(added_weight) > sess.character.max_weight.unwrap_or(25000) {
+            return Err(MapError::Packet("Maximalgewicht überschritten".into()));
+        }
+
+        // Neues Item in MariaDB inventory des Charakters speichern (mit echter nameid)
+        let new_item = NewInventoryItem {
+            char_id: sess.char_id.0 as u64,
+            nameid: item_id_num,
+            amount,
+            equip: 0,
+            identify: if floor_drop.identify { 1 } else { 0 },
+            refine: 0,
+            attribute: 0,
+            card0: 0,
+            card1: 0,
+            card2: 0,
+            card3: 0,
+            option_id0: 0,
+            option_val0: 0,
+            option_parm0: 0,
+            option_id1: 0,
+            option_val1: 0,
+            option_parm1: 0,
+            option_id2: 0,
+            option_val2: 0,
+            option_parm2: 0,
+            option_id3: 0,
+            option_val3: 0,
+            option_parm3: 0,
+            option_id4: 0,
+            option_val4: 0,
+            option_parm4: 0,
+            expire_time: 0,
+            bound: 0,
+            unique_id: 0,
+            favorite: 0,
+            equip_switch: 0,
+            enchantgrade: 0,
+        };
+        state
+            .inventory_repo
+            .insert(&new_item)
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+        debug!(
+            "CZ_ITEM_PICKUP: Item in MariaDB inventory gespeichert (char_id={}, nameid={})",
+            sess.char_id.0, item_id_num
+        );
+    }
     if !state.player_manager.mark_dirty(sess.entity_id).await {
         error!("mark_dirty (pickup) fehlgeschlagen: mark_dirty returned false");
     }
@@ -1097,16 +1187,16 @@ pub async fn handle_cz_item_pickup2(
         .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
 
     // 0x0362: item_aid(4) + ?(2)
-    let item_aid = u32::from_le_bytes([
+    let item_gid = u32::from_le_bytes([
         body.first().copied().unwrap_or(0),
         body.get(1).copied().unwrap_or(0),
         body.get(2).copied().unwrap_or(0),
         body.get(3).copied().unwrap_or(0),
     ]);
-    debug!("Pickup2: item_aid=0x{:08X}", item_aid);
+    debug!("Pickup2: item_gid=0x{:08X}", item_gid);
 
     // --- Anti-Cheat: Distanzprüfung für Item-Aufnahme ---
-    let item_entity = EntityId(item_aid);
+    let item_entity = EntityId(item_gid);
     let rates = state.battle_conf_rates.read().await;
     let max_range = rates.gameplay_area_size as u16;
     drop(rates);
@@ -1116,9 +1206,184 @@ pub async fn handle_cz_item_pickup2(
             "CZ_ITEM_PICKUP2: Item außerhalb von gameplay_area_size={} — Aufnahme blockiert",
             max_range
         );
+        return Ok(None);
     }
 
-    Ok(None)
+    // Gleiche Aufnahme-Logik wie CZ_ITEM_PICKUP
+    let sess2 = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    // FloorItem atomisch entnehmen (Anti-Dupe)
+    let floor_drop = {
+        let mut floor_items = state.floor_items.write().await;
+        floor_items.remove(&item_gid)
+    };
+
+    let Some(floor_drop) = floor_drop else {
+        debug!(
+            "CZ_ITEM_PICKUP2: GID {} nicht gefunden (bereits aufgenommen oder nie existiert)",
+            item_gid
+        );
+        return Err(MapError::Packet(format!("Item GID {} nicht gefunden", item_gid)));
+    };
+
+    // String item_id in numerische item_db-ID auflösen
+    let item_id_num = {
+        let name_to_id = state.item_name_to_id.read().await;
+        name_to_id.get(&floor_drop.item_id).copied()
+    };
+
+    let item_id_num = match item_id_num {
+        Some(id) => id,
+        None => {
+            return Err(MapError::Packet(format!(
+                "Item '{}' nicht in item_db",
+                floor_drop.item_id
+            )));
+        }
+    };
+
+    // Item-Daten laden für Stack-Limit und Gewicht
+    let item_db = state.item_db.read().await;
+    let data = match item_db.get(&ItemId(item_id_num)) {
+        Ok(Some(d)) => d.clone(),
+        _ => {
+            return Err(MapError::Packet(format!(
+                "Item '{}' nicht in item_db",
+                floor_drop.item_id
+            )));
+        }
+    };
+    drop(item_db);
+
+    let stack_limit = data.stack.unwrap_or(1);
+    let item_weight = data.weight.unwrap_or(0);
+    let amount = floor_drop.amount as u32;
+
+    // Bestehendes Item mit gleichem nameid finden (nicht ausgestattet, unter Stack-Limit)
+    let existing_items = state
+        .inventory_repo
+        .find_by_char_and_nameid(sess2.character.char_id as u64, item_id_num)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    let stackable = existing_items
+        .iter()
+        .find(|it| it.equip == 0 && it.amount < stack_limit);
+
+    if let Some(existing) = stackable {
+        let new_amount = existing.amount.saturating_add(amount);
+        let final_amount = new_amount.min(stack_limit);
+
+        let current_weight = calculate_current_weight(&state, sess2.character.char_id as u64)
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+        let added_weight = item_weight.saturating_mul(final_amount.saturating_sub(existing.amount));
+        if current_weight.saturating_add(added_weight) > sess2.character.max_weight.unwrap_or(25000) {
+            return Err(MapError::Packet("Maximalgewicht überschritten".into()));
+        }
+
+        state
+            .inventory_repo
+            .update_amount(existing.id, final_amount)
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+    } else {
+        let all_items = state
+            .inventory_repo
+            .find_by_char(sess2.character.char_id as u64)
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+
+        let max_slots = sess2.character.inventory_slots.max(0) as usize;
+        if all_items.len() >= max_slots {
+            return Err(MapError::Packet("Inventar voll".into()));
+        }
+
+        let current_weight = calculate_current_weight(&state, sess2.character.char_id as u64)
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+        let added_weight = item_weight.saturating_mul(amount);
+        if current_weight.saturating_add(added_weight) > sess2.character.max_weight.unwrap_or(25000) {
+            return Err(MapError::Packet("Maximalgewicht überschritten".into()));
+        }
+
+        let new_item = NewInventoryItem {
+            char_id: sess2.character.char_id as u64,
+            nameid: item_id_num,
+            amount,
+            equip: 0,
+            identify: if floor_drop.identify { 1 } else { 0 },
+            refine: 0,
+            attribute: 0,
+            card0: 0,
+            card1: 0,
+            card2: 0,
+            card3: 0,
+            option_id0: 0,
+            option_val0: 0,
+            option_parm0: 0,
+            option_id1: 0,
+            option_val1: 0,
+            option_parm1: 0,
+            option_id2: 0,
+            option_val2: 0,
+            option_parm2: 0,
+            option_id3: 0,
+            option_val3: 0,
+            option_parm3: 0,
+            option_id4: 0,
+            option_val4: 0,
+            option_parm4: 0,
+            expire_time: 0,
+            bound: 0,
+            unique_id: 0,
+            favorite: 0,
+            equip_switch: 0,
+            enchantgrade: 0,
+        };
+        state
+            .inventory_repo
+            .insert(&new_item)
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+    }
+
+    if !state.player_manager.mark_dirty(sess2.entity_id).await {
+        error!("mark_dirty (pickup2) fehlgeschlagen");
+    }
+
+    // ZC_ITEM_PICKUP_ACK (0x00A0)
+    let mut ack = Vec::with_capacity(6);
+    ack.extend_from_slice(&0x00A0u16.to_le_bytes());
+    ack.extend_from_slice(&item_gid.to_le_bytes());
+
+    // ZC_ITEM_DISAPRE (0x00A1)
+    let disappear_body = item_gid.to_le_bytes().to_vec();
+    let disappear_packet = encode_fixed_packet(ZcItemDisappearPacket::PACKET_ID, &disappear_body);
+
+    // AOI-Broadcast
+    if let Some(map) = state.world.get_map(sess2.map_id).await {
+        let rates = state.battle_conf_rates.read().await;
+        let view_area_size = u16::try_from(rates.view_area_size).unwrap_or(u16::MAX);
+        drop(rates);
+        let item_pos = GridCoord::new(floor_drop.x, floor_drop.y);
+        let neighbors = map.get_actors_in_radius(item_pos, view_area_size).await;
+        let out_tx = state.session_out_tx.read().await;
+        for nb in neighbors {
+            if nb.entity_id == sess2.entity_id {
+                continue;
+            }
+            if let Some(tx) = out_tx.get(&nb.entity_id) {
+                let _ = tx.send(disappear_packet.clone().into());
+            }
+        }
+    }
+
+    let mut combined = ack;
+    combined.extend_from_slice(&disappear_packet);
+    Ok(Some(combined))
 }
 
 /// CZ_STATUS_CHANGE (0x00BB, Fixed 5): Stat-Up request.
@@ -2026,6 +2291,7 @@ mod tests {
             refineable: None,
             gradable: None,
             alias_name: None,
+            stack: None,
         }
     }
 

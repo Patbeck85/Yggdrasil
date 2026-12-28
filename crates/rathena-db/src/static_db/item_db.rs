@@ -75,6 +75,8 @@ pub struct ItemData {
     pub gradable: Option<bool>,
     #[serde(default)]
     pub alias_name: Option<String>,
+    #[serde(default)]
+    pub stack: Option<u32>,
 }
 
 /// Item database wrapper.

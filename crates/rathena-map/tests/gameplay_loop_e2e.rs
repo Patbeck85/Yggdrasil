@@ -134,6 +134,7 @@ fn test_character() -> Character {
         disable_call: 0,
         disable_partyinvite: 0,
         disable_showcostumes: 0,
+        max_weight: None,
     }
 }
 
@@ -405,6 +406,7 @@ async fn gameplay_loop_e2e() {
                 0u16.to_le_bytes()[1],
                 1u16.to_le_bytes()[0],
                 1u16.to_le_bytes()[1],
+                0u8,
                 0u8,
                 0u8,
                 0u8,

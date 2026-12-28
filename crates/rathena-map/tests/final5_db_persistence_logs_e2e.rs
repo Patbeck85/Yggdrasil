@@ -174,6 +174,7 @@ fn test_character() -> Character {
         disable_call: 0,
         disable_partyinvite: 0,
         disable_showcostumes: 0,
+        max_weight: None,
     }
 }
 
