@@ -345,7 +345,7 @@ impl LoginClifHandler {
         session: &mut LoginClientSession,
         _is_char_server: bool,
     ) -> Result<Vec<Vec<u8>>, LoginClifError> {
-        let client_ip = 0u32; // TODO: get from session
+        let client_ip = 0u32; // Placeholder: client IP not stored in LoginClientSession yet; source from TCP peer_addr in connection layer
 
         // Check IP ban
         if self.config.ipban_enabled && self.ip_ban.check(Ipv4Addr::from(client_ip)).await? {
