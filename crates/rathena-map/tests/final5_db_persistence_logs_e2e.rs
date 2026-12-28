@@ -338,7 +338,7 @@ async fn final5_db_persistence_logs_e2e() {
             .expect("session 10 (account_id=10)")
     };
     assert_eq!(sess.character.char_id, 42);
-    let encoder = PacketEncoder::new();
+    let encoder = Arc::new(PacketEncoder::new());
 
     // ========================================================================
     // SECTION A: CZ_UPGRADE_SKILLLEVEL (0x0112) -> SkillRepository

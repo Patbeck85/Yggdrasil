@@ -745,6 +745,13 @@ pub trait ScriptHost {
         Err(ScriptHostError::NotSupported("warp".to_string()))
     }
 
+    /// Zufallszahl im Bereich [min, max] (inklusive), z. B. für `rand()`.
+    /// Die Standard-Implementierung liefert deterministisch `min`;
+    /// echte Hosts (MapScriptHost) nutzen einen RNG.
+    fn random(&mut self, _min: i32, _max: i32) -> ScriptHostResult<i32> {
+        Ok(_min)
+    }
+
     /// Set a script variable (`set <var>,<value>`).
     fn set_var(&mut self, _var_name: &str, _value: Value) -> ScriptHostResult<()> {
         Err(ScriptHostError::NotSupported("set_var".to_string()))

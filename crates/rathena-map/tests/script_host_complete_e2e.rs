@@ -74,6 +74,7 @@ fn build_host() -> MapScriptHost {
         instance_manager: Some(instance_manager),
         quest_controller: Some(quest_controller),
         encoder: Arc::new(PacketEncoder::new()),
+        rng: None,
     })
 }
 

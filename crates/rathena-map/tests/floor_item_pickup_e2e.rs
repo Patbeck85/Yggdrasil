@@ -166,7 +166,7 @@ async fn floor_item_pickup_e2e() {
     // Pickup-Paket bauen: GID 9000 als 4 Bytes LE
     let body: Vec<u8> = 9000u32.to_le_bytes().to_vec();
     let mut session = Some(make_test_session());
-    let encoder = PacketEncoder::new();
+    let encoder = Arc::new(PacketEncoder::new());
 
     // --- Erster Pickup: sollte erfolgreich sein ---
     let result =

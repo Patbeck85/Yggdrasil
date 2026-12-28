@@ -435,6 +435,7 @@ pub(crate) async fn fire_system_event(state: &Arc<MapState>, event_label: &str) 
                 instance_manager: Some(Arc::clone(&state.instance_manager)),
                 quest_controller: None,
                 encoder: Arc::new(rathena_protocol::codec::PacketEncoder::new()),
+                rng: None,
             });
             let mut host = host;
             if let Err(e) = host.do_event(&event) {

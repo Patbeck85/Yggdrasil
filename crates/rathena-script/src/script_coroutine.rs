@@ -381,6 +381,30 @@ impl<H: ScriptHost + Clone + std::fmt::Debug> ScriptCoroutine<H> {
                 self.host.warp(&map, x, y)?;
                 Ok(Value::Int(1))
             }
+            "rand" => {
+                let lo = match args.first() {
+                    Some(Value::Int(m)) => i32::try_from(*m).unwrap_or(0),
+                    _ => 0,
+                };
+                let hi = match args.get(1) {
+                    Some(Value::Int(x)) => i32::try_from(*x).unwrap_or(0),
+                    _ => 0,
+                };
+                let r = self.host.random(lo, hi)?;
+                Ok(Value::Int(r.into()))
+            }
+            "itemheal" => {
+                let hp = match args.first() {
+                    Some(Value::Int(h)) => i32::try_from(*h).unwrap_or(0),
+                    _ => 0,
+                };
+                let sp = match args.get(1) {
+                    Some(Value::Int(s)) => i32::try_from(*s).unwrap_or(0),
+                    _ => 0,
+                };
+                let healed = self.host.heal(hp, sp)?;
+                Ok(Value::Int(healed.into()))
+            }
             "setmapflag" => {
                 let map = match args.first() {
                     Some(Value::Str(s)) => s.clone(),

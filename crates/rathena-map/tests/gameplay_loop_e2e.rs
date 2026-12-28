@@ -307,9 +307,14 @@ async fn gameplay_loop_e2e() {
     {
         let mut session = Some(sess.clone());
         let pkt_body = vec![1u16.to_le_bytes()[0], 1u16.to_le_bytes()[1], 1u8];
-        let result = handle_cz_status_change(Arc::clone(&state), &mut session, &pkt_body, &PacketEncoder::new())
-            .await
-            .expect("stat-up handler");
+        let result = handle_cz_status_change(
+            Arc::clone(&state),
+            &mut session,
+            &pkt_body,
+            &Arc::new(PacketEncoder::new()),
+        )
+        .await
+        .expect("stat-up handler");
         let resp = result.expect("stat-up response");
         assert_eq!(u16::from_le_bytes([resp[0], resp[1]]), ID_ZC_STATUS_CHANGE_ACK);
         assert_eq!(resp[4], 1u8); // result = success
@@ -336,7 +341,7 @@ async fn gameplay_loop_e2e() {
             Arc::clone(&state),
             &mut session,
             &[1u16.to_le_bytes()[0], 1u16.to_le_bytes()[1]],
-            &PacketEncoder::new(),
+            &Arc::new(PacketEncoder::new()),
         )
         .await
         .expect("skill-up handler");
@@ -404,7 +409,7 @@ async fn gameplay_loop_e2e() {
                 0u8,
                 0u8,
             ],
-            &PacketEncoder::new(),
+            &Arc::new(PacketEncoder::new()),
         )
         .await
         .expect("use-item handler");
@@ -429,7 +434,7 @@ async fn gameplay_loop_e2e() {
                 0u16.to_le_bytes()[1],
                 1u8,
             ],
-            &PacketEncoder::new(),
+            &Arc::new(PacketEncoder::new()),
         )
         .await
         .expect("equip handler");
@@ -447,7 +452,7 @@ async fn gameplay_loop_e2e() {
             Arc::clone(&state),
             &mut session,
             &[0u16.to_le_bytes()[0], 0u16.to_le_bytes()[1]],
-            &PacketEncoder::new(),
+            &Arc::new(PacketEncoder::new()),
         )
         .await
         .expect("takeoff handler");
@@ -477,7 +482,7 @@ async fn gameplay_loop_e2e() {
                 0u8,
                 0u8,
             ],
-            &PacketEncoder::new(),
+            &Arc::new(PacketEncoder::new()),
         )
         .await
         .expect("drop handler");
@@ -497,9 +502,14 @@ async fn gameplay_loop_e2e() {
             let s = session.as_mut().unwrap();
             s.character.hp = 0;
         }
-        let result = handle_cz_restart(Arc::clone(&state), &mut session, &[0u8], &PacketEncoder::new())
-            .await
-            .expect("restart handler");
+        let result = handle_cz_restart(
+            Arc::clone(&state),
+            &mut session,
+            &[0u8],
+            &Arc::new(PacketEncoder::new()),
+        )
+        .await
+        .expect("restart handler");
         let resp = result.expect("restart response");
         // ZC_NPCACK_MAPMOVE (22) + ZC_RESTART_ACK (3) = 25 bytes
         assert_eq!(resp.len(), 25);
@@ -524,7 +534,7 @@ async fn gameplay_loop_e2e() {
         pkt.extend_from_slice(&sender_buf);
         pkt.extend_from_slice(message);
 
-        let result = handle_cz_whisper(Arc::clone(&state), &mut session, &pkt, &PacketEncoder::new())
+        let result = handle_cz_whisper(Arc::clone(&state), &mut session, &pkt, &Arc::new(PacketEncoder::new()))
             .await
             .expect("whisper handler");
         let resp = result.expect("whisper response");

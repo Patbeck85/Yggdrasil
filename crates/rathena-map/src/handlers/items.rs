@@ -4,8 +4,12 @@
 //! Contains: CZ_USE_ITEM/2, Equip/Takeoff, Pickup/2, Throw, Cart In/Out, Stat/Skill-Up, Hotkeys.
 
 use crate::handlers::combat::check_actor_distance;
+use crate::script_host_impl::{MapScriptHost, MapScriptHostParams};
 use crate::server::{ClientSession, MapError, MapState};
 use crate::FloorItemDrop;
+use rand::Rng;
+use rand::SeedableRng;
+use rand_chacha::ChaCha20Rng;
 use rathena_common::{EntityId, GridCoord};
 use rathena_db::{
     repositories::{CharacterStats, HotkeyRepository, NewCartItem, NewHotkey, NewInventoryItem, NewPickLog},
@@ -18,6 +22,8 @@ use rathena_protocol::item_trade_packets::{
     ZcItemDisappearPacket, ZcItemFallEntryPacket, ZcItemThrowAckPacket, ZcReqTakeoffEquipAckPacket,
     ZcReqWearEquipAckPacket,
 };
+use rathena_script::script_coroutine::ScriptCoroutine;
+use rathena_script::{Lexer, Parser, TopLevel};
 use sqlx::query;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -57,6 +63,7 @@ async fn run_use_item(
     char_id: u64,
     slot_index: u16,
     consume_amount: u32,
+    encoder: &Arc<PacketEncoder>,
 ) -> Result<UseItemOutcome, MapError> {
     let items = state
         .inventory_repo
@@ -88,6 +95,14 @@ async fn run_use_item(
         return Ok(UseItemOutcome::Rejected);
     }
 
+    // Item-Skript ausführen (falls vorhanden), VOR dem Verbrauch.
+    // Bei Skript-Fehler bleibt das Item erhalten (kein Item-Verlust).
+    if let Some(script) = &data.script {
+        if !execute_item_script(state, char_id, script, encoder).await? {
+            return Ok(UseItemOutcome::Rejected);
+        }
+    }
+
     // Atomarer Verbrauch in einer DB-Transaktion (nichts passiert teilweise).
     let remaining = item.amount.saturating_sub(consume_amount);
     let mut tx = state
@@ -109,13 +124,85 @@ async fn run_use_item(
     })
 }
 
+/// Baut einen MapScriptHost für die Ausführung eines Item-Skripts aus dem
+/// aktuellen MapState (alle Repositories + RNG + Encoder).
+async fn build_map_script_host(
+    state: &Arc<MapState>,
+    char_id: u64,
+    encoder: &Arc<PacketEncoder>,
+) -> Result<MapScriptHost, MapError> {
+    let item_db = state.item_db.read().await;
+    // Seed aus dem globalen (tokio-)RNG ziehen, dann lokalen sync-RNG für Skripte erstellen.
+    let seed = state.rng.lock().await.random_range(0..u64::MAX);
+    let script_rng = Arc::new(std::sync::Mutex::new(ChaCha20Rng::seed_from_u64(seed)));
+    let params = MapScriptHostParams {
+        world: Arc::clone(&state.world),
+        character_repo: Some(Arc::clone(&state.character_repo)),
+        inventory_repo: Some(Arc::clone(&state.inventory_repo)),
+        storage_repo: Some(Arc::clone(&state.storage_repo)),
+        db_pool: Some(Arc::clone(&state.db_pool)),
+        item_db: Some(Arc::clone(&*item_db)),
+        mob_skill_db: Some(Arc::clone(&state.mob_skill_db)),
+        combos_db: Some(Arc::clone(&state.combos_db)),
+        refine_db: Some(Arc::clone(&state.refine_db)),
+        enchantgrade_db: Some(Arc::clone(&state.enchantgrade_db)),
+        randomopt_db: Some(Arc::clone(&state.randomopt_db)),
+        randomopt_group_db: Some(Arc::clone(&state.randomopt_group_db)),
+        laphine_synthesis_db: Some(Arc::clone(&state.laphine_synthesis_db)),
+        laphine_upgrade_db: Some(Arc::clone(&state.laphine_upgrade_db)),
+        player_manager: Some(Arc::clone(&state.player_manager)),
+        regs: Some(Arc::clone(&state.regs)),
+        regs_repo: Some(Arc::clone(&state.regs_repo)),
+        guild_controller: None,
+        party_controller: None,
+        instance_manager: Some(Arc::clone(&state.instance_manager)),
+        quest_controller: Some(Arc::clone(&state.quest_controller)),
+        encoder: Arc::clone(encoder),
+        rng: Some(script_rng),
+    };
+    drop(item_db);
+    let mut host = MapScriptHost::new(params);
+    host.attach_rid(char_id as u32);
+    Ok(host)
+}
+
+/// Führt ein Item-Skript (aus item_db) über den ScriptHost/ScriptCoroutine aus.
+/// Gibt `true` bei erfolgreichem Abschluss, `false` bei Fehlern zurück.
+async fn execute_item_script(
+    state: &Arc<MapState>,
+    char_id: u64,
+    script: &str,
+    encoder: &Arc<PacketEncoder>,
+) -> Result<bool, MapError> {
+    let lexer = Lexer::new(script);
+    let mut parser = Parser::from_lexer(lexer);
+    let tops = parser
+        .parse_script()
+        .map_err(|e| MapError::Packet(format!("Item-Skript-Parse-Fehler: {e}")))?;
+
+    let script = match tops.into_iter().next() {
+        Some(TopLevel::Script { script, .. }) => script,
+        _ => return Ok(false), // kein ausfuehrbares Skript
+    };
+
+    let host = build_map_script_host(state, char_id, encoder).await?;
+    let mut coroutine = ScriptCoroutine::new(host, &script);
+    match coroutine.run() {
+        Ok(_) => Ok(true),
+        Err(e) => {
+            debug!("Item-Skript-Fehler: {e}");
+            Ok(false)
+        }
+    }
+}
+
 /// CZ_USE_ITEM (0x00A7, Fixed 9): Item use request.
 /// Body: index(2) + amount(2) + padding(3).
 pub async fn handle_cz_use_item(
     state: Arc<MapState>,
     session: &mut Option<ClientSession>,
     body: &[u8],
-    _encoder: &PacketEncoder,
+    encoder: &Arc<PacketEncoder>,
 ) -> Result<Option<Vec<u8>>, MapError> {
     if body.len() < 4 {
         return Err(MapError::Packet("CZ_USE_ITEM body too short".into()));
@@ -142,7 +229,7 @@ pub async fn handle_cz_use_item(
     ]) as u32;
 
     let char_id = sess.character.char_id as u64;
-    let outcome = run_use_item(&state, char_id, index, amount).await?;
+    let outcome = run_use_item(&state, char_id, index, amount, encoder).await?;
 
     let (remaining, result) = match outcome {
         UseItemOutcome::Consumed { remaining } => (remaining, 1u8),
@@ -166,7 +253,7 @@ pub async fn handle_cz_use_item2(
     state: Arc<MapState>,
     session: &mut Option<ClientSession>,
     body: &[u8],
-    _encoder: &PacketEncoder,
+    encoder: &Arc<PacketEncoder>,
 ) -> Result<Option<Vec<u8>>, MapError> {
     if body.len() < 6 {
         // Zu kurz für PACKET_CZ_USE_ITEM2 (index u16 @2 + aid u32 @4 = 6 Byte).
@@ -204,7 +291,7 @@ pub async fn handle_cz_use_item2(
     let consume_amount: u32 = 1; // CZ_USE_ITEM2 sendet keine Menge; rAthena verbraucht 1
 
     let char_id = sess.character.char_id as u64;
-    let outcome = run_use_item(&state, char_id, index, consume_amount).await?;
+    let outcome = run_use_item(&state, char_id, index, consume_amount, encoder).await?;
 
     let (remaining, result) = match outcome {
         UseItemOutcome::Consumed { remaining } => (remaining, 1u8),
@@ -226,7 +313,7 @@ pub async fn handle_cz_req_wear_equip(
     state: Arc<MapState>,
     session: &mut Option<ClientSession>,
     body: &[u8],
-    _encoder: &PacketEncoder,
+    _encoder: &Arc<PacketEncoder>,
 ) -> Result<Option<Vec<u8>>, MapError> {
     if body.len() < 4 {
         return Err(MapError::Packet("CZ_REQ_WEAR_EQUIP body too short".into()));
@@ -307,7 +394,7 @@ pub async fn handle_cz_req_takeoff_equip(
     state: Arc<MapState>,
     session: &mut Option<ClientSession>,
     body: &[u8],
-    _encoder: &PacketEncoder,
+    _encoder: &Arc<PacketEncoder>,
 ) -> Result<Option<Vec<u8>>, MapError> {
     if body.len() < 2 {
         return Err(MapError::Packet("CZ_REQ_TAKEOFF_EQUIP body too short".into()));
@@ -366,7 +453,7 @@ pub async fn handle_cz_item_throw(
     state: Arc<MapState>,
     session: &mut Option<ClientSession>,
     body: &[u8],
-    encoder: &PacketEncoder,
+    encoder: &Arc<PacketEncoder>,
 ) -> Result<Option<Vec<u8>>, MapError> {
     if body.len() < 4 {
         return Err(MapError::Packet("CZ_ITEM_THROW body too short".into()));
@@ -535,7 +622,7 @@ pub async fn handle_cz_item_pickup(
     state: Arc<MapState>,
     session: &mut Option<ClientSession>,
     body: &[u8],
-    _encoder: &PacketEncoder,
+    _encoder: &Arc<PacketEncoder>,
 ) -> Result<Option<Vec<u8>>, MapError> {
     if body.len() < 4 {
         return Err(MapError::Packet("CZ_ITEM_PICKUP body too short".into()));
@@ -718,7 +805,7 @@ pub async fn handle_cz_item_pickup2(
     state: Arc<MapState>,
     session: &mut Option<ClientSession>,
     body: &[u8],
-    _encoder: &PacketEncoder,
+    _encoder: &Arc<PacketEncoder>,
 ) -> Result<Option<Vec<u8>>, MapError> {
     if body.len() < 6 {
         return Err(MapError::Packet("CZ_ITEM_PICKUP2 body too short".into()));
@@ -759,7 +846,7 @@ pub async fn handle_cz_status_change(
     state: Arc<MapState>,
     session: &mut Option<ClientSession>,
     body: &[u8],
-    _encoder: &PacketEncoder,
+    _encoder: &Arc<PacketEncoder>,
 ) -> Result<Option<Vec<u8>>, MapError> {
     if body.len() < 3 {
         return Err(MapError::Packet("CZ_STATUS_CHANGE body too short".into()));
@@ -833,7 +920,7 @@ pub async fn handle_cz_upgrade_skilllevel(
     state: Arc<MapState>,
     session: &mut Option<ClientSession>,
     body: &[u8],
-    _encoder: &PacketEncoder,
+    _encoder: &Arc<PacketEncoder>,
 ) -> Result<Option<Vec<u8>>, MapError> {
     if body.len() < 2 {
         return Err(MapError::Packet("CZ_UPGRADE_SKILLLEVEL body too short".into()));
@@ -922,7 +1009,7 @@ pub async fn handle_cz_shortcut_key_change(
     state: Arc<MapState>,
     session: &mut Option<ClientSession>,
     body: &[u8],
-    _encoder: &PacketEncoder,
+    _encoder: &Arc<PacketEncoder>,
 ) -> Result<Option<Vec<u8>>, MapError> {
     let sess = session
         .as_ref()
@@ -988,7 +1075,7 @@ pub async fn handle_cz_move_item_from_body_to_cart(
     state: Arc<MapState>,
     session: &mut Option<ClientSession>,
     body: &[u8],
-    encoder: &PacketEncoder,
+    encoder: &Arc<PacketEncoder>,
 ) -> Result<Option<Vec<u8>>, MapError> {
     if body.len() < 6 {
         return Err(MapError::Packet("CZ_MOVE_ITEM_FROM_BODY_TO_CART body too short".into()));
@@ -1176,7 +1263,7 @@ pub async fn handle_cz_move_item_from_cart_to_body(
     state: Arc<MapState>,
     session: &mut Option<ClientSession>,
     body: &[u8],
-    encoder: &PacketEncoder,
+    encoder: &Arc<PacketEncoder>,
 ) -> Result<Option<Vec<u8>>, MapError> {
     if body.len() < 6 {
         return Err(MapError::Packet("CZ_MOVE_ITEM_FROM_CART_TO_BODY body too short".into()));
@@ -1433,6 +1520,7 @@ mod tests {
         static_db::item_db::{ItemDb, ItemId, IT_HEALING},
         ResilientPool,
     };
+    use rathena_protocol::codec::PacketEncoder;
     use std::env;
     use std::path::PathBuf;
     use std::sync::Arc;
@@ -1522,7 +1610,8 @@ mod tests {
             .expect("inventory insert");
 
         // 3 Einheiten verbrauchen -> 2 verbleiben (ACK meldet Restmenge)
-        let outcome = run_use_item(&state, char_id, 0, 3)
+        let encoder = Arc::new(PacketEncoder::new());
+        let outcome = run_use_item(&state, char_id, 0, 3, &encoder)
             .await
             .expect("run_use_item darf nicht scheitern");
         assert!(
@@ -1550,7 +1639,8 @@ mod tests {
 
         let char_id: u64 = 10_001;
         // Leeres Inventar: jeder Slot ist ungültig, darf keinen Seiteneffekt haben
-        let outcome = run_use_item(&state, char_id, 999, 1)
+        let encoder = Arc::new(PacketEncoder::new());
+        let outcome = run_use_item(&state, char_id, 999, 1, &encoder)
             .await
             .expect("run_use_item darf nicht scheitern");
         assert_eq!(outcome, UseItemOutcome::Rejected);
@@ -1573,7 +1663,8 @@ mod tests {
             .await
             .expect("inventory insert");
 
-        let outcome = run_use_item(&state, char_id, 0, 3)
+        let encoder = Arc::new(PacketEncoder::new());
+        let outcome = run_use_item(&state, char_id, 0, 3, &encoder)
             .await
             .expect("run_use_item darf nicht scheitern");
         assert_eq!(outcome, UseItemOutcome::Rejected);

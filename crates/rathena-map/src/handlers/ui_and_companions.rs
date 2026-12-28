@@ -69,6 +69,7 @@ pub(crate) async fn handle_cz_req_style_change_v3(
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
         encoder: Arc::clone(encoder),
+        rng: None,
     });
     script_host.attach_rid(sess.char_id.0);
 

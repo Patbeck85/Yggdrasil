@@ -67,6 +67,7 @@ pub async fn handle_cz_ack_select_dealtype(
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
         encoder: Arc::clone(encoder),
+        rng: None,
     });
 
     // Attach the character to the script host
@@ -167,6 +168,7 @@ pub async fn handle_cz_pc_purchase_itemlist(
             instance_manager: Some(Arc::clone(&state.instance_manager)),
             quest_controller: Some(Arc::clone(&state.quest_controller)),
             encoder: Arc::clone(encoder),
+            rng: None,
         });
         script_host.attach_rid(sess.char_id.0);
 
@@ -205,6 +207,7 @@ pub async fn handle_cz_pc_purchase_itemlist(
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
         encoder: Arc::clone(encoder),
+        rng: None,
     });
     script_host.attach_rid(sess.char_id.0);
 
@@ -306,6 +309,7 @@ pub async fn handle_cz_pc_sell_itemlist(
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
         encoder: Arc::clone(encoder),
+        rng: None,
     });
     script_host.attach_rid(sess.char_id.0);
 
@@ -428,6 +432,7 @@ pub async fn handle_cz_move_item_from_body_to_store(
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
         encoder: Arc::new(PacketEncoder::new()),
+        rng: None,
     });
     script_host.attach_rid(sess.char_id.0);
 
@@ -503,6 +508,7 @@ pub async fn handle_cz_move_item_from_store_to_body(
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
         encoder: Arc::new(PacketEncoder::new()),
+        rng: None,
     });
     script_host.attach_rid(sess.char_id.0);
 
@@ -575,6 +581,7 @@ pub async fn handle_cz_req_open_guild_storage(
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
         encoder: Arc::clone(encoder),
+        rng: None,
     });
     script_host.attach_rid(sess.char_id.0);
 
@@ -671,6 +678,7 @@ pub async fn handle_cz_move_item_from_body_to_guild_storage(
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
         encoder: Arc::new(PacketEncoder::new()),
+        rng: None,
     });
     script_host.attach_rid(sess.char_id.0);
 
@@ -753,6 +761,7 @@ pub async fn handle_cz_move_item_from_guild_storage_to_body(
         instance_manager: Some(Arc::clone(&state.instance_manager)),
         quest_controller: Some(Arc::clone(&state.quest_controller)),
         encoder: Arc::new(PacketEncoder::new()),
+        rng: None,
     });
     script_host.attach_rid(sess.char_id.0);
 

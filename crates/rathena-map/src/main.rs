@@ -740,6 +740,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         instance_manager: None,
         quest_controller: None,
         encoder: Arc::new(PacketEncoder::new()),
+        rng: None,
     });
     let npc_loader_host = Arc::new(npc_loader_host);
     let npc_loader = NpcLoader::new(NpcLoaderParams {
