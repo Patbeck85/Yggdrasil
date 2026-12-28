@@ -128,7 +128,7 @@ impl CharHandler {
         buf.put_u16_le(10); // Length
         buf.put_u32_le(char_id);
         buf.put_u8(CharResultCode::Success as u8); // Result
-        buf.put_u8(0); // Remaining days (TODO)
+        buf.put_u8(0); // Remaining days: 0 = immediate deletion (no delay timer)
         buf.put_u16_le(0); // Padding
 
         Ok(vec![buf.freeze().to_vec()])
