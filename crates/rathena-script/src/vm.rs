@@ -525,6 +525,8 @@ impl Vm {
             return ExecResult::Error(VmError::GasExhausted { pc: self.state.pos });
         }
 
+        // PC is u32; u32 -> usize never truncates on any target (usize >= u32::MAX),
+        // and the bounds check below guards against out-of-range access.
         let pc = self.state.pos as usize;
         let instr = match self.bytecode.code.get(pc) {
             Some(i) => i.clone(),
@@ -854,10 +856,12 @@ impl Vm {
                 }
             }
             _ => {
+                // Opcode discriminant fits in u8: all 44 variants are < 256,
+                // so the cast can never truncate.
                 return Err(VmError::InvalidOpcode {
                     op: instr.op as u8,
                     pc: self.state.pos,
-                })
+                });
             }
         }
 
