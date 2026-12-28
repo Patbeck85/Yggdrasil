@@ -58,9 +58,13 @@ fn build_chat_body(message: &str) -> Vec<u8> {
 }
 
 /// Erstellt einen ResilientPool gegen MariaDB 3306.
+/// Liest DATABASE_URL aus der Umgebung (wie alle anderen Integrations-Tests;
+/// Skip erfolgt außerhalb, wenn die Variable nicht gesetzt ist).
 async fn create_test_pool() -> Arc<ResilientPool> {
+    let _ = dotenvy::dotenv();
+    let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL not set");
     let pool = PoolBuilder::new()
-        .database_url("mysql://root:***@localhost:3306/rathena")
+        .database_url(&database_url)
         .build()
         .await
         .expect("DB connect failed");
@@ -156,6 +160,11 @@ fn test_gm_character() -> Character {
 
 #[tokio::test]
 async fn final2_atcommand_item_and_log() {
+    let _ = dotenvy::dotenv();
+    if std::env::var("DATABASE_URL").is_err() {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    }
     let pool = create_test_pool().await;
     let state = for_test(Arc::clone(&pool));
 
@@ -324,6 +333,11 @@ async fn final2_atcommand_item_and_log() {
 
 #[tokio::test]
 async fn final2_v2_opcodes_and_timesync() {
+    let _ = dotenvy::dotenv();
+    if std::env::var("DATABASE_URL").is_err() {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    }
     let pool = create_test_pool().await;
     let state = for_test(Arc::clone(&pool));
     // Registriere Standard-Map für Move2-Handler (NET-OPT-1).
@@ -415,6 +429,11 @@ async fn final2_v2_opcodes_and_timesync() {
 
 #[tokio::test]
 async fn final2_hotkey_and_friends_persistenz() {
+    let _ = dotenvy::dotenv();
+    if std::env::var("DATABASE_URL").is_err() {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    }
     let pool = create_test_pool().await;
     let state = for_test(Arc::clone(&pool));
 
@@ -486,6 +505,11 @@ async fn final2_hotkey_and_friends_persistenz() {
 
 #[tokio::test]
 async fn final2_direction_and_emotes() {
+    let _ = dotenvy::dotenv();
+    if std::env::var("DATABASE_URL").is_err() {
+        eprintln!("SKIP: DATABASE_URL not set");
+        return;
+    }
     let pool = create_test_pool().await;
     let state = for_test(Arc::clone(&pool));
 
