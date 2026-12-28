@@ -1,6 +1,6 @@
 # ADR: Item-Regeln in separates Crate `rathena-game` auslagern
 
-**Status:** Akzeptiert (Schritt 1 von 7)  
+**Status:** Abgeschlossen (Schritt 7 von 7)  
 **Ziel-Crate:** `crates/rathena-game`  
 **Pilot-Bereich:** ausschließlich Item-Regeln  
 **Zielzustand:** `rathena-game` hat keine Abhängigkeiten auf Tokio, sqlx, rathena-db, rathena-protocol oder Netzwerk. Nur `serde` und `thiserror`.
@@ -123,3 +123,64 @@ Diese Orte orchestrieren I/O und rufen (nach Extraktion) die Regeln aus `rathena
 - `crates/rathena-db/src/static_db/item_db.rs` (IT_-Konstanten Zeile 210–232, `ItemData` Zeile 16–80)
 - `vendor/rathena-ref/src/map/pc.cpp`, `pc_isequip` ab Zeile 1850
 - `vendor/rathena-ref/src/common/mmo.hpp`, `e_item_type` ab Zeile 224
+
+---
+
+## 7. Ergebnis (Schritt 7 — Abschluss)
+
+### Extrahierte Regeln in `rathena-game`
+
+| Regel | Funktion | Signatur | Schritte |
+|-------|----------|----------|----------|
+| **Konsumierbarkeit** | `is_consumable` | `pub fn is_consumable(kind: ItemKind) -> bool` | Schritt 4 |
+| **Ausrüstbarkeit** | `check_equipable` | `pub fn check_equipable(char: &CharacterData, item: &ItemEquipData, item_equip: u8, max_weight: u32) -> EquipOutcome` | Schritt 5 |
+| **Stack-Arithmetik** | `consume_amount` | `pub fn consume_amount(amount: u32, consume: u32) -> Result<u32, StackError>` | Schritt 6 |
+
+Zusätzliche Typen in `rathena-game`:
+- `ItemKind` (Enum, 12 Varianten, entspricht rAthena `e_item_type`)
+- `Gender` (Enum: Male, Female, Both)
+- `CharacterData` (Struct: base_level, sex)
+- `ItemEquipData` (Struct: item_kind, equip_level_min/max, gender, weight)
+- `EquipOutcome` (Enum: Equipped { sprite }, Rejected)
+- `StackError` (Enum mit thiserror: InsufficientAmount { available, requested }, Overflow)
+
+### Bewusst im Handler verblieben
+
+| Komponente | Grund |
+|------------|-------|
+| DB-Operationen (`inventory_repo`, `character_repo`, `cart_repo`) | Brauchen sqlx/Tokio |
+| Paket-Encoding (`PacketEncoder`, `encode_fixed_packet`) | Braucht rathena-protocol |
+| Session/Client-Zustand (`ClientSession`, `MapState`) | Braucht Tokio/Netzwerk |
+| Skript-Execution (`execute_item_script`, `MapScriptHost`) | Braucht Tokio/sqlx/Session |
+| RNG für Refine/Skripte | Braucht Tokio |
+| FloorItem-Spawn, AOI-Broadcast, `mark_dirty` | Braucht MapState/Netzwerk |
+| `calculate_current_weight` | Hat `await` (Repository-Aufruf), reine Summen-Logik könnte später extrahiert werden |
+| `RefineCalculator`, `EnchantGradeCalculator`, etc. in `item_ops.rs` | Bereits reine Regeln, aber nicht Teil des Piloten |
+
+### Offene Punkte (nach Schritt 7)
+
+1. **`calculate_current_weight`**: Hat `await` und kann nicht 1:1 extrahiert werden. Die reine Summen-Logik (`weight * amount`) könnte später als separate Funktion in `rathena-game` leben, aber der Repository-Aufruf bleibt im Handler.
+2. **`RefineCalculator` und andere Calculator in `item_ops.rs`**: Sind bereits reine Regeln ohne I/O, aber nicht Teil des Item-Piloten. Könnten in einem späteren Schritt nach `rathena-game` migriert werden.
+3. **`ItemKind`-Mapping**: Die Mapping-Logik `item_db.type_ → ItemKind` bleibt im Handler (`item_kind_from_u32` in `items.rs`). `rathena-game` kennt keine numerischen DB-Werte.
+4. **`ItemOpsController` in `item_ops.rs`**: Verwaltet Refine/EnchantGrade/Reform/Laphine-Subsysteme. Könnte später in `rathena-game` integriert werden, wenn die entire Item-Operation extrahiert wird.
+
+### Verifizierte Qualitätsgrenzen
+
+- `cargo tree -p rathena-game`: Nur `serde` und `thiserror` — keine verbotenen Abhängigkeiten (tokio, sqlx, rathena-db, rathena-protocol, Netzwerk).
+- `grep unsafe`: Kein `unsafe` in `rathena-game/src/`.
+- `grep unwrap`: Kein `.unwrap()` in `rathena-game/src/`.
+- `grep expect`: Kein `.expect(` in `rathena-game/src/`.
+- `grep panic`: Kein `panic!` in `rathena-game/src/`.
+- `grep as-Casts`: Keine `as u8/u16/u32/u64/i8/i16/i32/i64/f32/f64/usize/isize` in `rathena-game/src/`.
+
+### C++-Referenz-Abweichungen (dokumentiert)
+
+Die extrahierten Regeln in `rathena-game` sind bewusst vereinfacht gegenüber der vollständigen rAthena-Implementierung:
+
+| Regel | rAthena-Referenz | Abweichung in `rathena-game` |
+|-------|------------------|------------------------------|
+| `check_equipable` | `pc_isequip` (vendor/rathena-ref/src/map/pc.cpp, Zeile 1850+) | Kein Spirit-of-Super-Novice-Bonus, kein "broken equip" Check (`attribute == 1`), kein `itemdb_isNoEquip` Check, kein Ammo-spezifischer Weapon-Typ-Check (`W_BOW` etc.) |
+| `is_consumable` | `pc_useitem` / `pc_isUseitem` | Identisch: nur `IT_HEALING`, `IT_USABLE`, `IT_CASH` sind konsumierbar |
+| `consume_amount` | `pc_useitem` (Mengenprüfung) | Identisch: `amount >= consume` Prüfung, Restbetrag mit `checked_sub` |
+
+Diese Abweichungen sind dokumentiert und bewusst gewählt, um die Pilot-Extraktion klein und fokussiert zu halten. Sie können in späteren Iterationen verfeinert werden.
