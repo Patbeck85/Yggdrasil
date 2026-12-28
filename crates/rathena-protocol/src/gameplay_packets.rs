@@ -931,21 +931,22 @@ impl ZcUseItemAckPacket {
 }
 
 /// CZ_REQ_WEAR_EQUIP (0x00A9) - Client -> Map Server: Equip item request
-/// Registry: Fixed 6 bytes total. C++ PACKET_CZ_REQ_WEAR_EQUIP (GameMode.cpp:744):
-/// packetType(2) + index(2) + location(2) = 6 bytes.
-/// Wire: [2B ID][Body(4)] — NO length field.
+/// Registry: Fixed 8 bytes total. Rodecomp-Reference (Source-of-Truth):
+/// PACKET_CZ_REQ_WEAR_EQUIP_V5 (GameMode.cpp:884) =
+/// packetType(2) + index(2) + location(4) = 8 bytes.
+/// Wire: [2B ID][Body(6)] — NO length field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(C, packed)]
 pub struct CzReqWearEquipPacket {
     pub packet_id: u16,
     pub index: u16,
-    pub location: u16,
+    pub location: u32,
 }
 
 impl CzReqWearEquipPacket {
     pub const PACKET_ID: u16 = 0x00A9;
-    pub const WIRE_SIZE: usize = 6;
-    pub const PACKET_LEN: u16 = 6;
+    pub const WIRE_SIZE: usize = 8;
+    pub const PACKET_LEN: u16 = 8;
 }
 
 /// CZ_REQ_TAKEOFF_EQUIP (0x00AB) - Client -> Map Server: Unequip item request
@@ -963,6 +964,41 @@ impl CzReqTakeoffEquipPacket {
     pub const PACKET_ID: u16 = 0x00AB;
     pub const WIRE_SIZE: usize = 4;
     pub const PACKET_LEN: u16 = 4;
+}
+
+/// CZ_REQ_WEAPONREFINE (0x0222) - Client -> Map Server: Weapon refine request
+/// Registry: Fixed 6 bytes total. Rodecomp-Reference (Source-of-Truth):
+/// PACKET_CZ_REQ_WEAPONREFINE = packetType(2) + index(4) = 6 bytes.
+/// Wire: [2B ID][Body(4)] — NO length field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct CzReqWeaponRefinePacket {
+    pub packet_id: u16,
+    pub index: u32,
+}
+
+impl CzReqWeaponRefinePacket {
+    pub const PACKET_ID: u16 = 0x0222;
+    pub const WIRE_SIZE: usize = 6;
+    pub const PACKET_LEN: u16 = 6;
+}
+
+/// ZC_ACK_WEAPONREFINE (0x0223) - Map Server -> Client: Weapon refine result
+/// Registry: Fixed 10 bytes total. Rodecomp-Reference (Source-of-Truth):
+/// PACKET_ZC_ACK_WEAPONREFINE = packetType(2) + result(4) + itemId(4) = 10 bytes.
+/// Wire: [2B ID][Body(8)] — NO length field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcAckWeaponRefinePacket {
+    pub packet_id: u16,
+    pub result: i32,
+    pub item_id: i32,
+}
+
+impl ZcAckWeaponRefinePacket {
+    pub const PACKET_ID: u16 = 0x0223;
+    pub const WIRE_SIZE: usize = 10;
+    pub const PACKET_LEN: u16 = 10;
 }
 
 /// CZ_ITEM_THROW (0x00A2) - Client -> Map Server: Drop item request

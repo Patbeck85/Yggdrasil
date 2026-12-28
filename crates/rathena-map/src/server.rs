@@ -66,9 +66,9 @@ pub use crate::handlers::combat::{handle_cz_request_act, handle_cz_restart, hand
 
 pub use crate::handlers::items::{
     handle_cz_item_pickup, handle_cz_item_pickup2, handle_cz_item_throw, handle_cz_move_item_from_body_to_cart,
-    handle_cz_move_item_from_cart_to_body, handle_cz_req_takeoff_equip, handle_cz_req_wear_equip,
-    handle_cz_shortcut_key_change, handle_cz_status_change, handle_cz_upgrade_skilllevel, handle_cz_use_item,
-    handle_cz_use_item2,
+    handle_cz_move_item_from_cart_to_body, handle_cz_req_takeoff_equip, handle_cz_req_weapon_refine,
+    handle_cz_req_wear_equip, handle_cz_shortcut_key_change, handle_cz_status_change, handle_cz_upgrade_skilllevel,
+    handle_cz_use_item, handle_cz_use_item2,
 };
 
 pub use crate::handlers::npc::{
@@ -1074,6 +1074,7 @@ async fn handle_packet(
         0x00A7 => handle_cz_use_item(Arc::clone(&state), session, &frame.body, encoder).await,
         0x00A9 => handle_cz_req_wear_equip(Arc::clone(&state), session, &frame.body, encoder).await,
         0x00AB => handle_cz_req_takeoff_equip(Arc::clone(&state), session, &frame.body, encoder).await,
+        0x0222 => handle_cz_req_weapon_refine(Arc::clone(&state), session, &frame.body, encoder).await,
         0x00A2 => handle_cz_item_throw(Arc::clone(&state), session, &frame.body, encoder).await,
         crate::handlers::combat::ID_CZ_RESTART => {
             handle_cz_restart(Arc::clone(&state), session, &frame.body, encoder).await

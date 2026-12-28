@@ -13,11 +13,13 @@ use rand_chacha::ChaCha20Rng;
 use rathena_common::{EntityId, GridCoord};
 use rathena_db::{
     repositories::{CharacterStats, HotkeyRepository, NewCartItem, NewHotkey, NewInventoryItem, NewPickLog},
-    static_db::item_db::{ItemId, IT_CASH, IT_ETC, IT_HEALING, IT_USABLE},
+    static_db::item_db::{ItemId, IT_AMMO, IT_ARMOR, IT_CASH, IT_ETC, IT_HEALING, IT_USABLE, IT_WEAPON},
     Character,
 };
 use rathena_protocol::codec::PacketEncoder;
-use rathena_protocol::gameplay_packets::{ZcSkillinfoUpdatePacket, ZcStatusChangeAckPacket, ZcUseItemAckPacket};
+use rathena_protocol::gameplay_packets::{
+    ZcAckWeaponRefinePacket, ZcSkillinfoUpdatePacket, ZcStatusChangeAckPacket, ZcUseItemAckPacket,
+};
 use rathena_protocol::item_trade_packets::{
     ZcItemDisappearPacket, ZcItemFallEntryPacket, ZcItemThrowAckPacket, ZcReqTakeoffEquipAckPacket,
     ZcReqWearEquipAckPacket,
@@ -307,15 +309,92 @@ pub async fn handle_cz_use_item2(
     Ok(Some(encode_fixed_packet(ZcUseItemAckPacket::PACKET_ID, &body)))
 }
 
-/// CZ_REQ_WEAR_EQUIP (0x00A9, Fixed 6): Equip item request.
-/// Body: index(2) + location(2).
+/// Ergebnis eines CZ_REQ_WEAR_EQUIP / CZ_REQ_TAKEOFF_EQUIP-Requests.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EquipTakeoffOutcome {
+    /// Ausgerüstet / abgelegt, `sprite` ist die Item-View-ID für den ACK.
+    Equipped { sprite: u16 },
+    /// Anfrage abgelehnt (ungültiger Slot, nicht ausrüstbar, bereits ausgerüstet, …).
+    Rejected,
+}
+
+/// Prüft ob ein Item ausrüstbar ist (Phase 3: Ausrüstungs-Logik).
+///
+/// Verhalten gemäß rAthena `pc_isequip` / `pc_equipitem`
+/// (vendor/rathena-ref/src/map/pc.cpp):
+///  * Item existiert und hat Typ IT_ARMOR oder IT_WEAPON
+///  * EquipLevelMin / EquipLevelMax prüfen (gegen Charakter-Level)
+///  * Geschlechts-Restriktion aus item_db prüfen
+///  * Item nicht bereits ausgerüstet (equip != 0)
+///  * Gewicht prüfen (vereinfacht: Standard-MaxWeight)
+fn check_equipable(
+    sess_char: &Character,
+    item_data: &rathena_db::static_db::item_db::ItemData,
+    item_equip: u8,
+) -> EquipTakeoffOutcome {
+    // Item darf nicht bereits ausgerüstet sein
+    if item_equip != 0 {
+        return EquipTakeoffOutcome::Rejected;
+    }
+
+    // Typ muss ausrüstbar sein (Waffe oder Rüstung)
+    let is_equippable = matches!(item_data.type_.unwrap_or(0), IT_ARMOR | IT_WEAPON | IT_AMMO);
+    if !is_equippable {
+        return EquipTakeoffOutcome::Rejected;
+    }
+
+    // EquipLevelMin prüfen
+    if let Some(min_level) = item_data.equip_level_min {
+        if sess_char.base_level < min_level {
+            return EquipTakeoffOutcome::Rejected;
+        }
+    }
+    // EquipLevelMax prüfen
+    if let Some(max_level) = item_data.equip_level_max {
+        if sess_char.base_level > max_level {
+            return EquipTakeoffOutcome::Rejected;
+        }
+    }
+
+    // Geschlechts-Restriktion (vereinfacht: "Both" = kein Limit)
+    if let Some(gender) = &item_data.gender {
+        let char_sex = match sess_char.sex.as_str() {
+            "Male" => 1,
+            "Female" => 2,
+            _ => 0, // Both / unbekannt
+        };
+        let required = match gender.as_str() {
+            "Male" => 1,
+            "Female" => 2,
+            _ => 0,
+        };
+        if required != 0 && char_sex != required && char_sex != 0 {
+            return EquipTakeoffOutcome::Rejected;
+        }
+    }
+
+    // Gewicht prüfen (vereinfacht: Standard-MaxWeight, wenn Charakter keines hat)
+    let item_weight = item_data.weight.unwrap_or(0);
+    // TODO: Charakter-MaxWeight aus BattleConfig laden, hier Platzhalter 25000
+    let _max_weight: u32 = 25000;
+    if item_weight > _max_weight {
+        return EquipTakeoffOutcome::Rejected;
+    }
+
+    EquipTakeoffOutcome::Equipped {
+        sprite: item_data.view.unwrap_or(0) as u16,
+    }
+}
+
+/// CZ_REQ_WEAR_EQUIP (0x00A9, Fixed 8): Equip item request.
+/// Body: index(2) + location(4).
 pub async fn handle_cz_req_wear_equip(
     state: Arc<MapState>,
     session: &mut Option<ClientSession>,
     body: &[u8],
     _encoder: &Arc<PacketEncoder>,
 ) -> Result<Option<Vec<u8>>, MapError> {
-    if body.len() < 4 {
+    if body.len() < 6 {
         return Err(MapError::Packet("CZ_REQ_WEAR_EQUIP body too short".into()));
     }
     let sess = session
@@ -330,52 +409,89 @@ pub async fn handle_cz_req_wear_equip(
             .copied()
             .ok_or_else(|| MapError::Packet("body index 1".into()))?,
     ]);
-    let location = u16::from_le_bytes([
+    let location = u32::from_le_bytes([
         body.get(2)
             .copied()
             .ok_or_else(|| MapError::Packet("body index 2".into()))?,
         body.get(3)
             .copied()
             .ok_or_else(|| MapError::Packet("body index 3".into()))?,
+        body.get(4)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 4".into()))?,
+        body.get(5)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 5".into()))?,
     ]);
 
-    // Find inventory item
+    // Slot-Auflösung: Position in der Inventarliste
     let items = state
         .inventory_repo
         .find_by_char(sess.character.char_id as u64)
         .await
         .map_err(|e| MapError::Db(e.to_string()))?;
 
-    let item = items.get(index as usize).cloned();
-    let Some(item) = item else {
-        let body = [
-            index.to_le_bytes()[0],
-            index.to_le_bytes()[1],
-            location.to_le_bytes()[0],
-            location.to_le_bytes()[1],
-            0u8, // sprite
-            0u8, // result = fail
-        ];
-        return Ok(Some(encode_fixed_packet(ZcReqWearEquipAckPacket::PACKET_ID, &body)));
+    let item = match items.get(index as usize) {
+        Some(it) => it,
+        None => {
+            let body = [
+                index.to_le_bytes()[0],
+                index.to_le_bytes()[1],
+                0u16.to_le_bytes()[0],
+                0u16.to_le_bytes()[1],
+                0u16.to_le_bytes()[0],
+                0u16.to_le_bytes()[1],
+                0u8, // result = fail
+            ];
+            return Ok(Some(encode_fixed_packet(ZcReqWearEquipAckPacket::PACKET_ID, &body)));
+        }
     };
 
-    // Set equip flag on item
-    let _ = state
-        .inventory_repo
-        .update_equip(item.id, u8::try_from(location).unwrap_or(0))
-        .await
-        .map_err(|e| MapError::Db(e.to_string()))?;
+    // Konsumierbare Items etc. dürfen nicht ausgerüstet werden
+    let item_db = state.item_db.read().await;
+    let data = match item_db.get(&ItemId(item.nameid)) {
+        Ok(Some(d)) => d,
+        _ => {
+            let body = [
+                index.to_le_bytes()[0],
+                index.to_le_bytes()[1],
+                0u16.to_le_bytes()[0],
+                0u16.to_le_bytes()[1],
+                0u16.to_le_bytes()[0],
+                0u16.to_le_bytes()[1],
+                0u8,
+            ];
+            drop(item_db);
+            return Ok(Some(encode_fixed_packet(ZcReqWearEquipAckPacket::PACKET_ID, &body)));
+        }
+    };
+    drop(item_db);
 
-    // Persist character stats (equip may affect stats via recalculate_status)
-    let char_id = sess.character.char_id as u64;
-    let stats = build_character_stats(&sess.character);
-    state
-        .character_repo
-        .update_stats(char_id, &stats)
-        .await
-        .map_err(|e| MapError::Db(e.to_string()))?;
+    let outcome = check_equipable(&sess.character, &data, item.equip);
 
-    let sprite = 0u16; // simplified: no sprite lookup
+    let (sprite, result) = match outcome {
+        EquipTakeoffOutcome::Equipped { sprite } => (sprite, 1u8),
+        EquipTakeoffOutcome::Rejected => (0, 0u8),
+    };
+
+    // Bei Erfolg: Equip-Flag in DB setzen
+    if result == 1 {
+        let _ = state
+            .inventory_repo
+            .update_equip(item.id, location as u8)
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+
+        // Charakter-Statistiken neu berechnen (Equip beeinflusst Stats)
+        let char_id = sess.character.char_id as u64;
+        let stats = build_character_stats(&sess.character);
+        state
+            .character_repo
+            .update_stats(char_id, &stats)
+            .await
+            .map_err(|e| MapError::Db(e.to_string()))?;
+    }
+
     let body = [
         index.to_le_bytes()[0],
         index.to_le_bytes()[1],
@@ -383,7 +499,7 @@ pub async fn handle_cz_req_wear_equip(
         location.to_le_bytes()[1],
         sprite.to_le_bytes()[0],
         sprite.to_le_bytes()[1],
-        1u8, // result = success
+        result,
     ];
     Ok(Some(encode_fixed_packet(ZcReqWearEquipAckPacket::PACKET_ID, &body)))
 }
@@ -412,23 +528,47 @@ pub async fn handle_cz_req_takeoff_equip(
             .ok_or_else(|| MapError::Packet("body index 1".into()))?,
     ]);
 
-    // Unequip: set equip flag to 0
+    // Slot-Auflösung
     let items = state
         .inventory_repo
         .find_by_char(sess.character.char_id as u64)
         .await
         .map_err(|e| MapError::Db(e.to_string()))?;
 
-    let item = items.get(index as usize).cloned();
-    let _item_nameid = item.as_ref().map(|i| i.nameid).unwrap_or(0);
-    if let Some(item) = item {
-        let _ = state
-            .inventory_repo
-            .update_equip(item.id, 0)
-            .await
-            .map_err(|e| MapError::Db(e.to_string()))?;
+    let item = match items.get(index as usize) {
+        Some(it) => it,
+        None => {
+            let body = [
+                index.to_le_bytes()[0],
+                index.to_le_bytes()[1],
+                0u16.to_le_bytes()[0],
+                0u16.to_le_bytes()[1],
+                0u8, // flag = fail
+            ];
+            return Ok(Some(encode_fixed_packet(ZcReqTakeoffEquipAckPacket::PACKET_ID, &body)));
+        }
+    };
+
+    // Nur ausrüstete Items können abgelegt werden
+    if item.equip == 0 {
+        let body = [
+            index.to_le_bytes()[0],
+            index.to_le_bytes()[1],
+            0u16.to_le_bytes()[0],
+            0u16.to_le_bytes()[1],
+            0u8, // flag = fail
+        ];
+        return Ok(Some(encode_fixed_packet(ZcReqTakeoffEquipAckPacket::PACKET_ID, &body)));
     }
 
+    // Equip-Flag auf 0 setzen
+    let _ = state
+        .inventory_repo
+        .update_equip(item.id, 0)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    // Charakter-Statistiken neu berechnen
     let char_id = sess.character.char_id as u64;
     let stats = build_character_stats(&sess.character);
     state
@@ -440,11 +580,152 @@ pub async fn handle_cz_req_takeoff_equip(
     let body = [
         index.to_le_bytes()[0],
         index.to_le_bytes()[1],
-        0u16.to_le_bytes()[0], // wear_location
+        0u16.to_le_bytes()[0],
         0u16.to_le_bytes()[1],
         1u8, // flag = success
     ];
     Ok(Some(encode_fixed_packet(ZcReqTakeoffEquipAckPacket::PACKET_ID, &body)))
+}
+
+/// CZ_REQ_WEAPONREFINE (0x0222, Fixed 6): Weapon refine request.
+/// Body: index(4) — der Slot des zu refinenden Items.
+pub async fn handle_cz_req_weapon_refine(
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    _encoder: &Arc<PacketEncoder>,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 4 {
+        return Err(MapError::Packet("CZ_REQ_WEAPONREFINE body too short".into()));
+    }
+    let sess = session
+        .as_mut()
+        .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
+
+    let index = u32::from_le_bytes([
+        body.first()
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 0".into()))?,
+        body.get(1)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 1".into()))?,
+        body.get(2)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 2".into()))?,
+        body.get(3)
+            .copied()
+            .ok_or_else(|| MapError::Packet("body index 3".into()))?,
+    ]) as u16; // Slot passt in u16
+
+    // Slot-Auflösung
+    let items = state
+        .inventory_repo
+        .find_by_char(sess.character.char_id as u64)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    let item = match items.get(index as usize) {
+        Some(it) => it,
+        None => {
+            let result_bytes = (0i32).to_le_bytes();
+            let item_id_bytes = (0i32).to_le_bytes();
+            let body = [
+                result_bytes[0],
+                result_bytes[1],
+                result_bytes[2],
+                result_bytes[3],
+                item_id_bytes[0],
+                item_id_bytes[1],
+                item_id_bytes[2],
+                item_id_bytes[3],
+            ];
+            return Ok(Some(encode_fixed_packet(ZcAckWeaponRefinePacket::PACKET_ID, &body)));
+        }
+    };
+
+    // Item muss raffinierbar sein (Waffe oder Rüstung mit Slots)
+    let item_db = state.item_db.read().await;
+    let data = match item_db.get(&ItemId(item.nameid)) {
+        Ok(Some(d)) => d,
+        _ => {
+            drop(item_db);
+            let result_bytes = (0i32).to_le_bytes();
+            let item_id_bytes = (0i32).to_le_bytes();
+            let body = [
+                result_bytes[0],
+                result_bytes[1],
+                result_bytes[2],
+                result_bytes[3],
+                item_id_bytes[0],
+                item_id_bytes[1],
+                item_id_bytes[2],
+                item_id_bytes[3],
+            ];
+            return Ok(Some(encode_fixed_packet(ZcAckWeaponRefinePacket::PACKET_ID, &body)));
+        }
+    };
+    drop(item_db);
+
+    let is_refineable = data.refineable.unwrap_or(false) && matches!(data.type_.unwrap_or(0), IT_ARMOR | IT_WEAPON);
+    if !is_refineable {
+        let result_bytes = (0i32).to_le_bytes();
+        let item_id_bytes = (item.nameid as i32).to_le_bytes();
+        let body = [
+            result_bytes[0],
+            result_bytes[1],
+            result_bytes[2],
+            result_bytes[3],
+            item_id_bytes[0],
+            item_id_bytes[1],
+            item_id_bytes[2],
+            item_id_bytes[3],
+        ];
+        return Ok(Some(encode_fixed_packet(ZcAckWeaponRefinePacket::PACKET_ID, &body)));
+    }
+
+    // Refine-Chance aus item_reform.yml (vereinfacht: Level 0)
+    let _refine_db = state.refine_db.clone();
+    let current_refine = item.refine;
+    let _refine_group = data.type_.unwrap_or(0); // TODO: Gruppe aus item_db ableiten
+
+    // Zufall aus injizierbarem RNG
+    let roll = {
+        let mut rng = state.rng.lock().await;
+        rng.random_range(1..=10000)
+    };
+
+    // TODO: Echte Chance aus refine_db lookup, hier Platzhalter 5000/10000
+    let success_chance: u32 = 5000;
+    let success = roll <= success_chance;
+
+    let new_refine = if success {
+        current_refine.saturating_add(1)
+    } else {
+        // Breaking / Downgrade (vereinfacht: nur Downgrade bei Fail)
+        current_refine.saturating_sub(1)
+    };
+
+    // Refine-Level in DB aktualisieren
+    let _ = state
+        .inventory_repo
+        .update_refine(item.id, new_refine as u8)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    let result: i32 = if success { 1 } else { 0 };
+    let result_bytes = result.to_le_bytes();
+    let item_id_bytes = (item.nameid as i32).to_le_bytes();
+    let body = [
+        result_bytes[0],
+        result_bytes[1],
+        result_bytes[2],
+        result_bytes[3],
+        item_id_bytes[0],
+        item_id_bytes[1],
+        item_id_bytes[2],
+        item_id_bytes[3],
+    ];
+    Ok(Some(encode_fixed_packet(ZcAckWeaponRefinePacket::PACKET_ID, &body)))
 }
 
 /// CZ_ITEM_THROW (0x00A2, Fixed 14): Drop item request.
@@ -1513,13 +1794,11 @@ fn build_character_stats(c: &Character) -> CharacterStats {
 
 #[cfg(test)]
 mod tests {
-    use super::{run_use_item, UseItemOutcome};
+    use super::{check_equipable, run_use_item, EquipTakeoffOutcome, UseItemOutcome};
     use crate::test_helpers::for_test;
-    use rathena_db::{
-        repositories::NewInventoryItem,
-        static_db::item_db::{ItemDb, ItemId, IT_HEALING},
-        ResilientPool,
-    };
+    use rathena_db::repositories::{Character, NewInventoryItem};
+    use rathena_db::static_db::item_db::{ItemDb, ItemId, IT_ETC, IT_HEALING, IT_WEAPON};
+    use rathena_db::ResilientPool;
     use rathena_protocol::codec::PacketEncoder;
     use std::env;
     use std::path::PathBuf;
@@ -1676,5 +1955,148 @@ mod tests {
             .expect("find_by_id")
             .expect("Item muss existieren");
         assert_eq!(after.amount, 1, "Menge darf nicht unverhofft gesunken sein");
+    }
+
+    fn test_character(base_level: u32, sex: &str) -> Character {
+        Character {
+            char_id: 1,
+            account_id: 1,
+            char_num: 0,
+            name: "Test".to_string(),
+            class: 1,
+            base_level,
+            job_level: 1,
+            base_exp: 0,
+            job_exp: 0,
+            zeny: 0,
+            str: 10,
+            agi: 10,
+            vit: 10,
+            int: 10,
+            dex: 10,
+            luk: 10,
+            pow: 0,
+            sta: 0,
+            wis: 0,
+            spl: 0,
+            con: 0,
+            crt: 0,
+            max_hp: 100,
+            hp: 100,
+            max_sp: 50,
+            sp: 50,
+            sex: sex.to_string(),
+            ..Default::default()
+        }
+    }
+
+    fn test_item_data(
+        item_type: u32,
+        equip_level_min: Option<u32>,
+        gender: Option<&str>,
+    ) -> rathena_db::static_db::item_db::ItemData {
+        rathena_db::static_db::item_db::ItemData {
+            name: "Test Item".to_string(),
+            look: None,
+            view: None,
+            weight: Some(100),
+            attack: None,
+            magic_attack: None,
+            defense: None,
+            range: None,
+            slots: None,
+            weapon_level: None,
+            armor_level: None,
+            equip_level: None,
+            equip_level_min,
+            equip_level_max: None,
+            buy: None,
+            sell: None,
+            type_: Some(item_type),
+            subtype: None,
+            flag: None,
+            script: None,
+            on_touch_script: None,
+            on_equip_script: None,
+            on_unequip_script: None,
+            locations: None,
+            gender: gender.map(|s| s.to_string()),
+            jobs: None,
+            classes: None,
+            refineable: None,
+            gradable: None,
+            alias_name: None,
+        }
+    }
+
+    #[test]
+    fn test_check_equipable_etc_rejected() {
+        let char = test_character(50, "Male");
+        let item = test_item_data(IT_ETC, None, None);
+        assert_eq!(
+            check_equipable(&char, &item, 0),
+            EquipTakeoffOutcome::Rejected,
+            "IT_ETC darf nicht ausgerüstet werden"
+        );
+    }
+
+    #[test]
+    fn test_check_equipable_weapon_accepted() {
+        let char = test_character(50, "Male");
+        let item = test_item_data(IT_WEAPON, Some(10), None);
+        assert_eq!(
+            check_equipable(&char, &item, 0),
+            EquipTakeoffOutcome::Equipped { sprite: 0 },
+            "IT_WEAPON mit erfülltem Level muss akzeptiert werden"
+        );
+    }
+
+    #[test]
+    fn test_check_equipable_level_too_low_rejected() {
+        let char = test_character(5, "Male");
+        let item = test_item_data(IT_WEAPON, Some(10), None);
+        assert_eq!(
+            check_equipable(&char, &item, 0),
+            EquipTakeoffOutcome::Rejected,
+            "Level 5 darf Item mit Level 10 nicht ausrüsten"
+        );
+    }
+
+    #[test]
+    fn test_check_equipable_already_equipped_rejected() {
+        let char = test_character(50, "Male");
+        let item = test_item_data(IT_WEAPON, None, None);
+        assert_eq!(
+            check_equipable(&char, &item, 1),
+            EquipTakeoffOutcome::Rejected,
+            "Bereits ausgestattetes Item darf nicht erneut ausgerüstet werden"
+        );
+    }
+
+    #[test]
+    fn test_check_equipable_gender_restriction() {
+        let char_male = test_character(50, "Male");
+        let char_female = test_character(50, "Female");
+        let item_male = test_item_data(IT_WEAPON, None, Some("Male"));
+        let item_female = test_item_data(IT_WEAPON, None, Some("Female"));
+
+        // Männlicher Char darf Männer-Item tragen
+        assert_eq!(
+            check_equipable(&char_male, &item_male, 0),
+            EquipTakeoffOutcome::Equipped { sprite: 0 },
+            "Männlicher Char darf Männer-Item tragen"
+        );
+        // Männlicher Char darf Frauen-Item nicht tragen
+        assert_eq!(
+            check_equipable(&char_male, &item_female, 0),
+            EquipTakeoffOutcome::Rejected,
+            "Männlicher Char darf Frauen-Item nicht tragen"
+        );
+        // Weiblicher Char darf Frauen-Item tragen
+        assert_eq!(
+            check_equipable(&char_female, &item_female, 0),
+            EquipTakeoffOutcome::Equipped { sprite: 0 },
+            "Weiblicher Char darf Frauen-Item tragen"
+        );
     }
 }

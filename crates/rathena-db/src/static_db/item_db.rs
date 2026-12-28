@@ -20,11 +20,29 @@ pub struct ItemData {
     #[serde(default)]
     pub look: Option<u32>,
     #[serde(default)]
+    pub view: Option<u32>,
+    #[serde(default)]
     pub weight: Option<u32>,
+    #[serde(default)]
+    pub attack: Option<u32>,
+    #[serde(default)]
+    pub magic_attack: Option<u32>,
+    #[serde(default)]
+    pub defense: Option<u32>,
+    #[serde(default)]
+    pub range: Option<u32>,
+    #[serde(default)]
+    pub slots: Option<u32>,
     #[serde(default)]
     pub weapon_level: Option<u32>,
     #[serde(default)]
+    pub armor_level: Option<u32>,
+    #[serde(default)]
     pub equip_level: Option<u32>,
+    #[serde(default)]
+    pub equip_level_min: Option<u32>,
+    #[serde(default)]
+    pub equip_level_max: Option<u32>,
     #[serde(default)]
     pub buy: Option<u32>,
     #[serde(default)]
@@ -32,7 +50,7 @@ pub struct ItemData {
     #[serde(rename = "Type", default, deserialize_with = "deserialize_item_type")]
     pub type_: Option<u32>,
     #[serde(default)]
-    pub buy_from: Option<Vec<u32>>,
+    pub subtype: Option<String>,
     #[serde(default)]
     pub flag: Option<Vec<String>>,
     #[serde(default)]
@@ -43,6 +61,20 @@ pub struct ItemData {
     pub on_equip_script: Option<String>,
     #[serde(default)]
     pub on_unequip_script: Option<String>,
+    #[serde(default)]
+    pub locations: Option<serde_yaml::Value>,
+    #[serde(default)]
+    pub gender: Option<String>,
+    #[serde(default)]
+    pub jobs: Option<serde_yaml::Value>,
+    #[serde(default)]
+    pub classes: Option<serde_yaml::Value>,
+    #[serde(default)]
+    pub refineable: Option<bool>,
+    #[serde(default)]
+    pub gradable: Option<bool>,
+    #[serde(default)]
+    pub alias_name: Option<String>,
 }
 
 /// Item database wrapper.

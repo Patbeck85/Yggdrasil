@@ -6,7 +6,7 @@ use chrono::NaiveDateTime;
 use sqlx::{query, query_as, Row};
 
 /// Character entity matching the `char` table.
-#[derive(Debug, Clone, sqlx::FromRow)]
+#[derive(Debug, Clone, Default, sqlx::FromRow)]
 pub struct Character {
     pub char_id: u32,
     pub account_id: u32,
