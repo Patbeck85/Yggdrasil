@@ -13,10 +13,13 @@ use rand_chacha::ChaCha20Rng;
 use rathena_common::{EntityId, GridCoord};
 use rathena_db::{
     repositories::{CharacterStats, HotkeyRepository, NewCartItem, NewHotkey, NewInventoryItem, NewPickLog},
-    static_db::item_db::{ItemId, IT_AMMO, IT_ARMOR, IT_ETC, IT_WEAPON},
+    static_db::item_db::{ItemId, IT_ARMOR, IT_ETC, IT_WEAPON},
     Character,
 };
-use rathena_game::{is_consumable, ItemKind};
+use rathena_game::{
+    check_equipable as game_check_equipable, is_consumable, CharacterData, Gender as GameGender, ItemEquipData,
+    ItemKind,
+};
 use rathena_protocol::codec::PacketEncoder;
 use rathena_protocol::gameplay_packets::{
     ZcAckWeaponRefinePacket, ZcSkillinfoUpdatePacket, ZcStatusChangeAckPacket, ZcUseItemAckPacket,
@@ -409,71 +412,62 @@ enum EquipTakeoffOutcome {
     Rejected,
 }
 
+/// Konvertiert `Character` zu `rathena_game::CharacterData` für Equip-Checks.
+fn character_to_game_data(c: &Character) -> CharacterData {
+    let sex = match c.sex.as_str() {
+        "Male" => GameGender::Male,
+        "Female" => GameGender::Female,
+        _ => GameGender::Both,
+    };
+    CharacterData {
+        base_level: c.base_level,
+        sex,
+    }
+}
+
+/// Konvertiert `ItemData` zu `rathena_game::ItemEquipData` für Equip-Checks.
+fn item_data_to_equip_data(d: &rathena_db::static_db::item_db::ItemData) -> ItemEquipData {
+    let item_kind = item_kind_from_u32(d.type_.unwrap_or(IT_ETC));
+    let gender = d.gender.as_ref().map(|g| match g.as_str() {
+        "Male" => GameGender::Male,
+        "Female" => GameGender::Female,
+        _ => GameGender::Both,
+    });
+    ItemEquipData {
+        item_kind,
+        equip_level_min: d.equip_level_min,
+        equip_level_max: d.equip_level_max,
+        gender,
+        weight: d.weight.unwrap_or(0),
+    }
+}
+
 /// Prüft ob ein Item ausrüstbar ist (Phase 3: Ausrüstungs-Logik).
 ///
+/// Ruft `rathena_game::check_equipable` auf. Die reine Regel-Logik liegt in
+/// `rathena-game`; `max_weight` wird als Parameter übergeben (Quelle: Handler).
+///
 /// Verhalten gemäß rAthena `pc_isequip` / `pc_equipitem`
-/// (vendor/rathena-ref/src/map/pc.cpp):
+/// (vendor/rathena-ref/src/map/pc.cpp, Zeile 1850+):
 ///  * Item existiert und hat Typ IT_ARMOR oder IT_WEAPON
 ///  * EquipLevelMin / EquipLevelMax prüfen (gegen Charakter-Level)
 ///  * Geschlechts-Restriktion aus item_db prüfen
 ///  * Item nicht bereits ausgerüstet (equip != 0)
-///  * Gewicht prüfen (vereinfacht: Standard-MaxWeight)
+///  * Gewicht prüfen (max_weight als Parameter, nicht hardcodiert)
 fn check_equipable(
     sess_char: &Character,
     item_data: &rathena_db::static_db::item_db::ItemData,
     item_equip: u8,
+    max_weight: u32,
 ) -> EquipTakeoffOutcome {
-    // Item darf nicht bereits ausgerüstet sein
-    if item_equip != 0 {
-        return EquipTakeoffOutcome::Rejected;
-    }
+    let char_data = character_to_game_data(sess_char);
+    let item_equip_data = item_data_to_equip_data(item_data);
 
-    // Typ muss ausrüstbar sein (Waffe oder Rüstung)
-    let is_equippable = matches!(item_data.type_.unwrap_or(0), IT_ARMOR | IT_WEAPON | IT_AMMO);
-    if !is_equippable {
-        return EquipTakeoffOutcome::Rejected;
-    }
-
-    // EquipLevelMin prüfen
-    if let Some(min_level) = item_data.equip_level_min {
-        if sess_char.base_level < min_level {
-            return EquipTakeoffOutcome::Rejected;
-        }
-    }
-    // EquipLevelMax prüfen
-    if let Some(max_level) = item_data.equip_level_max {
-        if sess_char.base_level > max_level {
-            return EquipTakeoffOutcome::Rejected;
-        }
-    }
-
-    // Geschlechts-Restriktion (vereinfacht: "Both" = kein Limit)
-    if let Some(gender) = &item_data.gender {
-        let char_sex = match sess_char.sex.as_str() {
-            "Male" => 1,
-            "Female" => 2,
-            _ => 0, // Both / unbekannt
-        };
-        let required = match gender.as_str() {
-            "Male" => 1,
-            "Female" => 2,
-            _ => 0,
-        };
-        if required != 0 && char_sex != required && char_sex != 0 {
-            return EquipTakeoffOutcome::Rejected;
-        }
-    }
-
-    // Gewicht prüfen (vereinfacht: Standard-MaxWeight, wenn Charakter keines hat)
-    let item_weight = item_data.weight.unwrap_or(0);
-    // TODO: Charakter-MaxWeight aus BattleConfig laden, hier Platzhalter 25000
-    let _max_weight: u32 = 25000;
-    if item_weight > _max_weight {
-        return EquipTakeoffOutcome::Rejected;
-    }
-
-    EquipTakeoffOutcome::Equipped {
-        sprite: item_data.view.unwrap_or(0) as u16,
+    match game_check_equipable(&char_data, &item_equip_data, item_equip, max_weight) {
+        rathena_game::EquipOutcome::Equipped { .. } => EquipTakeoffOutcome::Equipped {
+            sprite: item_data.view.unwrap_or(0) as u16,
+        },
+        rathena_game::EquipOutcome::Rejected => EquipTakeoffOutcome::Rejected,
     }
 }
 
@@ -558,7 +552,12 @@ pub async fn handle_cz_req_wear_equip(
     };
     drop(item_db);
 
-    let outcome = check_equipable(&sess.character, &data, item.equip);
+    let outcome = check_equipable(
+        &sess.character,
+        &data,
+        item.equip,
+        sess.character.max_weight.unwrap_or(25000),
+    );
 
     let (sprite, result) = match outcome {
         EquipTakeoffOutcome::Equipped { sprite } => (sprite, 1u8),
@@ -2406,7 +2405,7 @@ mod tests {
         let char = test_character(50, "Male");
         let item = test_item_data(IT_ETC, None, None);
         assert_eq!(
-            check_equipable(&char, &item, 0),
+            check_equipable(&char, &item, 0, 25000),
             EquipTakeoffOutcome::Rejected,
             "IT_ETC darf nicht ausgerüstet werden"
         );
@@ -2417,7 +2416,7 @@ mod tests {
         let char = test_character(50, "Male");
         let item = test_item_data(IT_WEAPON, Some(10), None);
         assert_eq!(
-            check_equipable(&char, &item, 0),
+            check_equipable(&char, &item, 0, 25000),
             EquipTakeoffOutcome::Equipped { sprite: 0 },
             "IT_WEAPON mit erfülltem Level muss akzeptiert werden"
         );
@@ -2428,7 +2427,7 @@ mod tests {
         let char = test_character(5, "Male");
         let item = test_item_data(IT_WEAPON, Some(10), None);
         assert_eq!(
-            check_equipable(&char, &item, 0),
+            check_equipable(&char, &item, 0, 25000),
             EquipTakeoffOutcome::Rejected,
             "Level 5 darf Item mit Level 10 nicht ausrüsten"
         );
@@ -2439,7 +2438,7 @@ mod tests {
         let char = test_character(50, "Male");
         let item = test_item_data(IT_WEAPON, None, None);
         assert_eq!(
-            check_equipable(&char, &item, 1),
+            check_equipable(&char, &item, 1, 25000),
             EquipTakeoffOutcome::Rejected,
             "Bereits ausgestattetes Item darf nicht erneut ausgerüstet werden"
         );
@@ -2454,19 +2453,19 @@ mod tests {
 
         // Männlicher Char darf Männer-Item tragen
         assert_eq!(
-            check_equipable(&char_male, &item_male, 0),
+            check_equipable(&char_male, &item_male, 0, 25000),
             EquipTakeoffOutcome::Equipped { sprite: 0 },
             "Männlicher Char darf Männer-Item tragen"
         );
         // Männlicher Char darf Frauen-Item nicht tragen
         assert_eq!(
-            check_equipable(&char_male, &item_female, 0),
+            check_equipable(&char_male, &item_female, 0, 25000),
             EquipTakeoffOutcome::Rejected,
             "Männlicher Char darf Frauen-Item nicht tragen"
         );
         // Weiblicher Char darf Frauen-Item tragen
         assert_eq!(
-            check_equipable(&char_female, &item_female, 0),
+            check_equipable(&char_female, &item_female, 0, 25000),
             EquipTakeoffOutcome::Equipped { sprite: 0 },
             "Weiblicher Char darf Frauen-Item tragen"
         );
