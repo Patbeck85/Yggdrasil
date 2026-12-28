@@ -26,7 +26,6 @@ use rathena_protocol::item_trade_packets::{
 };
 use rathena_script::script_coroutine::ScriptCoroutine;
 use rathena_script::{Lexer, Parser, TopLevel};
-use sqlx::{query, query_as};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -123,8 +122,7 @@ async fn run_use_item(
     // dass nur verbraucht wird, wenn genug vorhanden ist. Zwei gleichzeitige
     // Requests können nicht beide erfolgreich sein (Race Condition ausgeschlossen).
     let remaining = item.amount.saturating_sub(consume_amount);
-    let item_id_i64 =
-        i64::try_from(item.id).map_err(|e| MapError::Db(format!("Item-ID {} passt nicht in i64: {e}", item.id)))?;
+    let item_id = item.id; // u64, wie in InventoryItem
     let mut tx = state
         .db_pool
         .inner
@@ -132,15 +130,14 @@ async fn run_use_item(
         .await
         .map_err(|e| MapError::Db(e.to_string()))?;
 
-    // Zeile sperren und aktuelle Menge lesen
-    let locked: Option<(u32,)> = query_as("SELECT `amount` FROM `inventory` WHERE `id` = ? FOR UPDATE")
-        .bind(item_id_i64)
-        .fetch_optional(&mut *tx)
+    // Zeile sperren und aktuelle Menge lesen (über Repository, kein direktes sqlx::query).
+    let locked_amount = match state
+        .inventory_repo
+        .lock_amount(&mut tx, item_id)
         .await
-        .map_err(|e| MapError::Db(e.to_string()))?;
-
-    let locked_amount = match locked {
-        Some((a,)) => a,
+        .map_err(|e| MapError::Db(e.to_string()))?
+    {
+        Some(a) => a,
         None => {
             tx.rollback().await.map_err(|e| MapError::Db(e.to_string()))?;
             return Ok(UseItemOutcome::Rejected); // Item nicht gefunden
@@ -152,15 +149,13 @@ async fn run_use_item(
         return Ok(UseItemOutcome::Rejected); // nicht genug Menge
     }
 
-    // Atomarer Verbrauch
-    let result = query("UPDATE `inventory` SET `amount` = `amount` - ? WHERE `id` = ?")
-        .bind(consume_amount)
-        .bind(item_id_i64)
-        .execute(&mut *tx)
+    // Atomarer Verbrauch (über Repository, kein direktes sqlx::query).
+    if !state
+        .inventory_repo
+        .decrement_amount(&mut tx, item_id, consume_amount)
         .await
-        .map_err(|e| MapError::Db(e.to_string()))?;
-
-    if result.rows_affected() == 0 {
+        .map_err(|e| MapError::Db(e.to_string()))?
+    {
         tx.rollback().await.map_err(|e| MapError::Db(e.to_string()))?;
         return Ok(UseItemOutcome::Rejected);
     }
@@ -176,9 +171,9 @@ async fn run_use_item(
 
     // Wenn Restmenge 0 erreicht, Zeile löschen (keine Null-Mengen in DB).
     if remaining == 0 {
-        query("DELETE FROM `inventory` WHERE `id` = ?")
-            .bind(item_id_i64)
-            .execute(&mut *tx)
+        state
+            .inventory_repo
+            .delete_item(&mut tx, item_id)
             .await
             .map_err(|e| MapError::Db(e.to_string()))?;
     }
