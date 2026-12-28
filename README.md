@@ -128,7 +128,7 @@ Crates use `#[forbid(unsafe_code)]` and strict clippy (`-D warnings`). No `unwra
 | **6123** | Char HTTP health | HTTP | `crates/rathena-char/src/main.rs:73` |
 | **5121** | Map client bind | C2S | `crates/rathena-map/src/main.rs:248` |
 | **5123** | Map HTTP health + admin hooks | HTTP | `crates/rathena-map/src/main.rs:252` |
-| **8888** | Web client-facing server | HTTP | `crates/rathena-web/src/main.rs:42,98` |
+| **8888** | Web client-facing server **+** /healthz + /readyz on the same Axum server (no separate health port) | HTTP | `crates/rathena-web/src/main.rs:42,98` |
 | **8890** | Admin Panel (GM-99, localhost only) | HTTP | `crates/rathena-web/src/main.rs:36-39` |
 | **3306** | MariaDB | DB | `conf/login_athena.conf:10`, `crates/rathena-web/src/main.rs:28` |
 
