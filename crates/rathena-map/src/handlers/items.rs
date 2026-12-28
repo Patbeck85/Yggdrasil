@@ -13,9 +13,10 @@ use rand_chacha::ChaCha20Rng;
 use rathena_common::{EntityId, GridCoord};
 use rathena_db::{
     repositories::{CharacterStats, HotkeyRepository, NewCartItem, NewHotkey, NewInventoryItem, NewPickLog},
-    static_db::item_db::{ItemId, IT_AMMO, IT_ARMOR, IT_CASH, IT_ETC, IT_HEALING, IT_USABLE, IT_WEAPON},
+    static_db::item_db::{ItemId, IT_AMMO, IT_ARMOR, IT_ETC, IT_WEAPON},
     Character,
 };
+use rathena_game::{is_consumable, ItemKind};
 use rathena_protocol::codec::PacketEncoder;
 use rathena_protocol::gameplay_packets::{
     ZcAckWeaponRefinePacket, ZcSkillinfoUpdatePacket, ZcStatusChangeAckPacket, ZcUseItemAckPacket,
@@ -37,6 +38,34 @@ use tracing::{debug, error};
 /// In Produktion sollte dies ein pro-Charakter-Mutex im MapState sein;
 /// hier als einfache globale Sperre implementiert.
 static ITEM_USE_GLOBAL_LOCK: TokioMutex<()> = TokioMutex::const_new(());
+
+/// Mappt einen numerischen rAthena-Item-Typ (IT_*) auf `rathena_game::ItemKind`.
+///
+/// Die Zuordnung aus `item_db` passiert im Handler; `rathena-game` selbst
+/// kennt keine numerischen DB-Werte. Unbekannte Werte werden wie in rAthena
+/// `itemdb.cpp` als `ItemKind::Etc` behandelt.
+///
+/// Referenz: vendor/rathena-ref/src/common/mmo.hpp, e_item_type (Zeile 224+):
+///   IT_HEALING=0, IT_UNKNOWN=1, IT_USABLE=2, IT_ETC=3, IT_ARMOR=4,
+///   IT_WEAPON=5, IT_CARD=6, IT_PET_EGG=7, IT_PET_ARMOR=8, IT_AMMO=10,
+///   IT_DELAY_CONSUME=11, IT_CASH=18.
+fn item_kind_from_u32(t: u32) -> ItemKind {
+    match t {
+        0 => ItemKind::Healing,
+        1 => ItemKind::Unknown,
+        2 => ItemKind::Usable,
+        3 => ItemKind::Etc,
+        4 => ItemKind::Armor,
+        5 => ItemKind::Weapon,
+        6 => ItemKind::Card,
+        7 => ItemKind::PetEgg,
+        8 => ItemKind::PetArmor,
+        10 => ItemKind::Ammo,
+        11 => ItemKind::DelayConsume,
+        18 => ItemKind::Cash,
+        _ => ItemKind::Etc,
+    }
+}
 
 /// Encodes a Fixed S2C packet manually (no bytemuck dependency).
 fn encode_fixed_packet(packet_id: u16, body: &[u8]) -> Vec<u8> {
@@ -96,7 +125,8 @@ async fn run_use_item(
     };
     drop(item_db);
 
-    let consumable = matches!(data.type_.unwrap_or(IT_ETC), IT_HEALING | IT_USABLE | IT_CASH);
+    let kind = item_kind_from_u32(data.type_.unwrap_or(IT_ETC));
+    let consumable = is_consumable(kind);
     if !consumable {
         return Ok(UseItemOutcome::Rejected); // Ausrüstung etc. wird nicht verbraucht
     }

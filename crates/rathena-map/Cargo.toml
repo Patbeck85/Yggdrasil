@@ -8,6 +8,7 @@ edition = "2021"
 [dependencies]
 async-trait = "0.1"
 rathena-common = { path = "../rathena-common" }
+rathena-game = { path = "../rathena-game" }
 rathena-protocol = { path = "../rathena-protocol" }
 rathena-db = { path = "../rathena-db" }
 rathena-script = { path = "../rathena-script" }
