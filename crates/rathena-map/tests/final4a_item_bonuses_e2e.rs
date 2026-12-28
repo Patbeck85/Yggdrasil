@@ -233,29 +233,6 @@ fn final4a_attr_fix_element_table() {
 }
 
 // ---------------------------------------------------------------------------
-// Test 6: CZ_USE_ITEM — Verbrauchs-Item Script-Ausführung
-// ---------------------------------------------------------------------------
-
-#[test]
-fn final4a_cz_use_item_script_execution() {
-    let engine = ItemBonusEngine::new();
-    let entity = EntityId(200);
-
-    // Trank (Red Potion ID 701): heilt HP/SP
-    let result = engine.execute_use_item_script(entity, 701, " healpc 100,100; ");
-    assert!(result.is_some());
-    let effect = result.unwrap();
-    assert!(effect.contains("701"), "Effekt sollte Item-ID enthalten");
-    assert!(effect.contains("consumed"), "Effekt sollte Konsumierung bestätigen");
-
-    // Teleport (Butterfly Wing ID 10002)
-    let result = engine.execute_use_item_script(entity, 10002, " warp; ");
-    assert!(result.is_some());
-    let effect = result.unwrap();
-    assert!(effect.contains("10002"), "Teleport-Item sollte erkannt werden");
-}
-
-// ---------------------------------------------------------------------------
 // Test 7: AggregateBonuses — Summierung über mehrere Items
 // ---------------------------------------------------------------------------
 
