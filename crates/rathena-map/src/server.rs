@@ -1521,7 +1521,15 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
 
                             if !dmg_result.miss && dmg_result.damage > 0 {
                                 debug!("Mob-AI: Mob {} greift {} an, {} Schaden", entity_id.0, target_id.0, dmg_result.damage);
-                                // TODO: Schaden am Spieler anwenden (HP reduzieren)
+                                // HP-Abzug durch Mob-Angriff am Spieler anwenden (Phase 3)
+                                crate::combat_wiring::apply_mob_damage_to_player(
+                                    &state,
+                                    entity_id,
+                                    target_id,
+                                    dmg_result.damage,
+                                    &PacketEncoder::new(),
+                                )
+                                .await;
                             }
 
                             mob.next_think_time = now_ms.saturating_add(1000);
