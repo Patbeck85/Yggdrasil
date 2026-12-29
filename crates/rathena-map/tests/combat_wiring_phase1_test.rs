@@ -21,8 +21,13 @@ use rathena_map::combat_wiring::{
     add_ground_zone, apply_ground_damage_to_entities, apply_mob_damage_to_player, apply_mob_skill_results,
     get_mob_combat_stats, MobSkillResult,
 };
-use rathena_map::server::{ClientSession, MapState};
+use rathena_map::server::{handle_cz_restart, ClientSession, MapState};
+use rathena_map::skill_factory::{SkillDbEntry, SkillNk, SkillRequire, MAX_SKILL_LEVEL};
+use rathena_map::skills::behavior::{
+    CastDelay, ExecuteContext, ExecuteResult, RequirementContext, RequirementResult, SkillBehavior,
+};
 use rathena_map::test_helpers::for_test;
+use rathena_map::world_directory::MapConfig;
 use rathena_protocol::codec::PacketEncoder;
 use sqlx::MySqlPool;
 use std::path::Path;
@@ -321,6 +326,334 @@ fn test_golden_zc_notify_hp_to_groupm_r2_bytes() {
     assert_eq!(&wire[2..6], &aid.to_le_bytes(), "AID");
     assert_eq!(&wire[6..10], &hp.to_le_bytes(), "HP");
     assert_eq!(&wire[10..14], &max_hp.to_le_bytes(), "MaxHP");
+}
+
+/// Dummy-Skill-Behavior für Tests: markiert eine Skill als registriert/unterstützt,
+/// hat aber keine eigene Spielwirkung (keine Effekte).
+#[derive(Debug)]
+struct DummySkill(u16);
+
+impl SkillBehavior for DummySkill {
+    fn skill_id(&self) -> u16 {
+        self.0
+    }
+
+    fn check_require(&self, _level: u16, _ctx: &RequirementContext<'_>) -> RequirementResult {
+        RequirementResult::Ok
+    }
+
+    fn calc_cast_delay(&self, _level: u16) -> CastDelay {
+        CastDelay::default()
+    }
+
+    fn on_execute(&self, _level: u16, _ctx: &ExecuteContext<'_>) -> ExecuteResult {
+        ExecuteResult::Success { effects: vec![] }
+    }
+}
+
+/// Trägt eine Dummy-Skill in die Skill-Registry des Test-State ein, sodass
+/// `skill_registry.get(SkillId(id))` Some liefert (Skill als "unterstützt" markiert).
+/// Der Test-State muss zum Aufrufzeitpunkt der einzige Owner des Arc sein.
+fn register_dummy_skill(state: &mut Arc<MapState>, skill_id: u16) {
+    let state_mut = Arc::get_mut(state).expect("Test-State ist einziger Owner des Arc");
+    let reg = Arc::get_mut(&mut state_mut.skill_registry).expect("Skill-Registry ist einziger Owner des Arc");
+    let _ = reg.register(dummy_skill_entry(skill_id), Arc::new(DummySkill(skill_id)));
+}
+
+/// Baut einen minimalen `SkillDbEntry` für eine Dummy-Skill (alle Werte auf
+/// Null/leer), ausreichend für den "unterstützt"-Check
+/// (`skill_registry.get(SkillId(id))` liefert `Some`) in
+/// `apply_mob_skill_results`.
+fn dummy_skill_entry(skill_id: u16) -> SkillDbEntry {
+    SkillDbEntry {
+        nameid: skill_id,
+        name: "Dummy".to_string(),
+        desc: "Dummy".to_string(),
+        range: [0; MAX_SKILL_LEVEL as usize],
+        hit: 0,
+        inf: 0,
+        element: [0; MAX_SKILL_LEVEL as usize],
+        nk: SkillNk::Nodamage,
+        splash: [0; MAX_SKILL_LEVEL as usize],
+        max: 1,
+        num: [0; MAX_SKILL_LEVEL as usize],
+        castcancel: false,
+        cast_def_rate: 0,
+        skill_type: 0,
+        blewcount: [0; MAX_SKILL_LEVEL as usize],
+        inf2: 0,
+        maxcount: [0; MAX_SKILL_LEVEL as usize],
+        castnodex: 0,
+        delaynodex: 0,
+        nocast: 0,
+        giveap: [0; MAX_SKILL_LEVEL as usize],
+        unit_id: 0,
+        unit_id2: 0,
+        unit_layout_type: [0; MAX_SKILL_LEVEL as usize],
+        unit_range: [0; MAX_SKILL_LEVEL as usize],
+        unit_interval: 0,
+        unit_target: 0,
+        unit_flag: 0,
+        cast: [0; MAX_SKILL_LEVEL as usize],
+        delay: [0; MAX_SKILL_LEVEL as usize],
+        walkdelay: [0; MAX_SKILL_LEVEL as usize],
+        upkeep_time: [0; MAX_SKILL_LEVEL as usize],
+        upkeep_time2: [0; MAX_SKILL_LEVEL as usize],
+        cooldown: [0; MAX_SKILL_LEVEL as usize],
+        require: SkillRequire {
+            hp: [0; MAX_SKILL_LEVEL as usize],
+            mhp: [0; MAX_SKILL_LEVEL as usize],
+            sp: [0; MAX_SKILL_LEVEL as usize],
+            ap: [0; MAX_SKILL_LEVEL as usize],
+            hp_rate: [0; MAX_SKILL_LEVEL as usize],
+            sp_rate: [0; MAX_SKILL_LEVEL as usize],
+            ap_rate: [0; MAX_SKILL_LEVEL as usize],
+            zeny: [0; MAX_SKILL_LEVEL as usize],
+            weapon: 0,
+            ammo: 0,
+            ammo_qty: [0; MAX_SKILL_LEVEL as usize],
+            state: 0,
+            spiritball: [0; MAX_SKILL_LEVEL as usize],
+            itemid: [0; 10],
+            amount: [0; 10],
+            eq_item: Vec::new(),
+            status: Vec::new(),
+            itemid_level_dependent: false,
+        },
+        unit_nonearnpc_range: 0,
+        unit_nonearnpc_type: 0,
+        sc: 0,
+    }
+}
+
+/// Erwartung Phase 3: Bei HP 0 muss der Spieler den Todeszustand bekommen und
+/// ein ZC_NOTIFY_VANISH-Paket (0x0080, type=1 = died) an das Gebiet gesendet
+/// bekommen (rathena-ref clif.cpp:945-977, clif_clearunit_area mit CLR_DEAD).
+#[tokio::test]
+async fn test_player_death_at_hp_zero_sends_vanish_packet() {
+    let (state, _pool) = build_test_state().await;
+
+    let entity_id = EntityId(400);
+    let session = ClientSession {
+        entity_id,
+        char_id: CharId(400),
+        account_id: 400,
+        map_id: MapId(1),
+        character: make_test_char(400, 100),
+        script_coroutine: None,
+        npc_entity_id: None,
+        spirit_balls: 0,
+    };
+    state.sessions.write().await.insert(entity_id, session);
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    state.session_out_tx.write().await.insert(entity_id, tx);
+
+    // Letaler Schaden: hp 100 -> 0
+    apply_mob_damage_to_player(&state, EntityId(1), entity_id, 100, &PacketEncoder::new()).await;
+
+    let packet = tokio::time::timeout(Duration::from_millis(100), rx.recv()).await;
+    assert!(packet.is_ok(), "Bei Tod muss ein Paket an den Client gesendet werden");
+    let body = packet.unwrap().unwrap();
+    assert_eq!(body.len(), 14, "HP-Update-Paket muss 14 Bytes haben");
+    assert_eq!(&body[0..2], &0x080E_u16.to_le_bytes(), "Paket-ID 0x080E");
+    let hp = i32::from_le_bytes([body[6], body[7], body[8], body[9]]);
+    assert_eq!(hp, 0, "Bei Tod muss hp=0 im Paket stehen");
+
+    // Zweites Paket: ZC_NOTIFY_VANISH (0x0080, type=1 = died) an das Gebiet
+    let vanish = tokio::time::timeout(Duration::from_millis(100), rx.recv()).await;
+    assert!(
+        vanish.is_ok(),
+        "Bei Tod muss ZC_NOTIFY_VANISH an das Gebiet gesendet werden"
+    );
+    let wire = vanish.unwrap().unwrap();
+    assert_eq!(wire.len(), 7, "ZC_NOTIFY_VANISH muss 7 Bytes haben (0x0080: id+type)");
+    assert_eq!(&wire[0..2], &0x0080_u16.to_le_bytes(), "Paket-ID 0x0080");
+    let aid = u32::from_le_bytes([wire[2], wire[3], wire[4], wire[5]]);
+    assert_eq!(aid, entity_id.0, "Vanish-Paket trägt die GID des Opfers");
+    assert_eq!(wire[6], 1u8, "Vanish-Type muss 1 (CLR_DEAD/died) sein");
+}
+
+/// Erwartung Phase 4: Respawn (CZ_RESTART 0x00B2) stellt HP auf max_hp wieder her
+/// und warpt zum Savepoint (save_map/save_x/save_y, laut rathena-ref clif.cpp/status.cpp).
+#[tokio::test]
+async fn test_respawn_restores_hp_and_warp_to_savepoint() {
+    let (state, _pool) = build_test_state().await;
+
+    // Save-Map in der Welt registrieren (wie beim Boot über maps_athena.conf)
+    state
+        .world
+        .register_map(MapConfig {
+            map_id: MapId(1),
+            name: "prontera".to_string(),
+            width: 100,
+            height: 100,
+            cell_size: 16,
+            pvp: false,
+            save_point: false,
+        })
+        .await;
+
+    let entity_id = EntityId(500);
+    let session = ClientSession {
+        entity_id,
+        char_id: CharId(500),
+        account_id: 500,
+        map_id: MapId(1),
+        character: make_test_char(500, 1), // fast tot
+        script_coroutine: None,
+        npc_entity_id: None,
+        spirit_balls: 0,
+    };
+    state.sessions.write().await.insert(entity_id, session.clone());
+
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    state.session_out_tx.write().await.insert(entity_id, tx);
+
+    let result = handle_cz_restart(
+        Arc::clone(&state),
+        &mut Some(session),
+        &[0u8], // type = 0: Respawn am Savepoint
+        &PacketEncoder::new(),
+    )
+    .await;
+
+    assert!(result.is_ok(), "CZ_RESTART darf nicht fehlschlagen");
+    let packet = result.unwrap().expect("Respawn-Paket muss Some sein");
+    assert!(!packet.is_empty(), "Respawn muss Paket-Daten enthalten");
+    assert!(
+        packet.windows(2).any(|w| w == &0x00B3_u16.to_le_bytes()),
+        "Paket muss ZC_RESTART_ACK (0x00B3) enthalten"
+    );
+
+    let sess = state
+        .sessions
+        .read()
+        .await
+        .get(&entity_id)
+        .cloned()
+        .expect("Test-Session muss existieren");
+    assert_eq!(
+        sess.character.hp, sess.character.max_hp,
+        "HP muss auf max_hp wiederhergestellt werden"
+    );
+    assert_eq!(sess.map_id, MapId(1), "Position muss auf Savepoint-Map sein");
+    drop(sess);
+
+    // Antwort-Paket muss HP-Update enthalten, damit der Client das volle HP sieht
+    assert!(
+        packet.windows(2).any(|w| w == &0x080E_u16.to_le_bytes()),
+        "Respawn-Antwort muss ZC_NOTIFY_HP_TO_GROUPM_R2 (0x080E) enthalten"
+    );
+}
+
+/// Erwartung Phase 5: Ein nicht unterstützter Mob-Skill (nicht in skill_registry)
+/// wird gewarnt geloggt, hat aber keine Wirkung auf das Ziel (HP unverändert).
+#[tokio::test]
+async fn test_mob_skill_unsupported_has_no_effect() {
+    let (state, _pool) = build_test_state().await;
+    // Registry leer -> Skill 99999 nicht unterstützt
+
+    let target = EntityId(600);
+    state.sessions.write().await.insert(
+        target,
+        ClientSession {
+            entity_id: target,
+            char_id: CharId(600),
+            account_id: 600,
+            map_id: MapId(1),
+            character: make_test_char(600, 1000),
+            script_coroutine: None,
+            npc_entity_id: None,
+            spirit_balls: 0,
+        },
+    );
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    state.session_out_tx.write().await.insert(target, tx);
+
+    let results = vec![MobSkillResult::CastSkill {
+        mob_id: EntityId(1),
+        skill_id: 99999,
+        target_id: target,
+    }];
+    let result = apply_mob_skill_results(&state, results).await;
+    assert!(result.is_ok(), "Nicht unterstützter Skill darf nicht fehlschlagen");
+
+    let hp_after = {
+        let sessions = state.sessions.read().await;
+        sessions.get(&target).unwrap().character.hp
+    };
+    assert_eq!(hp_after, 1000, "Nicht unterstützter Skill darf keine Wirkung haben");
+}
+
+/// Erwartung Phase 5: Ein unterstützter Mob-Skill (in skill_registry) wendet
+/// Schaden am Ziel an (HP des Ziels sinkt), nicht nur Log.
+#[tokio::test]
+async fn test_mob_skill_supported_applies_damage() {
+    let (state, _pool) = build_test_state().await;
+    let mut state = state; // einzeln im Arc, damit Registry mutiert werden kann
+    register_dummy_skill(&mut state, 42);
+
+    let target = EntityId(700);
+    state.sessions.write().await.insert(
+        target,
+        ClientSession {
+            entity_id: target,
+            char_id: CharId(700),
+            account_id: 700,
+            map_id: MapId(1),
+            character: make_test_char(700, 1000),
+            script_coroutine: None,
+            npc_entity_id: None,
+            spirit_balls: 0,
+        },
+    );
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    state.session_out_tx.write().await.insert(target, tx);
+
+    let hp_before = {
+        let sessions = state.sessions.read().await;
+        sessions.get(&target).unwrap().character.hp
+    };
+    assert_eq!(hp_before, 1000);
+
+    let results = vec![MobSkillResult::CastSkill {
+        mob_id: EntityId(1),
+        skill_id: 42,
+        target_id: target,
+    }];
+    let result = apply_mob_skill_results(&state, results).await;
+    assert!(result.is_ok(), "Unterstützter Mob-Skill darf nicht fehlschlagen");
+
+    let hp_after = {
+        let sessions = state.sessions.read().await;
+        sessions.get(&target).unwrap().character.hp
+    };
+    assert!(
+        hp_after < hp_before,
+        "Unterstützter Skill muss Schaden am Ziel anwenden"
+    );
+    assert!(hp_after > 0, "Poring-Schaden (ATK 7) darf Ziel nicht direkt töten");
+}
+
+/// Golden-Test: ZC_NOTIFY_VANISH (0x0080) Wire-Format byte-fuer-Byte gegen
+/// vendor/rathena-ref/src/map/clif.cpp (clif_clearunit_area, type 1 = CLR_DEAD)
+/// und crates/rathena-protocol/src/map_packets.rs (7 Bytes total: 2B ID + 4B aid + 1B type).
+#[test]
+fn test_golden_zc_notify_vanish_bytes() {
+    let encoder = PacketEncoder::new();
+    let aid: u32 = 400;
+    let vanish_type: u8 = 1; // CLR_DEAD = died
+
+    let mut body = BytesMut::new();
+    body.put_slice(&aid.to_le_bytes()); // aid(4)
+    body.put_slice(&[vanish_type]); // type(1)
+
+    let wire = encoder.encode_s2c(0x0080_u16, &body[..]).unwrap();
+
+    assert_eq!(wire.len(), 7, "ZC_NOTIFY_VANISH muss 7 Bytes haben");
+    assert_eq!(&wire[0..2], &0x0080_u16.to_le_bytes(), "Paket-ID 0x0080");
+    assert_eq!(&wire[2..6], &aid.to_le_bytes(), "AID/GID");
+    assert_eq!(wire[6], vanish_type, "Type = 1 (CLR_DEAD)");
 }
 
 /// Erwartung: Integrationstest benötigt MariaDB. Falls nicht verfügbar,
