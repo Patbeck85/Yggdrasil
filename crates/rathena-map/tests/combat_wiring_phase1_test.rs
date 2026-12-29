@@ -16,7 +16,6 @@
 use bytes::{BufMut, BytesMut};
 use rathena_common::{CharId, EntityId, GridCoord, MapId};
 use rathena_db::repositories::Character;
-use rathena_db::static_db::mob_db::MobId;
 use rathena_db::{yaml_loader::YamlDbConfig, MobDb, PoolBuilder, ResilientPool};
 use rathena_map::combat_wiring::{
     add_ground_zone, apply_ground_damage_to_entities, apply_mob_damage_to_player, apply_mob_skill_results,
