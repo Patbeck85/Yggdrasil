@@ -4,6 +4,7 @@
 
 use crate::battle_formula::{BattleConfig, BattleFormula, DamageCalcParams};
 use crate::ground_units::GroundUnitController;
+use crate::mob_ai::MobSkillCheckResult;
 use crate::quest_system::AtCommandController;
 use crate::skills::registry::SkillRegistry;
 use crate::{
@@ -1464,11 +1465,28 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
                 if has_players || has_active_npc_timer {
                     // --- Mob Skill AI (mob_skill_db) --- Batch: ein Lock für alle Mobs
                     // (ersetzt 3 Locks pro Mob: IDs, get_mob, process_mob_skills + get_mob_mut)
-                    let _skill_results = {
+                    let skill_results = {
                         let mut mob_ai = state.mob_ai.lock().await;
                         mob_ai.tick_all_mobs(now_ms, &state.mob_skill_db)
                     };
-                    // TODO: Skill-Results anwenden (Skill casten, Ziel anwählen, etc.)
+                    // Mob-Skill-Ergebnisse anwenden oder explizit loggen (Phase 4)
+                    let skill_results: Vec<crate::combat_wiring::MobSkillResult> = skill_results
+                        .into_iter()
+                        .filter_map(|(mob_id, result)| match result {
+                            MobSkillCheckResult::CastSkill(skill_id) => {
+                                Some(crate::combat_wiring::MobSkillResult::CastSkill {
+                                    mob_id,
+                                    skill_id: skill_id as u32,
+                                    target_id: mob_id, // Platzhalter bis echte Ziel-Auswahl implementiert
+                                })
+                            }
+                            MobSkillCheckResult::None => None,
+                        })
+                        .collect();
+                    let skill_result = crate::combat_wiring::apply_mob_skill_results(&state, skill_results).await;
+                    if let Err(e) = skill_result {
+                        warn!("Mob-Skill-Anwendung fehlgeschlagen: {e}");
+                    }
 
                     // --- Mob-AI-Tick: Angriff / Think-Time ---
                     let mob_ids = {
