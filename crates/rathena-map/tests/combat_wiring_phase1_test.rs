@@ -560,6 +560,14 @@ async fn test_respawn_restores_hp_and_warp_to_savepoint() {
         packet.windows(2).any(|w| w == 0x080E_u16.to_le_bytes()),
         "Respawn-Antwort muss ZC_NOTIFY_HP_TO_GROUPM_R2 (0x080E) enthalten"
     );
+
+    // Erwartung Punkt 1: HP wurde auf max_hp gesetzt (Session-Zustand, nicht nur Paket).
+    // Das exakte Byte-Layout von 0x080E (14 Bytes: aid + hp + maxhp) wird durch
+    // test_golden_zc_notify_hp_to_groupm_r2_bytes gegen vendor/rodecomp-ref verifiziert.
+    assert_eq!(
+        resumed.character.hp, resumed.character.max_hp,
+        "HP muss nach Respawn auf max_hp stehen (Session-Zustand)"
+    );
 }
 
 /// Erwartung Phase 5: Ein nicht unterstützter Mob-Skill (nicht in skill_registry)
@@ -1070,11 +1078,310 @@ async fn test_respawn_after_death_hp_gt_0_and_position_set() {
         "HP muss auf max_hp wiederhergestellt werden"
     );
     assert_eq!(resumed.map_id, MapId(1), "Position muss auf Savepoint-Map sein");
+}
 
-    // Antwort-Paket muss HP-Update enthalten
+/// Erwartung Punkt 1: i32::from auf u16 save_x/save_y ist immer gültig
+/// (u16::MAX = 65535 < i32::MAX). Der try_from-Guard in handle_cz_restart
+/// ersetzt den as-Cast typesicher und schützt vor zukünftigen Typ-Änderungen
+/// (z. B. wenn save_x/save_y zukünftig i32 sind).
+#[test]
+fn test_save_coordinate_conversion_always_valid_for_u16() {
+    let save_x: u16 = u16::MAX;
+    let save_y: u16 = 0;
+    assert_eq!(i32::from(save_x), 65535, "save_x u16->i32 muss konvertierbar sein");
+    assert_eq!(i32::from(save_y), 0, "save_y u16->i32 muss konvertierbar sein");
+}
+
+/// Erwartung Punkt 1: u32 zeny -> u64 ist immer gültig (infallibel).
+/// Der try_from-Guard in handle_cz_restart ersetzt den as-Cast typesicher.
+#[test]
+fn test_zeny_conversion_always_valid_for_u32() {
+    let zeny: u32 = u32::MAX;
+    assert_eq!(
+        u64::from(zeny),
+        u32::MAX as u64,
+        "zeny u32->u64 muss konvertierbar sein"
+    );
+}
+
+/// Erwartung Punkt 1: i16 inventory_slots kann negativ sein -> u16::try_from schlägt fehl.
+/// Dies ist der reale Fehlerfall, den der Guard in handle_cz_restart abfangen muss.
+#[test]
+fn test_inventory_slots_negative_try_from_fails() {
+    let slots: i16 = -1;
+    assert!(
+        u16::try_from(slots).is_err(),
+        "negatives inventory_slots darf nicht still in u16 truncatet werden"
+    );
+}
+
+/// Erwartung Punkt 1: inventory_slots = -1 (i16 -> u16 schlägt fehl).
+/// Persistierung wird übersprungen und geloggt, Respawn/Warps laufen trotzdem
+/// (Spieler bleibt nicht im Todeszustand, kein stilles Überschreiben mit 0 Slots).
+#[tokio::test(flavor = "multi_thread")]
+async fn test_respawn_inventory_slots_negative_aborts_persistence() {
+    let (state, _pool) = build_test_state().await;
+    state
+        .world
+        .register_map(MapConfig {
+            map_id: MapId(1),
+            name: "prontera".to_string(),
+            width: 100,
+            height: 100,
+            cell_size: 16,
+            pvp: false,
+            save_point: false,
+        })
+        .await;
+
+    let entity_id = EntityId(502);
+    let mut character = make_test_char(502, 1); // fast tot
+    character.inventory_slots = -1; // i16, negativ -> u16::try_from schlägt fehl
+    let mut session_opt = Some(ClientSession {
+        entity_id,
+        char_id: CharId(502),
+        account_id: 502,
+        map_id: MapId(1),
+        character,
+        script_coroutine: None,
+        npc_entity_id: None,
+        spirit_balls: 0,
+    });
+    state
+        .sessions
+        .write()
+        .await
+        .insert(entity_id, session_opt.clone().unwrap());
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    state.session_out_tx.write().await.insert(entity_id, tx);
+
+    let result = handle_cz_restart(
+        Arc::clone(&state),
+        &mut session_opt,
+        &[0u8], // type = 0: Respawn am Savepoint
+        &PacketEncoder::new(),
+    )
+    .await;
+
+    assert!(
+        result.is_ok(),
+        "Respawn darf nicht fehlschlagen, auch wenn Persistierung übersprungen wird"
+    );
+    let packet = result.unwrap().expect("Respawn-Paket muss Some sein");
+    assert!(!packet.is_empty(), "Respawn muss Paket-Daten enthalten");
+    assert!(
+        packet.windows(2).any(|w| w == 0x00B3_u16.to_le_bytes()),
+        "Paket muss ZC_RESTART_ACK (0x00B3) enthalten"
+    );
+
+    let resumed = session_opt.expect("Session muss vom Handler zurueckgegeben werden");
+    assert_eq!(
+        resumed.character.hp, resumed.character.max_hp,
+        "HP muss auf max_hp wiederhergestellt werden (Spieler lebt wieder)"
+    );
+    assert_eq!(resumed.map_id, MapId(1), "Position muss auf Savepoint-Map sein");
     assert!(
         packet.windows(2).any(|w| w == 0x080E_u16.to_le_bytes()),
         "Respawn-Antwort muss ZC_NOTIFY_HP_TO_GROUPM_R2 (0x080E) enthalten"
+    );
+}
+
+/// Erwartung Punkt 1: zeny u32 -> u64 Guard — Respawn erfolgt trotz extremem zeny-Wert.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_respawn_zeny_conversion_guard() {
+    let (state, _pool) = build_test_state().await;
+    state
+        .world
+        .register_map(MapConfig {
+            map_id: MapId(1),
+            name: "prontera".to_string(),
+            width: 100,
+            height: 100,
+            cell_size: 16,
+            pvp: false,
+            save_point: false,
+        })
+        .await;
+
+    let entity_id = EntityId(503);
+    let mut character = make_test_char(503, 1);
+    character.zeny = u32::MAX; // u32 -> u64 Guard (immer gültig, aber typesicher)
+    let mut session_opt = Some(ClientSession {
+        entity_id,
+        char_id: CharId(503),
+        account_id: 503,
+        map_id: MapId(1),
+        character,
+        script_coroutine: None,
+        npc_entity_id: None,
+        spirit_balls: 0,
+    });
+    state
+        .sessions
+        .write()
+        .await
+        .insert(entity_id, session_opt.clone().unwrap());
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    state.session_out_tx.write().await.insert(entity_id, tx);
+
+    let result = handle_cz_restart(Arc::clone(&state), &mut session_opt, &[0u8], &PacketEncoder::new()).await;
+
+    assert!(result.is_ok(), "Respawn mit u32::MAX zeny darf nicht fehlschlagen");
+    let resumed = session_opt.expect("Session muss zurueckgegeben werden");
+    assert_eq!(
+        resumed.character.hp, resumed.character.max_hp,
+        "HP muss auf max_hp wiederhergestellt werden"
+    );
+}
+
+/// Erwartung Punkt 2 (Vereinfachung, siehe ADR): DEF = vit, Flee = agi aus Session.
+/// Gleiches Level (50), unterschiedliche Stats — der Level-Effekt dominiert nicht.
+/// Niedrige Stats (vit=1, agi=1) -> Treffer sicher, Schaden > 0.
+/// Hohe Stats (vit=255, agi=255) -> Miss / kein Schaden.
+/// Nicht hartkodierte 5/10 verwenden (Vendor: status.cpp:2709-2715 Pre-RE, 2644-2648 Renewal).
+#[tokio::test]
+async fn test_mob_skill_def_flee_equal_level_different_stats() {
+    let (state, _pool) = build_test_state().await;
+    let mut state = state;
+    register_dummy_skill(&mut state, 42);
+
+    // Ziel A: Level 50, niedrige Verteidigung (vit=1, agi=1)
+    let target_low = EntityId(751);
+    let mut char_low = make_test_char(751, 1000);
+    char_low.base_level = 50;
+    char_low.vit = 1;
+    char_low.agi = 1;
+    state.sessions.write().await.insert(
+        target_low,
+        ClientSession {
+            entity_id: target_low,
+            char_id: CharId(751),
+            account_id: 751,
+            map_id: MapId(1),
+            character: char_low,
+            script_coroutine: None,
+            npc_entity_id: None,
+            spirit_balls: 0,
+        },
+    );
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    state.session_out_tx.write().await.insert(target_low, tx);
+
+    // Ziel B: Level 50, hohe Verteidigung (vit=255, agi=255)
+    let target_high = EntityId(752);
+    let mut char_high = make_test_char(752, 1000);
+    char_high.base_level = 50;
+    char_high.vit = 255;
+    char_high.agi = 255;
+    state.sessions.write().await.insert(
+        target_high,
+        ClientSession {
+            entity_id: target_high,
+            char_id: CharId(752),
+            account_id: 752,
+            map_id: MapId(1),
+            character: char_high,
+            script_coroutine: None,
+            npc_entity_id: None,
+            spirit_balls: 0,
+        },
+    );
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    state.session_out_tx.write().await.insert(target_high, tx);
+
+    state
+        .mob_ai
+        .lock()
+        .await
+        .register_mob(MobData::new(EntityId(1), 1002, MapId(1), GridCoord { x: 0, y: 0 }, 500));
+
+    // Skill auf Ziel A (niedrige DEF/Flee) -> Schaden erwartet
+    let results_low = vec![MobSkillResult::CastSkill {
+        mob_id: EntityId(1),
+        skill_id: 42,
+        target_id: target_low,
+    }];
+    apply_mob_skill_results(&state, results_low)
+        .await
+        .expect("Unterstützter Mob-Skill darf nicht fehlschlagen");
+    let hp_low_after = state.sessions.read().await.get(&target_low).unwrap().character.hp;
+    assert!(
+        hp_low_after < 1000,
+        "Ziel mit niedriger DEF/Flee (aus Session) muss Schaden nehmen"
+    );
+
+    // Skill auf Ziel B (hohe DEF/Flee) -> kein Schaden
+    let results_high = vec![MobSkillResult::CastSkill {
+        mob_id: EntityId(1),
+        skill_id: 42,
+        target_id: target_high,
+    }];
+    apply_mob_skill_results(&state, results_high)
+        .await
+        .expect("Unterstützter Mob-Skill darf nicht fehlschlagen");
+    let hp_high_after = state.sessions.read().await.get(&target_high).unwrap().character.hp;
+    assert_eq!(
+        hp_high_after, 1000,
+        "Ziel mit hoher DEF/Flee (255, aus Session) darf keinen Schaden nehmen — nicht hartkodierte 5/10"
+    );
+}
+
+/// Erwartung Punkt 2 (Vereinfachung, siehe ADR): mob_attack_damage liest DEF/Flee aus Session.
+/// Gleiches Level (50), unterschiedliche Stats — sichtbar unabhängig vom Level-Effekt.
+#[tokio::test]
+async fn test_mob_attack_damage_def_flee_equal_level_different_stats() {
+    let (state, _pool) = build_test_state().await;
+
+    // Ziel A: Level 50, niedrige Verteidigung (vit=1, agi=1)
+    let target_low = EntityId(851);
+    let mut char_low = make_test_char(851, 1000);
+    char_low.base_level = 50;
+    char_low.vit = 1;
+    char_low.agi = 1;
+    state.sessions.write().await.insert(
+        target_low,
+        ClientSession {
+            entity_id: target_low,
+            char_id: CharId(851),
+            account_id: 851,
+            map_id: MapId(1),
+            character: char_low,
+            script_coroutine: None,
+            npc_entity_id: None,
+            spirit_balls: 0,
+        },
+    );
+
+    // Ziel B: Level 50, hohe Verteidigung (vit=255, agi=255)
+    let target_high = EntityId(852);
+    let mut char_high = make_test_char(852, 1000);
+    char_high.base_level = 50;
+    char_high.vit = 255;
+    char_high.agi = 255;
+    state.sessions.write().await.insert(
+        target_high,
+        ClientSession {
+            entity_id: target_high,
+            char_id: CharId(852),
+            account_id: 852,
+            map_id: MapId(1),
+            character: char_high,
+            script_coroutine: None,
+            npc_entity_id: None,
+            spirit_balls: 0,
+        },
+    );
+
+    let dmg_low = mob_attack_damage(&state, 1002, target_low).await;
+    assert!(
+        dmg_low.is_some() && dmg_low.unwrap() >= 1,
+        "Mob-Angriff auf Ziel mit niedriger DEF/Flee (Level 50, Stats 1) muss Schaden >= 1 liefern"
+    );
+
+    let dmg_high = mob_attack_damage(&state, 1002, target_high).await;
+    assert!(
+        dmg_high.is_none() || dmg_high.unwrap() == 0,
+        "Mob-Angriff auf Ziel mit hoher DEF/Flee (Level 50, Stats 255) darf keinen Schaden liefern — nicht hartkodierte 5/10"
     );
 }
 
