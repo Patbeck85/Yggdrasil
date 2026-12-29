@@ -12,7 +12,7 @@ use rathena_protocol::codec::PacketEncoder;
 use rathena_protocol::map_packets::ZcNpcAckMapMovePacket;
 use std::sync::Arc;
 use tokio::task::block_in_place;
-use tracing::debug;
+use tracing::{debug, warn};
 
 // === Movement Packet-IDs (C2S + S2C, wortgleich aus vendor/rodecomp-ref/PacketId.h) ===
 
@@ -432,12 +432,15 @@ pub fn do_warp_player(
                 }
             }
 
-            // 3. Position in der MariaDB `char`-Tabelle persistieren.
-            state
+            // 3. Position in der MariaDB `char`-Tabelle persistieren
+            // (fehler-tolerant: Respawn/Warp darf nicht am DB-Zugang scheitern)
+            if let Err(e) = state
                 .character_repo
                 .update_position(char_id_u64, &map_name_owned, new_pos.x, new_pos.y, 1)
                 .await
-                .map_err(|e| MapError::Db(e.to_string()))?;
+            {
+                warn!("do_warp_player: Positionspersistierung fuer Char {char_id_u64} fehlgeschlagen: {e}");
+            }
 
             // 4. ZC_NPCACK_MAPMOVE (0x0091) ueber den Encoder kodieren.
             // Wire (Fixed 22): [2B ID][Body]; Body = map_name[16] + x(2) + y(2) = 20 Bytes.

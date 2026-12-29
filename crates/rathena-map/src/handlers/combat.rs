@@ -27,7 +27,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use std::time::{SystemTime, UNIX_EPOCH};
-use tracing::{debug, error};
+use tracing::{debug, error, warn};
 
 // === Kampf-Packet-IDs (C2S + S2C, wortgleich aus vendor/rodecomp-ref/PacketId.h) ===
 
@@ -1128,11 +1128,11 @@ pub async fn handle_cz_restart(
         costume_shield: 0,
     };
 
-    state
-        .character_repo
-        .update_stats(char_id, &stats)
-        .await
-        .map_err(|e| MapError::Db(e.to_string()))?;
+    // Persist (fehler-tolerant: Respawn darf nicht am DB-Zugang scheitern;
+    // Disconnect-Save / Auto-Save persistieren spater erneut)
+    if let Err(e) = state.character_repo.update_stats(char_id, &stats).await {
+        warn!("handle_cz_restart: Statistik-Persistierung fuer Char {char_id} fehlgeschlagen: {e}");
+    }
 
     // Warp to save point (save_map/save_x/save_y)
     let save_map_name = sess.character.save_map.clone();
@@ -1159,6 +1159,17 @@ pub async fn handle_cz_restart(
         restart_ack.extend_from_slice(&0x00B3u16.to_le_bytes());
         restart_ack.push(0u8); // type = 0 (respawn at save point)
         combined.extend_from_slice(&restart_ack);
+        // ZC_NOTIFY_HP_TO_GROUPM_R2 (0x080E, 14 Bytes: aid + hp + maxhp) damit
+        // der Client nach dem Respawn das volle HP sieht.
+        let hp_i32 = i32::try_from(sess.character.hp).unwrap_or(0);
+        let maxhp_i32 = i32::try_from(sess.character.max_hp).unwrap_or(0);
+        let mut hp_body = Vec::with_capacity(12);
+        hp_body.extend_from_slice(&sess.character.char_id.to_le_bytes());
+        hp_body.extend_from_slice(&hp_i32.to_le_bytes());
+        hp_body.extend_from_slice(&maxhp_i32.to_le_bytes());
+        if let Ok(hp_packet) = encoder.encode_s2c(0x080E, &hp_body) {
+            combined.extend_from_slice(&hp_packet);
+        }
         return Ok(Some(combined));
     }
 

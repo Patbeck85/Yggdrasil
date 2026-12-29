@@ -13,7 +13,7 @@
 //! - vendor/rodecomp-ref/Source/Client/Mode/GameModePackets.cpp:23082
 //!   (PACKET_ZC_NOTIFY_HP_TO_GROUPM_R2, 14 Bytes)
 
-use bytes::{BufMut, BytesMut};
+use bytes::{BufMut, Bytes, BytesMut};
 use rathena_common::{CharId, EntityId, GridCoord, MapId};
 use rathena_db::repositories::Character;
 use rathena_db::{yaml_loader::YamlDbConfig, MobDb, PoolBuilder, ResilientPool};
@@ -21,6 +21,7 @@ use rathena_map::combat_wiring::{
     add_ground_zone, apply_ground_damage_to_entities, apply_mob_damage_to_player, apply_mob_skill_results,
     get_mob_combat_stats, is_target_attackable, mob_attack_damage, MobSkillResult,
 };
+use rathena_map::mob_ai::MobData;
 use rathena_map::server::{handle_cz_restart, ClientSession, MapState};
 use rathena_map::skill_factory::{SkillDbEntry, SkillNk, SkillRequire, MAX_SKILL_LEVEL};
 use rathena_map::skills::behavior::{
@@ -241,14 +242,30 @@ async fn test_player_death_reported_to_client() {
 
     apply_mob_damage_to_player(&state, EntityId(1), entity_id, 100, &PacketEncoder::new()).await;
 
-    let packet = tokio::time::timeout(Duration::from_millis(100), rx.recv()).await;
-
-    assert!(packet.is_ok(), "Ein Paket muss an den Client gesendet werden");
-    let body = packet.unwrap().unwrap();
-    assert_eq!(body.len(), 14, "Wire-Paket muss 14 Bytes haben (2B ID + 12B Body)");
-    assert_eq!(&body[0..2], &0x080E_u16.to_le_bytes(), "Paket-ID 0x080E");
-    let hp = i32::from_le_bytes([body[6], body[7], body[8], body[9]]);
-    assert_eq!(hp, 0, "Bei Tod muss hp=0 im Paket stehen");
+    // Beide Pakete empfangen (Reihenfolge: erst Vanish, dann HP-Update).
+    let mut packets: Vec<Bytes> = Vec::new();
+    for _ in 0..2 {
+        packets.push(
+            tokio::time::timeout(Duration::from_millis(100), rx.recv())
+                .await
+                .expect("Paket muss an den Client gesendet werden")
+                .expect("Kanal darf nicht geschlossen sein"),
+        );
+    }
+    let has_hp_packet = packets.iter().any(|p| {
+        p.len() == 14 && p[0..2] == 0x080E_u16.to_le_bytes() && i32::from_le_bytes([p[6], p[7], p[8], p[9]]) == 0
+    });
+    let has_vanish_packet = packets.iter().any(|p| {
+        p.len() == 7
+            && p[0..2] == 0x0080_u16.to_le_bytes()
+            && u32::from_le_bytes([p[2], p[3], p[4], p[5]]) == entity_id.0
+            && p[6] == 1u8
+    });
+    assert!(has_hp_packet, "HP-Update-Paket (hp=0) muss gesendet werden");
+    assert!(
+        has_vanish_packet,
+        "ZC_NOTIFY_VANISH (0x0080, type=1 died) muss an das Gebiet gesendet werden"
+    );
 }
 
 /// Erwartung Phase 4: Mob-Skill mit unterstütztem Typ wird angewendet,
@@ -451,31 +468,35 @@ async fn test_player_death_at_hp_zero_sends_vanish_packet() {
     // Letaler Schaden: hp 100 -> 0
     apply_mob_damage_to_player(&state, EntityId(1), entity_id, 100, &PacketEncoder::new()).await;
 
-    let packet = tokio::time::timeout(Duration::from_millis(100), rx.recv()).await;
-    assert!(packet.is_ok(), "Bei Tod muss ein Paket an den Client gesendet werden");
-    let body = packet.unwrap().unwrap();
-    assert_eq!(body.len(), 14, "HP-Update-Paket muss 14 Bytes haben");
-    assert_eq!(&body[0..2], &0x080E_u16.to_le_bytes(), "Paket-ID 0x080E");
-    let hp = i32::from_le_bytes([body[6], body[7], body[8], body[9]]);
-    assert_eq!(hp, 0, "Bei Tod muss hp=0 im Paket stehen");
-
-    // Zweites Paket: ZC_NOTIFY_VANISH (0x0080, type=1 = died) an das Gebiet
-    let vanish = tokio::time::timeout(Duration::from_millis(100), rx.recv()).await;
+    // Beide Pakete empfangen (Reihenfolge: erst Vanish, dann HP-Update).
+    let mut packets: Vec<Bytes> = Vec::new();
+    for _ in 0..2 {
+        packets.push(
+            tokio::time::timeout(Duration::from_millis(100), rx.recv())
+                .await
+                .expect("Paket muss an den Client gesendet werden")
+                .expect("Kanal darf nicht geschlossen sein"),
+        );
+    }
+    let has_hp_packet = packets.iter().any(|p| {
+        p.len() == 14 && p[0..2] == 0x080E_u16.to_le_bytes() && i32::from_le_bytes([p[6], p[7], p[8], p[9]]) == 0
+    });
+    let has_vanish_packet = packets.iter().any(|p| {
+        p.len() == 7
+            && p[0..2] == 0x0080_u16.to_le_bytes()
+            && u32::from_le_bytes([p[2], p[3], p[4], p[5]]) == entity_id.0
+            && p[6] == 1u8
+    });
+    assert!(has_hp_packet, "HP-Update-Paket (hp=0) muss gesendet werden");
     assert!(
-        vanish.is_ok(),
-        "Bei Tod muss ZC_NOTIFY_VANISH an das Gebiet gesendet werden"
+        has_vanish_packet,
+        "ZC_NOTIFY_VANISH (0x0080, type=1 died) muss an das Gebiet gesendet werden"
     );
-    let wire = vanish.unwrap().unwrap();
-    assert_eq!(wire.len(), 7, "ZC_NOTIFY_VANISH muss 7 Bytes haben (0x0080: id+type)");
-    assert_eq!(&wire[0..2], &0x0080_u16.to_le_bytes(), "Paket-ID 0x0080");
-    let aid = u32::from_le_bytes([wire[2], wire[3], wire[4], wire[5]]);
-    assert_eq!(aid, entity_id.0, "Vanish-Paket trägt die GID des Opfers");
-    assert_eq!(wire[6], 1u8, "Vanish-Type muss 1 (CLR_DEAD/died) sein");
 }
 
 /// Erwartung Phase 4: Respawn (CZ_RESTART 0x00B2) stellt HP auf max_hp wieder her
 /// und warpt zum Savepoint (save_map/save_x/save_y, laut rathena-ref clif.cpp/status.cpp).
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn test_respawn_restores_hp_and_warp_to_savepoint() {
     let (state, _pool) = build_test_state().await;
 
@@ -505,13 +526,14 @@ async fn test_respawn_restores_hp_and_warp_to_savepoint() {
         spirit_balls: 0,
     };
     state.sessions.write().await.insert(entity_id, session.clone());
+    let mut session_opt = Some(session);
 
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     state.session_out_tx.write().await.insert(entity_id, tx);
 
     let result = handle_cz_restart(
         Arc::clone(&state),
-        &mut Some(session),
+        &mut session_opt,
         &[0u8], // type = 0: Respawn am Savepoint
         &PacketEncoder::new(),
     )
@@ -525,19 +547,13 @@ async fn test_respawn_restores_hp_and_warp_to_savepoint() {
         "Paket muss ZC_RESTART_ACK (0x00B3) enthalten"
     );
 
-    let sess = state
-        .sessions
-        .read()
-        .await
-        .get(&entity_id)
-        .cloned()
-        .expect("Test-Session muss existieren");
+    // Der Handler mutiert die uebergebene Session (wie im echten client_handler).
+    let resumed = session_opt.expect("Session muss vom Handler zurueckgegeben werden");
     assert_eq!(
-        sess.character.hp, sess.character.max_hp,
+        resumed.character.hp, resumed.character.max_hp,
         "HP muss auf max_hp wiederhergestellt werden"
     );
-    assert_eq!(sess.map_id, MapId(1), "Position muss auf Savepoint-Map sein");
-    drop(sess);
+    assert_eq!(resumed.map_id, MapId(1), "Position muss auf Savepoint-Map sein");
 
     // Antwort-Paket muss HP-Update enthalten, damit der Client das volle HP sieht
     assert!(
@@ -594,6 +610,8 @@ async fn test_mob_skill_supported_applies_damage() {
     register_dummy_skill(&mut state, 42);
 
     let target = EntityId(700);
+    let mut char = make_test_char(700, 1000);
+    char.base_level = 5; // tiefes Ziel-Level, damit Poring (hit=6, Level 1) treffen kann
     state.sessions.write().await.insert(
         target,
         ClientSession {
@@ -601,7 +619,7 @@ async fn test_mob_skill_supported_applies_damage() {
             char_id: CharId(700),
             account_id: 700,
             map_id: MapId(1),
-            character: make_test_char(700, 1000),
+            character: char,
             script_coroutine: None,
             npc_entity_id: None,
             spirit_balls: 0,
@@ -609,6 +627,13 @@ async fn test_mob_skill_supported_applies_damage() {
     );
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     state.session_out_tx.write().await.insert(target, tx);
+
+    // Mob caster im AI-Controller registrieren (entity 1 = mob_db 1002 Poring)
+    state
+        .mob_ai
+        .lock()
+        .await
+        .register_mob(MobData::new(EntityId(1), 1002, MapId(1), GridCoord { x: 0, y: 0 }, 500));
 
     let hp_before = {
         let sessions = state.sessions.read().await;

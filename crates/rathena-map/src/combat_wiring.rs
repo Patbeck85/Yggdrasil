@@ -15,9 +15,11 @@
 use crate::battle_formula::{BattleFormula, DamageCalcParams};
 use crate::ground_units::{apply_ground_damage, GroundUnitEffect, GroundUnitEntry};
 use crate::server::MapState;
+use bytes::Bytes;
 use rathena_common::{EntityId, GridCoord, MapId};
 use rathena_db::static_db::mob_db::MobId;
 use rathena_protocol::codec::PacketEncoder;
+use tokio::sync::mpsc;
 use tracing::{debug, warn};
 
 /// Kampfwerte eines Mobs (aus mob_db.yml geladen, nie hartkodiert).
@@ -106,6 +108,29 @@ pub async fn mob_attack_damage(state: &MapState, mob_id: u32, target_entity: Ent
     Some(dmg_result.damage)
 }
 
+/// Sendet ZC_NOTIFY_VANISH (0x0080, <id>.L <type>.B) an alle Sitzungen im
+/// Gebiet. Vendor-Referenz: vendor/rathena-ref/src/map/clif.cpp:945-977
+/// (clif_clearunit_area mit CLR_DEAD => type 1 = died).
+pub async fn notify_vanish_area(state: &MapState, entity_id: EntityId, vanish_type: u8) {
+    let senders: Vec<mpsc::UnboundedSender<Bytes>> = {
+        let out_tx = state.session_out_tx.read().await;
+        out_tx.values().cloned().collect()
+    };
+    let mut wire = Vec::with_capacity(7);
+    wire.extend_from_slice(&0x0080u16.to_le_bytes()); // packet ID (2)
+    wire.extend_from_slice(&entity_id.0.to_le_bytes()); // aid / GID (4)
+    wire.extend_from_slice(&[vanish_type]); // type (1): 1 = CLR_DEAD / died
+    let wire = Bytes::from(wire);
+    for tx in senders {
+        if let Err(e) = tx.send(wire.clone()) {
+            warn!(
+                "notify_vanish_area: Vanish-Paket (0x0080, type={vanish_type}) an Entity {} konnte nicht gesendet werden: {e}",
+                entity_id.0
+            );
+        }
+    }
+}
+
 /// Wendet Schaden eines Mob-Angriffs auf einen Spieler an, löst Tod aus und
 /// sendet ein ZC_NOTIFY_HP_TO_GROUPM_R2 Paket (0x080E, 14 Bytes total).
 ///
@@ -114,7 +139,7 @@ pub async fn mob_attack_damage(state: &MapState, mob_id: u32, target_entity: Ent
 /// definiert PACKET_ZC_NOTIFY_HP_TO_GROUPM_R2 (14 Bytes: type+a_id+hp+maxhp).
 pub async fn apply_mob_damage_to_player(
     state: &MapState,
-    _mob_entity: EntityId,
+    mob_entity: EntityId,
     target_entity: EntityId,
     damage: u32,
     encoder: &PacketEncoder,
@@ -122,8 +147,8 @@ pub async fn apply_mob_damage_to_player(
     let mut sessions = state.sessions.write().await;
     let Some(session) = sessions.get_mut(&target_entity) else {
         debug!(
-            "apply_mob_damage_to_player: Ziel-Entity {} nicht gefunden",
-            target_entity.0
+            "apply_mob_damage_to_player: Mob {} greift Ziel {} an, aber Ziel nicht gefunden",
+            mob_entity.0, target_entity.0
         );
         return;
     };
@@ -135,6 +160,13 @@ pub async fn apply_mob_damage_to_player(
         "Mob-Angriff: entity {} hat jetzt {} HP (Schaden {})",
         target_entity.0, new_hp, damage
     );
+
+    // Todeszustand bei HP 0: ZC_NOTIFY_VANISH (0x0080, type=1 = died)
+    // an das Gebiet. Der Mob bricht den Angriff auf das Ziel ab
+    // (is_target_attackable wird im server.rs Tick-Loop geprueft).
+    if new_hp == 0 {
+        notify_vanish_area(state, target_entity, 1).await;
+    }
 
     // HP-Update-Paket an Client senden (ZC_NOTIFY_HP_TO_GROUPM_R2)
     let aid = session.char_id.0;
@@ -177,6 +209,7 @@ pub async fn apply_mob_damage_to_player(
 /// Vendor-Referenz: vendor/rathena-ref/src/map/mob.cpp:2155 (unit_attack für Mob-Skills)
 /// und vendor/rathena-ref/db/re/mob_skill_db.txt (Mob-Skill-Zuweisungen).
 pub async fn apply_mob_skill_results(state: &MapState, results: Vec<MobSkillResult>) -> Result<(), String> {
+    let encoder = PacketEncoder::new();
     for result in results {
         match result {
             MobSkillResult::CastSkill {
@@ -196,7 +229,48 @@ pub async fn apply_mob_skill_results(state: &MapState, results: Vec<MobSkillResu
                     .get(rathena_db::static_db::skill_db::SkillId(u32::from(skill_id_u16)))
                     .is_some();
                 if known {
-                    debug!("Mob {} castet Skill {} auf {}", mob_id.0, skill_id, target_id.0);
+                    // Mob-Datenbank-ID des caster-Entitys ermitteln (MobAiController),
+                    // dann Kampfwerte aus mob_db.yml laden.
+                    let Some(db_mob_id) = ({
+                        let mob_ai = state.mob_ai.lock().await;
+                        mob_ai.get_mob(mob_id).map(|m| m.mob_id)
+                    }) else {
+                        warn!(
+                            "Mob {} hat keinen AI-Eintrag — Skill {} nicht angewendet",
+                            mob_id.0, skill_id
+                        );
+                        continue;
+                    };
+                    let Some(stats) = get_mob_combat_stats(state, db_mob_id).await else {
+                        warn!(
+                            "Mob {} (db-id {}) hat keine Kampfwerte in mob_db.yml — Skill {} nicht angewendet",
+                            mob_id.0, db_mob_id, skill_id
+                        );
+                        continue;
+                    };
+                    let target_level = {
+                        let sessions = state.sessions.read().await;
+                        sessions.get(&target_id).map(|s| s.character.base_level).unwrap_or(50)
+                    };
+                    let battle = BattleFormula::new(state.battle_config.clone());
+                    let dmg_result = battle.calc_physical_damage(DamageCalcParams {
+                        attacker_atk: stats.attack,
+                        attacker_hit: stats.hit,
+                        target_def: 5,
+                        target_flee: 10,
+                        attacker_level: stats.level,
+                        target_level,
+                        weapon_size_mod: 1.0,
+                        target_size_mod: 1.0,
+                        is_critical: false,
+                    });
+                    if !dmg_result.miss && dmg_result.damage > 0 {
+                        debug!(
+                            "Mob {} castet Skill {} auf {}, {} Schaden",
+                            mob_id.0, skill_id, target_id.0, dmg_result.damage
+                        );
+                        apply_mob_damage_to_player(state, mob_id, target_id, dmg_result.damage, &encoder).await;
+                    }
                 } else {
                     warn!(
                         "Mob {} Skill {} nicht unterstützt — wird geloggt, nicht still verworfen",
