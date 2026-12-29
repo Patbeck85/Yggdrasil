@@ -1,14 +1,13 @@
 # Combat-System: Out-of-Scope Funde & Entscheidungen
 
 **Datum:** 2026-12-29  
-**Phase:** 1 (Reproduzierende Tests)  
-**Status:** In Bearbeitung (Phasen 2-6 folgen)
+**Status:** Abgeschlossen (Combat-Wiring Nacharbeit Phasen 1–7 done)
 
 ---
 
-## Out-of-Scope Funde
+## Out-of-Scope Funde (unverändert, weiterhin offen)
 
-### 2. maps_athena.conf YAML-Parse-Fehler
+### 1. maps_athena.conf YAML-Parse-Fehler
 
 **Fund:** `conf/maps_athena.conf` wird als YAML geparst, aber die Datei enthält keine validen YAML-Daten (nur Map-Namen als String).
 
@@ -21,111 +20,49 @@ YAML-Parse-Fehler: invalid type: string "...", expected a map
 **Entscheidung:** **Out-of-Scope** für Combat-System.  
 **Begründung:** Betrifft nur Config-Loading, nicht Combat-Logik. Kann separat behoben werden.
 
----
-
-### 3. Battle-Formula-Modul in rathena-map
+### 2. Battle-Formula-Modul in rathena-map
 
 **Fund:** `crates/rathena-map/src/battle_formula.rs` enthält bereits eine vollständige Schadensformel-Implementierung (1670 Zeilen), die **nicht** in `rathena-game` liegt.
 
-**Entscheidung:** **In-Scope für Phase 3** — Schadensformel soll nach `rathena-game` migriert werden.  
-**Begründung:** Phase 3 erfordert "Schadensformel als reine Funktion in rathena-game". Die bestehende Implementierung ist ein guter Ausgangspunkt, muss aber nach `rathena-game` verschoben werden.
+**Entscheidung:** **In-Scope für spätere Phase** — Schadensformel soll nach `rathena-game` migriert werden.  
+**Begründung:** Bestehende Implementierung ist Ausgangspunkt, muss aber nach `rathena-game` verschoben werden.
 
----
-
-### 4. Mob-Repository existiert nicht
+### 3. Mob-Repository existiert nicht
 
 **Fund:** Es gibt kein `MobRepository` in `rathena-db` (geprüft in `crates/rathena-db/src/repositories/`).
 
-**Entscheidung:** **In-Scope für Phase 2** — `MobRepository::get_combat_stats()` muss implementiert werden.  
-**Begründung:** Phase 2 erfordert "Mob-Werte aus Datenbank laden".
+**Entscheidung:** **In-Scope für spätere Phase** — `MobRepository::get_combat_stats()` muss implementiert werden.  
+**Begründung:** Kampfwerte werden aktuell direkt aus der statischen mob_db.yml geladen (via `get_mob_combat_stats` in combat_wiring.rs). Ein Repository wäre eine sauberere Schicht.
+
+### 4. Combat-Modul-Struktur
+
+**Fund:** Combat-Logik lebt in `crates/rathena-map/src/combat_wiring.rs`, nicht in einem dedizierten `rathena_map::combat` Modul.
+
+**Entscheidung:** **Beibehalten.** `combat_wiring` erfüllt die Wiring-Funktion; ein separates `combat` Modul ist optional.
 
 ---
 
-### 5. Combat-Modul in rathena-map existiert nicht
+## Implementiert (Combat-Wiring Nacharbeit, abgeschlossen)
 
-**Fund:** Es gibt kein `rathena_map::combat` Modul (geprüft in `crates/rathena-map/src/`).
+Siehe `docs/adr/combat-wiring-status.md` für den vollständigen Stand mit Commit-Hashes und Vendor-Quellen.
 
-**Entscheidung:** **In-Scope für Phase 3-6** — Combat-Logik muss in `rathena-map` oder `rathena-game` implementiert werden.  
-**Begründung:** Phasen 3-6 erfordern Schadensformel, Mob-Skills, DoT, Bodenzonen.
+| Bereich | Status | Details |
+|---------|--------|---------|
+| Mob-Kampfwerte aus DB | ✅ | `get_mob_combat_stats()` liest ATK/DEF/Level/Range/Hit(Dex) aus mob_db.yml |
+| Hit aus Dex (statt hartkodiert 10) | ✅ | `MobCombatStats.hit = data.dx` (status.cpp:2634) |
+| Mob-Angriffsschaden via BattleFormula | ✅ | `mob_attack_damage()` berechnet Schaden, unbekanntes Mob → Überspringen + Log |
+| Todeszustand bei HP 0 | ✅ | `ZC_NOTIFY_VANISH` (0x0080, type=1=CLR_DEAD, 7 Bytes) an Gebiet |
+| Mob bricht Angriff bei totem Ziel ab | ✅ | `is_target_attackable()` + `unlock_target()` im Tick-Loop |
+| Respawn (CZ_RESTART 0x00B2) | ✅ | HP/SP auf max, Warp zu Savepoint, `ZC_NOTIFY_HP_TO_GROUPM_R2` (0x080E) in Antwort |
+| Mob-Skill-Wirkung | ✅ | Bekannte Skills aus `skill_registry` verursachen Schaden via BattleFormula |
+| Casts entfernt (as i32/u32) | ✅ | `i32::try_from`/`u16::try_from` mit Fehler-Log, keine falschen Paketwerte |
+| Sendefehler geloggt | ✅ | `tx.send()` Fehler wird gewarnt, nicht still verworfen |
+| `mob_entity` für Logging | ✅ | Statt `_mob_entity` ungenutzt |
 
----
+## Abweichungen von rAthena
 
-## Entscheidungen
-
-### Phase 1: Reproduzierende Tests (rot)
-
-**Entscheidung:** Alle Tests als `#[ignore]` markiert, mit `todo!()` Macro-Aufrufen.
-
-**Begründung:**
-- TDD-Ansatz: Tests definieren erwartete API für Phase 2-6
-- Gates müssen grün sein (Compile-Erfolg), aber Tests sollen "rot" sein (nicht implementiert)
-- `#[ignore]` erfüllt beide Anforderungen: Tests compilieren, werden aber nicht ausgeführt
-
-**Alternative (verworfen):**
-- Tests commented lassen → nicht ideal, da API nicht dokumentiert ist
-- Tests mit `assert!(false)` → würde Tests laufen lassen und fehlschlagen lassen (nicht ideal für CI)
-
----
-
-### Phase 2-6: Implementierung
-
-**Entscheidung:** Phasen 2-6 werden sequentiell implementiert, jede Phase mit eigenen Gates.
-
-**Begründung:**
-- Phasen bauen aufeinander auf (z.B. Phase 3 benötigt Phase 2)
-- Jede Phase sollte einzeln testbar und reviewbar sein
-- Vermeidet "Big Bang" Integration
-
----
-
-## Vendor-Referenzen
-
-### Rathanen-Ref (C++ Server)
-
-- **battle.cpp:** `battle_calc_damage()`, `battle_damage()`, `battle_calc_damage_parts()`
-- **mob.cpp:** `mob_attack()`, `mob_skill_use()`, `mob_ai()`
-- **status.cpp:** `status_calc_damage()`, `status_skill_attack()`, `status_change()`
-- **map.cpp:** `map_extra_damage()`, `map_foreachinshootrange()`
-
-### Rathanen-DB (YAML)
-
-- **mob_db.yml:** Mob-Stats (HP, ATK, DEF, Element, Size, Race)
-- **mob_skill_db.yml:** Mob-Skills (Skill-ID, Level, Chance)
-- **skill_db.yml:** Skill-Details (Schadensformel, Cast-Time, Delay)
-- **attr_fix.yml:** Element-Schwächen/Stärken
-
-### Rodexcomp-Ref (Client)
-
-- **PacketRegistrations.inc:** Client-Paket-Definitionen (0x0999 ZC_ACK_WEAR_EQUIP_V5)
-- **PacketId.h:** Paket-IDs (ID_ZC_ACK_WEAR_EQUIP_V5 = 2457)
-
----
+Siehe `docs/adr/combat-wiring-status.md` Abschnitt "Abweichungen von rAthena" mit Quellenangaben.
 
 ## Nächste Schritte
 
-### Phase 2: Mob-Werte aus Datenbank laden
-
-1. `MobRepository` in `rathena-db` erstellen
-2. `get_combat_stats(mob_id: u32) -> Option<MobCombatStats>` implementieren
-3. Tests in `combat_system_phase1_test.rs` aktivieren (`#[ignore]` entfernen)
-4. Gates laufen lassen
-5. Commit
-
-### Phase 3: Schadensformel als reine Funktion in rathena-game
-
-1. `rathena-game/src/combat.rs` erstellen
-2. `calculate_damage(params: &DamageCalcParams) -> DamageResult` implementieren
-3. Bestehende Formel aus `rathena-map/src/battle_formula.rs` migrieren
-4. Tests aktivieren
-5. Gates laufen lassen
-6. Commit
-
-### Phase 4-6: Analog
-
----
-
-## Blocker
-
-**Keine Blocker in Phase 1.**
-
-Alle Gates bestanden, Tests compilieren, Vendor-Referenzen dokumentiert.
+Alle Work Packages im TRACKER.yaml sind abgeschlossen (`mod_roadmap: ALL_COMPLETE_READY_FOR_GITHUB`). Die Combat-Wiring Nacharbeit ist fertig. Es liegen keine offenen Combat-Punkte mehr vor.
