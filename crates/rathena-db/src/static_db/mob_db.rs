@@ -11,8 +11,12 @@ use std::path::PathBuf;
 pub struct MobId(pub u32);
 
 /// Mob data from mob_db.yml.
+///
+/// Vendor-Referenz: vendor/rathena-ref/db/re/mob_db.yml
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct MobData {
+    #[serde(rename = "AegisName")]
+    pub aegis_name: Option<String>,
     #[serde(rename = "Name")]
     pub name: String,
     #[serde(default)]
@@ -30,6 +34,76 @@ pub struct MobData {
     #[serde(default)]
     #[serde(rename = "JobExp")]
     pub jexp: Option<u32>,
+    // --- Kampffelder (Vendor-Referenz: mob_db.yml) ---
+    /// Minimum attack (pre-renewal) / base attack (renewal)
+    #[serde(default)]
+    #[serde(rename = "Attack")]
+    pub attack: Option<u32>,
+    /// Maximum attack (pre-renewal) / base magic attack (renewal)
+    #[serde(default)]
+    #[serde(rename = "Attack2")]
+    pub attack2: Option<u32>,
+    /// Physical defense
+    #[serde(default)]
+    #[serde(rename = "Defense")]
+    pub defense: Option<u32>,
+    /// Magic defense
+    #[serde(default)]
+    #[serde(rename = "MagicDefense")]
+    pub magic_defense: Option<u32>,
+    /// Strength (affects attack)
+    #[serde(default)]
+    #[serde(rename = "Str")]
+    pub st: Option<u32>,
+    /// Agility (affects flee)
+    #[serde(default)]
+    #[serde(rename = "Agi")]
+    pub ag: Option<u32>,
+    /// Vitality (affects defense)
+    #[serde(default)]
+    #[serde(rename = "Vit")]
+    pub vi: Option<u32>,
+    /// Intelligence (affects magic attack)
+    #[serde(default)]
+    #[serde(rename = "Int")]
+    pub int: Option<u32>,
+    /// Dexterity (affects hit rate)
+    #[serde(default)]
+    #[serde(rename = "Dex")]
+    pub dx: Option<u32>,
+    /// Luck (affects perfect dodge/lucky flee)
+    #[serde(default)]
+    #[serde(rename = "Luk")]
+    pub lk: Option<u32>,
+    /// Attack range
+    #[serde(default)]
+    #[serde(rename = "AttackRange")]
+    pub attack_range: Option<u32>,
+    /// Skill range
+    #[serde(default)]
+    #[serde(rename = "SkillRange")]
+    pub skill_range: Option<u32>,
+    /// Chase range
+    #[serde(default)]
+    #[serde(rename = "ChaseRange")]
+    pub chase_range: Option<u32>,
+    /// Size (Small, Medium, Large)
+    #[serde(default)]
+    #[serde(rename = "Size")]
+    pub size: Option<String>,
+    /// Race (Formless, Undead, Plant, etc.)
+    #[serde(default)]
+    #[serde(rename = "Race")]
+    pub race: Option<String>,
+    /// Element (Neutral, Water, Earth, etc.)
+    #[serde(default)]
+    #[serde(rename = "Element")]
+    pub element: Option<String>,
+    /// Element level
+    #[serde(default)]
+    #[serde(rename = "ElementLevel")]
+    pub element_level: Option<u32>,
+    // --- Legacy Range-Felder (für Abwärtskompatibilität) ---
     #[serde(default)]
     #[serde(rename = "Range1")]
     pub range1: Option<u32>,

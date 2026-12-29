@@ -14,6 +14,7 @@ pub use self::log::{
     PickLog, ZenyLog,
 };
 pub use self::memo::{Memo, MemoRepository, NewMemo};
+pub use self::mob::{MobCombatStats, MobRepository};
 pub use self::party::{NewParty, Party, PartyRepository};
 pub use self::regs::{
     AccRegNum, AccRegStr, CharRegNum, CharRegStr, GlobalAccRegNum, GlobalAccRegStr, MapReg, NewAccRegNum, NewAccRegStr,
@@ -35,6 +36,7 @@ mod hotkey;
 mod inventory;
 mod log;
 mod memo;
+mod mob;
 mod party;
 mod regs;
 mod rodex;
