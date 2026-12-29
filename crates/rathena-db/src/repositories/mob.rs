@@ -7,6 +7,10 @@
 
 use crate::error::{DbError, DbResult};
 use crate::static_db::mob_db::{MobData, MobDb, MobId};
+use crate::static_db::mob_skill_db::{
+    MobSkillCondition, MobSkillDb, MobSkillEntry, MobSkillId, MobSkillState, MobSkillTarget,
+};
+use crate::static_db::FromYamlValue;
 use crate::yaml_loader::{YamlDb, YamlDbConfig};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -29,10 +33,39 @@ pub struct MobCombatStats {
     pub element: String,
 }
 
-/// Repository für Mob-Daten aus mob_db.yml.
+/// Ein Mob-Skill-Eintrag für das Combat-System.
+///
+/// Vendor-Referenz: vendor/rathena-ref/db/re/mob_skill_db.txt
+/// Struktur: MobID,Dummy,State,SkillID,SkillLv,Rate,CastTime,Delay,Cancelable,Target,Condition,...
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MobSkill {
+    pub mob_id: u32,
+    pub desc: Option<String>,
+    pub state: MobSkillState,
+    pub skill_id: u32,
+    pub skill_lv: u32,
+    pub rate: u32,
+    pub cast_time: u32,
+    pub delay: u32,
+    pub cancelable: bool,
+    pub target: MobSkillTarget,
+    pub condition: MobSkillCondition,
+    pub condition_value: i32,
+    pub val1: i32,
+    pub val2: i32,
+    pub val3: i32,
+    pub val4: i32,
+    pub val5: i32,
+    pub emotion: u32,
+    pub chat: Option<String>,
+}
+
+/// Repository für Mob-Daten aus mob_db.yml und mob_skill_db.yml.
 pub struct MobRepository {
     db: Arc<RwLock<Option<MobDb>>>,
+    skill_db: Arc<RwLock<Option<MobSkillDb>>>,
     cache: Arc<RwLock<HashMap<u32, MobCombatStats>>>,
+    skill_cache: Arc<RwLock<HashMap<u32, Vec<MobSkill>>>>,
 }
 
 impl MobRepository {
@@ -40,11 +73,13 @@ impl MobRepository {
     pub fn new() -> Self {
         Self {
             db: Arc::new(RwLock::new(None)),
+            skill_db: Arc::new(RwLock::new(None)),
             cache: Arc::new(RwLock::new(HashMap::new())),
+            skill_cache: Arc::new(RwLock::new(HashMap::new())),
         }
     }
 
-    /// Lädt die Mob-Datenbank aus einem YAML-Verzeichnis.
+    /// Lädt die Mob-Datenbank und Mob-Skill-Datenbank aus YAML-Verzeichnissen.
     ///
     /// # Arguments
     /// * `db_root` - Pfad zum Wurzelverzeichnis der Datenbank
@@ -54,16 +89,26 @@ impl MobRepository {
     /// * `Ok(())` wenn erfolgreich geladen
     /// * `Err(DbError)` wenn Laden fehlschlägt
     pub fn load(&self, db_root: impl Into<PathBuf>, config: YamlDbConfig) -> DbResult<()> {
+        let db_root_path = db_root.into();
         let layers = config.layers.clone();
         let _yaml_db = YamlDb::<MobId>::load_named(config, "mob_db.yml")?;
-        let new_config = YamlDbConfig::new(db_root).with_layers(layers);
+        let new_config = YamlDbConfig::new(db_root_path.clone()).with_layers(layers.clone());
         let mob_db = MobDb::load_named(new_config, "mob_db.yml")?;
 
+        let skill_config = YamlDbConfig::new(db_root_path.clone()).with_layers(layers);
+        let _yaml_skill_db = YamlDb::<MobSkillId>::load_named(skill_config.clone(), "mob_skill_db.yml")?;
+        let skill_db = MobSkillDb::load_named(skill_config, "mob_skill_db.yml")?;
         let mut db = self
             .db
             .write()
             .map_err(|e| DbError::Serialization(format!("Failed to acquire write lock: {e}")))?;
         *db = Some(mob_db);
+
+        let mut skill_db_lock = self
+            .skill_db
+            .write()
+            .map_err(|e| DbError::Serialization(format!("Failed to acquire write lock: {e}")))?;
+        *skill_db_lock = Some(skill_db);
 
         // Cache leeren, da sich Daten geändert haben
         let mut cache = self
@@ -71,6 +116,12 @@ impl MobRepository {
             .write()
             .map_err(|e| DbError::Serialization(format!("Failed to acquire cache write lock: {e}")))?;
         cache.clear();
+
+        let mut skill_cache = self
+            .skill_cache
+            .write()
+            .map_err(|e| DbError::Serialization(format!("Failed to acquire cache write lock: {e}")))?;
+        skill_cache.clear();
 
         Ok(())
     }
@@ -121,6 +172,60 @@ impl MobRepository {
         Ok(stats)
     }
 
+    /// Holt die Skills eines Mobs aus mob_skill_db.yml.
+    ///
+    /// Gibt alle Skills zurück, die auf den Mob angewendet werden können.
+    ///
+    /// # Arguments
+    /// * `mob_id` - Die ID des Mobs
+    ///
+    /// # Returns
+    /// * `Ok(Vec<MobSkill>)` Liste aller zutreffenden Skills (kann leer sein)
+    /// * `Err(DbError)` wenn ein Fehler beim Laden auftritt
+    pub fn get_mob_skills(&self, mob_id: u32) -> DbResult<Vec<MobSkill>> {
+        // Zuerst im Cache suchen
+        {
+            let cache = self
+                .skill_cache
+                .read()
+                .map_err(|e| DbError::Serialization(format!("Failed to acquire cache read lock: {e}")))?;
+            if let Some(skills) = cache.get(&mob_id) {
+                return Ok(skills.clone());
+            }
+        }
+
+        // Skill-Datenbank laden, falls nicht geschehen
+        let skill_db_lock = self
+            .skill_db
+            .read()
+            .map_err(|e| DbError::Serialization(format!("Failed to acquire skill_db read lock: {e}")))?;
+        let skill_db = skill_db_lock
+            .as_ref()
+            .ok_or_else(|| DbError::Serialization("MobSkillDb not loaded".to_string()))?;
+
+        // Skills für den Mob aus Datenbank holen
+        let skills: Vec<MobSkill> = skill_db
+            .entries()
+            .filter_map(|(_, v)| {
+                let entry = MobSkillEntry::from_yaml_value(v).ok()?;
+                if entry.mob_id == mob_id as i32 {
+                    Some(Self::convert_to_mob_skill(mob_id, &entry))
+                } else {
+                    None
+                }
+            })
+            .collect();
+
+        // In Cache speichern
+        let mut cache = self
+            .skill_cache
+            .write()
+            .map_err(|e| DbError::Serialization(format!("Failed to acquire cache write lock: {e}")))?;
+        cache.insert(mob_id, skills.clone());
+
+        Ok(skills)
+    }
+
     /// Konvertiert MobData zu MobCombatStats.
     fn convert_to_combat_stats(&self, mob_id: u32, data: &MobData) -> MobCombatStats {
         MobCombatStats {
@@ -139,9 +244,39 @@ impl MobRepository {
         }
     }
 
+    /// Konvertiert MobSkillEntry zu MobSkill.
+    fn convert_to_mob_skill(mob_id: u32, entry: &MobSkillEntry) -> MobSkill {
+        MobSkill {
+            mob_id,
+            desc: entry.desc.clone(),
+            state: entry.state,
+            skill_id: entry.skill_id,
+            skill_lv: entry.skill_lv,
+            rate: entry.rate,
+            cast_time: entry.cast_time,
+            delay: entry.delay,
+            cancelable: entry.cancelable,
+            target: entry.target,
+            condition: entry.condition,
+            condition_value: entry.condition_value,
+            val1: entry.val1,
+            val2: entry.val2,
+            val3: entry.val3,
+            val4: entry.val4,
+            val5: entry.val5,
+            emotion: entry.emotion,
+            chat: entry.chat.clone(),
+        }
+    }
+
     /// Prüft, ob die Datenbank geladen ist.
     pub fn is_loaded(&self) -> bool {
         self.db.read().map(|db| db.is_some()).unwrap_or(false)
+    }
+
+    /// Prüft, ob die Skill-Datenbank geladen ist.
+    pub fn skill_db_loaded(&self) -> bool {
+        self.skill_db.read().map(|db| db.is_some()).unwrap_or(false)
     }
 
     /// Gibt die Anzahl geladener Mobs zurück.
@@ -150,6 +285,15 @@ impl MobRepository {
             .db
             .read()
             .map_err(|e| DbError::Serialization(format!("Failed to acquire db read lock: {e}")))?;
+        Ok(db.as_ref().map(|db| db.len()).unwrap_or(0))
+    }
+
+    /// Gibt die Anzahl geladener Mob-Skills zurück.
+    pub fn mob_skill_count(&self) -> DbResult<usize> {
+        let db = self
+            .skill_db
+            .read()
+            .map_err(|e| DbError::Serialization(format!("Failed to acquire skill_db read lock: {e}")))?;
         Ok(db.as_ref().map(|db| db.len()).unwrap_or(0))
     }
 }
