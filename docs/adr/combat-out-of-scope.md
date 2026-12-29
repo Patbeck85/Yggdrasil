@@ -8,22 +8,6 @@
 
 ## Out-of-Scope Funde
 
-### 1. Yggdrasil-Launcher Profil-Warnung
-
-**Fund:** `crates/yggdrasil-launcher/Cargo.toml` enthält ein `profile`-Feld, das von Cargo ignoriert wird, weil es sich um ein Non-Root-Package handelt.
-
-**Warnung:**
-```
-warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
-package:   C:\Hermes\Yggdrasil\crates\yggdrasil-launcher\Cargo.toml
-workspace: C:\Hermes\Yggdrasil\Cargo.toml
-```
-
-**Entscheidung:** **Out-of-Scope** für Combat-System.  
-**Begründung:** Betrifft nur Build-Konfiguration, nicht Combat-Logik. Kann separat behoben werden.
-
----
-
 ### 2. maps_athena.conf YAML-Parse-Fehler
 
 **Fund:** `conf/maps_athena.conf` wird als YAML geparst, aber die Datei enthält keine validen YAML-Daten (nur Map-Namen als String).
