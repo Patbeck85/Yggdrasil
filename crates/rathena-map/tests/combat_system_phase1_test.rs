@@ -33,7 +33,12 @@ async fn test_mob_combat_stats_from_db() {
     // TODO Phase 2: MobRepository::get_combat_stats(mob_id: u32) -> Option<MobCombatStats>
     // Erwartung: Lädt Mob-Stats (HP, ATK, DEF, Element, Size, Race) aus mob_db
     // Test-Mob: Poring (1002) sollte HP > 0, ATK > 0, DEF > 0 haben
-    // Vendor-Ref: vendor/rathena-ref/db/re/mob_db.yml
+    //
+    // Vendor-Referenzen:
+    // - vendor/rathena-ref/db/re/mob_db.yml:136-180 (Poring-Eintrag)
+    //   Felder: Id, Level, Hp, Attack, Attack2, Defense, MagicDefense, Str, Int, Dex, Luk,
+    //           AttackRange, Size, Race, Element
+    // - vendor/rathena-ref/src/map/mob.cpp (Mob-Stats-Verwendung in Mob-AI)
     todo!("Phase 2: MobRepository::get_combat_stats implementieren")
 }
 
@@ -47,7 +52,15 @@ fn test_damage_formula_in_rathena_game() {
     // TODO Phase 3: rathena_game::combat::calculate_damage(params: &DamageCalcParams) -> DamageResult
     // Erwartung: Deterministische Schadensformel (unabhängig von I/O)
     // Test: attacker_atk=100, target_def=20 -> damage > 0, !miss, Physical
-    // Vendor-Ref: vendor/rathena-ref/src/map/battle.cpp (battle_calc_damage)
+    //
+    // Vendor-Referenzen:
+    // - vendor/rathena-ref/src/map/battle.cpp:1668 (battle_calc_damage)
+    //   Die Formel berücksichtigt: ATK, DEF, Element, Size, Race, Level, etc.
+    // - vendor/rathena-ref/src/map/battle.cpp:319 (battle_damage)
+    //   Wendet den calculated damage auf die Ziel-HP an
+    //
+    // Rathanen-Formel (vereinfacht):
+    // damage = (base_damage * ATK / DEF) * element_modifier * size_modifier * ...
     todo!("Phase 3: rathena_game::combat::calculate_damage implementieren")
 }
 
@@ -59,7 +72,13 @@ fn test_damage_formula_in_rathena_game() {
 async fn test_damage_applied_to_hp_in_tick() {
     // TODO Phase 3: Schadensformel-Anwendung auf HP im Mob-Tick
     // Erwartung: initial_hp=1000, damage=150 -> new_hp=850
-    // Vendor-Ref: vendor/rathena-ref/src/map/mob.cpp (mob_attack_use)
+    //
+    // Vendor-Referenzen:
+    // - vendor/rathena-ref/src/map/mob.cpp (Mob-Attack-Flow)
+    // - vendor/rathena-ref/src/map/battle.cpp:319 (battle_damage)
+    //   Die Funktion subtrahiert den calculated damage von der Ziel-HP
+    // - vendor/rathena-ref/src/map/status.cpp:10152 (status_change_start)
+    //   Startet Status-Effekte nach Schaden
     todo!("Phase 3: Schadensformel-Anwendung auf HP im Mob-Tick implementieren")
 }
 
@@ -73,7 +92,11 @@ async fn test_mob_skill_application() {
     // TODO Phase 4: MobRepository::get_mob_skills(mob_id: u32) -> Vec<MobSkill>
     // Erwartung: Mob-Skills werden geladen oder explizit als "nicht unterstützt" geloggt
     // Test-Mobs: Poring (1002, keine Skills), Goblin Archer (1003, mit Moonlight)
-    // Vendor-Ref: vendor/rathena-ref/db/re/mob_skill_db.yml
+    //
+    // Vendor-Referenzen:
+    // - vendor/rathena-ref/db/re/mob_skill_db.yml (Mob-Skill-Zuweisungen)
+    // - vendor/rathena-ref/src/map/mob.cpp:2155 (unit_attack für Mob-Skills)
+    // - vendor/rathena-ref/src/map/skill.cpp (skill_id -> skill_unit_group)
     todo!("Phase 4: MobRepository::get_mob_skills implementieren")
 }
 
@@ -87,7 +110,14 @@ async fn test_damage_over_time_application() {
     // TODO Phase 5: apply_damage_over_time(target: &mut Character, dot: &DamageOverTime)
     // Erwartung: initial_hp=1000, dot_damage_per_tick=10, duration=5 -> final_hp=950
     // Client-Paket: ZC_STATUS_CHANGE or ZC_USESKILL_ACK für DoT-Animation
-    // Vendor-Ref: vendor/rathena-ref/src/map/status.cpp (status_skill_attack)
+    //
+    // Vendor-Referenzen:
+    // - vendor/rathena-ref/src/map/status.cpp:9574-9590 (SC_POISON, SC_BLEEDING, SC_BURNING)
+    //   DoT-Intervalle: SC_POISON=1000ms, SC_BURNING=3000ms, SC_BLEEDING=10000ms
+    // - vendor/rathena-ref/src/map/status.cpp:10152 (status_change_start)
+    //   Startet den Status-Effekt und setzt den Timer
+    // - vendor/rathena-ref/src/map/status.cpp:13430 (status_change_end)
+    //   Beendet den Status-Effekt nach Ablauf
     todo!("Phase 5: DoT-Anwendung implementieren")
 }
 
@@ -97,7 +127,14 @@ async fn test_damage_over_time_application() {
 async fn test_status_effect_expiry() {
     // TODO Phase 5: tick_status_effects(target: &mut Character, current_tick: u64)
     // Erwartung: max_ticks=3 -> DoT läuft nach 3 Ticks ab
-    // Vendor-Ref: vendor/rathena-ref/src/map/status.cpp (status_calc_damage)
+    //
+    // Vendor-Referenzen:
+    // - vendor/rathena-ref/src/map/status.cpp:13430 (status_change_end)
+    //   Beendet den Status-Effekt und löscht ihn aus der Liste
+    // - vendor/rathena-ref/src/map/clif.cpp:6461 (ZC_MSG_STATE_CHANGE)
+    //   Sendet Status-Änderung an Client (0x0196)
+    // - vendor/rathena-ref/src/map/clif.cpp:6535 (clif_status_change)
+    //   Sendet Status-Icon an Client (0x00be)
     todo!("Phase 5: Status-Ablauf implementieren")
 }
 
@@ -110,7 +147,14 @@ async fn test_status_effect_expiry() {
 async fn test_ground_zone_damage() {
     // TODO Phase 6: apply_ground_zone_damage(zone: &GroundZone, target: &mut Character)
     // Erwartung: Zone (PoisonCloud, damage=50, radius=5) -> Charakter in Zone erleidet 50 Schaden
-    // Vendor-Ref: vendor/rathena-ref/src/map/map.cpp (map_extra_damage)
+    //
+    // Vendor-Referenzen:
+    // - vendor/rathena-ref/src/map/skill.cpp:296 (skill_unit_onplace)
+    //   Wendet Schaden auf Charaktere in der Zone an
+    // - vendor/rathena-ref/src/map/skill.cpp:297 (skill_unit_onleft)
+    //   Beendet den Effekt wenn Charakter die Zone verlässt
+    // - vendor/rathena-ref/src/map/battle.cpp (map_extra_damage)
+    //   Zusätzliche Schadensberechnung für Bodenzonen
     todo!("Phase 6: Bodenzonen-Schaden implementieren")
 }
 
@@ -124,6 +168,12 @@ async fn test_complete_combat_flow() {
     // TODO Phase 1-6: Kompletter Combat-Flow (Mob greift Charakter an)
     // Erwartung: mob_atk=80, char_def=30 -> damage > 0, char_hp < initial_hp
     // Client-Paket: ZC_ACK_USESKILL or damage display
-    // Vendor-Ref: vendor/rathena-ref/src/map/battle.cpp (battle_calc_damage)
+    //
+    // Vendor-Referenzen:
+    // - vendor/rathena-ref/src/map/battle.cpp:1668 (battle_calc_damage)
+    // - vendor/rathena-ref/src/map/battle.cpp:319 (battle_damage)
+    // - vendor/rathena-ref/src/map/mob.cpp (Mob-Attack-Flow)
+    // - vendor/rathena-ref/src/map/status.cpp (Status-Effekte)
+    // - vendor/rodecomp-ref (Client-Pakete)
     todo!("Phase 1-6: Kompletter Combat-Flow implementieren")
 }
