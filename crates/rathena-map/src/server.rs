@@ -2,7 +2,7 @@
 //! Verdrahtet WorldDirectory, SlotMap, MapActor und Char-Inter-Link.
 //! Zero unsafe_code, strict clippy, kein unwrap/expect/panic in Produktion.
 
-use crate::battle_formula::{BattleConfig, BattleFormula, DamageCalcParams};
+use crate::battle_formula::BattleConfig;
 use crate::ground_units::GroundUnitController;
 use crate::mob_ai::MobSkillCheckResult;
 use crate::quest_system::AtCommandController;
@@ -1507,56 +1507,88 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
 
                         // Wenn Mob ein Ziel hat, greife an (vereinfacht: Jeder Tick Schaden)
                         if let Some(target_id) = mob.target_id {
+                            // Primitive Werte kopieren und den &mut-Borrow von mob beenden,
+                            // damit mob_ai weiter unten (unlock_target / Think-Time) erneut
+                            // gesperrt werden kann, ohne das vorherige Mob-Guard zu halten.
+                            let mob_map_id = mob.map_id;
+                            let mob_id = mob.mob_id;
+                            let _ = mob;
+                            drop(mob_ai);
+
                             // Prüfe ob Ziel noch auf der Map ist
-                            let map = match state.world.get_map(mob.map_id).await {
+                            let map = match state.world.get_map(mob_map_id).await {
                                 Some(m) => m,
-                                None => { drop(mob_ai); continue; }
+                                None => {
+                                    let mut mob_ai = state.mob_ai.lock().await;
+                                    if let Some(mob) = mob_ai.get_mob_mut(entity_id) {
+                                        mob.next_think_time = now_ms.saturating_add(1000);
+                                    }
+                                    continue;
+                                }
                             };
 
                             let target_actor = map.get_actor(target_id).await;
                             if target_actor.is_none() {
+                                let mut mob_ai = state.mob_ai.lock().await;
                                 mob_ai.unlock_target(entity_id);
-                                drop(mob_ai);
+                                if let Some(mob) = mob_ai.get_mob_mut(entity_id) {
+                                    mob.next_think_time = now_ms.saturating_add(1000);
+                                }
                                 continue;
                             }
 
-                            // Mob-Angriff: Kampfwerte aus mob_db.yml (statt hartkodierter Konstanten)
-                            let mob_stats = crate::combat_wiring::get_mob_combat_stats(&state, mob.mob_id).await;
-                            let attacker_atk = mob_stats.as_ref().map(|s| s.attack).unwrap_or(20);
-                            let attacker_level = mob_stats.as_ref().map(|s| s.level).unwrap_or(1);
-                            let battle = BattleFormula::new(state.battle_config.clone());
-                            let dmg_result = battle.calc_physical_damage(DamageCalcParams {
-                                attacker_atk,
-                                attacker_hit: 10,
-                                target_def: 5,
-                                target_flee: 10,
-                                attacker_level,
-                                target_level: 50,
-                                weapon_size_mod: 1.0,
-                                target_size_mod: 1.0,
-                                is_critical: false,
-                            });
-
-                            if !dmg_result.miss && dmg_result.damage > 0 {
-                                debug!("Mob-AI: Mob {} greift {} an, {} Schaden", entity_id.0, target_id.0, dmg_result.damage);
-                                // HP-Abzug durch Mob-Angriff am Spieler anwenden (Phase 3)
-                                crate::combat_wiring::apply_mob_damage_to_player(
-                                    &state,
-                                    entity_id,
-                                    target_id,
-                                    dmg_result.damage,
-                                    &PacketEncoder::new(),
-                                )
-                                .await;
+                            // Totes Ziel angreifen? Dann Ziel aufgeben und nicht weiter angreifen.
+                            if !crate::combat_wiring::is_target_attackable(&state, target_id).await {
+                                let mut mob_ai = state.mob_ai.lock().await;
+                                mob_ai.unlock_target(entity_id);
+                                if let Some(mob) = mob_ai.get_mob_mut(entity_id) {
+                                    mob.next_think_time = now_ms.saturating_add(1000);
+                                }
+                                continue;
                             }
 
-                            mob.next_think_time = now_ms.saturating_add(1000);
+                            // Mob-Angriff: Schaden aus DB-Kampfwerten berechnen (statt
+                            // hartkodierter Defaults: ATK unwrap_or(20), Level unwrap_or(1),
+                            // HIT hartkodiert 10). Fehlen die Kampfwerte, wird der
+                            // Angriff uebersprungen und ein Fehler geloggt (kein Default-Mob).
+                            let Some(damage) =
+                                crate::combat_wiring::mob_attack_damage(&state, mob_id, target_id)
+                                    .await
+                            else {
+                                warn!(
+                                    "Mob-AI: Mob {} ueberspringt Angriff auf {} (keine DB-Kampfwerte oder Schaden 0)",
+                                    entity_id.0, target_id.0
+                                );
+                                let mut mob_ai = state.mob_ai.lock().await;
+                                if let Some(mob) = mob_ai.get_mob_mut(entity_id) {
+                                    mob.next_think_time = now_ms.saturating_add(1000);
+                                }
+                                continue;
+                            };
+
+                            debug!(
+                                "Mob-AI: Mob {} greift {} an, {} Schaden",
+                                entity_id.0, target_id.0, damage
+                            );
+                            // HP-Abzug durch Mob-Angriff am Spieler anwenden (Phase 3)
+                            crate::combat_wiring::apply_mob_damage_to_player(
+                                &state,
+                                entity_id,
+                                target_id,
+                                damage,
+                                &PacketEncoder::new(),
+                            )
+                            .await;
+
+                            let mut mob_ai = state.mob_ai.lock().await;
+                            if let Some(mob) = mob_ai.get_mob_mut(entity_id) {
+                                mob.next_think_time = now_ms.saturating_add(1000);
+                            }
                         } else {
                             // Kein Ziel - nächster Think in 1 Sekunde
                             mob.next_think_time = now_ms.saturating_add(1000);
+                            drop(mob_ai);
                         }
-
-                        drop(mob_ai);
                     }
                 } // if has_players
 

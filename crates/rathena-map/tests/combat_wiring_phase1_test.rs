@@ -19,7 +19,7 @@ use rathena_db::repositories::Character;
 use rathena_db::{yaml_loader::YamlDbConfig, MobDb, PoolBuilder, ResilientPool};
 use rathena_map::combat_wiring::{
     add_ground_zone, apply_ground_damage_to_entities, apply_mob_damage_to_player, apply_mob_skill_results,
-    get_mob_combat_stats, MobSkillResult,
+    get_mob_combat_stats, is_target_attackable, mob_attack_damage, MobSkillResult,
 };
 use rathena_map::server::{handle_cz_restart, ClientSession, MapState};
 use rathena_map::skill_factory::{SkillDbEntry, SkillNk, SkillRequire, MAX_SKILL_LEVEL};
@@ -521,7 +521,7 @@ async fn test_respawn_restores_hp_and_warp_to_savepoint() {
     let packet = result.unwrap().expect("Respawn-Paket muss Some sein");
     assert!(!packet.is_empty(), "Respawn muss Paket-Daten enthalten");
     assert!(
-        packet.windows(2).any(|w| w == &0x00B3_u16.to_le_bytes()),
+        packet.windows(2).any(|w| w == 0x00B3_u16.to_le_bytes()),
         "Paket muss ZC_RESTART_ACK (0x00B3) enthalten"
     );
 
@@ -541,7 +541,7 @@ async fn test_respawn_restores_hp_and_warp_to_savepoint() {
 
     // Antwort-Paket muss HP-Update enthalten, damit der Client das volle HP sieht
     assert!(
-        packet.windows(2).any(|w| w == &0x080E_u16.to_le_bytes()),
+        packet.windows(2).any(|w| w == 0x080E_u16.to_le_bytes()),
         "Respawn-Antwort muss ZC_NOTIFY_HP_TO_GROUPM_R2 (0x080E) enthalten"
     );
 }
@@ -654,6 +654,92 @@ fn test_golden_zc_notify_vanish_bytes() {
     assert_eq!(&wire[0..2], &0x0080_u16.to_le_bytes(), "Paket-ID 0x0080");
     assert_eq!(&wire[2..6], &aid.to_le_bytes(), "AID/GID");
     assert_eq!(wire[6], vanish_type, "Type = 1 (CLR_DEAD)");
+}
+
+/// Erwartung Phase 2: Fehlt die Mob-ID in mob_db.yml, liefert
+/// get_mob_combat_stats None — der Angriff muss vom Aufrufer
+/// uebersprungen werden, ohne Default-Mob und ohne hartkodierte
+/// Kampfwerte (server.rs: ATK unwrap_or(20), Level unwrap_or(1) entfernt).
+#[tokio::test]
+async fn test_mob_combat_stats_unknown_mob_id_is_none() {
+    let (state, _pool) = build_test_state().await;
+    assert!(
+        get_mob_combat_stats(&state, 99999).await.is_none(),
+        "Unbekannte Mob-ID muss None liefern (kein Default-Mob)"
+    );
+}
+
+/// Erwartung Phase 2: Mob-Hit wird aus der DB abgeleitet (rathena-ref:
+/// status_set_base baut hit aus Dex, status.cpp:2634; Poring 1002 hat
+/// Dex=19 in db/re/mob_db.yml).
+#[tokio::test]
+async fn test_mob_hit_from_db_is_dex() {
+    let (state, _pool) = build_test_state().await;
+    let stats = get_mob_combat_stats(&state, 1002)
+        .await
+        .expect("Poring 1002 muss in mob_db.yml existieren");
+    assert_eq!(
+        stats.hit, 6,
+        "Hit muss dem Dex-Wert aus mob_db.yml entsprechen (Poring Dex=6)"
+    );
+}
+
+/// Erwartung Phase 2: Ein totes Ziel (hp == 0) ist nicht attackierbar;
+/// der Mob muss das Ziel aufgeben (unlock_target, server.rs Tick-Loop).
+#[tokio::test]
+async fn test_dead_target_not_attackable() {
+    let (state, _pool) = build_test_state().await;
+    let target = EntityId(800);
+    state.sessions.write().await.insert(
+        target,
+        ClientSession {
+            entity_id: target,
+            char_id: CharId(800),
+            account_id: 800,
+            map_id: MapId(1),
+            character: make_test_char(800, 0), // tot
+            script_coroutine: None,
+            npc_entity_id: None,
+            spirit_balls: 0,
+        },
+    );
+    assert!(
+        !is_target_attackable(&state, target).await,
+        "Totem Ziel darf nicht attackierbar sein"
+    );
+}
+
+/// Erwartung Phase 2: Mob-Schaden wird aus den DB-Kampfwerten
+/// berechnet (kein hartkodierter ATK/Level/HIT-Default). Bekannter Mob
+/// (1002, ATK aus DB) liefert Schaden >= 1 (min_damage=1, Treffer sicher).
+#[tokio::test]
+async fn test_mob_attack_damage_from_db_stats() {
+    let (state, _pool) = build_test_state().await;
+    let target = EntityId(900);
+    let mut char = make_test_char(900, 1000);
+    char.base_level = 5; // tiefes Ziel-Level, damit Poring (hit=6, Level 1) treffen kann
+    state.sessions.write().await.insert(
+        target,
+        ClientSession {
+            entity_id: target,
+            char_id: CharId(900),
+            account_id: 900,
+            map_id: MapId(1),
+            character: char,
+            script_coroutine: None,
+            npc_entity_id: None,
+            spirit_balls: 0,
+        },
+    );
+    let damage = mob_attack_damage(&state, 1002, target).await;
+    assert!(
+        damage.is_some(),
+        "Bekannter Mob (1002) muss Schaden liefern statt uebersprungen zu werden"
+    );
+    assert!(
+        damage.unwrap() >= 1,
+        "Schaden muss >= min_damage (1) sein, wenn Treffer sicher ist"
+    );
 }
 
 /// Erwartung: Integrationstest benötigt MariaDB. Falls nicht verfügbar,
