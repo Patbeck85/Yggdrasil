@@ -1618,7 +1618,29 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
                 }
 
                 // --- Ground-Unit-Tick ---
-                // TODO: Ground-Unit-Schaden an nahegelegene Entitäten anwenden
+                // Ground-Unit-Schaden an nahegelegene Entitäten anwenden (Phase 5)
+                let session_entries = state.sessions.read().await;
+                for (_entity_id, session) in session_entries.iter() {
+                    let map = match state.world.get_map(session.map_id).await {
+                        Some(m) => m,
+                        None => continue,
+                    };
+                    let actor = map.get_actor(*_entity_id).await;
+                    if let Some(actor) = actor {
+                        let ground_result = crate::combat_wiring::apply_ground_damage_to_entities(
+                            &state,
+                            actor.position,
+                        )
+                        .await;
+                        if ground_result.total_damage > 0 {
+                            debug!(
+                                "Bodenzone: entity {} erlitt {} Schaden in {} Zonen",
+                                _entity_id.0, ground_result.total_damage, ground_result.zones_triggered
+                            );
+                        }
+                    }
+                }
+                drop(session_entries);
 
                 let map_ids = state.world.map_ids().await;
                 for map_id in map_ids {
