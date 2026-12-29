@@ -97,7 +97,7 @@ async fn test_mob_skill_application() {
     // - vendor/rathena-ref/src/map/mob.cpp:2155 (unit_attack für Mob-Skills)
     // - vendor/rathena-ref/src/map/skill.cpp (skill_id -> skill_unit_group)
 
-    use rathena_db::repositories::{MobRepository, MobSkill};
+    use rathena_db::repositories::MobRepository;
 
     // Test-Setup: MobRepository erstellen
     let repo = MobRepository::new();
@@ -155,38 +155,98 @@ async fn test_mob_skill_application() {
 ///
 /// Erwartung: Damage over Time (z.B. Poison, Bleeding) wird pro Tick angewendet
 /// und der Status läuft nach Ablauf ab.
-#[ignore = "Phase 5: DoT-Anwendung noch nicht implementiert"]
 #[tokio::test]
 async fn test_damage_over_time_application() {
-    // TODO Phase 5: apply_damage_over_time(target: &mut Character, dot: &DamageOverTime)
-    // Erwartung: initial_hp=1000, dot_damage_per_tick=10, duration=5 -> final_hp=950
-    // Client-Paket: ZC_STATUS_CHANGE or ZC_USESKILL_ACK für DoT-Animation
+    // Phase 5: DoT-Anwendung über StatusChangeEngine
+    // Erwartung: DoT-Schaden wird pro Tick angewendet (Poison: 10 HP/Sekunde)
     //
     // Vendor-Referenzen:
     // - vendor/rathena-ref/src/map/status.cpp:9574-9590 (SC_POISON, SC_BLEEDING, SC_BURNING)
     //   DoT-Intervalle: SC_POISON=1000ms, SC_BURNING=3000ms, SC_BLEEDING=10000ms
     // - vendor/rathena-ref/src/map/status.cpp:10152 (status_change_start)
     //   Startet den Status-Effekt und setzt den Timer
-    // - vendor/rathena-ref/src/map/status.cpp:13430 (status_change_end)
-    //   Beendet den Status-Effekt nach Ablauf
-    todo!("Phase 5: DoT-Anwendung implementieren")
+
+    use rathena_common::EntityId;
+    use rathena_map::{status_change_engine::StatusChangeEngine, ScType};
+
+    let mut engine = StatusChangeEngine::new();
+    let entity = EntityId(1);
+
+    // Poison anwenden (Level 1 = 10 HP pro Tick)
+    engine.apply_sc(entity, ScType::Poison, 1, 0, 5000); // 5 Sekunden Dauer
+
+    // Tick 1: 1000ms vergangen -> DoT-Schaden
+    let (expired, dot_damage) = engine.tick(1000);
+    assert!(expired.is_empty(), "SC sollte noch nicht abgelaufen sein");
+    assert!(!dot_damage.is_empty(), "DoT-Schaden sollte angewendet werden");
+    assert_eq!(
+        dot_damage[0].1, -10,
+        "Poison Level 1 sollte 10 HP pro Tick Schaden verursachen"
+    );
+
+    // Tick 2: Nochmal 1000ms -> Nochmal DoT-Schaden
+    let (expired, dot_damage) = engine.tick(1000);
+    assert!(expired.is_empty(), "SC sollte noch nicht abgelaufen sein");
+    assert!(!dot_damage.is_empty(), "DoT-Schaden sollte erneut angewendet werden");
+    assert_eq!(
+        dot_damage[0].1, -10,
+        "Poison Level 1 sollte erneut 10 HP pro Tick Schaden verursachen"
+    );
+
+    // Tick 3-4: Weitere Ticks (SC hat 5000ms Dauer, also noch nicht abgelaufen)
+    for _ in 0..2 {
+        let (expired, _) = engine.tick(1000);
+        assert!(
+            expired.is_empty(),
+            "SC sollte nach 4 Sekunden noch nicht abgelaufen sein"
+        );
+    }
+
+    // Tick 5: SC sollte jetzt abgelaufen sein (5000ms total)
+    let (expired, _) = engine.tick(1000);
+    assert!(!expired.is_empty(), "SC sollte nach 5 Sekunden abgelaufen sein");
+    assert_eq!(expired[0].1, ScType::Poison, "Abgelaufener SC sollte Poison sein");
 }
 
 /// Phase 5: Status-Ablauf (DoT endet nach Duration)
-#[ignore = "Phase 5: Status-Ablauf noch nicht implementiert"]
 #[tokio::test]
 async fn test_status_effect_expiry() {
-    // TODO Phase 5: tick_status_effects(target: &mut Character, current_tick: u64)
-    // Erwartung: max_ticks=3 -> DoT läuft nach 3 Ticks ab
+    // Phase 5: Status-Ablauf über StatusChangeEngine
+    // Erwartung: SC läuft nach Duration ab und wird aus der Engine entfernt
     //
     // Vendor-Referenzen:
     // - vendor/rathena-ref/src/map/status.cpp:13430 (status_change_end)
     //   Beendet den Status-Effekt und löscht ihn aus der Liste
     // - vendor/rathena-ref/src/map/clif.cpp:6461 (ZC_MSG_STATE_CHANGE)
     //   Sendet Status-Änderung an Client (0x0196)
-    // - vendor/rathena-ref/src/map/clif.cpp:6535 (clif_status_change)
-    //   Sendet Status-Icon an Client (0x00be)
-    todo!("Phase 5: Status-Ablauf implementieren")
+
+    use rathena_common::EntityId;
+    use rathena_map::{status_change_engine::StatusChangeEngine, ScType};
+
+    let mut engine = StatusChangeEngine::new();
+    let entity = EntityId(42);
+
+    // Stun anwenden (3 Sekunden Dauer, kein DoT)
+    engine.apply_sc(entity, ScType::Stun, 1, 0, 3000);
+    assert!(engine.has_sc(entity, ScType::Stun), "SC sollte aktiv sein");
+
+    // Tick 1: 1000ms -> SC noch aktiv
+    let (expired, _) = engine.tick(1000);
+    assert!(expired.is_empty(), "SC sollte noch nicht abgelaufen sein");
+    assert!(engine.has_sc(entity, ScType::Stun), "SC sollte noch aktiv sein");
+
+    // Tick 2: 1000ms -> SC noch aktiv
+    let (expired, _) = engine.tick(1000);
+    assert!(expired.is_empty(), "SC sollte noch nicht abgelaufen sein");
+
+    // Tick 3: 1000ms -> SC sollte abgelaufen sein (3000ms total)
+    let (expired, _) = engine.tick(1000);
+    assert!(!expired.is_empty(), "SC sollte nach 3 Sekunden abgelaufen sein");
+    assert_eq!(expired[0].1, ScType::Stun, "Abgelaufener SC sollte Stun sein");
+    assert!(
+        !engine.has_sc(entity, ScType::Stun),
+        "SC sollte aus Engine entfernt sein"
+    );
 }
 
 /// Phase 6: Bodenzonen-Schaden

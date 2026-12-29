@@ -1532,13 +1532,56 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
                 {
                     let mut sc_engine = state.status_change_engine.lock().await;
                     let (expired, dot_damage) = sc_engine.tick(u32::try_from(TICK_INTERVAL_MS).unwrap_or(100));
-                    for (entity_id, sc_type) in expired {
-                        debug!("SC {:?} expired for entity {}", sc_type, entity_id.0);
-                        // TODO: Send ZC_MSG_STATE_CHANGE to clients for expired SC
-                    }
+
+                    // DoT-Schäden auf Spieler-HP anwenden
                     for (entity_id, hp_delta) in dot_damage {
-                        debug!("SC DoT: entity {} takes {} HP", entity_id.0, hp_delta);
-                        // TODO: Apply DoT damage to entity HP
+                        if hp_delta < 0 {
+                            // HP reduzieren (negative DoT-Schäden)
+                            let damage = hp_delta.unsigned_abs();
+                            let mut sessions = state.sessions.write().await;
+                            if let Some(session) = sessions.get_mut(&entity_id) {
+                                let current_hp = session.character.hp;
+                                let new_hp = current_hp.saturating_sub(damage);
+                                session.character.hp = new_hp;
+                                debug!(
+                                    "SC DoT: entity {} takes {} HP (remaining: {})",
+                                    entity_id.0, damage, new_hp
+                                );
+                            }
+                        }
+                    }
+
+                    // ZC_MSG_STATE_CHANGE Pakete für abgelaufene SCs senden
+                    if !expired.is_empty() {
+                        use crate::status_change_engine::{build_zc_msg_state_change_body, StateChangePacketParams};
+                        use rathena_protocol::codec::PacketEncoder;
+
+                        let encoder = PacketEncoder::new();
+                        let out_tx_entries = state.session_out_tx.read().await;
+
+                        for (entity_id, sc_type) in expired {
+                            debug!("SC {:?} expired for entity {}", sc_type, entity_id.0);
+
+                            // ZC_MSG_STATE_CHANGE Paket bauen (state=0 für "expired")
+                            let body = build_zc_msg_state_change_body(StateChangePacketParams {
+                                sc_type,
+                                target_id: entity_id,
+                                started: false,
+                                duration_ms: 0,
+                                remaining_ms: 0,
+                                val1: 0,
+                                val2: 0,
+                                val3: 0,
+                            });
+
+                            // Paket encodieren (0x0289 = ZC_MSG_STATE_CHANGE)
+                            if let Ok(packet) = encoder.encode_s2c(0x0289, &body) {
+                                // Paket an den entsprechenden Client senden
+                                if let Some(out_tx) = out_tx_entries.get(&entity_id) {
+                                    let _ = out_tx.send(packet.into());
+                                }
+                            }
+                        }
                     }
                 }
 
