@@ -10,12 +10,12 @@
 //! Keine leeren Dummys: jeder Archetyp erzeugt echte `SkillEffect`-Effekte.
 
 use crate::{
-    battle_formula::{DamageCalcParams, DamageType},
     sc_data::ScType,
     skill_factory::{SkillInf, SkillNk, MAX_SKILL_LEVEL},
     skills::behavior::*,
 };
 use rathena_common::EntityId;
+use rathena_game::combat::{DamageCalcParams, DamageType};
 
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;

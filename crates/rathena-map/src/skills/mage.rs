@@ -1,13 +1,13 @@
 //! Mage-Skills (`MG_`).
 
 use crate::{
-    battle_formula::DamageType,
     sc_data::ScType,
     skill_factory::{SkillInf, SkillNk},
     skills::archetypes::{BoltMagicSkill, GroundAreaSkill, StatusBuffSkill},
     skills::behavior::*,
 };
 use rathena_common::EntityId;
+use rathena_game::combat::DamageType;
 
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;

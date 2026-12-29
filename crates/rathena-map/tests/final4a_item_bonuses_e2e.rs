@@ -10,7 +10,7 @@
 //! Kein #[ignore] — alle Tests müssen laufen.
 
 use rathena_common::EntityId;
-use rathena_map::battle_formula::{attr_fix_multiplier, BattleConfig, BattleFormula, DamageCalcParams, Element, Race};
+use rathena_game::combat::{attr_fix_multiplier, BattleConfig, BattleFormula, DamageCalcParams, Element, Race};
 use rathena_map::item_bonus_engine::{
     check_item_combo, ItemBonus, ItemBonus2, ItemBonusEngine, ItemBonusSet, ItemCombo,
 };
@@ -154,7 +154,7 @@ fn final4a_combat_damage_increases_with_card_bonus() {
     let damage_without_card = formula.calc_physical_damage(base_params).damage;
 
     // Mit Hydra Card: card_race_bonus = 1200 (+20% per-mille vs Demi-Human)
-    use rathena_map::battle_formula::PhysicalDamageParams;
+    use rathena_game::combat::PhysicalDamageParams;
 
     let params_with_card = PhysicalDamageParams {
         atk: 100,
@@ -303,7 +303,7 @@ fn final4a_battle_formula_element_fix_in_damage() {
         ..Default::default()
     });
 
-    use rathena_map::battle_formula::PhysicalDamageParams;
+    use rathena_game::combat::PhysicalDamageParams;
 
     let base = PhysicalDamageParams {
         atk: 200,

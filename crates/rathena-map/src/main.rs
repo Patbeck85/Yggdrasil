@@ -32,7 +32,7 @@ use rathena_db::{
     },
     MobDb, PoolBuilder, ResilientPool,
 };
-use rathena_map::battle_formula::BattleConfig;
+use rathena_game::combat::BattleConfig;
 use rathena_map::ground_units::GroundUnitController;
 use rathena_map::npc_loader::NpcLoaderParams;
 use rathena_map::save_worker::{SaveSender, SaveWorker};

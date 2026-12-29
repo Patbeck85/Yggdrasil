@@ -11,7 +11,7 @@ use rathena_common::server_mode::{MapFilterConfig, MapFilterMode, ServerConfig, 
 use rathena_db::static_db::mob_db::MobDb;
 use rathena_db::static_db::skill_db::SkillId;
 use rathena_db::yaml_loader::{YamlDb, YamlDbConfig};
-use rathena_map::battle_formula::{BattleConfig, BattleFormula, DamageCalcParams};
+use rathena_game::combat::{BattleConfig, BattleFormula, DamageCalcParams};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};

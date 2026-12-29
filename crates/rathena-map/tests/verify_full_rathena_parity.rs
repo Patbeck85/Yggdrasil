@@ -317,7 +317,7 @@ async fn verify_3a_battle_differential_oracle_golden_vectors() {
     let reader = std::io::BufReader::new(file);
     let vector_file: GoldenVectorFile = serde_json::from_reader(reader).expect("Golden vectors parsen fehlgeschlagen");
 
-    use rathena_map::battle_formula::{BattleConfig, BattleFormula, Element, Race};
+    use rathena_game::combat::{BattleConfig, BattleFormula, Element, Race};
 
     let formula = BattleFormula::default();
     let formula_pre = BattleFormula::new(BattleConfig {
@@ -343,7 +343,7 @@ async fn verify_3a_battle_differential_oracle_golden_vectors() {
             | "renewal_physical_skill_ratio"
             | "renewal_physical_gvg"
             | "renewal_physical_size_mod" => {
-                let params = rathena_map::battle_formula::PhysicalDamageParams {
+                let params = rathena_game::combat::PhysicalDamageParams {
                     atk: input["atk"].as_u64().unwrap() as u32,
                     atk2: input["atk2"].as_u64().unwrap() as u32,
                     dex: input["dex"].as_u64().unwrap() as u32,
@@ -390,7 +390,7 @@ async fn verify_3a_battle_differential_oracle_golden_vectors() {
             | "renewal_magic_high_mdef"
             | "renewal_magic_skill_ratio"
             | "renewal_magic_gvg" => {
-                let params = rathena_map::battle_formula::MagicalDamageParams {
+                let params = rathena_game::combat::MagicalDamageParams {
                     matk_min: input["matk_min"].as_u64().unwrap() as u32,
                     matk_max: input["matk_max"].as_u64().unwrap() as u32,
                     int: input["int"].as_u64().unwrap() as u32,
@@ -422,7 +422,7 @@ async fn verify_3a_battle_differential_oracle_golden_vectors() {
             | "aspd_renewal"
             | "aspd_renewal_high_stats"
             | "aspd_dual_wield" => {
-                let params = rathena_map::battle_formula::AspdParams {
+                let params = rathena_game::combat::AspdParams {
                     base_delay: input["base_delay"].as_u64().unwrap() as u32,
                     has_shield: input["has_shield"].as_bool().unwrap(),
                     dual_wield: input["dual_wield"].as_bool().unwrap(),
@@ -445,7 +445,7 @@ async fn verify_3a_battle_differential_oracle_golden_vectors() {
                 checked += 1;
             }
             "cast_pre_re" | "cast_pre_re_instant" | "cast_pre_re_nodex" | "cast_renewal" | "cast_renewal_reduced" => {
-                let params = rathena_map::battle_formula::CastTimeParams {
+                let params = rathena_game::combat::CastTimeParams {
                     base_cast: input["base_cast"].as_i64().unwrap() as i32,
                     dex: input["dex"].as_u64().unwrap() as u32,
                     int: input["int"].as_u64().unwrap() as u32,

@@ -1,11 +1,11 @@
 //! Archer-Skills (`AC_`).
 
 use crate::{
-    battle_formula::{DamageCalcParams, DamageType},
     sc_data::ScType,
     skill_factory::{SkillInf, SkillNk},
     skills::behavior::*,
 };
+use rathena_game::combat::{DamageCalcParams, DamageType};
 
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;

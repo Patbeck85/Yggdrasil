@@ -8,7 +8,6 @@
     test,
     allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::expect_fun_call)
 )]
-pub mod battle_formula;
 pub mod channels;
 pub mod combat_wiring;
 pub mod delayed_damage_queue;
@@ -51,7 +50,6 @@ pub mod world_directory;
 pub mod zones;
 
 // Re-export key types for convenience
-pub use battle_formula::{BattleConfig, BattleFormula, DamageResult, DamageType};
 pub use channels::{Channel, ChannelConfig, ChannelManager, ChannelType};
 pub use delayed_damage_queue::{DelayedDamage, DelayedDamageQueue};
 pub use elemental_ai::{
@@ -103,6 +101,7 @@ pub use quest_system::{
 };
 pub use rathena_common::battle_conf::BattleRates;
 pub use rathena_db::MobDb;
+pub use rathena_game::combat::{BattleConfig, BattleFormula, DamageResult, DamageType};
 pub use regs::{RegEntry, RegScope, RegValue, RegsManager};
 pub use sc_data::{ScData, ScDataManager, ScEntry, ScType};
 pub use script_host_impl::{MapScriptHost, NpcDialogBuffer, NpcDialogBufferRegistry};

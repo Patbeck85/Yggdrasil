@@ -12,7 +12,6 @@ use std::fs;
 use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 
-use crate::battle_formula::BattleConfig;
 use crate::ground_units::GroundUnitController;
 use crate::instances::InstanceManager;
 use crate::item_bonus_engine::ItemBonusEngine;
@@ -46,6 +45,7 @@ use rathena_db::{
     },
     MobDb, ResilientPool,
 };
+use rathena_game::combat::BattleConfig;
 use rathena_protocol::rate_limit::RateLimiter;
 use tokio::sync::{broadcast, mpsc, Mutex, RwLock};
 

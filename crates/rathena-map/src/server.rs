@@ -2,7 +2,6 @@
 //! Verdrahtet WorldDirectory, SlotMap, MapActor und Char-Inter-Link.
 //! Zero unsafe_code, strict clippy, kein unwrap/expect/panic in Produktion.
 
-use crate::battle_formula::BattleConfig;
 use crate::ground_units::GroundUnitController;
 use crate::mob_ai::MobSkillCheckResult;
 use crate::quest_system::AtCommandController;
@@ -30,6 +29,7 @@ use rathena_db::{
     },
     Character, CharacterRepository, MobDb, ResilientPool,
 };
+use rathena_game::combat::BattleConfig;
 use rathena_protocol::codec::{PacketDecoder, PacketEncoder, PacketFrame};
 use rathena_protocol::item_trade_packets::ZcItemDisappearPacket;
 use rathena_protocol::rate_limit::RateLimiter;

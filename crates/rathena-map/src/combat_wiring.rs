@@ -12,12 +12,12 @@
 //! - vendor/rodecomp-ref/Source/Client/Mode/GameModePackets.cpp:23082
 //!   (PACKET_ZC_NOTIFY_HP_TO_GROUPM_R2, 14 Bytes)
 
-use crate::battle_formula::{BattleFormula, DamageCalcParams};
 use crate::ground_units::{apply_ground_damage, GroundUnitEffect, GroundUnitEntry};
 use crate::server::MapState;
 use bytes::Bytes;
 use rathena_common::{EntityId, GridCoord, MapId};
 use rathena_db::static_db::mob_db::MobId;
+use rathena_game::combat::{BattleFormula, DamageCalcParams};
 use rathena_protocol::codec::PacketEncoder;
 use tokio::sync::mpsc;
 use tracing::{debug, warn};

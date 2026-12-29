@@ -8,7 +8,7 @@
 //! Tolerance = 0 for all comparisons (exact match required).
 //! No #[ignore] — all vectors must pass.
 
-use rathena_map::battle_formula::*;
+use rathena_game::combat::*;
 use rathena_map::ground_units::{GroundUnitController, GroundUnitEffect};
 use rathena_map::sc_data::ScType;
 use rathena_map::status_change_engine::{status_get_sc_def, StatusDefInputs};

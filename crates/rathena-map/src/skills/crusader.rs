@@ -2,7 +2,6 @@
 //! Alle Skill-IDs entsprechen `vendor/rathena-ref/db/{pre-re,re}/skill_db.yml`
 //! (REGEL NULL: keine erfundenen IDs).
 
-use crate::battle_formula::DamageCalcParams;
 use crate::{
     skill_factory::{SkillInf, SkillNk},
     skills::archetypes::StatusBuffSkill,
@@ -10,6 +9,7 @@ use crate::{
 };
 use crate::{DamageType, ScType};
 use rathena_common::GridCoord;
+use rathena_game::combat::DamageCalcParams;
 
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;

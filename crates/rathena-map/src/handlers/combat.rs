@@ -10,7 +10,6 @@ use crate::skills::behavior::{
     CasterResources, ExecuteContext, ExecuteResult, RequirementContext, RequirementResult, SkillEffect,
 };
 use crate::{
-    battle_formula::{BattleFormula, DamageCalcParams},
     status_change_engine::{sc_type_to_id, StateChangePacketParams},
     unit_controller::CastTarget,
     DamageLogEntry, DamageLogFlag, FloorItemDrop, MobSkillState, ShardedWorldDirectory, WorldMap,
@@ -18,6 +17,7 @@ use crate::{
 use bytes::BytesMut;
 use rathena_common::{CharId, EntityId, GridCoord, MapId};
 use rathena_db::repositories::CharacterStats;
+use rathena_game::combat::{BattleFormula, DamageCalcParams};
 use rathena_protocol::codec::PacketEncoder;
 use rathena_protocol::gameplay_packets::{ZcNotifyActPacketFixed, ZcNotifySkillPacket, ZcUseSkillAckPacket};
 use rathena_protocol::item_trade_packets::ZcItemEntryPacket;

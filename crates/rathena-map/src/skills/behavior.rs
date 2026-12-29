@@ -11,11 +11,11 @@
 //! `SkillExecutor` (siehe `executor.rs`).
 
 use crate::{
-    battle_formula::{BattleFormula, DamageType},
     sc_data::ScType,
     skill_factory::{SkillInf, SkillNk},
 };
 use rathena_common::{EntityId, GridCoord};
+use rathena_game::combat::{BattleFormula, DamageType};
 
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;

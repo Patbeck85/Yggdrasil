@@ -21,7 +21,7 @@ pub struct DelayedDamage {
     /// Damage amount to apply
     pub damage: u32,
     /// Damage type
-    pub damage_type: crate::battle_formula::DamageType,
+    pub damage_type: rathena_game::combat::DamageType,
     /// Absolute timestamp (ms) when damage should be applied
     pub apply_at_ms: u64,
     /// Whether the damage has been applied
@@ -73,7 +73,7 @@ impl DelayedDamageQueue {
         target_id: EntityId,
         source_id: Option<EntityId>,
         damage: u32,
-        damage_type: crate::battle_formula::DamageType,
+        damage_type: rathena_game::combat::DamageType,
         delay_ms: u32,
         now_ms: u64,
     ) -> u32 {
@@ -252,7 +252,7 @@ mod tests {
             target_id: EntityId(42),
             source_id: Some(EntityId(1)),
             damage: 100,
-            damage_type: crate::battle_formula::DamageType::Physical,
+            damage_type: rathena_game::combat::DamageType::Physical,
             apply_at_ms: 5000,
             applied: false,
             cancelled: false,
@@ -277,7 +277,7 @@ mod tests {
                 EntityId(1),
                 Some(EntityId(2)),
                 100,
-                crate::battle_formula::DamageType::Physical,
+                rathena_game::combat::DamageType::Physical,
                 1000,
                 now,
             )
@@ -289,7 +289,7 @@ mod tests {
                 EntityId(1),
                 Some(EntityId(2)),
                 200,
-                crate::battle_formula::DamageType::Magical,
+                rathena_game::combat::DamageType::Magical,
                 5000,
                 now,
             )
@@ -318,7 +318,7 @@ mod tests {
                 EntityId(1),
                 None,
                 50,
-                crate::battle_formula::DamageType::Physical,
+                rathena_game::combat::DamageType::Physical,
                 1000,
                 10000,
             )
@@ -336,7 +336,7 @@ mod tests {
                 EntityId(1),
                 None,
                 50,
-                crate::battle_formula::DamageType::Physical,
+                rathena_game::combat::DamageType::Physical,
                 1000,
                 10000,
             )
@@ -355,7 +355,7 @@ mod tests {
                 EntityId(1),
                 None,
                 50,
-                crate::battle_formula::DamageType::Physical,
+                rathena_game::combat::DamageType::Physical,
                 1000,
                 10000,
             )
@@ -365,7 +365,7 @@ mod tests {
                 EntityId(1),
                 None,
                 100,
-                crate::battle_formula::DamageType::Magical,
+                rathena_game::combat::DamageType::Magical,
                 2000,
                 10000,
             )
@@ -375,7 +375,7 @@ mod tests {
                 EntityId(2),
                 None,
                 200,
-                crate::battle_formula::DamageType::Physical,
+                rathena_game::combat::DamageType::Physical,
                 3000,
                 10000,
             )
@@ -397,7 +397,7 @@ mod tests {
                 EntityId(1),
                 None,
                 50,
-                crate::battle_formula::DamageType::Physical,
+                rathena_game::combat::DamageType::Physical,
                 1000,
                 10000,
             )
@@ -409,7 +409,7 @@ mod tests {
                 EntityId(2),
                 None,
                 100,
-                crate::battle_formula::DamageType::Magical,
+                rathena_game::combat::DamageType::Magical,
                 2000,
                 10000,
             )
@@ -426,7 +426,7 @@ mod tests {
                 EntityId(1),
                 None,
                 50,
-                crate::battle_formula::DamageType::Physical,
+                rathena_game::combat::DamageType::Physical,
                 1000,
                 10000,
             )
@@ -436,7 +436,7 @@ mod tests {
                 EntityId(1),
                 None,
                 100,
-                crate::battle_formula::DamageType::Magical,
+                rathena_game::combat::DamageType::Magical,
                 2000,
                 10000,
             )
@@ -446,7 +446,7 @@ mod tests {
                 EntityId(2),
                 None,
                 200,
-                crate::battle_formula::DamageType::Physical,
+                rathena_game::combat::DamageType::Physical,
                 3000,
                 10000,
             )
@@ -466,7 +466,7 @@ mod tests {
                 EntityId(1),
                 None,
                 50,
-                crate::battle_formula::DamageType::Physical,
+                rathena_game::combat::DamageType::Physical,
                 1000,
                 10000,
             )
@@ -476,7 +476,7 @@ mod tests {
                 EntityId(2),
                 None,
                 100,
-                crate::battle_formula::DamageType::Magical,
+                rathena_game::combat::DamageType::Magical,
                 2000,
                 10000,
             )
@@ -496,7 +496,7 @@ mod tests {
                 EntityId(1),
                 None,
                 50,
-                crate::battle_formula::DamageType::Physical,
+                rathena_game::combat::DamageType::Physical,
                 1000,
                 10000,
             )
@@ -506,7 +506,7 @@ mod tests {
                 EntityId(2),
                 None,
                 100,
-                crate::battle_formula::DamageType::Magical,
+                rathena_game::combat::DamageType::Magical,
                 2000,
                 10000,
             )
@@ -522,7 +522,7 @@ mod tests {
             target_id: EntityId(42),
             source_id: None,
             damage: 100,
-            damage_type: crate::battle_formula::DamageType::Physical,
+            damage_type: rathena_game::combat::DamageType::Physical,
             apply_at_ms: 5000,
             applied: false,
             cancelled: false,
@@ -540,19 +540,19 @@ mod tests {
     #[test]
     fn test_damage_type_serialization() {
         assert_eq!(
-            serde_json::to_string(&crate::battle_formula::DamageType::Physical).unwrap(),
+            serde_json::to_string(&rathena_game::combat::DamageType::Physical).unwrap(),
             "\"Physical\""
         );
         assert_eq!(
-            serde_json::to_string(&crate::battle_formula::DamageType::Magical).unwrap(),
+            serde_json::to_string(&rathena_game::combat::DamageType::Magical).unwrap(),
             "\"Magical\""
         );
         assert_eq!(
-            serde_json::to_string(&crate::battle_formula::DamageType::Pure).unwrap(),
+            serde_json::to_string(&rathena_game::combat::DamageType::Pure).unwrap(),
             "\"Pure\""
         );
         assert_eq!(
-            serde_json::to_string(&crate::battle_formula::DamageType::Heal).unwrap(),
+            serde_json::to_string(&rathena_game::combat::DamageType::Heal).unwrap(),
             "\"Heal\""
         );
     }
@@ -567,7 +567,7 @@ mod tests {
             target_id: EntityId(1),
             source_id: None,
             damage: 10,
-            damage_type: crate::battle_formula::DamageType::Physical,
+            damage_type: rathena_game::combat::DamageType::Physical,
             apply_at_ms: 10000,
             applied: false,
             cancelled: false,
@@ -577,7 +577,7 @@ mod tests {
             target_id: EntityId(2),
             source_id: None,
             damage: 20,
-            damage_type: crate::battle_formula::DamageType::Magical,
+            damage_type: rathena_game::combat::DamageType::Magical,
             apply_at_ms: 5000,
             applied: false,
             cancelled: false,
@@ -587,7 +587,7 @@ mod tests {
             target_id: EntityId(3),
             source_id: None,
             damage: 30,
-            damage_type: crate::battle_formula::DamageType::Pure,
+            damage_type: rathena_game::combat::DamageType::Pure,
             apply_at_ms: 15000,
             applied: false,
             cancelled: false,

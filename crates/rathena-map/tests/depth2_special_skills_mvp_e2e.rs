@@ -506,9 +506,9 @@ async fn depth2_special_skills_mvp_e2e() {
 // Direkte Behavior-Pruefungen (MVP-Boss-Mechaniken & Spezial-Skills, kein TCP)
 // ============================================================================
 
-fn battle() -> &'static rathena_map::battle_formula::BattleFormula {
-    Box::leak(Box::new(rathena_map::battle_formula::BattleFormula::new(
-        rathena_map::battle_formula::BattleConfig::default(),
+fn battle() -> &'static rathena_game::combat::BattleFormula {
+    Box::leak(Box::new(rathena_game::combat::BattleFormula::new(
+        rathena_game::combat::BattleConfig::default(),
     )))
 }
 

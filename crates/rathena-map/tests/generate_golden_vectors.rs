@@ -2,7 +2,7 @@
 //! Berechnet 500+ Test-Vektoren mit den Rust-Battle-Formeln und schreibt sie
 //! als JSON-Fixture nach tests/fixtures/battle_oracle_vectors.json.
 
-use rathena_map::battle_formula::*;
+use rathena_game::combat::*;
 use rathena_map::sc_data::ScType;
 use rathena_map::status_change_engine::{status_get_sc_def, StatusDefInputs};
 use serde::Serialize;

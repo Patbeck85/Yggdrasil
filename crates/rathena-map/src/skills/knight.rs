@@ -4,13 +4,13 @@
 //! Fehlende IDs in der DB (z. B. `KN_FRENZY`) werden hier nicht erfunden,
 //! sondern als REM-6.2b-Remainder gemeldet.
 
-use crate::battle_formula::DamageCalcParams;
 use crate::{
     skill_factory::{SkillInf, SkillNk},
     skills::archetypes::StatusBuffSkill,
     skills::behavior::*,
 };
 use crate::{DamageType, ScType};
+use rathena_game::combat::DamageCalcParams;
 
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
