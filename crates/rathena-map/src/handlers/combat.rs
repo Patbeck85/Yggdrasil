@@ -1059,14 +1059,64 @@ pub async fn handle_cz_restart(
     sess.character.sp = sess.character.max_sp;
     // Character has no PlayerState; HP/SP restore implies alive
 
-    // Persist
-    let char_id = sess.character.char_id as u64;
+    // Guards: Werte, die den Respawn blockieren (kein stilles Trunkieren via as-Cast).
+    // Vendor: rathena-ref — Respawn muss atomar sein, keine Teilzustande mit falschen
+    // Koordinaten, IDs oder Zeny. Bei Fehler: Respawn abbrechen, Spieler bleibt im
+    // Todeszustand, kein Paket, kein Warp.
+    //
+    // Hinweis: u32->u64 und u16->i32 sind mathematisch immer gueltig; try_from wird
+    // trotzdem verwendet (statt as-Cast), um bei zukünftigen Typ-Aenderungen (z. B.
+    // save_x/save_y von u16 auf i32) keine stillen Trunkationen zu riskieren.
+    #[allow(clippy::unnecessary_fallible_conversions)]
+    let char_id = u64::try_from(sess.character.char_id).map_err(|e| {
+        warn!(
+            "handle_cz_restart: char_id Konvertierung fehlgeschlagen fuer Char {}, Respawn abgebrochen: {e}",
+            sess.character.char_id
+        );
+        MapError::Packet("char_id Konvertierung fehlgeschlagen".into())
+    })?;
+    #[allow(clippy::unnecessary_fallible_conversions)]
+    let zeny = u64::try_from(sess.character.zeny).map_err(|e| {
+        warn!(
+            "handle_cz_restart: zeny Konvertierung fehlgeschlagen fuer Char {}, Respawn abgebrochen: {e}",
+            sess.character.char_id
+        );
+        MapError::Packet("zeny Konvertierung fehlgeschlagen".into())
+    })?;
+    #[allow(clippy::unnecessary_fallible_conversions)]
+    let save_x = i32::try_from(sess.character.save_x).map_err(|e| {
+        warn!(
+            "handle_cz_restart: save_x Konvertierung fehlgeschlagen fuer Char {}, Respawn abgebrochen (kein Warp mit falschen Koordinaten): {e}",
+            sess.character.char_id
+        );
+        MapError::Packet("save_x Konvertierung fehlgeschlagen".into())
+    })?;
+    #[allow(clippy::unnecessary_fallible_conversions)]
+    let save_y = i32::try_from(sess.character.save_y).map_err(|e| {
+        warn!(
+            "handle_cz_restart: save_y Konvertierung fehlgeschlagen fuer Char {}, Respawn abgebrochen (kein Warp mit falschen Koordinaten): {e}",
+            sess.character.char_id
+        );
+        MapError::Packet("save_y Konvertierung fehlgeschlagen".into())
+    })?;
+
+    // Persist (fehler-tolerant: Respawn darf nicht am DB-Zugang scheitern;
+    // Disconnect-Save / Auto-Save persistieren spaeter erneut)
+    // inventory_slots: u16::try_from statt unwrap_or(0). Bei Fehler: Persistierung
+    // ueberspringen und loggen, NICHT mit 0 Slots ueberschreiben. Respawn/Warps laufen weiter.
+    let inventory_slots_valid = u16::try_from(sess.character.inventory_slots).is_ok();
+    let inventory_slots = u16::try_from(sess.character.inventory_slots).unwrap_or(u16::MAX);
+    if !inventory_slots_valid {
+        warn!(
+            "handle_cz_restart: inventory_slots Konvertierung fehlgeschlagen fuer Char {char_id}, Persistierung uebersprungen (kein stilles 0)"
+        );
+    }
     let stats = CharacterStats {
         base_level: sess.character.base_level,
         job_level: sess.character.job_level,
         base_exp: sess.character.base_exp,
         job_exp: sess.character.job_exp,
-        zeny: sess.character.zeny as u64,
+        zeny,
         str: sess.character.str,
         agi: sess.character.agi,
         vit: sess.character.vit,
@@ -1115,7 +1165,7 @@ pub async fn handle_cz_restart(
         mercenary_faith: 0,
         mercenary_calls: 0,
         evolution_id: 0,
-        inventory_slots: u16::try_from(sess.character.inventory_slots).unwrap_or(0),
+        inventory_slots,
         cart_slots: 0,
         skill_slots: 0,
         item_favorite: String::new(),
@@ -1128,16 +1178,14 @@ pub async fn handle_cz_restart(
         costume_shield: 0,
     };
 
-    // Persist (fehler-tolerant: Respawn darf nicht am DB-Zugang scheitern;
-    // Disconnect-Save / Auto-Save persistieren spater erneut)
-    if let Err(e) = state.character_repo.update_stats(char_id, &stats).await {
-        warn!("handle_cz_restart: Statistik-Persistierung fuer Char {char_id} fehlgeschlagen: {e}");
+    if inventory_slots_valid {
+        if let Err(e) = state.character_repo.update_stats(char_id, &stats).await {
+            warn!("handle_cz_restart: Statistik-Persistierung fuer Char {char_id} fehlgeschlagen: {e}");
+        }
     }
 
     // Warp to save point (save_map/save_x/save_y)
     let save_map_name = sess.character.save_map.clone();
-    let save_x = sess.character.save_x as i32;
-    let save_y = sess.character.save_y as i32;
 
     if !save_map_name.is_empty() {
         let (new_map_id, warp_packet) = do_warp_player(
@@ -1161,14 +1209,32 @@ pub async fn handle_cz_restart(
         combined.extend_from_slice(&restart_ack);
         // ZC_NOTIFY_HP_TO_GROUPM_R2 (0x080E, 14 Bytes: aid + hp + maxhp) damit
         // der Client nach dem Respawn das volle HP sieht.
-        let hp_i32 = i32::try_from(sess.character.hp).unwrap_or(0);
-        let maxhp_i32 = i32::try_from(sess.character.max_hp).unwrap_or(0);
-        let mut hp_body = Vec::with_capacity(12);
-        hp_body.extend_from_slice(&sess.character.char_id.to_le_bytes());
-        hp_body.extend_from_slice(&hp_i32.to_le_bytes());
-        hp_body.extend_from_slice(&maxhp_i32.to_le_bytes());
-        if let Ok(hp_packet) = encoder.encode_s2c(0x080E, &hp_body) {
-            combined.extend_from_slice(&hp_packet);
+        let hp_i32 = i32::try_from(sess.character.hp).inspect_err(|e| {
+            warn!(
+                "handle_cz_restart: hp Konvertierung fehlgeschlagen fuer Char {}, 0x080E Paket wird weggelassen: {e}",
+                sess.character.char_id
+            );
+        });
+        let maxhp_i32 = i32::try_from(sess.character.max_hp).inspect_err(|e| {
+            warn!(
+                "handle_cz_restart: max_hp Konvertierung fehlgeschlagen fuer Char {}, 0x080E Paket wird weggelassen: {e}",
+                sess.character.char_id
+            );
+        });
+        match (hp_i32, maxhp_i32) {
+            (Ok(hp), Ok(maxhp)) => {
+                let mut hp_body = Vec::with_capacity(12);
+                hp_body.extend_from_slice(&sess.character.char_id.to_le_bytes());
+                hp_body.extend_from_slice(&hp.to_le_bytes());
+                hp_body.extend_from_slice(&maxhp.to_le_bytes());
+                if let Ok(hp_packet) = encoder.encode_s2c(0x080E, &hp_body) {
+                    combined.extend_from_slice(&hp_packet);
+                }
+            }
+            _ => {
+                // hp/max_hp Konvertierung fehlgeschlagen -> 0x080E Paket weglassen,
+                // Respawn/Warps laufen aber weiter (Warnung wurde bereits geloggt).
+            }
         }
         return Ok(Some(combined));
     }
