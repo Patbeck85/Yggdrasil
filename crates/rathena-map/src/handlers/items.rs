@@ -25,8 +25,8 @@ use rathena_protocol::gameplay_packets::{
     ZcAckWeaponRefinePacket, ZcSkillinfoUpdatePacket, ZcStatusChangeAckPacket, ZcUseItemAckPacket,
 };
 use rathena_protocol::item_trade_packets::{
-    ZcItemDisappearPacket, ZcItemFallEntryPacket, ZcItemThrowAckPacket, ZcReqTakeoffEquipAckPacket,
-    ZcReqWearEquipAckPacket,
+    ZcAckWearEquipV5Packet, ZcItemDisappearPacket, ZcItemFallEntryPacket, ZcItemThrowAckPacket,
+    ZcReqTakeoffEquipAckPacket,
 };
 use rathena_script::script_coroutine::ScriptCoroutine;
 use rathena_script::{Lexer, Parser, TopLevel};
@@ -524,16 +524,19 @@ pub async fn handle_cz_req_wear_equip(
     let item = match items.get(index as usize) {
         Some(it) => it,
         None => {
+            // V5-ACK (0x0999): index(2) + location(4) + view_id(2) + result(1) = 9 Bytes
             let body = [
                 index.to_le_bytes()[0],
                 index.to_le_bytes()[1],
-                0u16.to_le_bytes()[0],
-                0u16.to_le_bytes()[1],
+                0u32.to_le_bytes()[0],
+                0u32.to_le_bytes()[1],
+                0u32.to_le_bytes()[2],
+                0u32.to_le_bytes()[3],
                 0u16.to_le_bytes()[0],
                 0u16.to_le_bytes()[1],
                 0u8, // result = fail
             ];
-            return Ok(Some(encode_fixed_packet(ZcReqWearEquipAckPacket::PACKET_ID, &body)));
+            return Ok(Some(encode_fixed_packet(ZcAckWearEquipV5Packet::PACKET_ID, &body)));
         }
     };
 
@@ -545,14 +548,16 @@ pub async fn handle_cz_req_wear_equip(
             let body = [
                 index.to_le_bytes()[0],
                 index.to_le_bytes()[1],
-                0u16.to_le_bytes()[0],
-                0u16.to_le_bytes()[1],
+                0u32.to_le_bytes()[0],
+                0u32.to_le_bytes()[1],
+                0u32.to_le_bytes()[2],
+                0u32.to_le_bytes()[3],
                 0u16.to_le_bytes()[0],
                 0u16.to_le_bytes()[1],
                 0u8,
             ];
             drop(item_db);
-            return Ok(Some(encode_fixed_packet(ZcReqWearEquipAckPacket::PACKET_ID, &body)));
+            return Ok(Some(encode_fixed_packet(ZcAckWearEquipV5Packet::PACKET_ID, &body)));
         }
     };
     drop(item_db);
@@ -564,7 +569,7 @@ pub async fn handle_cz_req_wear_equip(
         sess.character.max_weight.unwrap_or(25000),
     );
 
-    let (sprite, result) = match outcome {
+    let (view_id, result) = match outcome {
         EquipTakeoffOutcome::Equipped { sprite } => (sprite, 1u8),
         EquipTakeoffOutcome::Rejected => (0, 0u8),
     };
@@ -587,16 +592,19 @@ pub async fn handle_cz_req_wear_equip(
             .map_err(|e| MapError::Db(e.to_string()))?;
     }
 
+    // V5-ACK (0x0999): index(2) + location(4) + view_id(2) + result(1) = 9 Bytes
     let body = [
         index.to_le_bytes()[0],
         index.to_le_bytes()[1],
         location.to_le_bytes()[0],
         location.to_le_bytes()[1],
-        sprite.to_le_bytes()[0],
-        sprite.to_le_bytes()[1],
+        location.to_le_bytes()[2],
+        location.to_le_bytes()[3],
+        view_id.to_le_bytes()[0],
+        view_id.to_le_bytes()[1],
         result,
     ];
-    Ok(Some(encode_fixed_packet(ZcReqWearEquipAckPacket::PACKET_ID, &body)))
+    Ok(Some(encode_fixed_packet(ZcAckWearEquipV5Packet::PACKET_ID, &body)))
 }
 
 /// CZ_REQ_TAKEOFF_EQUIP (0x00AB, Fixed 4): Unequip item request.

@@ -65,6 +65,30 @@ impl ZcReqWearEquipAckPacket {
     pub const WIRE_SIZE: usize = 9;
 }
 
+/// ZC_ACK_WEAR_EQUIP_V5 (0x0999) - Map Server -> Client: Equip item acknowledgment (V5)
+///
+/// Vendor-Bestätigung:
+/// - PacketId.h:19: ID_ZC_ACK_WEAR_EQUIP_V5 = 2457 (0x0999)
+/// - PacketRegistrations.inc:900: PACKET_LENGTH(0x0999, 11, 11, 1) → 11 Bytes
+/// - rathena-ref clif.cpp:4307: "0999 <index>.W <equip location>.L <view id>.W <result>.B"
+///
+/// Layout: packet_id(2) + index(2) + location(4) + view_id(2) + result(1) = 11 Bytes.
+/// Wire format for Fixed: [2B ID][Body(9)] — NO length field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C, packed)]
+pub struct ZcAckWearEquipV5Packet {
+    pub packet_id: u16,
+    pub index: u16,
+    pub location: u32,
+    pub view_id: u16,
+    pub result: u8,
+}
+
+impl ZcAckWearEquipV5Packet {
+    pub const PACKET_ID: u16 = 0x0999;
+    pub const WIRE_SIZE: usize = 11;
+}
+
 /// ZC_REQ_TAKEOFF_EQUIP_ACK (0x00AC) - Map Server -> Client: Take off equipment ack
 /// Registry: Fixed 7 bytes total. C++ PACKET_ZC_REQ_TAKEOFF_EQUIP_ACK (GameModePackets.cpp:21815):
 /// packetType(2) + index(2) + wearLocation(2) + flag(1) = 7.
