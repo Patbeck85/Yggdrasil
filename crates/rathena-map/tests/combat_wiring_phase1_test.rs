@@ -742,6 +742,38 @@ async fn test_mob_attack_damage_from_db_stats() {
     );
 }
 
+/// Erwartung Phase 3: apply_mob_damage_to_player darf nicht paniken, wenn
+/// fuer das Ziel kein Outbound-Kanal registriert ist; der Send-Fehler wird
+/// geloggt, nicht still verworfen (kein `let _ =`).
+#[tokio::test]
+async fn test_apply_mob_damage_to_player_missing_channel_no_panic() {
+    let (state, _pool) = build_test_state().await;
+
+    let entity_id = EntityId(800);
+    let session = ClientSession {
+        entity_id,
+        char_id: CharId(800),
+        account_id: 800,
+        map_id: MapId(1),
+        character: make_test_char(800, 100),
+        script_coroutine: None,
+        npc_entity_id: None,
+        spirit_balls: 0,
+    };
+    state.sessions.write().await.insert(entity_id, session);
+    // session_out_tx bewusst NICHT eingetragen -> tx.send kann nicht zustellen
+
+    apply_mob_damage_to_player(&state, EntityId(1), entity_id, 50, &PacketEncoder::new()).await;
+
+    // HP-Abzug musste trotzdem erfolgen (kein Panik, kein falscher Wert im Paket)
+    let sessions = state.sessions.read().await;
+    assert_eq!(
+        sessions.get(&entity_id).unwrap().character.hp,
+        50,
+        "HP-Abzug muss erfolgen, auch wenn der Kanal fehlt"
+    );
+}
+
 /// Erwartung: Integrationstest benötigt MariaDB. Falls nicht verfügbar,
 /// wird der Test mit einem Hinweis ignoriert (Mock-Vermerk im Commit).
 #[tokio::test]

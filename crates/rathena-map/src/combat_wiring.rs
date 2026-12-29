@@ -139,15 +139,34 @@ pub async fn apply_mob_damage_to_player(
     // HP-Update-Paket an Client senden (ZC_NOTIFY_HP_TO_GROUPM_R2)
     let aid = session.char_id.0;
     let max_hp = session.character.max_hp;
+    let Ok(new_hp_i32) = i32::try_from(new_hp) else {
+        warn!(
+            "apply_mob_damage_to_player: new_hp {} passt nicht in i32 — Paket wird nicht gesendet (kein falscher Wert)",
+            new_hp
+        );
+        return;
+    };
+    let Ok(max_hp_i32) = i32::try_from(max_hp) else {
+        warn!(
+            "apply_mob_damage_to_player: max_hp {} passt nicht in i32 — Paket wird nicht gesendet (kein falscher Wert)",
+            max_hp
+        );
+        return;
+    };
     let mut body = Vec::with_capacity(12);
     body.extend_from_slice(&aid.to_le_bytes()); // aid(4)
-    body.extend_from_slice(&(new_hp as i32).to_le_bytes()); // hp(4)
-    body.extend_from_slice(&(max_hp as i32).to_le_bytes()); // maxHp(4)
+    body.extend_from_slice(&new_hp_i32.to_le_bytes()); // hp(4)
+    body.extend_from_slice(&max_hp_i32.to_le_bytes()); // maxHp(4)
 
     if let Ok(packet) = encoder.encode_s2c(0x080E, &body) {
         let out_tx = state.session_out_tx.read().await;
         if let Some(tx) = out_tx.get(&target_entity) {
-            let _ = tx.send(packet.into());
+            if let Err(e) = tx.send(packet.into()) {
+                warn!(
+                    "apply_mob_damage_to_player: Paket an Entity {} konnte nicht gesendet werden: {e}",
+                    target_entity.0
+                );
+            }
         }
     }
 }
@@ -165,10 +184,16 @@ pub async fn apply_mob_skill_results(state: &MapState, results: Vec<MobSkillResu
                 skill_id,
                 target_id,
             } => {
-                let skill_id_u16 = u16::try_from(skill_id).unwrap_or(0);
+                let Ok(skill_id_u16) = u16::try_from(skill_id) else {
+                    warn!(
+                        "Mob {} Skill {} passt nicht in u16 — wird nicht als bekannt geprueft",
+                        mob_id.0, skill_id
+                    );
+                    continue;
+                };
                 let known = state
                     .skill_registry
-                    .get(rathena_db::static_db::skill_db::SkillId(skill_id_u16 as u32))
+                    .get(rathena_db::static_db::skill_db::SkillId(u32::from(skill_id_u16)))
                     .is_some();
                 if known {
                     debug!("Mob {} castet Skill {} auf {}", mob_id.0, skill_id, target_id.0);
