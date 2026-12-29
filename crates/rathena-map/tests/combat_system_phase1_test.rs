@@ -253,11 +253,10 @@ async fn test_status_effect_expiry() {
 ///
 /// Erwartung: Bodenzzonen (z.B. Gift-Wolke, safety wall) Schaden verursachen,
 /// wenn Charaktere sie betreten.
-#[ignore = "Phase 6: Bodenzonen-Schaden noch nicht implementiert"]
 #[tokio::test]
 async fn test_ground_zone_damage() {
-    // TODO Phase 6: apply_ground_zone_damage(zone: &GroundZone, target: &mut Character)
-    // Erwartung: Zone (PoisonCloud, damage=50, radius=5) -> Charakter in Zone erleidet 50 Schaden
+    // Phase 6: Boden-Zonen-Schaden über GroundUnitController
+    // Erwartung: Charaktere in einer Boden-Zone erleiden Schaden pro Tick
     //
     // Vendor-Referenzen:
     // - vendor/rathena-ref/src/map/skill.cpp:296 (skill_unit_onplace)
@@ -266,7 +265,39 @@ async fn test_ground_zone_damage() {
     //   Beendet den Effekt wenn Charakter die Zone verlässt
     // - vendor/rathena-ref/src/map/battle.cpp (map_extra_damage)
     //   Zusätzliche Schadensberechnung für Bodenzonen
-    todo!("Phase 6: Bodenzonen-Schaden implementieren")
+
+    use rathena_common::GridCoord;
+    use rathena_common::{EntityId, MapId};
+    use rathena_map::ground_units::{apply_ground_damage, GroundUnitController, GroundUnitEffect, GroundUnitEntry};
+
+    let mut controller = GroundUnitController::new();
+    let pos = GridCoord { x: 10, y: 20 };
+
+    // Storm Gust Zone anlegen (Skill-Level 5)
+    let sg_entry = GroundUnitEntry {
+        effect: GroundUnitEffect::StormGust,
+        caster_id: EntityId(1),
+        skill_id: 89, // WZ_STORMGUST
+        skill_lv: 5,
+        pos,
+        map_id: MapId(1),
+        created_tick: 1000,
+        duration_ms: 10000, // 10 Sekunden
+        hits_remaining: 0,
+        affected_entities: Default::default(),
+    };
+    controller.add_unit(sg_entry);
+
+    // Charakter in der Zone: sollte Schaden erleiden
+    let result = apply_ground_damage(&controller, pos, 10);
+    assert_eq!(result.damage, 50); // 10 * 5 (skill_damage * skill_lv)
+    assert_eq!(result.zones_triggered, 1);
+
+    // Charakter außerhalb der Zone: sollte keinen Schaden erleiden
+    let outside_pos = GridCoord { x: 15, y: 25 };
+    let result_outside = apply_ground_damage(&controller, outside_pos, 10);
+    assert_eq!(result_outside.damage, 0);
+    assert_eq!(result_outside.zones_triggered, 0);
 }
 
 /// Integration-Test: Kompletter Combat-Flow
