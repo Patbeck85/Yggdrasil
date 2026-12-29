@@ -7,6 +7,13 @@
 //! - Consumability rules (item type → behaviour)
 //! - Equip rules (level, gender, already-equipped)
 //! - Stack arithmetic (checked subtraction, remainder)
+//!
+//! Combat System (Phase 3):
+//! - Damage formulas (physical, magical, Pre-Renewal, Renewal)
+//! - Trait scaling (POW, SPL, CON, STA, WIS, CRT)
+
+pub mod combat;
+pub mod traits;
 
 /// Placeholder to ensure the crate compiles and has a test target.
 /// Will be replaced by extracted rules in Schritt 4–6.
