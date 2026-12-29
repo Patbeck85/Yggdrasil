@@ -78,6 +78,13 @@ Siehe `docs/adr/combat-out-of-scope.md`.
 | Hit-Basis | Abgeleitet aus Dex (mob_db.yml), nicht explizites `Hit`-Feld (nicht in mob_db.yml vorhanden) | vendor/rathena-ref/src/map/status.cpp:2634 |
 | Client-Paket | ZC_NOTIFY_HP_TO_GROUPM_R2 (0x080E) statt ZC_MSG_STATE_CHANGE für HP-Updates | vendor/rodecomp-ref/GameModePackets.cpp:23082 |
 | Todes-Paket | ZC_NOTIFY_VANISH (0x0080, type=1=CLR_DEAD) an Gebiet | vendor/rathena-ref/src/map/clif.cpp:945-977 |
+| DEF/Flee | Vereinfachung: DEF = vit, Flee = agi aus Session (keine Basiswerte, kein Equipment, kein Level-Additiv). rAthena rechnet Pre-RE `flee = base_flee + level + agi (+ luk/5)`, `def2 += vit (+ agi/5)`; Renewal ähnlich. | vendor/rathena-ref/src/map/status.cpp:2709-2715 (Pre-RE), :2644-2648 (Renewal); Entscheidung: vereinfachte Version beibehalten, da Session keine Equipment/Basis-Werte trägt (YAGNI) |
+
+**Hinweis zur Testabdeckung:** Die DEF/Flee-Tests (`test_mob_skill_def_flee_equal_level_different_stats`,
+`test_mob_attack_damage_def_flee_equal_level_different_stats`) verwenden **gleiches Level (50)** für
+niedrige (vit=1, agi=1) und hohe (vit=255, agi=255) Stats, sodass der Level-Effekt nicht dominiert
+und der DEF/Flee-Unterschied sichtbar wird. Dies deckt die Vereinfachung (Punkt 2) ab; eine volle
+rAthena-Formel-Parität (mit Equipment/Basis-Werten) bleibt für eine spätere Phase offen.
 
 ## Commit-Hashes
 
