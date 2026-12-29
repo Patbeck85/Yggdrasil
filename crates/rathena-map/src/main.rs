@@ -25,7 +25,7 @@ use rathena_db::log_batcher::LogBatcher;
 use rathena_db::log_retention::LogRetentionTask;
 use rathena_db::yaml_loader::YamlDbConfig;
 use rathena_db::{
-    repositories::{CharacterRepository, InventoryRepository, MailRepository, StorageRepository},
+    repositories::{CharacterRepository, InventoryRepository, MailRepository, MobRepository, StorageRepository},
     static_db::{
         item_db::{CombosDb, EnchantGradeDb, ItemDb, RandomOptDb, ReformDb},
         mob_skill_db::MobSkillDb as MobSkillDbStatic,
@@ -562,6 +562,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         npc_scripts: Arc::new(RwLock::new(HashMap::new())),
         skill_registry,
         mob_ai,
+        mob_repository: Arc::new(MobRepository::with_db(mob_db.clone(), mob_skill_db.clone())),
         mob_db: RwLock::new(mob_db),
         mob_skill_db,
         ground_units: Arc::new(tokio::sync::Mutex::new(GroundUnitController::new())),

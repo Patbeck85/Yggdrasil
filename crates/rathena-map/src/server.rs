@@ -385,6 +385,9 @@ pub struct MapState {
     pub skill_registry: Arc<SkillRegistry>,
     /// Mob-AI-Controller — verwaltet alle Mobs auf der Map (HP, AI, Damage-Log).
     pub mob_ai: Arc<tokio::sync::Mutex<MobAiController>>,
+    /// Mob-Repository — Kampfgwerte aus mob_db.yml mit Cache (Schicht-Regel:
+    /// Datenzugriffe laufen über Repository in rathena-db).
+    pub mob_repository: Arc<rathena_db::repositories::MobRepository>,
     /// Mob-Datenbank — Basiswerte (HP, EXP) pro Mob-ID aus mob_db.yml.
     /// Hinter RwLock, damit @reload mobdb den inneren Arc auch unter voller Last
     /// (Tick-Loop, HTTP-Server, Sessions halten weitere Arc<MapState>) tauschen kann.

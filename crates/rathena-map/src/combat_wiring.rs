@@ -16,42 +16,10 @@ use crate::ground_units::{apply_ground_damage, GroundUnitEffect, GroundUnitEntry
 use crate::server::MapState;
 use bytes::Bytes;
 use rathena_common::{EntityId, GridCoord, MapId};
-use rathena_db::static_db::mob_db::MobId;
 use rathena_game::combat::{BattleFormula, DamageCalcParams};
 use rathena_protocol::codec::PacketEncoder;
 use tokio::sync::mpsc;
 use tracing::{debug, warn};
-
-/// Kampfwerte eines Mobs (aus mob_db.yml geladen, nie hartkodiert).
-#[derive(Debug, Clone)]
-pub struct MobCombatStats {
-    pub mob_id: u32,
-    pub attack: u32,
-    pub defense: u32,
-    pub attack_range: u32,
-    pub level: u32,
-    /// HIT (Trefferchance) — abgeleitet aus Dex (mob_db.yml), siehe
-    /// vendor/rathena-ref/src/map/status.cpp:2634 (status_set_base baut hit
-    /// aus der Basis-Dex auf).
-    pub hit: u32,
-}
-
-/// Holt die Kampfwerte eines Mobs aus mob_db.yml (statt hartkodierter Konstanten).
-///
-/// Vendor-Referenz: vendor/rathena-ref/db/re/mob_db.yml (Felder Attack, Defense,
-/// AttackRange, Level, Dex) und vendor/rathena-ref/src/map/mob.cpp (Mob-Stats-Verwendung).
-pub async fn get_mob_combat_stats(state: &MapState, mob_id: u32) -> Option<MobCombatStats> {
-    let mob_db = state.mob_db.read().await;
-    let data = mob_db.get(&MobId(mob_id))?;
-    Some(MobCombatStats {
-        mob_id,
-        attack: data.attack.unwrap_or(0),
-        defense: data.defense.unwrap_or(0),
-        attack_range: data.attack_range.unwrap_or(1),
-        level: data.level.unwrap_or(1),
-        hit: data.dx.unwrap_or(0), // Dex aus mob_db.yml -> Hit (status.cpp:2634)
-    })
-}
 
 /// Prueft, ob ein Ziel attackierbar ist: Session existiert und lebt (hp > 0).
 /// Vendor-Referenz: rathena-ref clif.cpp/status.cpp — Tote Ziele werden nicht
@@ -66,6 +34,8 @@ pub async fn is_target_attackable(state: &MapState, target_id: EntityId) -> bool
 
 /// Berechnet den Mob-Angriffsschaden aus den DB-Kampfwerten (statt
 /// hartkodierter Defaults: ATK unwrap_or(20), Level unwrap_or(1), HIT = 10).
+/// Die Kampfwerte werden ueber das MobRepository (rathena-db) geladen, nicht
+/// ueber einen direkten Zugriff auf state.mob_db (Schicht-Regel).
 /// Fehlen die Kampfwerte (unbekannte Mob-ID), wird None zurueckgegeben und
 /// der Angriff vom Aufrufer uebersprungen (kein Default-Mob).
 ///
@@ -73,7 +43,7 @@ pub async fn is_target_attackable(state: &MapState, target_id: EntityId) -> bool
 /// vendor/rathena-ref/src/map/battle.cpp (Schadensformel),
 /// vendor/rathena-ref/src/map/status.cpp:2634 (Hit aus Dex).
 pub async fn mob_attack_damage(state: &MapState, mob_id: u32, target_entity: EntityId) -> Option<u32> {
-    let Some(stats) = get_mob_combat_stats(state, mob_id).await else {
+    let Some(stats) = state.mob_repository.get_combat_stats(mob_id).ok().flatten() else {
         warn!(
             "Mob-Angriff: Mob {mob_id} hat keine Kampfwerte in mob_db.yml — Angriff uebersprungen (kein Default-Mob)"
         );
@@ -248,7 +218,7 @@ pub async fn apply_mob_skill_results(state: &MapState, results: Vec<MobSkillResu
                         );
                         continue;
                     };
-                    let Some(stats) = get_mob_combat_stats(state, db_mob_id).await else {
+                    let Some(stats) = state.mob_repository.get_combat_stats(db_mob_id).ok().flatten() else {
                         warn!(
                             "Mob {} (db-id {}) hat keine Kampfwerte in mob_db.yml — Skill {} nicht angewendet",
                             mob_id.0, db_mob_id, skill_id

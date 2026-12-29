@@ -28,6 +28,10 @@ pub struct MobCombatStats {
     pub defense: u32,
     pub magic_defense: u32,
     pub attack_range: u32,
+    /// HIT (Trefferchance) — abgeleitet aus Dex (mob_db.yml), siehe
+    /// vendor/rathena-ref/src/map/status.cpp:2634 (status_set_base baut hit
+    /// aus der Basis-Dex auf).
+    pub hit: u32,
     pub size: String,
     pub race: String,
     pub element: String,
@@ -62,18 +66,30 @@ pub struct MobSkill {
 
 /// Repository für Mob-Daten aus mob_db.yml und mob_skill_db.yml.
 pub struct MobRepository {
-    db: Arc<RwLock<Option<MobDb>>>,
-    skill_db: Arc<RwLock<Option<MobSkillDb>>>,
+    db: Arc<RwLock<Option<Arc<MobDb>>>>,
+    skill_db: Arc<RwLock<Option<Arc<MobSkillDb>>>>,
     cache: Arc<RwLock<HashMap<u32, MobCombatStats>>>,
     skill_cache: Arc<RwLock<HashMap<u32, Vec<MobSkill>>>>,
 }
 
 impl MobRepository {
-    /// Erstellt ein neues MobRepository.
+    /// Erstellt ein neues, leeres MobRepository.
     pub fn new() -> Self {
         Self {
             db: Arc::new(RwLock::new(None)),
             skill_db: Arc::new(RwLock::new(None)),
+            cache: Arc::new(RwLock::new(HashMap::new())),
+            skill_cache: Arc::new(RwLock::new(HashMap::new())),
+        }
+    }
+
+    /// Bindet bereits geladene Datenbanken an das Repository (vermeidet
+    /// doppelte Speicherung, wenn `MobDb`/`MobSkillDb` bereits zentral
+    /// in `MapState` vorgehalten werden).
+    pub fn with_db(db: Arc<MobDb>, skill_db: Arc<MobSkillDb>) -> Self {
+        Self {
+            db: Arc::new(RwLock::new(Some(db))),
+            skill_db: Arc::new(RwLock::new(Some(skill_db))),
             cache: Arc::new(RwLock::new(HashMap::new())),
             skill_cache: Arc::new(RwLock::new(HashMap::new())),
         }
@@ -102,13 +118,13 @@ impl MobRepository {
             .db
             .write()
             .map_err(|e| DbError::Serialization(format!("Failed to acquire write lock: {e}")))?;
-        *db = Some(mob_db);
+        *db = Some(Arc::new(mob_db));
 
         let mut skill_db_lock = self
             .skill_db
             .write()
             .map_err(|e| DbError::Serialization(format!("Failed to acquire write lock: {e}")))?;
-        *skill_db_lock = Some(skill_db);
+        *skill_db_lock = Some(Arc::new(skill_db));
 
         // Cache leeren, da sich Daten geändert haben
         let mut cache = self
@@ -238,6 +254,7 @@ impl MobRepository {
             defense: data.defense.unwrap_or(0),
             magic_defense: data.magic_defense.unwrap_or(0),
             attack_range: data.attack_range.unwrap_or(1),
+            hit: data.dx.unwrap_or(0),
             size: data.size.clone().unwrap_or_else(|| "Small".to_string()),
             race: data.race.clone().unwrap_or_else(|| "Formless".to_string()),
             element: data.element.clone().unwrap_or_else(|| "Neutral".to_string()),

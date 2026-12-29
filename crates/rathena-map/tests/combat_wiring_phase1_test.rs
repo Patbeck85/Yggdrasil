@@ -15,11 +15,11 @@
 
 use bytes::{BufMut, Bytes, BytesMut};
 use rathena_common::{CharId, EntityId, GridCoord, MapId};
-use rathena_db::repositories::Character;
+use rathena_db::repositories::{Character, MobRepository};
 use rathena_db::{yaml_loader::YamlDbConfig, MobDb, PoolBuilder, ResilientPool};
 use rathena_map::combat_wiring::{
     add_ground_zone, apply_ground_damage_to_entities, apply_mob_damage_to_player, apply_mob_skill_results,
-    get_mob_combat_stats, is_target_attackable, mob_attack_damage, MobSkillResult,
+    is_target_attackable, mob_attack_damage, MobSkillResult,
 };
 use rathena_map::mob_ai::MobData;
 use rathena_map::server::{handle_cz_restart, ClientSession, MapState};
@@ -48,7 +48,7 @@ async fn build_test_state() -> (Arc<MapState>, Arc<ResilientPool>) {
             Arc::new(ResilientPool::from_pool(lazy_pool))
         }
     };
-    let state = for_test(Arc::clone(&pool));
+    let mut state = for_test(Arc::clone(&pool));
 
     // Echte mob_db.yml laden (wie main.rs) und in den State eintragen
     let db_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../db");
@@ -59,7 +59,13 @@ async fn build_test_state() -> (Arc<MapState>, Arc<ResilientPool>) {
         )
         .expect("db/re/mob_db.yml muss laden"),
     );
-    *state.mob_db.write().await = mob_db;
+    *state.mob_db.write().await = mob_db.clone();
+
+    // MobRepository mit geladenen DBs initialisieren (Schicht-Regel: Datenzugriffe
+    // laufen ueber Repository in rathena-db).
+    let skill_db_clone = state.mob_skill_db.clone();
+    let state_mut = Arc::get_mut(&mut state).expect("keine weiteren Referenzen auf Test-State");
+    state_mut.mob_repository = Arc::new(MobRepository::with_db(mob_db, skill_db_clone));
 
     (state, pool)
 }
@@ -158,13 +164,13 @@ fn make_test_char(char_id: u32, hp: u32) -> Character {
 async fn test_mob_combat_stats_from_db_not_hardcoded() {
     let (state, _pool) = build_test_state().await;
 
-    let stats_1002 = get_mob_combat_stats(&state, 1002).await;
+    let stats_1002 = state.mob_repository.get_combat_stats(1002).ok().flatten();
     assert!(stats_1002.is_some(), "Poring (1002) muss in mob_db.yml vorhanden sein");
     let s1 = stats_1002.unwrap();
     assert!(s1.attack > 0, "Poring ATK muss > 0 sein (aus DB)");
     assert!(s1.defense > 0, "Poring DEF muss > 0 sein (aus DB)");
 
-    let stats_1003 = get_mob_combat_stats(&state, 1003).await;
+    let stats_1003 = state.mob_repository.get_combat_stats(1003).ok().flatten();
     if let Some(s2) = stats_1003 {
         assert!(
             s1.attack != s2.attack || s1.defense != s2.defense,
@@ -697,7 +703,7 @@ fn test_golden_zc_notify_vanish_bytes() {
 async fn test_mob_combat_stats_unknown_mob_id_is_none() {
     let (state, _pool) = build_test_state().await;
     assert!(
-        get_mob_combat_stats(&state, 99999).await.is_none(),
+        state.mob_repository.get_combat_stats(99999).ok().flatten().is_none(),
         "Unbekannte Mob-ID muss None liefern (kein Default-Mob)"
     );
 }
@@ -708,8 +714,11 @@ async fn test_mob_combat_stats_unknown_mob_id_is_none() {
 #[tokio::test]
 async fn test_mob_hit_from_db_is_dex() {
     let (state, _pool) = build_test_state().await;
-    let stats = get_mob_combat_stats(&state, 1002)
-        .await
+    let stats = state
+        .mob_repository
+        .get_combat_stats(1002)
+        .ok()
+        .flatten()
         .expect("Poring 1002 muss in mob_db.yml existieren");
     assert_eq!(
         stats.hit, 6,

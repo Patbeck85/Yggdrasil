@@ -33,6 +33,7 @@ use rathena_common::hot_reload::ConfigHandle;
 use rathena_common::server_mode::ServerMode;
 use rathena_common::{battle_conf::BattleRates, server_mode::ServerStatus, MapId, ShutdownManager};
 use rathena_db::log_batcher::LogBatcher;
+use rathena_db::repositories::MobRepository;
 use rathena_db::{
     repositories::{
         BuyingStoreRepository, CartRepository, CharacterRepository, GuildRepository, InventoryRepository,
@@ -121,6 +122,10 @@ pub fn for_test(pool: Arc<ResilientPool>) -> Arc<MapState> {
         npc_scripts: Arc::new(RwLock::new(HashMap::new())),
         skill_registry,
         mob_ai,
+        mob_repository: Arc::new(MobRepository::with_db(
+            Arc::new(MobDb::empty()),
+            Arc::new(MobSkillDbStatic::empty()),
+        )),
         mob_db: RwLock::new(Arc::new(MobDb::empty())),
         mob_skill_db: Arc::new(MobSkillDbStatic::empty()),
         item_db: RwLock::new(Arc::new(ItemDb::empty())),
