@@ -80,20 +80,27 @@ pub async fn mob_attack_damage(state: &MapState, mob_id: u32, target_entity: Ent
         return None;
     };
 
-    let target_level = {
+    let (target_level, target_def, target_flee) = {
         let sessions = state.sessions.read().await;
-        sessions
-            .get(&target_entity)
-            .map(|s| s.character.base_level)
-            .unwrap_or(50)
+        let Some(session) = sessions.get(&target_entity) else {
+            warn!(
+                "Mob-Angriff: Ziel {target_entity:?} hat keine Session — Angriff abgebrochen (kein stilles Default-Level)"
+            );
+            return None;
+        };
+        (
+            session.character.base_level,
+            session.character.vit,
+            session.character.agi,
+        )
     };
 
     let battle = BattleFormula::new(state.battle_config.clone());
     let dmg_result = battle.calc_physical_damage(DamageCalcParams {
         attacker_atk: stats.attack,
         attacker_hit: stats.hit,
-        target_def: 5,
-        target_flee: 10,
+        target_def: target_def.into(),
+        target_flee: target_flee.into(),
         attacker_level: stats.level,
         target_level,
         weapon_size_mod: 1.0,
@@ -248,16 +255,30 @@ pub async fn apply_mob_skill_results(state: &MapState, results: Vec<MobSkillResu
                         );
                         continue;
                     };
-                    let target_level = {
+                    // Ziel-Session lesen: DEF (vit), Flee (agi) und Level aus Session.
+                    // Fehlt die Session, wird der Skill uebersprungen und geloggt
+                    // (kein stilles unwrap_or(50)-Default, keine hartkodierten 5/10).
+                    let (target_level, target_def, target_flee) = {
                         let sessions = state.sessions.read().await;
-                        sessions.get(&target_id).map(|s| s.character.base_level).unwrap_or(50)
+                        let Some(session) = sessions.get(&target_id) else {
+                            warn!(
+                                "Mob-Skill: Ziel {target_id:?} hat keine Session — Skill {} nicht angewendet",
+                                skill_id
+                            );
+                            continue;
+                        };
+                        (
+                            session.character.base_level,
+                            session.character.vit,
+                            session.character.agi,
+                        )
                     };
                     let battle = BattleFormula::new(state.battle_config.clone());
                     let dmg_result = battle.calc_physical_damage(DamageCalcParams {
                         attacker_atk: stats.attack,
                         attacker_hit: stats.hit,
-                        target_def: 5,
-                        target_flee: 10,
+                        target_def: target_def.into(),
+                        target_flee: target_flee.into(),
                         attacker_level: stats.level,
                         target_level,
                         weapon_size_mod: 1.0,

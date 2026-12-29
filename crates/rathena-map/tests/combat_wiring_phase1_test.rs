@@ -799,6 +799,285 @@ async fn test_apply_mob_damage_to_player_missing_channel_no_panic() {
     );
 }
 
+/// Erwartung Punkt 1: apply_mob_skill_results liest DEF und Flee des Ziels
+/// aus der Session (statt hartkodierter 5/10). Ziel mit niedriger DEF/Flee
+/// (vit=1, agi=1, level=1) nimmt Schaden, Ziel mit hoher DEF/Flee
+/// (vit=100, agi=100, level=100) nicht.
+#[tokio::test]
+async fn test_mob_skill_uses_target_def_flee_from_session() {
+    let (state, _pool) = build_test_state().await;
+    let mut state = state;
+    register_dummy_skill(&mut state, 42);
+
+    // Ziel A: niedrige Verteidigung (vit=1, agi=1, level=1) -> Treffer sicher, Schaden > 0
+    let target_low = EntityId(701);
+    let mut char_low = make_test_char(701, 1000);
+    char_low.base_level = 1;
+    char_low.vit = 1;
+    char_low.agi = 1;
+    state.sessions.write().await.insert(
+        target_low,
+        ClientSession {
+            entity_id: target_low,
+            char_id: CharId(701),
+            account_id: 701,
+            map_id: MapId(1),
+            character: char_low,
+            script_coroutine: None,
+            npc_entity_id: None,
+            spirit_balls: 0,
+        },
+    );
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    state.session_out_tx.write().await.insert(target_low, tx);
+
+    // Ziel B: hohe Verteidigung (vit=100, agi=100, level=100) -> Miss / kein Schaden
+    let target_high = EntityId(702);
+    let mut char_high = make_test_char(702, 1000);
+    char_high.base_level = 100;
+    char_high.vit = 100;
+    char_high.agi = 100;
+    state.sessions.write().await.insert(
+        target_high,
+        ClientSession {
+            entity_id: target_high,
+            char_id: CharId(702),
+            account_id: 702,
+            map_id: MapId(1),
+            character: char_high,
+            script_coroutine: None,
+            npc_entity_id: None,
+            spirit_balls: 0,
+        },
+    );
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    state.session_out_tx.write().await.insert(target_high, tx);
+
+    // Mob caster registrieren (Poring 1002: ATK 7, hit 6, level 1)
+    state
+        .mob_ai
+        .lock()
+        .await
+        .register_mob(MobData::new(EntityId(1), 1002, MapId(1), GridCoord { x: 0, y: 0 }, 500));
+
+    let hp_low_before = {
+        let sessions = state.sessions.read().await;
+        sessions.get(&target_low).unwrap().character.hp
+    };
+    assert_eq!(hp_low_before, 1000);
+
+    let hp_high_before = {
+        let sessions = state.sessions.read().await;
+        sessions.get(&target_high).unwrap().character.hp
+    };
+    assert_eq!(hp_high_before, 1000);
+
+    // Skill auf Ziel A (niedrige DEF/Flee aus Session) -> Schaden erwartet
+    let results_low = vec![MobSkillResult::CastSkill {
+        mob_id: EntityId(1),
+        skill_id: 42,
+        target_id: target_low,
+    }];
+    let result = apply_mob_skill_results(&state, results_low).await;
+    assert!(result.is_ok(), "Unterstützter Mob-Skill darf nicht fehlschlagen");
+
+    let hp_low_after = {
+        let sessions = state.sessions.read().await;
+        sessions.get(&target_low).unwrap().character.hp
+    };
+    assert!(
+        hp_low_after < hp_low_before,
+        "Ziel mit niedriger DEF/Flee (aus Session gelesen) muss Schaden nehmen"
+    );
+
+    // Skill auf Ziel B (hohe DEF/Flee aus Session) -> kein Schaden erwartet
+    let results_high = vec![MobSkillResult::CastSkill {
+        mob_id: EntityId(1),
+        skill_id: 42,
+        target_id: target_high,
+    }];
+    let result = apply_mob_skill_results(&state, results_high).await;
+    assert!(result.is_ok(), "Unterstützter Mob-Skill darf nicht fehlschlagen");
+
+    let hp_high_after = {
+        let sessions = state.sessions.read().await;
+        sessions.get(&target_high).unwrap().character.hp
+    };
+    assert_eq!(
+        hp_high_after, hp_high_before,
+        "Ziel mit hoher DEF/Flee (100, aus Session gelesen) darf keinen Schaden nehmen — \
+         nicht hartkodierte 5/10 verwenden"
+    );
+}
+
+/// Erwartung Punkt 1: Fehlt das Ziel in der Session, wird der Skill
+/// uebersprungen und geloggt, ohne Schaden (kein stilles Verwerfen).
+#[tokio::test]
+async fn test_mob_skill_missing_target_session_skipped_and_logged() {
+    let (state, _pool) = build_test_state().await;
+    let mut state = state;
+    register_dummy_skill(&mut state, 42);
+
+    let missing_target = EntityId(9000); // nicht in state.sessions eingetragen
+
+    let results = vec![MobSkillResult::CastSkill {
+        mob_id: EntityId(1),
+        skill_id: 42,
+        target_id: missing_target,
+    }];
+    let result = apply_mob_skill_results(&state, results).await;
+    assert!(
+        result.is_ok(),
+        "Skill auf fehlendes Ziel darf nicht fehlschlagen, sondern uebersprungen werden"
+    );
+}
+
+/// Erwartung Punkt 4: mob_attack_damage liest DEF und Flee des Ziels
+/// aus der Session (statt hartkodierter 5/10).
+#[tokio::test]
+async fn test_mob_attack_damage_uses_target_def_flee_from_session() {
+    let (state, _pool) = build_test_state().await;
+
+    // Ziel: niedrige Verteidigung (vit=1, agi=1, level=1) -> Treffer sicher, Schaden > 0
+    let target_low = EntityId(801);
+    let mut char_low = make_test_char(801, 1000);
+    char_low.base_level = 1;
+    char_low.vit = 1;
+    char_low.agi = 1;
+    state.sessions.write().await.insert(
+        target_low,
+        ClientSession {
+            entity_id: target_low,
+            char_id: CharId(801),
+            account_id: 801,
+            map_id: MapId(1),
+            character: char_low,
+            script_coroutine: None,
+            npc_entity_id: None,
+            spirit_balls: 0,
+        },
+    );
+
+    // Ziel: hohe Verteidigung (vit=100, agi=100, level=100) -> Miss / kein Schaden
+    let target_high = EntityId(802);
+    let mut char_high = make_test_char(802, 1000);
+    char_high.base_level = 100;
+    char_high.vit = 100;
+    char_high.agi = 100;
+    state.sessions.write().await.insert(
+        target_high,
+        ClientSession {
+            entity_id: target_high,
+            char_id: CharId(802),
+            account_id: 802,
+            map_id: MapId(1),
+            character: char_high,
+            script_coroutine: None,
+            npc_entity_id: None,
+            spirit_balls: 0,
+        },
+    );
+
+    let dmg_low = mob_attack_damage(&state, 1002, target_low).await;
+    assert!(
+        dmg_low.is_some() && dmg_low.unwrap() >= 1,
+        "Mob-Angriff auf Ziel mit niedriger DEF/Flee (aus Session) muss Schaden >= 1 liefern"
+    );
+
+    let dmg_high = mob_attack_damage(&state, 1002, target_high).await;
+    assert!(
+        dmg_high.is_none() || dmg_high.unwrap() == 0,
+        "Mob-Angriff auf Ziel mit hoher DEF/Flee (100, aus Session) darf keinen Schaden liefern — \
+         nicht hartkodierte 5/10 verwenden"
+    );
+}
+
+/// Erwartung Punkt 2: Fehlt die Session des Ziels, bricht mob_attack_damage
+/// den Vorgang ab und liefert None (kein stilles unwrap_or(50)-Default).
+#[tokio::test]
+async fn test_mob_attack_damage_missing_session_aborted() {
+    let (state, _pool) = build_test_state().await;
+
+    let missing_target = EntityId(9001); // nicht in state.sessions eingetragen
+
+    let dmg = mob_attack_damage(&state, 1002, missing_target).await;
+    assert!(
+        dmg.is_none(),
+        "Mob-Angriff auf Ziel ohne Session muss None liefern (Abbruch + Log, kein unwrap_or(50))"
+    );
+}
+
+/// Erwartung Punkt 3: Respawn nach Tod stellt HP auf max_hp wieder her,
+/// setzt die Position auf den Savepoint und der Spieler lebt wieder (HP > 0).
+#[tokio::test(flavor = "multi_thread")]
+async fn test_respawn_after_death_hp_gt_0_and_position_set() {
+    let (state, _pool) = build_test_state().await;
+
+    // Save-Map registrieren
+    state
+        .world
+        .register_map(MapConfig {
+            map_id: MapId(1),
+            name: "prontera".to_string(),
+            width: 100,
+            height: 100,
+            cell_size: 16,
+            pvp: false,
+            save_point: false,
+        })
+        .await;
+
+    let entity_id = EntityId(500);
+    let session = ClientSession {
+        entity_id,
+        char_id: CharId(500),
+        account_id: 500,
+        map_id: MapId(1),
+        character: make_test_char(500, 0), // tot (hp == 0)
+        script_coroutine: None,
+        npc_entity_id: None,
+        spirit_balls: 0,
+    };
+    state.sessions.write().await.insert(entity_id, session.clone());
+    let mut session_opt = Some(session);
+
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    state.session_out_tx.write().await.insert(entity_id, tx);
+
+    let result = handle_cz_restart(
+        Arc::clone(&state),
+        &mut session_opt,
+        &[0u8], // type = 0: Respawn am Savepoint
+        &PacketEncoder::new(),
+    )
+    .await;
+
+    assert!(result.is_ok(), "CZ_RESTART darf nicht fehlschlagen");
+    let packet = result.unwrap().expect("Respawn-Paket muss Some sein");
+    assert!(!packet.is_empty(), "Respawn muss Paket-Daten enthalten");
+    assert!(
+        packet.windows(2).any(|w| w == 0x00B3_u16.to_le_bytes()),
+        "Paket muss ZC_RESTART_ACK (0x00B3) enthalten"
+    );
+
+    let resumed = session_opt.expect("Session muss vom Handler zurueckgegeben werden");
+    assert!(
+        resumed.character.hp > 0,
+        "Nach Respawn muss HP > 0 sein (Todeszustand zuruckgesetzt)"
+    );
+    assert_eq!(
+        resumed.character.hp, resumed.character.max_hp,
+        "HP muss auf max_hp wiederhergestellt werden"
+    );
+    assert_eq!(resumed.map_id, MapId(1), "Position muss auf Savepoint-Map sein");
+
+    // Antwort-Paket muss HP-Update enthalten
+    assert!(
+        packet.windows(2).any(|w| w == 0x080E_u16.to_le_bytes()),
+        "Respawn-Antwort muss ZC_NOTIFY_HP_TO_GROUPM_R2 (0x080E) enthalten"
+    );
+}
+
 /// Erwartung: Integrationstest benötigt MariaDB. Falls nicht verfügbar,
 /// wird der Test mit einem Hinweis ignoriert (Mock-Vermerk im Commit).
 #[tokio::test]

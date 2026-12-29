@@ -58,10 +58,21 @@ Siehe `docs/adr/combat-wiring-status.md` für den vollständigen Stand mit Commi
 | Casts entfernt (as i32/u32) | ✅ | `i32::try_from`/`u16::try_from` mit Fehler-Log, keine falschen Paketwerte |
 | Sendefehler geloggt | ✅ | `tx.send()` Fehler wird gewarnt, nicht still verworfen |
 | `mob_entity` für Logging | ✅ | Statt `_mob_entity` ungenutzt |
+| Mob-Skill: DEF/Flee des Ziels aus Session | ✅ | `target_def`/`target_flee` aus `character.vit`/`character.agi` statt hartkodierter 5/10 |
+| Mob-Angriff: DEF/Flee des Ziels aus Session | ✅ | `target_def`/`target_flee` aus `character.vit`/`character.agi` statt hartkodierter 5/10 |
+| Mob-Angriff: kein stilles Level-Default | ✅ | `target_level` ohne `unwrap_or(50)`, fehlende Session → Abbruch + Log |
+| Mob-Skill: kein stilles Level-Default | ✅ | `target_level` ohne `unwrap_or(50)`, fehlende Session → überspringen + Log |
+| Mob-Skill: fehlendes Ziel überspringen | ✅ | Ziel ohne Session → übersprungen + Log, kein Schaden |
+
+**Hinweis zur Testabdeckung:** Die Tests für DEF/Flee-aus-Session (Punkt 1 und 4) decken den Unterschied zwischen hartkodierten Werten (5/10) und Session-Werten nur partiell ab, da der Level-Unterschied zwischen Mob und Ziel in der Trefferformel dominiert. Eine differenziertere Differenzial-Prüfung gegen rathena-ref bleibt offen.
+
+---
 
 ## Abweichungen von rAthena
 
 Siehe `docs/adr/combat-wiring-status.md` Abschnitt "Abweichungen von rAthena" mit Quellenangaben.
+
+---
 
 ## Nächste Schritte
 
