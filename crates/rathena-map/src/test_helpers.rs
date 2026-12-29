@@ -13,6 +13,7 @@ use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 
 use crate::battle_formula::BattleConfig;
+use crate::ground_units::GroundUnitController;
 use crate::instances::InstanceManager;
 use crate::item_bonus_engine::ItemBonusEngine;
 use crate::marketplace::MarketplaceController;
@@ -171,6 +172,7 @@ pub fn for_test(pool: Arc<ResilientPool>) -> Arc<MapState> {
         next_floor_item_gid: Arc::new(AtomicU32::new(10000)),
         floor_item_ttls: Arc::new(RwLock::new(HashMap::new())),
         session_out_tx: Arc::new(RwLock::new(HashMap::new())),
+        ground_units: Arc::new(tokio::sync::Mutex::new(GroundUnitController::new())),
     });
 
     // Echter Save-Worker-Handle wird nicht ersetzt (Platzhalter bleibt für Tests aktiv;

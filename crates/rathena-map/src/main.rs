@@ -39,11 +39,12 @@ use rathena_map::script_host_impl::MapScriptHostParams;
 use rathena_map::server::{start_map_server, MapConfigYaml, MapError, MapState, ShutdownCoordinator};
 use rathena_map::{
     item_bonus_engine::ItemBonusEngine, status_change_engine::StatusChangeEngine, AtCommandController,
-    ElementalController, GuildController, HomunculusController, InstanceManager, MapConfig, MapScriptHost,
-    MarketplaceController, MercenaryController, MobAiController, MobSpawnLoader, MobSpawnLoaderConfig, NpcLoader,
-    PartyController, PetController, PlayerManager, QuestController, RegsManager, ShardedWorldDirectory,
+    ElementalController, GuildController, HomunculusController, InstanceManager, MapConfig,
+    MapScriptHost, MarketplaceController, MercenaryController, MobAiController, MobSpawnLoader, MobSpawnLoaderConfig,
+    NpcLoader, PartyController, PetController, PlayerManager, QuestController, RegsManager, ShardedWorldDirectory,
     SocialSystemsController, WarpEntry,
 };
+use rathena_map::ground_units::GroundUnitController;
 use rathena_protocol::codec::PacketEncoder;
 use rathena_protocol::rate_limit::RateLimiter;
 use rustc_hash::FxHashMap;
@@ -563,6 +564,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         mob_ai,
         mob_db: RwLock::new(mob_db),
         mob_skill_db,
+        ground_units: Arc::new(tokio::sync::Mutex::new(GroundUnitController::new())),
         item_db: RwLock::new(item_db),
         combos_db,
         refine_db,

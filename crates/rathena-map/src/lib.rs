@@ -10,6 +10,7 @@
 )]
 pub mod battle_formula;
 pub mod channels;
+pub mod combat_wiring;
 pub mod delayed_damage_queue;
 pub mod elemental_ai;
 pub mod ground_units;

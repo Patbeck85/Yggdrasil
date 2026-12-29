@@ -290,6 +290,21 @@ impl ResilientPool {
         &self.inner
     }
 
+    /// Erstellt einen `ResilientPool` aus einem bestehenden `MySqlPool` ohne
+    /// sofortige Verbindungsaufnahme (nutzbar für Unit-Tests mit `connect_lazy`).
+    #[must_use]
+    pub fn from_pool(pool: MySqlPool) -> Self {
+        Self {
+            inner: pool,
+            config: PoolConfig::default(),
+            shutdown: Arc::new(AtomicBool::new(false)),
+            circuit_breaker: Arc::new(tokio::sync::Mutex::new(CircuitBreaker::new(
+                CircuitBreakerConfig::default(),
+            ))),
+            reconnect_queue: Arc::new(tokio::sync::Mutex::new(ReconnectQueue::new(0))),
+        }
+    }
+
     /// Returns the pool configuration.
     #[must_use]
     pub fn config(&self) -> &PoolConfig {

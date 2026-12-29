@@ -3,6 +3,7 @@
 //! Zero unsafe_code, strict clippy, kein unwrap/expect/panic in Produktion.
 
 use crate::battle_formula::{BattleConfig, BattleFormula, DamageCalcParams};
+use crate::ground_units::GroundUnitController;
 use crate::quest_system::AtCommandController;
 use crate::skills::registry::SkillRegistry;
 use crate::{
@@ -389,6 +390,8 @@ pub struct MapState {
     pub mob_db: RwLock<Arc<MobDb>>,
     /// Mob Skill Database — Skills pro Mob-ID aus mob_skill_db.txt
     pub mob_skill_db: Arc<MobSkillDbStatic>,
+    /// Ground-Unit-Controller für Boden-Zonen-Schaden (Storm Gust, Quagmire, etc.)
+    pub ground_units: Arc<tokio::sync::Mutex<GroundUnitController>>,
     /// Item-Datenbank — alle Items aus item_db.yml
     /// Hinter RwLock, damit @reload itemdb den inneren Arc auch unter voller Last
     /// (Tick-Loop, HTTP-Server, Sessions halten weitere Arc<MapState>) tauschen kann.
@@ -1499,18 +1502,21 @@ async fn map_actor_tick_loop(state: Arc<MapState>, shutdown: CancellationToken) 
                                 continue;
                             }
 
-                            // Mob-Angriff: Vereinfachte Schadenberechnung
+                            // Mob-Angriff: Kampfwerte aus mob_db.yml (statt hartkodierter Konstanten)
+                            let mob_stats = crate::combat_wiring::get_mob_combat_stats(&state, mob.mob_id).await;
+                            let attacker_atk = mob_stats.as_ref().map(|s| s.attack).unwrap_or(20);
+                            let attacker_level = mob_stats.as_ref().map(|s| s.level).unwrap_or(1);
                             let battle = BattleFormula::new(state.battle_config.clone());
                             let dmg_result = battle.calc_physical_damage(DamageCalcParams {
-                                attacker_atk: 20,    // mob_atk (Poring)
-                                attacker_hit: 10,    // mob_hit
-                                target_def: 5,     // target_def
-                                target_flee: 10,    // target_flee
-                                attacker_level: 1,     // mob_level
-                                target_level: 50,    // target_level
-                                weapon_size_mod: 1.0,   // weapon_size_mod
-                                target_size_mod: 1.0,   // target_size_mod
-                                is_critical: false, // not critical
+                                attacker_atk,
+                                attacker_hit: 10,
+                                target_def: 5,
+                                target_flee: 10,
+                                attacker_level,
+                                target_level: 50,
+                                weapon_size_mod: 1.0,
+                                target_size_mod: 1.0,
+                                is_critical: false,
                             });
 
                             if !dmg_result.miss && dmg_result.damage > 0 {

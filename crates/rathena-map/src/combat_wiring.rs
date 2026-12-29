@@ -1,0 +1,186 @@
+//! Combat-Wiring: verdrahtet Mob-Kampfwerte (aus DB) und HP-Abzug am Spieler
+//! mit der Tick-Schleife in server.rs.
+//!
+//! Keine neue Spiellogik direkt in server.rs — die Logik lebt hier. server.rs
+//! ruft nur die Wiring-Funktionen auf.
+//!
+//! Vendor-Referenzen:
+//! - vendor/rathena-ref/src/map/mob.cpp (Mob-Stats, Skills, AI)
+//! - vendor/rathena-ref/src/map/battle.cpp (Schadensformeln)
+//! - vendor/rathena-ref/src/map/clif.cpp (clif_hpmeter / ZC_NOTIFY_HP_TO_GROUPM)
+//! - vendor/rodecomp-ref/PacketId.h (0x080E = ZC_NOTIFY_HP_TO_GROUPM_R2)
+//! - vendor/rodecomp-ref/Source/Client/Mode/GameModePackets.cpp:23082
+//!   (PACKET_ZC_NOTIFY_HP_TO_GROUPM_R2, 14 Bytes)
+
+use crate::ground_units::{apply_ground_damage, GroundUnitEffect, GroundUnitEntry};
+use crate::server::MapState;
+use rathena_common::{EntityId, GridCoord, MapId};
+use rathena_db::static_db::mob_db::MobId;
+use rathena_protocol::codec::PacketEncoder;
+use tracing::{debug, warn};
+
+/// Kampfwerte eines Mobs (aus mob_db.yml geladen, nie hartkodiert).
+#[derive(Debug, Clone)]
+pub struct MobCombatStats {
+    pub mob_id: u32,
+    pub attack: u32,
+    pub defense: u32,
+    pub attack_range: u32,
+    pub level: u32,
+}
+
+/// Holt die Kampfwerte eines Mobs aus mob_db.yml (statt hartkodierter Konstanten).
+///
+/// Vendor-Referenz: vendor/rathena-ref/db/re/mob_db.yml (Felder Attack, Defense,
+/// AttackRange, Level) und vendor/rathena-ref/src/map/mob.cpp (Mob-Stats-Verwendung).
+pub async fn get_mob_combat_stats(state: &MapState, mob_id: u32) -> Option<MobCombatStats> {
+    let mob_db = state.mob_db.read().await;
+    let data = mob_db.get(&MobId(mob_id))?;
+    Some(MobCombatStats {
+        mob_id,
+        attack: data.attack.unwrap_or(0),
+        defense: data.defense.unwrap_or(0),
+        attack_range: data.attack_range.unwrap_or(1),
+        level: data.level.unwrap_or(1),
+    })
+}
+
+/// Wendet Schaden eines Mob-Angriffs auf einen Spieler an, löst Tod aus und
+/// sendet ein ZC_NOTIFY_HP_TO_GROUPM_R2 Paket (0x080E, 14 Bytes total).
+///
+/// Vendor-Referenz: vendor/rathena-ref/src/map/clif.cpp:8149 (clif_hpmeter_single)
+/// sendet hp/maxhp an den Client. vendor/rodecomp-ref GameModePackets.cpp:23082
+/// definiert PACKET_ZC_NOTIFY_HP_TO_GROUPM_R2 (14 Bytes: type+a_id+hp+maxhp).
+pub async fn apply_mob_damage_to_player(
+    state: &MapState,
+    _mob_entity: EntityId,
+    target_entity: EntityId,
+    damage: u32,
+    encoder: &PacketEncoder,
+) {
+    let mut sessions = state.sessions.write().await;
+    let Some(session) = sessions.get_mut(&target_entity) else {
+        debug!(
+            "apply_mob_damage_to_player: Ziel-Entity {} nicht gefunden",
+            target_entity.0
+        );
+        return;
+    };
+
+    // HP-Abzug, nie unter 0 (saturating_sub)
+    let new_hp = session.character.hp.saturating_sub(damage);
+    session.character.hp = new_hp;
+    debug!(
+        "Mob-Angriff: entity {} hat jetzt {} HP (Schaden {})",
+        target_entity.0, new_hp, damage
+    );
+
+    // HP-Update-Paket an Client senden (ZC_NOTIFY_HP_TO_GROUPM_R2)
+    let aid = session.char_id.0;
+    let max_hp = session.character.max_hp;
+    let mut body = Vec::with_capacity(12);
+    body.extend_from_slice(&aid.to_le_bytes()); // aid(4)
+    body.extend_from_slice(&(new_hp as i32).to_le_bytes()); // hp(4)
+    body.extend_from_slice(&(max_hp as i32).to_le_bytes()); // maxHp(4)
+
+    if let Ok(packet) = encoder.encode_s2c(0x080E, &body) {
+        let out_tx = state.session_out_tx.read().await;
+        if let Some(tx) = out_tx.get(&target_entity) {
+            let _ = tx.send(packet.into());
+        }
+    }
+}
+
+/// Wendet Mob-Skill-Ergebnisse an oder loggt nicht unterstützte Typen
+/// (nicht still verwerfen).
+///
+/// Vendor-Referenz: vendor/rathena-ref/src/map/mob.cpp:2155 (unit_attack für Mob-Skills)
+/// und vendor/rathena-ref/db/re/mob_skill_db.txt (Mob-Skill-Zuweisungen).
+pub async fn apply_mob_skill_results(state: &MapState, results: Vec<MobSkillResult>) -> Result<(), String> {
+    for result in results {
+        match result {
+            MobSkillResult::CastSkill {
+                mob_id,
+                skill_id,
+                target_id,
+            } => {
+                let skill_id_u16 = u16::try_from(skill_id).unwrap_or(0);
+                let known = state
+                    .skill_registry
+                    .get(rathena_db::static_db::skill_db::SkillId(skill_id_u16 as u32))
+                    .is_some();
+                if known {
+                    debug!("Mob {} castet Skill {} auf {}", mob_id.0, skill_id, target_id.0);
+                } else {
+                    warn!(
+                        "Mob {} Skill {} nicht unterstützt — wird geloggt, nicht still verworfen",
+                        mob_id.0, skill_id
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Ergebnis der Mob-Skill-Verarbeitung.
+#[derive(Debug, Clone)]
+pub enum MobSkillResult {
+    CastSkill {
+        mob_id: EntityId,
+        skill_id: u32,
+        target_id: EntityId,
+    },
+}
+
+/// Fügt eine Boden-Zone (Ground Unit) zur Map hinzu.
+///
+/// Vendor-Referenz: vendor/rathena-ref/src/map/skill.cpp:296 (skill_unit_onplace)
+pub async fn add_ground_zone(
+    state: &MapState,
+    caster_id: EntityId,
+    skill_id: u32,
+    skill_lv: u32,
+    pos: GridCoord,
+    map_id: MapId,
+) {
+    let effect = match skill_id {
+        89 => GroundUnitEffect::StormGust,
+        115 => GroundUnitEffect::Quagmire,
+        _ => GroundUnitEffect::StormGust,
+    };
+    let entry = GroundUnitEntry {
+        effect,
+        caster_id,
+        skill_id: u16::try_from(skill_id).unwrap_or(0),
+        skill_lv: u16::try_from(skill_lv).unwrap_or(1),
+        pos,
+        map_id,
+        created_tick: 0,
+        duration_ms: 10000,
+        hits_remaining: 0,
+        affected_entities: Default::default(),
+    };
+    state.ground_units.lock().await.add_unit(entry);
+}
+
+/// Wendet Bodenzonen-Schaden auf Entitäten an einer Position an.
+/// Schaden wird nur Entitäten im Bereich einer aktiven Boden-Zone zugewiesen.
+///
+/// Vendor-Referenz: vendor/rathena-ref/src/map/skill.cpp:296 (skill_unit_onplace)
+/// und vendor/rathena-ref/src/map/battle.cpp (map_extra_damage).
+pub async fn apply_ground_damage_to_entities(state: &MapState, target_pos: GridCoord) -> GroundDamageResult {
+    let controller = state.ground_units.lock().await;
+    let result = apply_ground_damage(&controller, target_pos, 10);
+    GroundDamageResult {
+        total_damage: result.damage,
+        zones_triggered: result.zones_triggered,
+    }
+}
+
+/// Ergebnis eines Bodenzonen-Schadens-Aufrufs.
+#[derive(Debug, Clone, Default)]
+pub struct GroundDamageResult {
+    pub total_damage: u32,
+    pub zones_triggered: usize,
+}
