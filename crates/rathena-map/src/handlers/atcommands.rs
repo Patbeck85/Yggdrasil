@@ -1643,9 +1643,79 @@ async fn execute_extended_atcommand(
         }
 
         // ===Character Management===
-        "char_ban" | "char_unban" | "char_block" | "char_unblock" | "unban" | "mute" | "unmute" | "mutearea"
-        | "jail" | "unjail" | "jailfor" | "jailtime" => {
+        "char_ban" | "char_unban" | "char_block" | "char_unblock" | "mutearea" | "jailtime" => {
             debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "jail" | "jailfor" => {
+            // @jail <char_name> <minutes> / @jailfor <char_name> <minutes>
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(jail)/ACMD_FUNC(jailfor))
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.len() < 2 {
+                return Err(MapError::Packet(format!("@{} <char_name> <minutes>", cmd_name)));
+            }
+
+            let target_name = parts[0];
+            let minutes: u32 = parts[1].parse().unwrap_or(0);
+
+            // TODO: Ziel-Charakter finden + Jail-Status setzen (character.jailtime oder Map-Flag)
+            // Referenz rAthena: pc_setjail(sd, minutes) setzt char in Jail-Map
+            debug!(
+                "@{}: {} für {} auf {} Minuten",
+                cmd_name, target_name, target_name, minutes
+            );
+        }
+        "unjail" => {
+            // @unjail <char_name> - Charakter aus Gefängnis entlassen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(unjail))
+            let target_name = args.trim();
+            if target_name.is_empty() {
+                return Err(MapError::Packet("@unjail <char_name>".into()));
+            }
+
+            // TODO: Jail-Status aufheben + Charakter aus Jail-Map teleportieren
+            debug!("@unjail: {} entlassen", target_name);
+        }
+        "mute" => {
+            // @mute <char_name> <minutes> - Charakter stummschalten
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(mute))
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.len() < 2 {
+                return Err(MapError::Packet("@mute <char_name> <minutes>".into()));
+            }
+
+            let target_name = parts[0];
+            let minutes: u32 = parts[1].parse().unwrap_or(0);
+
+            // TODO: Mute-Status in character.tabelle oder Session speichern
+            debug!("@mute: {} stummgeschaltet für {} Minuten", target_name, minutes);
+        }
+        "unmute" => {
+            // @unmute <char_name> - Stummschaltung aufheben
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(unmute))
+            let target_name = args.trim();
+            if target_name.is_empty() {
+                return Err(MapError::Packet("@unmute <char_name>".into()));
+            }
+
+            // TODO: Mute-Status aufheben
+            debug!("@unmute: {} entstummgeschaltet", target_name);
+        }
+        "unban" => {
+            // @unban <char_name> - Charakter entbannen (login state=5 → 0)
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(unban))
+            let target_name = args.trim();
+            if target_name.is_empty() {
+                return Err(MapError::Packet("@unban <char_name>".into()));
+            }
+
+            let _ = sqlx::query(
+                "UPDATE `login` SET `state` = 0, `unban_time` = 0 WHERE `account_id` = (SELECT `account_id` FROM `char` WHERE `name` = ?)",
+            )
+            .bind(target_name)
+            .execute(&state.db_pool.inner)
+            .await;
+
+            debug!("@unban: {} entbannt", target_name);
         }
 
         // ===Warp/Map Commands===
