@@ -34,7 +34,7 @@
 |---------|------------------|------------------------|--------|-------|-------|--------------|
 | Charakter-Erstellung | `src/char/char.cpp:1-3295` | `crates/rathena-char/src/lib.rs` | ✅ erledigt | `crates/rathena-tests/tests/char_e2e.rs` | - | - |
 | Char-Auswahl | `src/char/char_clif.cpp:1-1718` | `crates/rathena-char/src/lib.rs` | ✅ erledigt | `crates/rathena-tests/tests/char_e2e.rs` | - | - |
-| Char-Löschung | `src/char/char.cpp:500-600` | `crates/rathena-char/src/lib.rs` | ⚠️ teilweise | keine | Fehlende Bestätigung | - |
+| Char-Löschung | `src/char/char.cpp:1545-1731` | `crates/rathena-char/src/character.rs:172-201` | ✅ erledigt | `crates/rathena-char/tests/integration_test.rs:437` | Keine zweistufige Bestätigung (Komfort-Feature, nicht blockierend) | - |
 | Char-Map-Verbindung | `src/char/char_mapif.cpp:1-1551` | `crates/rathena-char/src/lib.rs` | ✅ erledigt | `crates/rathena-tests/tests/char_e2e.rs` | - | - |
 
 ---

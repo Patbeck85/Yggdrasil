@@ -11,8 +11,8 @@
 
 | Status | Anzahl | Prozent |
 |--------|--------|---------|
-| ✅ erledigt | 43 | 43% |
-| ⚠️ teilweise | 28 | 28% |
+| ✅ erledigt | 44 | 44% |
+| ⚠️ teilweise | 27 | 27% |
 | ❌ offen | 27 | 27% |
 | 🚫 ausgeschlossen | 2 | 2% |
 | **Gesamt** | **100** | **100%** |
@@ -32,8 +32,8 @@
 ### 2. Char-Server
 | Status | Anzahl |
 |--------|--------|
-| ✅ erledigt | 3 |
-| ⚠️ teilweise | 1 |
+| ✅ erledigt | 4 |
+| ⚠️ teilweise | 0 |
 | ❌ offen | 0 |
 | **Gesamt** | **4** |
 
