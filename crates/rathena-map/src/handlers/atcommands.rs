@@ -289,8 +289,70 @@ pub(crate) async fn execute_atcommand(
                 found_entry.name, entity_id.0, found_id, map_id.0, char_x, char_y
             );
 
-            // TODO: ZC_SPAWN Paket (0x016E) an Client senden
-            // Für jetzt nur Log, da Paket-Encoder nicht in atcommands verfügbar
+            // ZC_SPAWN Paket (0x016E, Fixed 186) an Client senden
+            // Referenz: vendor/rathena-ref/src/map/clif.cpp:1260 (clif_spawn_unit -> packet_spawn_unit)
+            let mut spawn_packet = Vec::with_capacity(186);
+            // Packet-ID (2 Bytes)
+            spawn_packet.extend_from_slice(&0x016Eu16.to_le_bytes());
+            // Packet-Länge (2 Bytes)
+            spawn_packet.extend_from_slice(&186u16.to_le_bytes());
+            // Body (186 - 4 = 182 Bytes)
+            spawn_packet.push(0x05); // objecttype: 0x05 = Mob
+            spawn_packet.extend_from_slice(&entity_id.0.to_le_bytes()); // AID: Entity-ID
+            spawn_packet.extend_from_slice(&0u32.to_le_bytes()); // speed
+            spawn_packet.push(0); // bodyState
+            spawn_packet.push(0); // healthState
+            spawn_packet.push(0); // effectState
+            spawn_packet.extend_from_slice(&0u16.to_le_bytes()); // job
+            spawn_packet.extend_from_slice(&0u16.to_le_bytes()); // head
+            spawn_packet.extend_from_slice(&0u16.to_le_bytes()); // weapon
+            spawn_packet.extend_from_slice(&0u16.to_le_bytes()); // shield
+            spawn_packet.extend_from_slice(&0u16.to_le_bytes()); // accessory
+            spawn_packet.extend_from_slice(&0u16.to_le_bytes()); // accessory2
+            spawn_packet.extend_from_slice(&0u16.to_le_bytes()); // accessory3
+            spawn_packet.extend_from_slice(&0u16.to_le_bytes()); // headpalette
+            spawn_packet.extend_from_slice(&0u16.to_le_bytes()); // bodypalette
+            spawn_packet.push(0); // headDir
+            spawn_packet.push(0); // robe
+            spawn_packet.extend_from_slice(&0u32.to_le_bytes()); // GUID
+            spawn_packet.extend_from_slice(&0u32.to_le_bytes()); // GEmblemVer
+            spawn_packet.extend_from_slice(&0u16.to_le_bytes()); // honor
+            spawn_packet.push(0); // virtue
+            spawn_packet.push(0); // isPKModeON
+            spawn_packet.push(0); // sex
+                                  // PosDir: x(2), y(2), dir(1)
+            spawn_packet.extend_from_slice(&char_x.to_le_bytes());
+            spawn_packet.extend_from_slice(&char_y.to_le_bytes());
+            spawn_packet.push(0); // dir
+            spawn_packet.push(5); // xSize
+            spawn_packet.push(5); // ySize
+            spawn_packet.push(1); // clevel
+            spawn_packet.extend_from_slice(&0u16.to_le_bytes()); // font
+            spawn_packet.extend_from_slice(&mob_hp.to_le_bytes()); // maxHP
+            spawn_packet.extend_from_slice(&mob_hp.to_le_bytes()); // HP
+            spawn_packet.push(0); // isBoss
+            spawn_packet.push(0); // body
+                                  // Name: 24 Bytes, null-terminiert
+            let name_bytes = found_entry.name.as_bytes();
+            let name_len = name_bytes.len().min(23);
+            spawn_packet.extend_from_slice(&name_bytes[..name_len]);
+            spawn_packet.push(0); // null terminator
+                                  // Rest mit Nullen auffüllen bis 182 Bytes Body
+            while spawn_packet.len() < 186 {
+                spawn_packet.push(0);
+            }
+
+            // Paket an den ausführenden Spieler senden (SELF)
+            let out_tx = state.session_out_tx.read().await;
+            if let Some(tx) = out_tx.get(&sess.entity_id) {
+                let _ = tx.send(spawn_packet.into());
+            }
+            drop(out_tx);
+
+            debug!(
+                "@monster: ZC_SPAWN Paket (0x016E) gesendet an char {} für Mob {} (ID: {})",
+                sess.char_id.0, found_entry.name, found_id
+            );
         }
         "warp" => {
             // @warp <map> <x> <y>
