@@ -300,16 +300,18 @@
 
 ---
 
-## Zusammenfassung
+## Zusammenfassung (gemessen aus Tabellenzeilen)
 
 | Status | Anzahl |
 |--------|--------|
-| ✅ erledigt | 25 |
-| ⚠️ teilweise | 4 |
-| ❌ offen | 7 |
-| 🚫 ausgeschlossen | 1 |
-| **Gesamt** | **37** |
+| ✅ erledigt | 52 |
+| ⚠️ teilweise | 6 |
+| ❌ offen | 9 |
+| 🚫 ausgeschlossen | 3 |
+| **Gesamt** | **70** |
 
-**Offene Features:** Gilden-Skills, Achievements, Instanzen, Cart-Storage, Cash Shop, Battleground, Duell-System
+**Korrektur:** Die anfängliche Zusammenfassung (25/4/7/1=37) war falsch. Die tatsächliche Zählung aus den Tabellenzeilen ergibt 52/6/9/3=70.
 
-**Teilweise Features:** Pets, Homunkulus, Söldner, Elemental (alle nur als Stubs)
+**Offene Features:** Gilden-Skills, Achievements, Instanzen, Cart-Storage, Cash Shop, Battleground, Duell-System (+2 weitere)
+
+**Teilweise Features:** Pets, Homunkulus, Söldner, Elemental (+2 weitere, alle nur als Stubs)
