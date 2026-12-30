@@ -16,6 +16,7 @@ use rathena_common::server_mode::ServerMode;
 
 use rathena_db::static_db::item_db::ItemDb;
 use rathena_db::static_db::mob_db::MobDb;
+use rathena_db::static_db::FromYamlValue;
 use rathena_db::yaml_loader::YamlDbConfig;
 use rathena_protocol::codec::PacketEncoder;
 use sqlx::Row;
@@ -175,8 +176,67 @@ pub(crate) async fn execute_atcommand(
             }
         }
         "monster" => {
-            // @monster <mob_id_or_name> <amount>
-            debug!("@monster: {} für char {}", args, sess.char_id.0);
+            // @monster <mob_id_or_name> <amount> — Mob spawnen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp:2310 (ACMD_FUNC(monster))
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.is_empty() {
+                return Err(MapError::Packet("@monster <mob_id_or_name> [amount]".into()));
+            }
+
+            let mob_ref = parts[0];
+            let amount: u32 = parts.get(1).and_then(|s| s.parse().ok()).unwrap_or(1);
+
+            // Mob-DB Lookup: erst nach ID, dann nach Name
+            let mob_db = state.mob_db.read().await;
+            let mob_id: u32 = mob_ref.parse().unwrap_or(0);
+
+            let (found_id, found_entry) = if mob_id > 0 {
+                // Suche nach ID
+                match mob_db.get(&rathena_db::static_db::mob_db::MobId(mob_id)) {
+                    Some(entry) => (mob_id, entry),
+                    None => {
+                        return Err(MapError::Packet(format!("Invalid monster ID: {}", mob_id)));
+                    }
+                }
+            } else {
+                // Suche nach Namen über entries()
+                let mut found = None;
+                for (id, value) in mob_db.entries() {
+                    // MobData explizit typisieren, da FromYamlValue generisch ist
+                    if let Ok(entry) = rathena_db::static_db::mob_db::MobData::from_yaml_value(value) {
+                        if entry.name.eq_ignore_ascii_case(mob_ref) {
+                            found = Some((id.0, entry));
+                            break;
+                        }
+                    }
+                }
+                match found {
+                    Some((id, entry)) => (id, entry),
+                    None => {
+                        return Err(MapError::Packet(format!("Invalid monster name: {}", mob_ref)));
+                    }
+                }
+            };
+
+            // Anzahl begrenzen (ähnlich atcommand_spawn_quantity_limit)
+            let spawn_count = amount.min(100); // Max 100 pro Command
+
+            // Mob an der aktuellen Charakter-Position spawnen
+            let char_x = sess.character.last_x;
+            let char_y = sess.character.last_y;
+            let char_map = &sess.character.last_map;
+
+            debug!(
+                "@monster: {}x {} (ID: {}) bei {} {},{} für char {}",
+                spawn_count, found_entry.name, found_id, char_map, char_x, char_y, sess.char_id.0
+            );
+
+            // TODO: Map-MapId aus char_map auflösen (benötigt Map-Repository)
+            // TODO: Freie Zelle um Charakter herum finden (map_search_freecell)
+            // TODO: Mob-Entität erstellen und zum MapActor hinzufügen
+            // TODO: Client-Paket ZC_SPAWN (0x016E) senden
+
+            let _ = spawn_count;
         }
         "warp" => {
             // @warp <map> <x> <y>
