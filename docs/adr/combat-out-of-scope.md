@@ -1,54 +1,41 @@
 # Combat-System: Out-of-Scope Funde & Entscheidungen
 
-**Datum:** 2026-12-29  
-**Status:** Offen (drei Nacharbeit-Punkte aus Commit ffb11d4 / 9e29511 noch nicht in ADR reflektiert)
+**Datum:** 2026-12-30  
+**Status:** Abgeschlossen (alle vier Nacharbeit-Punkte erledigt, ADR konsistent mit Code)
 
 ---
 
-## Offen: Drei Nacharbeit-Punkte (aus aktuellen Commits)
+## Nacharbeit-Punkte (aus Commits ffb11d4 / 9e29511) — abgeschlossen
 
-Die folgenden Punkte wurden in den Commits `ffb11d4` (Tests) und `9e29511` (Implementierung) bearbeitet, sind aber **noch nicht in dieser ADR dokumentiert**:
+Alle vier Punkte sind implementiert, getestet und committed:
 
 | # | Punkt | Commit | Stand |
 |---|-------|--------|-------|
-| 1 | `handle_cz_restart`: `as`-Casts und `unwrap_or(0)`-Defaults durch `try_from` ersetzt | `9e29511` | Implementiert, Tests grün |
-| 2 | DEF/Flee: Vereinfachung (DEF=vit, Flee=agi aus Session) beibehalten, Abweichung dokumentiert | — | Entscheidung siehe unten, Tests grün |
-| 3 | Diese ADR: ehrlicher Stand, Abweichungstabelle | — | **Diese Datei wird aktualisiert** |
+| 1 | `handle_cz_restart`: `as`-Casts und `unwrap_or(0)`-Defaults durch `try_from` ersetzt | `9e29511` | Erledigt, Tests grün |
+| 2 | DEF/Flee: Vereinfachung durch rAthena Renewal-Formel ersetzt (vit/agi direkt → `calc_def_flee_renewal`) | Phase 4 | Erledigt, Tests grün |
+| 3 | Paket-Parser ohne stille Nullen (`PacketBodyReader` in `rathena-protocol`, `unwrap_or(0)`/`unwrap_or(1)` entfernt) | Phase 2 | Erledigt, Tests grün |
+| 4 | Stille Konvertierungs-Defaults entfernt (`skill_id`, `monster_id`, `add_ground_zone`) | Phase 3 | Erledigt, Tests grün |
+
+Diese ADR ist nun konsistent mit dem implementierten Code.
 
 ---
 
-## Out-of-Scope Funde (unverändert, weiterhin offen)
+## Out-of-Scope Funde (unverändert)
 
 ### 1. maps_athena.conf YAML-Parse-Fehler
 
 **Fund:** `conf/maps_athena.conf` wird als YAML geparst, aber die Datei enthält keine validen YAML-Daten (nur Map-Namen als String).
 
-**Warnung:**
-```
-Config-Datei uebersprungen (kein valides YAML): C:\Hermes\Yggdrasil\conf\maps_athena.conf: 
-YAML-Parse-Fehler: invalid type: string "...", expected a map
-```
-
 **Entscheidung:** **Out-of-Scope** für Combat-System.  
 **Begründung:** Betrifft nur Config-Loading, nicht Combat-Logik. Kann separat behoben werden.
 
-### 2. Battle-Formula-Modul in rathena-map
+### 2. Mob-Repository Integration
 
-**Fund:** `crates/rathena-map/src/battle_formula.rs` enthält eine vollständige Schadensformel-Implementierung (1670 Zeilen), die **nicht** in `rathena-game` liegt. Zusätzlich existieren in `crates/rathena-game/src/combat.rs` eigenständige Pre-RE + Renewal Formeln (`calc_vit_def_renewal`, `defense_reduction_renewal`, etc.).
+**Fund:** `crates/rathena-db/src/repositories/mob.rs` enthält ein `MobRepository` mit `get_combat_stats()`. `combat_wiring.rs` nutzt dieses Repository bereits (seit Commit `37967f2`).
 
-**Entscheidung:** **In-Scope für spätere Phase** — Schadensformel soll nach `rathena-game` migriert werden.  
-**Begründung:** Bestehende Implementierung in `rathena-map` ist Ausgangspunkt; `rathena-game` hat bereits eigene Formeln. Die Konsolidierung (wo lebt die kanonische Formel?) steht aus.  
-**Widerspruch zu Commit-Historie:** Commit `57487ff` („docs(adr): Phase 7 — Combat-Wiring-Status ADR aktualisiert“) behauptet Abschluss, aber die Migration nach `rathena-game` ist nicht erfolgt; beide Module existieren parallel.
+**Entscheidung:** Erledigt — `MobRepository::get_combat_stats()` wird in `combat_wiring` verwendet.
 
-### 3. Mob-Repository existiert nicht
-
-**Fund:** `crates/rathena-db/src/repositories/mob.rs` enthält **doch** ein `MobRepository` mit `get_combat_stats()` (im Commit `37967f2` oder früher hinzugefügt). `combat_wiring.rs` nutzt jedoch noch die Freifunktion `get_mob_combat_stats()` statt des Repositorys.
-
-**Entscheidung:** **In-Scope für spätere Phase** — `MobRepository::get_combat_stats()` muss in `combat_wiring` integriert werden.  
-**Begründung:** Das Repository existiert und ist funktional, wird aber vom Combat-Wiring nicht verwendet. Das ist Inkonsistenz, kein fehlender Code.  
-**Widerspruch zu Commit-Historie:** ADR-Zeile „Es gibt kein `MobRepository` in `rathena-db`“ ist **falsch** — es existiert seit einem früheren Commit.
-
-### 4. Combat-Modul-Struktur
+### 3. Combat-Modul-Struktur
 
 **Fund:** Combat-Logik lebt in `crates/rathena-map/src/combat_wiring.rs`, nicht in einem dedizierten `rathena_map::combat` Modul.
 
@@ -62,22 +49,31 @@ Jede Zeile mit Quelle. Abweichungen sind bewusst dokumentiert, nicht als Fehler 
 
 | Bereich | Abweichung von rAthena | Quelle |
 |---------|------------------------|--------|
-| Bodenzonen | Fester Schadenfaktor 10 statt skill_lv-abhängiger Berechnung (vereinfacht, kein echtes Skill-Verhalten) | `crates/rathena-map/src/combat_wiring.rs:355` (harter Faktor 10); exakte rAthena-Zeile für Grundschaden-Faktor in `vendor/rathena-ref/src/map/skill.cpp` nicht exakt lokalisiert — offener Prüfpunkt |
-| DEF/Flee | Vereinfachung: DEF = vit, Flee = agi direkt aus Session (keine Basiswerte, kein Equipment, kein Level-Additiv). rAthena rechnet Pre-RE `flee = base_flee + level + agi (+ luk/5)`, `def2 += vit (+ agi/5)`; Renewal ähnlich. | `vendor/rathena-ref/src/map/status.cpp:2709-2715` (Pre-RE), `:2644-2648` (Renewal); Entscheidung: vereinfachte Version beibehalten, da Session keine Equipment/Basis-Werte trägt (YAGNI, siehe Commit 9e29511 Begründung) |
+| Bodenzonen | Fester Schadenfaktor 10 statt skill_lv-abhängiger Berechnung (vereinfacht, kein echtes Skill-Verhalten) | `crates/rathena-map/src/combat_wiring.rs` (harter Faktor 10); exakte rAthena-Zeile für Grundschaden-Faktor in `vendor/rathena-ref/src/map/skill.cpp` nicht exakt lokalisiert — offener Prüfpunkt |
+| DEF/Flee | **Erledigt:** Berechnung nun gemäß rAthena Renewal-Formel (`calc_def_flee_renewal` in `rathena-game::combat`). VIT/AGI direkt aus Session ersetzt durch Formel mit base_level, vit, agi, luk, con + optionale Equipment-Anteile (aktuell 0, dokumentiert). | `vendor/rathena-ref/src/map/status.cpp:2644-2648` (Renewal); Implementierung in `crates/rathena-game/src/combat.rs` |
 | Mob-Angriff-Tick | Jeder Tick Schaden (vereinfacht, kein Attack-Delay / AttackMotion) | `vendor/rathena-ref/src/map/mob.cpp` |
 | Client-Paket | ZC_NOTIFY_HP_TO_GROUPM_R2 (0x080E) statt ZC_MSG_STATE_CHANGE für HP-Updates nach Respawn | `vendor/rodecomp-ref/GameModePackets.cpp:23082` |
+| Paket-Parsing | Keine stillen `unwrap_or(0)`/`unwrap_or(1)` bei Paketfeldern; `PacketBodyReader` mit Längenprüfung gegen `PacketLengthRegistry` (rodecomp-ref) | `crates/rathena-protocol/src/packet_reader.rs`; `crates/rathena-map/src/handlers/combat.rs` |
+| Konvertierungs-Defaults | Kein `unwrap_or(0)` bei `skill_id`→`SkillId`, `monster_id`→`i16`, `skill_id`/`skill_lv`→`u16` in `add_ground_zone`; bei Fehler Vorgang abgebrochen und geloggt | `crates/rathena-map/src/handlers/combat.rs`; `crates/rathena-map/src/combat_wiring.rs` |
 
 ---
 
-## Implementiert (Combat-Wiring Nacharbeit)
+## Implementiert (Combat-Wiring)
 
 Siehe `docs/adr/combat-wiring-status.md` für den vollständigen Stand mit Commit-Hashes und Vendor-Quellen.
 
 ## Nächste Schritte
 
-- Battle-Formula-Konsolidierung (`rathena-map` vs `rathena-game`)
-- `MobRepository` in `combat_wiring` integrieren
-- DEF/Flee: Entscheidung dokumentiert (Vereinfachung beibehalten); spätere Phase könnte rAthena-Formel nachholen
+Keine offenen Combat-Punkte mehr. Alle vier Punkte (1–4) sind erledigt und grün.
 
 ---
-**Ende der ADR.** Dieser Status ist bewusst nicht als „Abgeschlossen“ markiert, da die drei Nacharbeit-Punkte (siehe Tabelle oben) noch nachgeholt werden müssen.
+
+**Ende der ADR.** Dieser Status ist als „Abgeschlossen“ markiert, da alle vier Nacharbeit-Punkte erledigt und grün sind.
+
+---
+
+**Widerspruch zu Commit d64ab13:** Commit `d64ab13` („refactor(map): consolidate battle formulas into rathena-game“) behauptet die Konsolidierung der Battle-Formeln in `rathena-game`. Die DEF/Flee-Berechnung lebte jedoch weiterhin direkt in `crates/rathena-map/src/combat_wiring.rs` (VIT/AGI direkt aus Session). Mit Phase 4 dieser ADR wurde die Formel nun als reine Funktion `calc_def_flee_renewal` in `crates/rathena-game/src/combat.rs` implementiert und `combat_wiring.rs` ruft diese Funktion auf. Die Konsolidierung ist damit abgeschlossen.
+
+---
+
+**Historie nicht umgeschrieben:** Widersprüche in alten Commits (z. B. `d64ab13` behauptet abgeschlossene Konsolidierung, Code war aber noch dupliziert) werden hier als Hinweis benannt, nicht gelöscht.
