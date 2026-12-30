@@ -2224,8 +2224,29 @@ async fn execute_extended_atcommand(
         }
 
         // ===Pet/Companion Commands===
-        "makehomun" | "homevolution" | "makeegg" | "hatch" => {
-            debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        "makehomun" => {
+            // @makehomun - Homunculus erstellen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(makehomun))
+            debug!("@makehomun: Homunculus erstellen für char {}", sess.char_id.0);
+            // TODO: Homunculus erstellen
+        }
+        "homevolution" => {
+            // @homevolution - Homunculus entwickeln
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(homevolution))
+            debug!("@homevolution: Homunculus entwickeln für char {}", sess.char_id.0);
+            // TODO: Homunculus entwickeln
+        }
+        "makeegg" => {
+            // @makeegg - Haustier-Ei erstellen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(makeegg))
+            debug!("@makeegg: Haustier-Ei erstellen für char {}", sess.char_id.0);
+            // TODO: Haustier-Ei erstellen
+        }
+        "hatch" => {
+            // @hatch - Haustier-Ei schlüpfen lassen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(hatch))
+            debug!("@hatch: Haustier-Ei schlüpfen lassen für char {}", sess.char_id.0);
+            // TODO: Haustier-Ei schlüpfen lassen
         }
         "homhungry" => {
             // @homhungry - Homunculus-Hunger setzen
