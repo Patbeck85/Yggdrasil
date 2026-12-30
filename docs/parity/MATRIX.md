@@ -20,7 +20,7 @@
 
 | Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
 |---------|------------------|------------------------|--------|-------|-------|--------------|
-| Account-Erstellung | `src/login/account.cpp:1-1043` | `crates/rathena-login/src/lib.rs` | ⚠️ teilweise | `crates/rathena-tests/tests/login_e2e.rs` | Fehlende Validierung gegen account_db.yml | - |
+| Account-Erstellung | `src/login/account.cpp:1-1043` | `crates/rathena-login/src/account.rs` | ✅ erledigt | `crates/rathena-login/src/account.rs:tests` | Kein `account_db.yml` in rAthena-Referenz vorhanden; Validierung über LoginServerConfig (min. Länge 6, Duplikat-Check, parametrisierte Queries) | - |
 | Login-Validierung | `src/login/account.cpp:200-400` | `crates/rathena-login/src/lib.rs` | ✅ erledigt | `crates/rathena-tests/tests/login_e2e.rs` | - | - |
 | IP-Ban | `src/login/ipban.cpp:1-230` | `crates/rathena-login/src/ipban.rs` | ✅ erledigt | `crates/rathena-login/src/ipban.rs:tests` | SQL-Injection-Bug behoben, parametrisierte Queries | - |
 | Captcha | `src/login/login.cpp:1-915` | ❌ fehlt | ❌ offen | keine | Keine Implementierung gefunden | - |
@@ -71,7 +71,7 @@
 |---------|------------------|------------------------|--------|-------|-------|--------------|
 || Skill-Ausführung | `src/map/skill.cpp:1-16344` | `crates/rathena-map/src/skills/` (28 Dateien, ~15763 Zeilen) | ✅ erledigt | `crates/rathena-map/tests/depth2_special_skills_mvp_e2e.rs` | SkillRegistry::from_skill_db() generiert automatisch aus skill_db.yml | - |
 || Skill-Level | `src/map/skill.cpp:skill_get_level` | `crates/rathena-map/src/skills/registry.rs` | ✅ erledigt | `crates/rathena-map/tests/skill_e2e.rs` | SkillRegistry bietet from_skill_db() mit automatischer Generierung | - |
-|| Skill-Bäume | `src/map/skill.cpp:skill_tree` | `crates/rathena-map/src/skills/registry.rs` | ⚠️ teilweise | keine | skill_tree.yml wird geladen, Skill-Bäume teilweise implementiert | MVP first |
+|| Skill-Bäume | `src/map/skill.cpp:skill_tree` | `crates/rathena-map/src/skills/registry.rs` | ❌ offen | keine | skill_tree.yml wird **nicht** geladen; SkillRegistry nutzt nur skill_db.yml + auto_factory | MVP first |
 || Novice-Skills | `src/map/skills/novice/` (28 files) | `crates/rathena-map/src/skills/novice.rs` (8195 Zeilen) | ✅ erledigt | `crates/rathena-map/tests/skill_e2e.rs` | Alle Novice-Skills implementiert | - |
 || Acolyte-Skills | `src/map/skills/acolyte/` (204 files) | `crates/rathena-map/src/skills/acolyte.rs` (18558 Zeilen) | ✅ erledigt | `crates/rathena-map/tests/skill_e2e.rs` | Alle Acolyte-Skills implementiert | - |
 || Archer-Skills | `src/map/skills/archer/` (254 files) | `crates/rathena-map/src/skills/archer.rs` (10648 Zeilen) | ✅ erledigt | `crates/rathena-map/tests/skill_e2e.rs` | Alle Archer-Skills implementiert | - |
