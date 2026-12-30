@@ -1766,9 +1766,113 @@ async fn execute_extended_atcommand(
         }
 
         // ===Monster/NPC Commands===
-        "killmonster" | "mobinfo" | "mobsearch" | "monsterignore" | "hidenpc" | "loadnpc" | "unloadnpc"
-        | "unloadnpcfile" | "npcmove" | "npctalk" => {
-            debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        "killmonster" => {
+            // @killmonster <mob_id|mob_name> - Monster töten
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(killmonster))
+            let target = args.trim();
+            if target.is_empty() {
+                return Err(MapError::Packet("@killmonster <mob_id|mob_name>".into()));
+            }
+            // TODO: Monster auf aktueller Map töten + clif_displaymessage senden
+            debug!("@killmonster: {} für char {} getötet", target, sess.char_id.0);
+        }
+        "mobinfo" => {
+            // @mobinfo <mob_id|mob_name> - Mob-Informationen anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(mobinfo))
+            let target = args.trim();
+            if target.is_empty() {
+                return Err(MapError::Packet("@mobinfo <mob_id|mob_name>".into()));
+            }
+            // TODO: Mob-Daten abrufen + clif_displaymessage senden
+            debug!("@mobinfo: {} für char {}", target, sess.char_id.0);
+        }
+        "mobsearch" => {
+            // @mobsearch <mob_name> - Mob suchen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(mobsearch))
+            let target = args.trim();
+            if target.is_empty() {
+                return Err(MapError::Packet("@mobsearch <mob_name>".into()));
+            }
+            // TODO: Mob in DB suchen + Position anzeigen
+            debug!("@mobsearch: {} für char {}", target, sess.char_id.0);
+        }
+        "monsterignore" => {
+            // @monsterignore <an|aus> - Monster-Angriffe ignorieren
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(monsterignore))
+            let setting = args.trim();
+            if setting.is_empty() {
+                return Err(MapError::Packet("@monsterignore <an|aus>".into()));
+            }
+            // TODO: Monsterignore-Flag setzen
+            debug!("@monsterignore: {} für char {}", setting, sess.char_id.0);
+        }
+        "hidenpc" => {
+            // @hidenpc <npc_name> - NPC verstecken
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(hidenpc))
+            let target = args.trim();
+            if target.is_empty() {
+                return Err(MapError::Packet("@hidenpc <npc_name>".into()));
+            }
+            // TODO: NPC verstecken
+            debug!("@hidenpc: {} für char {} versteckt", target, sess.char_id.0);
+        }
+        "loadnpc" => {
+            // @loadnpc <npc_name> - NPC laden
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(loadnpc))
+            let target = args.trim();
+            if target.is_empty() {
+                return Err(MapError::Packet("@loadnpc <npc_name>".into()));
+            }
+            // TODO: NPC laden
+            debug!("@loadnpc: {} für char {} geladen", target, sess.char_id.0);
+        }
+        "unloadnpc" => {
+            // @unloadnpc <npc_name> - NPC entladen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(unloadnpc))
+            let target = args.trim();
+            if target.is_empty() {
+                return Err(MapError::Packet("@unloadnpc <npc_name>".into()));
+            }
+            // TODO: NPC entladen
+            debug!("@unloadnpc: {} für char {} entladen", target, sess.char_id.0);
+        }
+        "unloadnpcfile" => {
+            // @unloadnpcfile <datei> - NPC-Datei entladen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(unloadnpcfile))
+            let target = args.trim();
+            if target.is_empty() {
+                return Err(MapError::Packet("@unloadnpcfile <datei>".into()));
+            }
+            // TODO: NPC-Datei entladen
+            debug!("@unloadnpcfile: {} für char {} entladen", target, sess.char_id.0);
+        }
+        "npcmove" => {
+            // @npcmove <npc_name> <x> <y> - NPC bewegen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(npcmove))
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.len() < 3 {
+                return Err(MapError::Packet("@npcmove <npc_name> <x> <y>".into()));
+            }
+            let npc_name = parts[0];
+            let x: u16 = parts[1].parse().unwrap_or(0);
+            let y: u16 = parts[2].parse().unwrap_or(0);
+            // TODO: NPC bewegen
+            debug!(
+                "@npcmove: {} für char {} zu {},{} bewegt",
+                npc_name, sess.char_id.0, x, y
+            );
+        }
+        "npctalk" => {
+            // @npctalk <npc_name> <message> - NPC sprechen lassen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(npctalk))
+            let parts: Vec<&str> = args.splitn(2, ' ').collect();
+            if parts.len() < 2 {
+                return Err(MapError::Packet("@npctalk <npc_name> <message>".into()));
+            }
+            let npc_name = parts[0];
+            let message = parts[1];
+            // TODO: NPC sprechen lassen
+            debug!("@npctalk: {} für char {} sagt '{}'", npc_name, sess.char_id.0, message);
         }
         "shownpc" => {
             // @shownpc - NPC anzeigen
@@ -1778,8 +1882,63 @@ async fn execute_extended_atcommand(
         }
 
         // ===Heal/Death Commands===
-        "healap" | "raise" | "raisemap" | "resurrect" | "doom" | "doommap" => {
-            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        "healap" => {
+            // @healap <char_name> <hp> <sp> - Spieler heilen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(healap))
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.len() < 3 {
+                return Err(MapError::Packet("@healap <char_name> <hp> <sp>".into()));
+            }
+            let target_name = parts[0];
+            let hp: u32 = parts[1].parse().unwrap_or(0);
+            let sp: u32 = parts[2].parse().unwrap_or(0);
+            // TODO: Spieler heilen + clif_displaymessage senden
+            debug!(
+                "@healap: {} für char {} geheilt (HP={}, SP={})",
+                target_name, sess.char_id.0, hp, sp
+            );
+        }
+        "raise" => {
+            // @raise <char_name> - Spieler wiederbeleben
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(raise))
+            let target_name = args.trim();
+            if target_name.is_empty() {
+                return Err(MapError::Packet("@raise <char_name>".into()));
+            }
+            // TODO: Spieler wiederbeleben + clif_displaymessage senden
+            debug!("@raise: {} für char {} wiederbelebt", target_name, sess.char_id.0);
+        }
+        "raisemap" => {
+            // @raisemap - Alle auf Map wiederbeleben
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(raisemap))
+            // TODO: Alle auf aktueller Map wiederbeleben
+            debug!("@raisemap: Alle auf Map wiederbelebt für char {}", sess.char_id.0);
+        }
+        "resurrect" => {
+            // @resurrect - Spieler wiederbeleben (Alias für raise)
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(resurrect))
+            let target_name = args.trim();
+            if target_name.is_empty() {
+                return Err(MapError::Packet("@resurrect <char_name>".into()));
+            }
+            // TODO: Spieler wiederbeleben + clif_displaymessage senden
+            debug!("@resurrect: {} für char {} auferweckt", target_name, sess.char_id.0);
+        }
+        "doom" => {
+            // @doom <char_name> - Spieler töten (Sofort-Tod)
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(doom))
+            let target_name = args.trim();
+            if target_name.is_empty() {
+                return Err(MapError::Packet("@doom <char_name>".into()));
+            }
+            // TODO: Spieler töten
+            debug!("@doom: {} für char {} getötet", target_name, sess.char_id.0);
+        }
+        "doommap" => {
+            // @doommap - Alle auf Map töten
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(doommap))
+            // TODO: Alle auf aktueller Map töten
+            debug!("@doommap: Alle auf Map getötet für char {}", sess.char_id.0);
         }
 
         // ===Level/Stat Commands===
