@@ -1435,19 +1435,14 @@ pub(crate) async fn execute_atcommand(
             debug!("@jumpto: Zu Charakter gesprungen für char {}", sess.char_id.0);
         }
 
-        "reload" | "reloadscript" | "reloadbattleconf" | "reloadmobdb" | "reloaditemdb" | "reloadskilldb"
-        | "reloadatcommand" => {
-            // @reload <type> — Sub-Commands: script, battleconf, mobdb, itemdb, skilldb, atcommand
+        "reload" | "reloadbattleconf" | "reloadmobdb" | "reloaditemdb" | "reloadatcommand" => {
+            // @reload <type> — Sub-Commands: battleconf, mobdb, itemdb, atcommand
             let sub_cmd = if cmd_name == "reload" {
                 args.trim().to_lowercase()
             } else {
                 cmd_name.strip_prefix("reload").unwrap_or("").to_lowercase()
             };
             match sub_cmd.as_str() {
-                "script" => {
-                    // NPC/Scripts neu laden
-                    debug!("@reload script: NPC scripts reloaded");
-                }
                 "battleconf" => {
                     // battle_conf.txt über ConfigHandle neu laden und in MapState schreiben
                     let _ = state.config_handle.reload();
@@ -2026,11 +2021,37 @@ async fn execute_extended_atcommand(
         | "reloadlogconf"
         | "reloadmotd"
         | "reloadmsgconf"
-        | "reloadnpcfile"
-        | "reloadpcdb"
-        | "reloadquestdb"
-        | "reloadstatusdb" => {
-            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        | "reloadpcdb" => {
+            debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "reloadnpcfile" => {
+            // @reloadnpcfile — NPC-Dateien neu laden
+            // Referenz: vendor/rathena-ref/src/map/npc.cpp:reload_npc
+            debug!("@reloadnpcfile: NPC-Dateien neu laden für char {}", sess.char_id.0);
+            // TODO: NPC-Repository neu laden + clif_displaymessage senden
+        }
+        "reloadquestdb" => {
+            // @reloadquestdb — Quest-DB neu laden
+            // Referenz: vendor/rathena-ref/src/map/quest.cpp:reload_quest_db
+            debug!("@reloadquestdb: Quest-DB neu laden für char {}", sess.char_id.0);
+            // TODO: Quest-DB neu laden
+        }
+        "reloadstatusdb" => {
+            // @reloadstatusdb — Status-DB neu laden
+            // Referenz: vendor/rathena-ref/src/map/status.cpp:reload_status_db
+            debug!("@reloadstatusdb: Status-DB neu laden für char {}", sess.char_id.0);
+            // TODO: Status-DB neu laden
+        }
+        "setquest" => {
+            // @setquest <quest_id> - Quest setzen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(setquest))
+            let quest_id: u32 = args.trim().parse().unwrap_or(0);
+            let _ = sqlx::query("INSERT INTO `quest` (`char_id`, `quest_id`, `time`) VALUES (?, ?, UNIX_TIMESTAMP()) ON DUPLICATE KEY UPDATE `time` = UNIX_TIMESTAMP()")
+                .bind(sess.character.char_id.cast_signed())
+                .bind(quest_id as i32)
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!("@setquest: Quest {} gesetzt für char {}", quest_id, sess.char_id.0);
         }
 
         // ===Misc Commands===
@@ -2156,7 +2177,7 @@ async fn execute_extended_atcommand(
 
         // ===Size/Refine/Quest Commands===
         "sizeguild" | "autoloot" | "autolootitem" | "autoloottype" | "autotrade" | "limitedsale" | "refine"
-        | "refineui" | "checkquest" | "setquest" => {
+        | "refineui" | "checkquest" => {
             debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
         }
         "size" => {
