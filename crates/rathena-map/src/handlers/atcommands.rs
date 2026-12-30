@@ -1683,15 +1683,51 @@ async fn execute_extended_atcommand(
         }
 
         // ===Broadcast Commands===
-        "broadcast" | "localbroadcast" | "email" | "mail" | "send" | "request" | "me" | "gmotd" => {
-            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        "broadcast" | "localbroadcast" | "email" | "mail" | "send" | "request" | "me" => {
+            debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "gmotd" => {
+            // @gmotd <message> - GM Nachricht des Tages
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(gmotd))
+            let message = args.trim();
+            if message.is_empty() {
+                return Err(MapError::Packet("@gmotd <message>".into()));
+            }
+            // TODO: GM-MOTD in Config/DB speichern + an alle GM-Spieler senden
+            debug!("@gmotd: MOTD gesetzt für char {}: {}", sess.char_id.0, message);
         }
 
         // ===Character Status/Appearance Commands===
         "changedress" | "hair_color" | "hair_style" | "disguise" | "disguiseall" | "disguiseguild" | "undisguise"
-        | "undisguiseall" | "undisguiseguild" | "costume" | "clone" | "cloneequip" | "clonestat" | "font"
-        | "fontcolor" | "fakename" | "displaystatus" => {
+        | "undisguiseall" | "undisguiseguild" | "costume" | "clone" | "cloneequip" | "clonestat" | "displaystatus" => {
             debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "font" => {
+            // @font <schriftart_id> - Schriftart ändern
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(font))
+            let font_id: u16 = args.trim().parse().unwrap_or(0);
+            // TODO: character.font_id setzen + clif_displaymessage senden
+            debug!("@font: Schriftart auf {} gesetzt für char {}", font_id, sess.char_id.0);
+        }
+        "fontcolor" => {
+            // @fontcolor <farbe_id> - Schriftfarbe ändern
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(fontcolor))
+            let color_id: u16 = args.trim().parse().unwrap_or(0);
+            // TODO: character.font_color setzen + clif_displaymessage senden
+            debug!(
+                "@fontcolor: Schriftfarbe auf {} gesetzt für char {}",
+                color_id, sess.char_id.0
+            );
+        }
+        "fakename" => {
+            // @fakename <name> - Fake-Name setzen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(fakename))
+            let name = args.trim();
+            if name.is_empty() {
+                return Err(MapError::Packet("@fakename <name>".into()));
+            }
+            // TODO: character.fake_name setzen + clif_displaymessage senden
+            debug!("@fakename: Fake-Name '{}' für char {} gesetzt", name, sess.char_id.0);
         }
         "changelook" => {
             // @changelook <position> <view_id> - Aussehen ändern
@@ -1829,8 +1865,14 @@ async fn execute_extended_atcommand(
         }
 
         // ===Weather/Effect Commands===
-        "clouds" | "clouds2" | "sakura" | "fireworks" | "misceffect" | "nuke" | "sound" | "cleanarea" | "cleanmap" => {
+        "clouds" | "clouds2" | "sakura" | "misceffect" | "nuke" | "sound" | "cleanarea" | "cleanmap" => {
             debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "fireworks" => {
+            // @fireworks - Feuerwerk anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(fireworks))
+            // TODO: clif_specialeffect mit Feuerwerk-Effekt senden
+            debug!("@fireworks: Feuerwerk für char {}", sess.char_id.0);
         }
         "effect" => {
             // @effect <effekt_id> - Effekt anzeigen
