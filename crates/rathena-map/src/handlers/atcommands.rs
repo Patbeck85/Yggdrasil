@@ -1865,9 +1865,51 @@ async fn execute_extended_atcommand(
         }
 
         // ===Character Status/Appearance Commands===
-        "changedress" | "hair_color" | "hair_style" | "disguise" | "disguiseall" | "disguiseguild" | "undisguise"
-        | "undisguiseall" | "undisguiseguild" | "costume" | "clone" | "cloneequip" | "clonestat" | "displaystatus" => {
+        "changedress" | "hair_color" | "hair_style" | "disguiseall" | "disguiseguild" | "undisguiseall"
+        | "undisguiseguild" | "displaystatus" => {
             debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "disguise" => {
+            // @disguise <mob_id> - Als Mob verkleiden
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(disguise))
+            let mob_id: u16 = args.trim().parse().unwrap_or(0);
+            // TODO: character.disguise setzen + clif_displaymessage senden
+            debug!("@disguise: Mob-ID {} für char {} gesetzt", mob_id, sess.char_id.0);
+        }
+        "undisguise" => {
+            // @undisguise - Verkleidung aufheben
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(undisguise))
+            // TODO: character.disguise zurücksetzen + clif_displaymessage senden
+            debug!("@undisguise: Verkleidung aufgehoben für char {}", sess.char_id.0);
+        }
+        "costume" => {
+            // @costume <item_id> - Kostüm setzen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(costume))
+            let item_id: u16 = args.trim().parse().unwrap_or(0);
+            // TODO: character.costume setzen + clif_displaymessage senden
+            debug!("@costume: Kostüm-ID {} für char {} gesetzt", item_id, sess.char_id.0);
+        }
+        "clone" => {
+            // @clone <char_name> - Charakter klonen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(clone))
+            let target_name = args.trim();
+            if target_name.is_empty() {
+                return Err(MapError::Packet("@clone <char_name>".into()));
+            }
+            // TODO: Ziel-Charakter klonen
+            debug!("@clone: {} klonen für char {}", target_name, sess.char_id.0);
+        }
+        "cloneequip" => {
+            // @cloneequip - Ausrüstung klonen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(cloneequip))
+            debug!("@cloneequip: Ausrüstung klonen für char {}", sess.char_id.0);
+            // TODO: Ausrüstung klonen
+        }
+        "clonestat" => {
+            // @clonestat - Stats klonen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(clonestat))
+            debug!("@clonestat: Stats klonen für char {}", sess.char_id.0);
+            // TODO: Stats klonen
         }
         "font" => {
             // @font <schriftart_id> - Schriftart ändern
