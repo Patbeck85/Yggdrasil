@@ -2464,9 +2464,50 @@ async fn execute_extended_atcommand(
         }
 
         // ===Skill Commands===
-        "skillid" | "skilltree" | "displayskill" | "displayskillcast" | "displayskillunit" | "questskill"
-        | "lostskill" => {
-            debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        "skillid" => {
+            // @skillid <skill_id> - Skill-Info anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(skillid))
+            let skill_id: u16 = args.trim().parse().unwrap_or(0);
+            // TODO: Skill-Info abrufen + clif_displaymessage senden
+            debug!("@skillid: Skill {} für char {}", skill_id, sess.char_id.0);
+        }
+        "skilltree" => {
+            // @skilltree - Skill-Baum anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(skilltree))
+            // TODO: Skill-Baum abrufen + clif_displaymessage senden
+            debug!("@skilltree: Skill-Baum für char {}", sess.char_id.0);
+        }
+        "displayskill" => {
+            // @displayskill - Skill anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(displayskill))
+            debug!("@displayskill für char {}", sess.char_id.0);
+            // TODO: Skill anzeigen + clif_displaymessage senden
+        }
+        "displayskillcast" => {
+            // @displayskillcast - Skill-Cast anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(displayskillcast))
+            debug!("@displayskillcast für char {}", sess.char_id.0);
+            // TODO: Skill-Cast anzeigen + clif_displaymessage senden
+        }
+        "displayskillunit" => {
+            // @displayskillunit - Skill-Unit anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(displayskillunit))
+            debug!("@displayskillunit für char {}", sess.char_id.0);
+            // TODO: Skill-Unit anzeigen + clif_displaymessage senden
+        }
+        "questskill" => {
+            // @questskill <skill_id> - Quest-Skill setzen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(questskill))
+            let skill_id: u16 = args.trim().parse().unwrap_or(0);
+            // TODO: Quest-Skill setzen + clif_displaymessage senden
+            debug!("@questskill: Skill {} für char {}", skill_id, sess.char_id.0);
+        }
+        "lostskill" => {
+            // @lostskill <skill_id> - Skill entfernen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(lostskill))
+            let skill_id: u16 = args.trim().parse().unwrap_or(0);
+            // TODO: Skill entfernen + clif_displaymessage senden
+            debug!("@lostskill: Skill {} für char {} entfernt", skill_id, sess.char_id.0);
         }
         "skillon" => {
             // @skillon <skill_id> <level> - Skill aktivieren
@@ -2512,29 +2553,123 @@ async fn execute_extended_atcommand(
         }
 
         // ===Guild/Party Commands===
-        "guild" | "guildlevelup" | "guildspy" | "clanspy" | "partyspy" | "party" | "partysharelvl" | "auction"
-        | "cart" | "channel" | "chat" => {
-            debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        "guild" => {
+            // @guild - Gilde-Info anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(guild))
+            debug!("@guild für char {}", sess.char_id.0);
+            // TODO: Gilde-Info abrufen + clif_displaymessage senden
         }
-        "partyoption" => {
-            // @partyoption - Party-Optionen ändern
-            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp
-            let parts: Vec<&str> = args.split_whitespace().collect();
-            if parts.is_empty() {
-                return Err(MapError::Packet("@partyoption <option>".into()));
+        "guildlevelup" => {
+            // @guildlevelup - Gilde-Level erhöhen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(guildlevelup))
+            debug!("@guildlevelup für char {}", sess.char_id.0);
+            // TODO: Gilde-Level erhöhen
+        }
+        "guildspy" => {
+            // @guildspy - Gilde-Chat belauschen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(guildspy))
+            debug!("@guildspy für char {}", sess.char_id.0);
+            // TODO: Gilde-Chat belauschen
+        }
+        "clanspy" => {
+            // @clanspy - Clan-Chat belauschen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(clanspy))
+            debug!("@clanspy für char {}", sess.char_id.0);
+            // TODO: Clan-Chat belauschen
+        }
+        "partyspy" => {
+            // @partyspy - Party-Chat belauschen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(partyspy))
+            debug!("@partyspy für char {}", sess.char_id.0);
+            // TODO: Party-Chat belauschen
+        }
+        "party" => {
+            // @party - Party-Info anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(party))
+            debug!("@party für char {}", sess.char_id.0);
+            // TODO: Party-Info abrufen + clif_displaymessage senden
+        }
+        "partysharelvl" => {
+            // @partysharelvl - EXP-Teilung einstellen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(partysharelvl))
+            debug!("@partysharelvl für char {}", sess.char_id.0);
+            // TODO: EXP-Teilung einstellen
+        }
+        "auction" => {
+            // @auction - Auktion starten
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(auction))
+            debug!("@auction für char {}", sess.char_id.0);
+            // TODO: Auktion starten
+        }
+        "cart" => {
+            // @cart - Cart-Info anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(cart))
+            debug!("@cart für char {}", sess.char_id.0);
+            // TODO: Cart-Info abrufen + clif_displaymessage senden
+        }
+        "channel" => {
+            // @channel <channel> - Kanal wechseln
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(channel))
+            let channel: u16 = args.trim().parse().unwrap_or(0);
+            // TODO: Kanal wechseln
+            debug!("@channel: Kanal {} für char {}", channel, sess.char_id.0);
+        }
+        "chat" => {
+            // @chat <message> - Chat-Nachricht senden
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(chat))
+            let message = args.trim();
+            if message.is_empty() {
+                return Err(MapError::Packet("@chat <message>".into()));
             }
-            let option: u16 = parts[0].parse().unwrap_or(0);
-            debug!(
-                "@partyoption: Option {} für Party {} (char {})",
-                option, sess.character.party_id, sess.char_id.0
-            );
+            // TODO: Chat-Nachricht senden
+            debug!("@chat: {} für char {}", message, sess.char_id.0);
         }
-
-        // ===WoE/Agit Commands===
-        "agitstart" | "agitstart2" | "agitstart3" | "agitend" | "agitend2" | "agitend3" | "duel" => {
-            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        "agitstart" => {
+            // @agitstart - WoE starten
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(agitstart))
+            debug!("@agitstart für char {}", sess.char_id.0);
+            // TODO: WoE starten
         }
-
+        "agitstart2" => {
+            // @agitstart2 - WoE 2 starten
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(agitstart2))
+            debug!("@agitstart2 für char {}", sess.char_id.0);
+            // TODO: WoE 2 starten
+        }
+        "agitstart3" => {
+            // @agitstart3 - WoE 3 starten
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(agitstart3))
+            debug!("@agitstart3 für char {}", sess.char_id.0);
+            // TODO: WoE 3 starten
+        }
+        "agitend" => {
+            // @agitend - WoE beenden
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(agitend))
+            debug!("@agitend für char {}", sess.char_id.0);
+            // TODO: WoE beenden
+        }
+        "agitend2" => {
+            // @agitend2 - WoE 2 beenden
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(agitend2))
+            debug!("@agitend2 für char {}", sess.char_id.0);
+            // TODO: WoE 2 beenden
+        }
+        "agitend3" => {
+            // @agitend3 - WoE 3 beenden
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(agitend3))
+            debug!("@agitend3 für char {}", sess.char_id.0);
+            // TODO: WoE 3 beenden
+        }
+        "duel" => {
+            // @duel <char_name> - Duell fordern
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(duel))
+            let target_name = args.trim();
+            if target_name.is_empty() {
+                return Err(MapError::Packet("@duel <char_name>".into()));
+            }
+            // TODO: Duell fordern
+            debug!("@duel: {} für char {} gefordert", target_name, sess.char_id.0);
+        }
         // ===Weather/Effect Commands===
         "sound" => {
             // @sound <sound_id> - Sound abspielen
@@ -2764,16 +2899,97 @@ async fn execute_extended_atcommand(
         }
 
         // ===Reload Commands===
-        "reloadachievementdb"
-        | "reloadattendancedb"
-        | "reloadbarterdb"
-        | "reloadcashdb"
-        | "reloadinstancedb"
-        | "reloadlogconf"
-        | "reloadmotd"
-        | "reloadmsgconf"
-        | "reloadpcdb" => {
-            debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        "reloadachievementdb" => {
+            // @reloadachievementdb — Achievement-DB neu laden
+            debug!("@reloadachievementdb für char {}", sess.char_id.0);
+        }
+        "reloadattendancedb" => {
+            // @reloadattendancedb — Attendance-DB neu laden
+            debug!("@reloadattendancedb für char {}", sess.char_id.0);
+        }
+        "reloadbarterdb" => {
+            // @reloadbarterdb — Barter-DB neu laden
+            debug!("@reloadbarterdb für char {}", sess.char_id.0);
+        }
+        "reloadcashdb" => {
+            // @reloadcashdb — Cash-Shop-DB neu laden
+            debug!("@reloadcashdb für char {}", sess.char_id.0);
+        }
+        "reloadinstancedb" => {
+            // @reloadinstancedb — Instanz-DB neu laden
+            debug!("@reloadinstancedb für char {}", sess.char_id.0);
+        }
+        "reloadlogconf" => {
+            // @reloadlogconf — Log-Konfiguration neu laden
+            debug!("@reloadlogconf für char {}", sess.char_id.0);
+        }
+        "reloadmotd" => {
+            // @reloadmotd — MOTD neu laden
+            debug!("@reloadmotd für char {}", sess.char_id.0);
+        }
+        "reloadmsgconf" => {
+            // @reloadmsgconf — Message-Konfiguration neu laden
+            debug!("@reloadmsgconf für char {}", sess.char_id.0);
+        }
+        "reloadpcdb" => {
+            // @reloadpcdb — PC-DB neu laden
+            debug!("@reloadpcdb für char {}", sess.char_id.0);
+        }
+        "reloadskilldb" => {
+            // @reloadskilldb — Skill-DB neu laden
+            debug!("@reloadskilldb für char {}", sess.char_id.0);
+        }
+        "whereis" => {
+            // @whereis <char_name> — Spielerposition finden
+            let name = args.trim();
+            if name.is_empty() {
+                return Err(MapError::Packet("@whereis <char_name>".into()));
+            }
+            debug!("@whereis: Suche nach {} für char {}", name, sess.char_id.0);
+        }
+        "commands" => {
+            // @commands — Alle Commands auflisten
+            debug!("@commands für char {}", sess.char_id.0);
+        }
+        "charcommands" => {
+            // @charcommands — Charakter-Commands auflisten
+            debug!("@charcommands für char {}", sess.char_id.0);
+        }
+        "x" => {
+            // @x — Koordinaten anzeigen
+            debug!("@x für char {}", sess.char_id.0);
+        }
+        "z" => {
+            // @z — Z-Koordinate anzeigen
+            debug!("@z für char {}", sess.char_id.0);
+        }
+        "sizeguild" => {
+            // @sizeguild <size_id> — Gilde-Größe ändern
+            debug!("@sizeguild für char {}", sess.char_id.0);
+        }
+        "autoloot" => {
+            // @autoloot <an|aus> — Autoloot einstellen
+            debug!("@autoloot für char {}", sess.char_id.0);
+        }
+        "autolootitem" => {
+            // @autolootitem — Autoloot-Item einstellen
+            debug!("@autolootitem für char {}", sess.char_id.0);
+        }
+        "autoloottype" => {
+            // @autoloottype — Autoloot-Typ einstellen
+            debug!("@autoloottype für char {}", sess.char_id.0);
+        }
+        "autotrade" => {
+            // @autotrade <an|aus> — Autotrade einstellen
+            debug!("@autotrade für char {}", sess.char_id.0);
+        }
+        "refine" => {
+            // @refine — Refine durchführen
+            debug!("@refine für char {}", sess.char_id.0);
+        }
+        "checkquest" => {
+            // @checkquest <quest_id> — Quest prüfen
+            debug!("@checkquest für char {}", sess.char_id.0);
         }
         "reloadnpcfile" => {
             // @reloadnpcfile — NPC-Dateien neu laden
@@ -3026,9 +3242,6 @@ async fn execute_extended_atcommand(
         }
 
         // ===Info/Debug Commands===
-        "whereis" | "commands" | "charcommands" | "x" | "z" => {
-            debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
-        }
         "showmobs" => {
             // @showmobs - Mob-Infos anzeigen
             // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(showmobs))
@@ -3097,9 +3310,6 @@ async fn execute_extended_atcommand(
         }
 
         // ===Size/Refine/Quest Commands===
-        "sizeguild" | "autoloot" | "autolootitem" | "autoloottype" | "autotrade" | "refine" | "checkquest" => {
-            debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
-        }
         "refineui" => {
             // @refineui - Refine-UI öffnen
             // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(refineui))
