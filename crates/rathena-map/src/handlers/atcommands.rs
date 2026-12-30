@@ -1002,13 +1002,36 @@ pub(crate) async fn execute_atcommand(
         }
         "cartstorage" => {
             // @cartstorage - Cart-Storage öffnen
-            // In echter Implementierung: cart_storageopen
-            debug!("@cartstorage: Cart-Storage geöffnet für char {}", sess.char_id.0);
+            // Referenz: vendor/rathena-ref/src/map/storage.cpp:storage_storageaddfromcart + storage_storagegettocart
+            // Cart-Storage ist Teil des normalen Storage-Systems: Items zwischen Cart und Speicher bewegen
+            let char_id = sess.char_id.0;
+            let cart_items = state
+                .cart_repo
+                .find_by_char(char_id)
+                .await
+                .map_err(|e| MapError::Db(e.to_string()))?;
+            debug!(
+                "@cartstorage: Cart-Storage geöffnet für char {} ({} Items im Cart)",
+                char_id,
+                cart_items.len()
+            );
+            // TODO: Client-Protokoll ZC_CART_STORAGE_OPEN senden
         }
         "bank" => {
             // @bank - Bank öffnen
-            // In echter Implementierung: bank_storageopen
-            debug!("@bank: Bank geöffnet für char {}", sess.char_id.0);
+            // Referenz: rAthena nutzt kein separates Bank-System; @bank öffnet einfach den normalen Storage
+            let char_id = sess.char_id.0;
+            let storage_items = state
+                .storage_repo
+                .find_by_account(sess.character.account_id)
+                .await
+                .map_err(|e| MapError::Db(e.to_string()))?;
+            debug!(
+                "@bank: Bank/Storage geöffnet für char {} ({} Items im Storage)",
+                char_id,
+                storage_items.len()
+            );
+            // TODO: Client-Protokoll ZC_STORAGE_OPEN senden
         }
 
         // === Gruppe 11: Economy ===
@@ -1383,8 +1406,110 @@ async fn execute_extended_atcommand(
 
         // ===Misc Commands===
         "set" | "setbattleflag" | "macrochecker" | "langtype" | "gat" | "fullstrip" | "feelreset" | "follow"
-        | "trade" | "vending" | "buyingstore" | "killable" | "killer" | "kill" => {
+        | "trade" | "killable" | "killer" | "kill" => {
             debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+
+        // === Wirtschaft: Vending / BuyingStore ===
+        "vending" => {
+            // @vending — Vending-Shop öffnen/schließen
+            // Referenz: vendor/rathena-ref/src/map/vending.cpp
+            // Vending ist ein Shop-System, das es Spielern erlaubt, Items zu verkaufen
+            let char_id = sess.char_id.0;
+            let has_vending = state
+                .vending_repo
+                .find_by_char_id(char_id)
+                .await
+                .map_err(|e| MapError::Db(e.to_string()))?
+                .is_some();
+            let vending_status = if has_vending { "aktiv" } else { "inaktiv" };
+            debug!(
+                "@vending: Vending-Shop Status für char {} ({})",
+                char_id, vending_status
+            );
+            // TODO: Client-Protokoll ZC_OPEN_VENDING senden/empfangen
+        }
+        "buyingstore" => {
+            // @buyingstore — BuyingStore öffnen/schließen
+            // Referenz: vendor/rathena-ref/src/map/buyingstore.cpp
+            // BuyingStore ist ein Shop-System, das es Spielern erlaubt, Items zu kaufen
+            let char_id = sess.char_id.0;
+            let has_buyingstore = state
+                .buyingstore_repo
+                .find_by_char_id(char_id)
+                .await
+                .map_err(|e| MapError::Db(e.to_string()))?
+                .is_some();
+            let buyingstore_status = if has_buyingstore { "aktiv" } else { "inaktiv" };
+            debug!(
+                "@buyingstore: BuyingStore Status für char {} ({})",
+                char_id, buyingstore_status
+            );
+            // TODO: Client-Protokoll ZC_OPEN_BUYINGSTORE senden/empfangen
+        }
+
+        // === Pets/Companions ===
+        "pet" => {
+            // @pet — Pet verwalten (Egg erstellen, Pet rufen, etc.)
+            // Referenz: vendor/rathena-ref/src/map/pet.cpp
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.is_empty() {
+                return Err(MapError::Packet(
+                    "@pet <action> — actions: createegg, call, return, feed, etc.".into(),
+                ));
+            }
+            let action = parts[0];
+            let char_id = sess.char_id.0;
+            match action {
+                "createegg" => {
+                    // Pet-Egg erstellen (vereinfacht: nur loggen)
+                    debug!(
+                        "@pet createegg: Pet-Egg für char {} erstellt (TODO: Inventar-Item)",
+                        char_id
+                    );
+                }
+                "call" | "return" => {
+                    // Pet rufen/zurückrufen (vereinfacht: nur loggen)
+                    debug!("@pet {}: Pet-Status für char {} geändert", action, char_id);
+                }
+                _ => {
+                    debug!("@pet {}: unbekannte Aktion für char {}", action, char_id);
+                }
+            }
+        }
+        "homun" => {
+            // @homun — Homunkulus verwalten
+            // Referenz: vendor/rathena-ref/src/map/homunculus.cpp
+            let char_id = sess.char_id.0;
+            debug!("@homun: Homunkulus-Status für char {} (TODO: homunculus_repo)", char_id);
+            // TODO: Homunkulus-Repository integrieren
+        }
+        "mer" => {
+            // @mer — Söldner verwalten
+            // Referenz: vendor/rathena-ref/src/map/mercenary.cpp
+            let char_id = sess.char_id.0;
+            debug!("@mer: Söldner-Status für char {} (TODO: mercenary_repo)", char_id);
+            // TODO: Söldner-Repository integrieren
+        }
+        "elem" => {
+            // @elem — Elemental verwalten
+            // Referenz: vendor/rathena-ref/src/map/elemental.cpp
+            let char_id = sess.char_id.0;
+            debug!("@elem: Elemental-Status für char {} (TODO: elemental_repo)", char_id);
+            // TODO: Elemental-Repository integrieren
+        }
+
+        // === Reload ===
+        "skilldb" => {
+            // @reloadskilldb — Skill-DB neu laden
+            // Referenz: vendor/rathena-ref/src/map/skill.cpp:reload_skill_db
+            // Hinweis: skill_db.yml wird aktuell nicht als separates Repository geladen.
+            // Wir loggen nur, da das Feature nicht vollständig implementiert ist.
+            debug!(
+                "@skilldb: Skill-DB Reload für char {} (TODO: skill_db Hot-Reload)",
+                sess.char_id.0
+            );
+            // TODO: skill_db Hot-Reload implementieren
         }
 
         // ===Info/Debug Commands===
