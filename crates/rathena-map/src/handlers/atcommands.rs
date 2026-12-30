@@ -14,6 +14,8 @@ use crate::server::MapError;
 use chrono;
 use rathena_common::server_mode::ServerMode;
 
+use crate::MobData;
+use rathena_common::{EntityId, GridCoord};
 use rathena_db::static_db::item_db::ItemDb;
 use rathena_db::static_db::mob_db::MobDb;
 use rathena_db::static_db::FromYamlValue;
@@ -231,12 +233,64 @@ pub(crate) async fn execute_atcommand(
                 spawn_count, found_entry.name, found_id, char_map, char_x, char_y, sess.char_id.0
             );
 
-            // TODO: Map-MapId aus char_map auflösen (benötigt Map-Repository)
-            // TODO: Freie Zelle um Charakter herum finden (map_search_freecell)
-            // TODO: Mob-Entität erstellen und zum MapActor hinzufügen
-            // TODO: Client-Paket ZC_SPAWN (0x016E) senden
+            // Map-Id aus char_map auflösen
+            let map_id = {
+                let map_ids = state.world.map_ids().await;
+                let mut found_map_id = None;
+                for id in map_ids {
+                    if let Some(map) = state.world.get_map(id).await {
+                        if map.config.name == *char_map {
+                            found_map_id = Some(id);
+                            break;
+                        }
+                    }
+                }
+                match found_map_id {
+                    Some(id) => id,
+                    None => {
+                        return Err(MapError::Packet(format!("Map not found: {}", char_map)));
+                    }
+                }
+            };
 
-            let _ = spawn_count;
+            // Mob-Entity-ID generieren (AtomicCounter)
+            let entity_id = {
+                // Verwende eine einfache IDs basierend auf der aktuellen Mob-Anzahl
+                let mob_count = state.mob_ai.lock().await.mob_count();
+                let next_id = u32::try_from(mob_count).unwrap_or(0).saturating_add(1);
+                EntityId(next_id)
+            };
+
+            // Mob-Daten erstellen
+            let mob_hp = found_entry.hp.unwrap_or(100);
+            let grid_pos = GridCoord::new(char_x, char_y);
+
+            let mob_data = MobData::new(entity_id, found_id, map_id, grid_pos, mob_hp);
+
+            // Mob-AI-Controller registrieren
+            {
+                let mut mob_ai = state.mob_ai.lock().await;
+                mob_ai.register_mob(mob_data);
+            }
+
+            // MapActor erstellen und zur Map hinzufügen
+            let map = state
+                .world
+                .get_map(map_id)
+                .await
+                .ok_or_else(|| MapError::Packet("Map not found".into()))?;
+
+            let mut actor = crate::map_actor::MapActor::new_mob(entity_id, map_id, found_entry.name.clone());
+            actor.set_position(grid_pos);
+            map.add_actor(actor).await;
+
+            debug!(
+                "@monster: Mob {} (Entity:{}) auf {} (Map:{}) bei {},{} gespawnt",
+                found_entry.name, entity_id.0, found_id, map_id.0, char_x, char_y
+            );
+
+            // TODO: ZC_SPAWN Paket (0x016E) an Client senden
+            // Für jetzt nur Log, da Paket-Encoder nicht in atcommands verfügbar
         }
         "warp" => {
             // @warp <map> <x> <y>
