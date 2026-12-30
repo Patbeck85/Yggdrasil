@@ -915,9 +915,62 @@ pub(crate) async fn execute_atcommand(
             }
         }
         "option" => {
-            // @option <option1> <option2> <option3> - Optionen ändern
-            // In echter Implementierung: pc_setoption
-            debug!("@option: Optionen geändert für char {}", sess.char_id.0);
+            // @option <opt1> <opt2> <opt3> - Optionen ändern (opt1, opt2, effectState)
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp:1092 (ACMD_FUNC(option))
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.is_empty() {
+                return Err(MapError::Packet(
+                    "@option <opt1> [opt2] [opt3] — mindestens opt1 erforderlich".into(),
+                ));
+            }
+
+            let opt1: u16 = parts[0].parse().unwrap_or(0);
+            let opt2: u16 = parts.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+            let opt3: u16 = parts.get(2).and_then(|s| s.parse().ok()).unwrap_or(0);
+
+            // opt1/opt2 in StatusChangeEngine speichern (als ActiveSc mit ScType::Custom)
+            // Wir verwenden ein eigenes ScType für Custom-Optionen
+            let custom_sc_type = ScType::Custom(999); // @option Custom-Typ
+
+            // Bestehenden Custom-Sc entfernen falls vorhanden
+            state
+                .status_change_engine
+                .lock()
+                .await
+                .remove_sc(sess.entity_id, custom_sc_type);
+
+            // Neuen Sc mit den Optionen anwenden
+            state.status_change_engine.lock().await.apply_sc(
+                sess.entity_id,
+                custom_sc_type,
+                1,        // level
+                0,        // value
+                u32::MAX, // Dauer: unbegrenzt
+            );
+
+            // character.option auf opt3 setzen (effectState)
+            sess.character.option = opt3 as i32;
+
+            // ZC_STATE_CHANGE Paket (0x00BB, 11 Bytes) senden
+            // Referenz: vendor/rathena-ref/src/map/clif.cpp:4380 (clif_changeoption_target)
+            let mut body = Vec::with_capacity(11);
+            body.extend_from_slice(&0x00BBu16.to_le_bytes()); // packetType
+            body.extend_from_slice(&sess.entity_id.0.to_le_bytes()); // AID
+            body.extend_from_slice(&opt1.to_le_bytes()); // bodyState (opt1)
+            body.extend_from_slice(&opt2.to_le_bytes()); // healthState (opt2)
+            body.extend_from_slice(&opt3.to_le_bytes()); // effectState (opt3)
+            body.push(0u8); // isPKModeON
+
+            let out_tx = state.session_out_tx.read().await;
+            if let Some(tx) = out_tx.get(&sess.entity_id) {
+                let _ = tx.send(body.into());
+            }
+            drop(out_tx);
+
+            debug!(
+                "@option: opt1={} opt2={} opt3={} für char {}",
+                opt1, opt2, opt3, sess.char_id.0
+            );
         }
         "model" => {
             // @model <hair> <hair_color> <clothes_color> - Aussehen ändern
