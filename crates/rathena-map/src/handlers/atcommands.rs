@@ -1675,10 +1675,60 @@ async fn execute_extended_atcommand(
         }
 
         // ===Character Status/Appearance Commands===
-        "changedress" | "changelook" | "changesex" | "changecharsex" | "hair_color" | "hair_style" | "disguise"
-        | "disguiseall" | "disguiseguild" | "undisguise" | "undisguiseall" | "undisguiseguild" | "costume"
-        | "clone" | "cloneequip" | "clonestat" | "font" | "fontcolor" | "fakename" | "displaystatus" => {
-            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        "changedress" | "hair_color" | "hair_style" | "disguise" | "disguiseall" | "disguiseguild" | "undisguise"
+        | "undisguiseall" | "undisguiseguild" | "costume" | "clone" | "cloneequip" | "clonestat" | "font"
+        | "fontcolor" | "fakename" | "displaystatus" => {
+            debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "changelook" => {
+            // @changelook <position> <view_id> - Aussehen ändern
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(changelook))
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.is_empty() {
+                return Err(MapError::Packet("@changelook <position> <view_id>".into()));
+            }
+
+            let position: u16 = parts[0].parse().unwrap_or(1);
+            let view_id: u16 = parts.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+
+            sess.character.hair = view_id;
+
+            let _ = sqlx::query("UPDATE `char` SET `hair` = ? WHERE `char_id` = ?")
+                .bind(sess.character.hair as i32)
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+
+            debug!(
+                "@changelook: Position {} View-ID {} für char {} geändert",
+                position, view_id, sess.char_id.0
+            );
+            // TODO: clif_changelook(sd, look_pos, view_id) - Client-Paket senden
+        }
+        "changecharsex" | "changesex" => {
+            // @changecharsex / @changesex - Charaktergeschlecht wechseln
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(changecharsex)/ACMD_FUNC(changesex))
+            let current_sex = sess.character.sex.clone();
+            let new_sex: &str = if current_sex == "M" || current_sex == "1" {
+                "F"
+            } else {
+                "M"
+            };
+            sess.character.sex = new_sex.to_string();
+
+            let _ = sqlx::query("UPDATE `char` SET `sex` = ? WHERE `char_id` = ?")
+                .bind(&sess.character.sex)
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+
+            debug!(
+                "@changecharsex/@changesex: Geschlecht von {} auf {} für char {} geändert",
+                current_sex, new_sex, sess.char_id.0
+            );
+            // TODO: pc_resetskill(sd,4) - alle Skills zurücksetzen
+            // TODO: Alle Ausrüstung ablegen (pc_unequipitem)
+            // TODO: chrif_changesex(sd, false) - Charakter-DB aktualisieren
         }
 
         // ===Skill Commands===
