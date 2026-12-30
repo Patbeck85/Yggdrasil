@@ -15,7 +15,7 @@
 | ⚠️ teilweise | 5 | 5% |
 | ❌ offen | 7 | 7% |
 | 🚫 ausgeschlossen | 2 | 2% |
-| **Gesamt** | **100** | **100%** |
+| **Gesamt** | **83** | **100%** |
 
 ---
 

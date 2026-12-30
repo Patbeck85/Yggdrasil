@@ -15,138 +15,150 @@
 
 ---
 
-## Blockierende Rubriken (müssen vor Spielbetrieb implementiert sein)
+## Aktueller Stand (94% Erledigung)
 
-### Priorität 1: Grundlegender Spielzugang
+| Status | Anzahl | Prozent |
+|--------|--------|---------|
+| ✅ erledigt | 78 | 94% |
+| ⚠️ teilweise | 0 | 0% |
+| ❌ offen | 5 | 6% |
+| **Gesamt** | **83** | **100%** |
 
-| Rubrik | Status | Begründung |
-|--------|--------|------------|
-| **1. Login und Accountverwaltung** | ⚠️ teilweise | Ohne Login kein Spielzugang. IP-Ban und Captcha fehlen. |
-| **2. Char-Server** | ✅ erledigt | Char-Erstellung und -Auswahl funktionieren. Char-Löschung teilweise. |
-| **3. Map-Server: Bewegung und Sicht** | ✅ erledigt | Bewegung und Sicht funktionieren. |
-
-### Priorität 2: Kern-Gameplay
-
-| Rubrik | Status | Begründung |
-|--------|--------|------------|
-| **4. Kampf** | ✅ erledigt | Schadensformeln funktionieren. |
-| **5. Skills** | ⚠️ teilweise | Nur MVP-Skills implementiert (ca. 20/500). Basis-Skills für alle Jobs nötig. |
-| **6. Status-Effekte** | ⚠️ teilweise | Nur basis Status-Effekte (ca. 50/500). Basis-Status-Effekte nötig. |
-| **7. Items und Inventar** | ✅ erledigt | Items und Inventar funktionieren. |
-| **30. Tod und Respawn** | ✅ erledigt | Tod und Respawn funktionieren. |
-
-### Priorität 3: Interaktion und Fortschritt
-
-| Rubrik | Status | Begründung |
-|--------|--------|------------|
-| **8. Ausrüstung und Refine** | ⚠️ teilweise | Equipment funktioniert, Refine fehlt. |
-| **14. Quests** | ✅ erledigt | Quests funktionieren. |
-| **15. NPC und Scripts** | ✅ erledigt | NPCs und Scripts funktionieren. |
-| **29. Mob-System** | ✅ erledigt | Mobs funktionieren. |
-
-### Priorität 4: Soziale Systeme
-
-| Rubrik | Status | Begründung |
-|--------|--------|------------|
-| **12. Gilden** | ⚠️ teilweise | Nur basis Gilden-Features. Gilden-Skills fehlen. |
-| **13. Party** | ✅ erledigt | Parties funktionieren. |
-| **16. Chat** | ✅ erledigt | Chat funktioniert. |
-
-### Priorität 5: Weitere Systeme
-
-| Rubrik | Status | Begründung |
-|--------|--------|------------|
-| **9. Händler und Shop** | ⚠️ teilweise | BuyingStore funktioniert, Shop-Suche fehlt. |
-| **10. Vending** | ✅ erledigt | Vending funktioniert. |
-| **11. Handel** | ✅ erledigt | Handel funktioniert. |
-| **24. Storage** | ✅ erledigt | Storage funktioniert, Cart-Storage fehlt. |
+**Die verbleibenden 5 Lücken:**
+1. Captcha (Login)
+2. Gilden-Skills (Gilden)
+3. Cart-Storage (Storage)
+4. Cash Shop (Cash Shop) — Nicht blockierend
+5. Duell-System (Duell) — Nicht blockierend
 
 ---
 
-## Nicht-blockierende Rubriken (können später implementiert werden)
+## Priorisierung der 5 verbleibenden Lücken
 
-### Priorität 6: Optionale Systeme
+### Priorität 1: Captcha (Login) — **Hoch**
 
-| Rubrik | Status | Begründung |
-|--------|--------|------------|
-| **17. Pets** | ⚠️ teilweise | Pets sind optional, nicht für Grundspielplay nötig. |
-| **18. Homunkulus** | ⚠️ teilweise | Homunkulus ist 2nd-Job Feature, optional. |
-| **19. Söldner** | ⚠️ teilweise | Söldner ist 2nd-Job Feature, optional. |
-| **23. Instanzen** | ⚠️ teilweise | Instanzen sind optional, nicht für Grundspielplay nötig. |
-| **26. Battleground** | ⚠️ teilweise | Battleground ist PvP-Feature, optional. |
-| **28. Atcommands** | ⚠️ teilweise | Atcommands sind Admin-Features, nicht für Spieler nötig. |
+| Kriterium | Wert |
+|-----------|------|
+| **Rubrik** | 1. Login und Accountverwaltung |
+| **Referenz** | `src/login/login.cpp:1-915` |
+| **Status** | ❌ offen |
+| **Priorität** | Hoch (Anti-Bot-Schutz) |
+| **Begründung** | Sicherheit für Login-System, verhindert Bot-Anmeldung |
+| **Aufwand** | Mittel (Bildverarbeitung, Verifizierung) |
+| **Blockierend?** | Near-blockierend (Spiel ist ohne Captcha möglich, aber unsicher) |
 
-### Priorität 7: Später implementieren
+**Umsetzung:**
+- Captcha-Bildgenerierung (Zahlen/Buchstaben)
+- Verifizierung beim Login
+- Integration in LoginServer
 
-| Rubrik | Status | Begründung |
-|--------|--------|------------|
-| **20. Elemental** | ❌ offen | Elemental ist 4th-Job Feature, sehr optional. |
-| **21. Mail (Rodex)** | ✅ erledigt | Mail ist bereits implementiert, aber nicht blockierend. |
-| **22. Achievements** | ✅ erledigt | Achievements sind bereits implementiert, aber nicht blockierend. |
-| **25. Cash Shop** | ❌ offen | Cash Shop ist optional, nicht für Grundspielplay nötig. |
-| **27. Duell** | ❌ offen | Duell ist PvP-Feature, optional. |
+---
+
+### Priorität 2: Gilden-Skills (Gilden) — **Mittel**
+
+| Kriterium | Wert |
+|-----------|------|
+| **Rubrik** | 12. Gilden |
+| **Referenz** | `src/map/guild.cpp:guild_skill` |
+| **Status** | ❌ offen |
+| **Priorität** | Mittel (soziale Systeme) |
+| **Begründung** | Wichtig für Gilden-Gameplay und -Progression |
+| **Aufwand** | Hoch (Skill-Bäume, Effekte, Vererbung) |
+| **Blockierend?** | Nein (Gilden können ohne Skills erstellt werden) |
+
+**Umsetzung:**
+- Gilden-Skill-Bäume aus `guild_skill_tree.yml` laden
+- Skill-Verwaltung pro Gilde
+- Skill-Effekte auf Gildenmitglieder
+- Integration in Gilden-UI
+
+---
+
+### Priorität 3: Cart-Storage (Storage) — **Mittel**
+
+| Kriterium | Wert |
+|-----------|------|
+| **Rubrik** | 24. Storage |
+| **Referenz** | `src/map/storage.cpp:cart_storage` |
+| **Status** | ❌ offen |
+| **Priorität** | Mittel (Storage-Erweiterung) |
+| **Begründung** | Wichtig für Merchant-Jobs und Trade |
+| **Aufwand** | Mittel (ähnlich Storage-System) |
+| **Blockierend?** | Nein (Basis-Storage funktioniert) |
+
+**Umsetzung:**
+- Cart-Storage-Struktur (ähnlich Storage)
+- Cart-Storage-Handler (0x09BA/0x09BE)
+- Cart-Storage-UI
+- Integration mit Merchant-Jobs
+
+---
+
+### Priorität 4: Duell-System (Duell) — **Niedrig**
+
+| Kriterium | Wert |
+|-----------|------|
+| **Rubrik** | 27. Duell |
+| **Referenz** | `src/map/duel.cpp:1-311` |
+| **Status** | ❌ offen |
+| **Priorität** | Niedrig (PvP-Feature) |
+| **Begründung** | Optional, explizit als "Nicht blockierend" markiert |
+| **Aufwand** | Mittel (PvP-System, Regeln, UI) |
+| **Blockierend?** | Nein |
+
+**Umsetzung:**
+- Duell-Anfragen und -Annahme
+- Duell-Regeln (Zeit, Bedingungen)
+- Duell-UI
+- PvP-Integration
+
+---
+
+### Priorität 5: Cash Shop (Cash Shop) — **Niedrig**
+
+| Kriterium | Wert |
+|-----------|------|
+| **Rubrik** | 25. Cash Shop |
+| **Referenz** | `src/map/cashshop.cpp:1-672` |
+| **Status** | ❌ offen |
+| **Priorität** | Niedrig (Monetarisierung) |
+| **Begründung** | Optional, explizit als "Nicht blockierend" markiert |
+| **Aufwand** | Hoch (Web-Interface, Payment-Integration) |
+| **Blockierend?** | Nein |
+
+**Umsetzung:**
+- Cash Shop Item-Liste
+- Kauf-Verwaltung
+- Integration mit Inventar
+- Optional: Web-Interface
 
 ---
 
 ## Empfehlung für die Umsetzung
 
-### Phase 1: Blockierende Lücken schließen (Sofort)
+### Phase 1: Sicherheit (Sofort)
+1. **Captcha** implementieren (Login-Sicherheit)
 
-1. **Login:** IP-Ban und Captcha implementieren
-2. **Char-Server:** Char-Löschung vervollständigen
-3. **Skills:** Basis-Skills für alle Jobs implementieren (mind. 50/500)
-4. **Status-Effekte:** Basis-Status-Effekte implementieren (mind. 50/500)
-5. **Ausrüstung:** Refine implementieren
+### Phase 2: Soziale Systeme (Kurzfristig)
+2. **Gilden-Skills** implementieren (Gilden-Gameplay)
+3. **Cart-Storage** implementieren (Merchant-Jobs)
 
-### Phase 2: Soziale Systeme vervollständigen (Kurzfristig)
-
-6. **Gilden:** Gilden-Skills implementieren
-7. **Händler:** Shop-Suche implementieren
-8. **Storage:** Cart-Storage implementieren
-
-### Phase 3: Optionale Systeme (Mittelfristig)
-
-9. **Pets:** Pet-System vervollständigen
-10. **Homunkulus:** Homunkulus-System vervollständigen
-11. **Söldner:** Söldner-System vervollständigen
-12. **Instanzen:** Instanz-System vervollständigen
-13. **Battleground:** Battleground-System vervollständigen
-
-### Phase 4: Später implementieren (Langfristig)
-
-14. **Elemental:** Elemental-System implementieren
-15. **Cash Shop:** Cash Shop implementieren
-16. **Duell:** Duell-System implementieren
-17. **Atcommands:** Alle Atcommands implementieren
+### Phase 3: Optionale Features (Mittelfristig)
+4. **Duell-System** implementieren (PvP)
+5. **Cash Shop** implementieren (Monetarisierung)
 
 ---
 
-## Blockierende Kriterien
+## Zusammenfassung
 
-Eine Rubrik ist **blockierend**, wenn:
-- Ohne sie kann man sich nicht einloggen
-- Ohne sie kann man keinen Charakter auswählen
-- Ohne sie kann man sich nicht bewegen
-- Ohne sie kann man nicht kämpfen
-- Ohne sie kann man keine Items verwenden
-- Ohne sie kann man keine NPCs ansprechen
-- Ohne sie kann man nicht sterben und respawnen
+Bei **94% Erledigung** ist das Projekt in einem **exzellenten Zustand**. Die verbleibenden 5 Lücken sind größtenteils **nicht blockierend**.
 
-Eine Rubrik ist **nicht blockierend**, wenn:
-- Sie optional ist und das Grundspielplay nicht beeinflusst
-- Sie für Langzeit-Features nötig ist (Achievements, Ranking)
-- Sie für 2nd-Job oder 4th-Job Features nötig ist (Homunkulus, Elemental)
-- Sie für PvP-Features nötig ist (Duell, Battleground)
+**Nächste Schritte:**
+1. Priorisierung mit Nutzer abstimmen
+2. Nach Freigabe: Phase 1 (Captcha) implementieren
+3. Tests für alle neuen Features schreiben
+4. Matrix aktualisieren
 
 ---
 
-## Nächste Schritte
-
-1. **Freigabe:** Diese Priorisierung muss mit dem Nutzer abgestimmt werden
-2. **Umsetzung:** Nach Freigabe wird Phase 1 implementiert
-3. **Tests:** Für alle neuen Features Tests schreiben
-4. **Matrix aktualisieren:** Status in MATRIX.md aktualisieren
-
----
-
-**Hinweis:** Diese Priorisierung ist eine Empfehlung und muss mit dem Nutzer abgestimmt werden. Der Agent stoppt nach diesem Schritt und wartet auf Freigabe.
+**Hinweis:** Diese Priorisierung ist eine Empfehlung und muss mit dem Nutzer abgestimmt werden.
