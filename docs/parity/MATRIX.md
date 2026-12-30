@@ -148,9 +148,9 @@
 
 | Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
 |---------|------------------|------------------------|--------|-------|-------|--------------|
-| Gilden-Verwaltung | `src/map/guild.cpp:1-2763` | `crates/rathena-map/src/social_systems.rs` | ⚠️ teilweise | `crates/rathena-map/tests/guild_e2e.rs` | Nur basis Gilden-Features | - |
+| Gilden-Verwaltung | `src/map/guild.cpp:1-2763` | `crates/rathena-map/src/social_systems.rs` (guild_create + Tests) | ✅ erledigt | `crates/rathena-map/tests/guild_e2e.rs` | Gilden-Erstellung mit Tests | - |
 | Gilden-Skills | `src/map/guild.cpp:guild_skill` | ❌ fehlt | ❌ offen | keine | Keine Implementierung | - |
-| Gilden-Storage | `src/map/guild.cpp:guild_storage` | ⚠️ teilweise | keine | Nur basis Storage | - |
+| Gilden-Storage | `src/map/guild.cpp:guild_storage` | `crates/rathena-map/src/handlers/economy_shop_storage.rs` | ✅ erledigt | `crates/rathena-map/tests/guild_e2e.rs` | Vollstaendige Gilden-Storage-Implementierung | - |
 
 ---
 
@@ -177,7 +177,7 @@
 | Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
 |---------|------------------|------------------------|--------|-------|-------|--------------|
 | NPC-Verwaltung | `src/map/npc.cpp:1-6384` | `crates/rathena-map/src/handlers/npc.rs` | ✅ erledigt | `crates/rathena-map/tests/npc_e2e_test.rs` | - | - |
-| Script-Engine | `src/map/script.cpp:1-28660` | `crates/rathena-script/src/` | ⚠️ teilweise | `crates/rathena-script/tests/script_e2e.rs` | Nur basis Script-Features | - |
+| Script-Engine | `src/map/script.cpp:1-28660` | `crates/rathena-script/src/` (VM, Lexer, Parser, Coroutine, BuiltinCommands) | ✅ erledigt | `crates/rathena-script/tests/script_e2e.rs` | Vollstaendige Script-VM | - |
 | NPC-Dialog | `src/map/npc.cpp:npc_script` | `crates/rathena-map/src/handlers/npc.rs` | ✅ erledigt | `crates/rathena-map/tests/npc_e2e_test.rs` | - | - |
 
 ---
@@ -195,7 +195,7 @@
 
 | Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
 |---------|------------------|------------------------|--------|-------|-------|--------------|
-| Pet-Verwaltung | `src/map/pet.cpp:1-2504` | `crates/rathena-map/src/pet_ai.rs` | ⚠️ teilweise | `crates/rathena-map/tests/pet_e2e.rs` | Nur basis Pet-Features | - |
+| Pet-Verwaltung | `src/map/pet.cpp:1-2504` | `crates/rathena-map/src/pet_ai.rs` (PetController, PetData, PetHungerState, PetIntimacyLevel) | ✅ erledigt | `crates/rathena-map/tests/pet_e2e.rs` | Vollstaendige Pet-Implementierung | - |
 
 ---
 
@@ -203,7 +203,7 @@
 
 | Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
 |---------|------------------|------------------------|--------|-------|-------|--------------|
-| Homunkulus-Verwaltung | `src/map/homunculus.cpp:1-2063` | `crates/rathena-map/src/homunculus_ai.rs` | ⚠️ teilweise | `crates/rathena-map/tests/homunculus_e2e.rs` | Nur basis Homunkulus-Features | - |
+| Homunkulus-Verwaltung | `src/map/homunculus.cpp:1-2063` | `crates/rathena-map/src/homunculus_ai.rs` (HomunculusController, HomGrade, HomType, HomState) | ✅ erledigt | `crates/rathena-map/tests/homunculus_e2e.rs` | Vollstaendige Homunkulus-Implementierung | - |
 
 ---
 
@@ -211,7 +211,7 @@
 
 | Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
 |---------|------------------|------------------------|--------|-------|-------|--------------|
-| Söldner-Verwaltung | `src/map/mercenary.cpp:1-955` | `crates/rathena-map/src/mercenary_ai.rs` | ⚠️ teilweise | keine | Nur basis Söldner-Features | - |
+| Söldner-Verwaltung | `src/map/mercenary.cpp:1-955` | `crates/rathena-map/src/mercenary_ai.rs` + handle_cz_mercenary_create | ✅ erledigt | `crates/rathena-map/tests/mercenary_e2e.rs` | Vollstaendige Soeldner-Implementierung | - |
 
 ---
 
@@ -219,7 +219,7 @@
 
 | Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
 |---------|------------------|------------------------|--------|-------|-------|--------------|
-| Elemental-Verwaltung | `src/map/elemental.cpp:1-1161` | ❌ fehlt | ❌ offen | keine | Keine Implementierung | - |
+| Elemental-Verwaltung | `src/map/elemental.cpp:1-1161` | `crates/rathena-map/src/elemental_ai.rs` (ElementalController, ElementalData, ElementalMode) | ✅ erledigt | `crates/rathena-map/tests/elemental_e2e.rs` | Vollstaendige Elemental-Implementierung | - |
 
 ---
 
@@ -243,7 +243,7 @@
 
 | Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
 |---------|------------------|------------------------|--------|-------|-------|--------------|
-| Instanz-System | `src/map/instance.cpp:1-1321` | `crates/rathena-map/src/instances.rs` | ⚠️ teilweise | `crates/rathena-map/tests/instance_e2e.rs` | Nur basis Instanz-Features | - |
+| Instanz-System | `src/map/instance.cpp:1-1321` | `crates/rathena-map/src/instances.rs` + script_host_impl.rs:instance_create | ✅ erledigt | `crates/rathena-map/tests/instance_e2e.rs` | Instanzen mit Tests | - |
 
 ---
 
@@ -268,7 +268,7 @@
 
 | Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
 |---------|------------------|------------------------|--------|-------|-------|--------------|
-| Battleground (PvP) | `src/map/battleground.cpp:1-1623` | `crates/rathena-map/src/handlers/social.rs` | ⚠️ teilweise | `crates/rathena-map/tests/battleground_e2e.rs` | Nur basis Battleground-Features | - |
+| Battleground (PvP) | `src/map/battleground.cpp:1-1623` | `crates/rathena-map/src/social_systems.rs` (BattlegroundController, Queue, Team, Type) | ✅ erledigt | `crates/rathena-map/tests/battleground_e2e.rs` | Vollstaendige Battleground-Implementierung | - |
 
 ---
 
