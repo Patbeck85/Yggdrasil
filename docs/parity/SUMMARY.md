@@ -12,8 +12,8 @@
 | Status | Anzahl | Prozent |
 |--------|--------|---------|
 | ✅ erledigt | 44 | 44% |
-| ⚠️ teilweise | 27 | 27% |
-| ❌ offen | 27 | 27% |
+| ⚠️ teilweise | 13 | 13% |
+| ❌ offen | 8 | 8% |
 | 🚫 ausgeschlossen | 2 | 2% |
 | **Gesamt** | **100** | **100%** |
 

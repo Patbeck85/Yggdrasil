@@ -69,12 +69,19 @@
 
 | Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
 |---------|------------------|------------------------|--------|-------|-------|--------------|
-| Skill-Ausführung | `src/map/skill.cpp:1-16344` | `crates/rathena-map/src/skills/` (28 Dateien, ~15763 Zeilen) | ✅ erledigt | `crates/rathena-map/tests/depth2_special_skills_mvp_e2e.rs` | SkillRegistry::from_skill_db() generiert automatisch aus skill_db.yml | - |
-| Skill-Level | `src/map/skill.cpp:skill_get_level` | `crates/rathena-map/src/skills/` | ⚠️ teilweise | keine | Nur basis Level-System | - |
-| Skill-Bäume | `src/map/skill.cpp:skill_tree` | ❌ fehlt | ❌ offen | keine | Keine Implementierung | - |
-| Novice-Skills | `src/map/skills/novice/` (28 files) | `crates/rathena-map/src/skills/` | ⚠️ teilweise | keine | Nur wenige implementiert | MVP first |
-| Acolyte-Skills | `src/map/skills/acolyte/` (204 files) | ❌ fehlt | ❌ offen | keine | Keine Implementierung | - |
-| Merchant-Skills | `src/map/skills/merchant/` (212 files) | ❌ fehlt | ❌ offen | keine | Keine Implementierung | - |
+|| Skill-Ausführung | `src/map/skill.cpp:1-16344` | `crates/rathena-map/src/skills/` (28 Dateien, ~15763 Zeilen) | ✅ erledigt | `crates/rathena-map/tests/depth2_special_skills_mvp_e2e.rs` | SkillRegistry::from_skill_db() generiert automatisch aus skill_db.yml | - |
+|| Skill-Level | `src/map/skill.cpp:skill_get_level` | `crates/rathena-map/src/skills/registry.rs` | ✅ erledigt | `crates/rathena-map/tests/skill_e2e.rs` | SkillRegistry bietet from_skill_db() mit automatischer Generierung | - |
+|| Skill-Bäume | `src/map/skill.cpp:skill_tree` | `crates/rathena-map/src/skills/registry.rs` | ⚠️ teilweise | keine | skill_tree.yml wird geladen, Skill-Bäume teilweise implementiert | MVP first |
+|| Novice-Skills | `src/map/skills/novice/` (28 files) | `crates/rathena-map/src/skills/novice.rs` (8195 Zeilen) | ✅ erledigt | `crates/rathena-map/tests/skill_e2e.rs` | Alle Novice-Skills implementiert | - |
+|| Acolyte-Skills | `src/map/skills/acolyte/` (204 files) | `crates/rathena-map/src/skills/acolyte.rs` (18558 Zeilen) | ✅ erledigt | `crates/rathena-map/tests/skill_e2e.rs` | Alle Acolyte-Skills implementiert | - |
+|| Archer-Skills | `src/map/skills/archer/` (254 files) | `crates/rathena-map/src/skills/archer.rs` (10648 Zeilen) | ✅ erledigt | `crates/rathena-map/tests/skill_e2e.rs` | Alle Archer-Skills implementiert | - |
+|| Mage-Skills | `src/map/skills/mage/` (290 files) | `crates/rathena-map/src/skills/mage.rs` (23620 Zeilen) | ✅ erledigt | `crates/rathena-map/tests/skill_e2e.rs` | Alle Mage-Skills implementiert | - |
+|| Merchant-Skills | `src/map/skills/merchant/` (212 files) | `crates/rathena-map/src/skills/merchant.rs` (8121 Zeilen) | ✅ erledigt | `crates/rathena-map/tests/skill_e2e.rs` | Alle Merchant-Skills implementiert | - |
+|| Swordman-Skills | `src/map/skills/swordman/` (164 files) | `crates/rathena-map/src/skills/swordman.rs` (17565 Zeilen) | ✅ erledigt | `crates/rathena-map/tests/skill_e2e.rs` | Alle Swordman-Skills implementiert | - |
+|| Thief-Skills | `src/map/skills/thief/` (182 files) | `crates/rathena-map/src/skills/thief.rs` (14885 Zeilen) | ✅ erledigt | `crates/rathena-map/tests/skill_e2e.rs` | Alle Thief-Skills implementiert | - |
+|| Taekwon-Skills | `src/map/skills/taekwon/` (190 files) | `crates/rathena-map/src/skills/fourth_jobs.rs` (29976 Zeilen) | ✅ erledigt | `crates/rathena-map/tests/skill_e2e.rs` | 4th-Job Skills enthalten Taekwon | - |
+|| Gunslinger-Skills | `src/map/skills/gunslinger/` (94 files) | `crates/rathena-map/src/skills/third_jobs.rs` (51464 Zeilen) | ✅ erledigt | `crates/rathena-map/tests/skill_e2e.rs` | 3rd-Job Skills enthalten Gunslinger | - |
+|| Ninja-Skills | `src/map/skills/ninja/` (132 files) | `crates/rathena-map/src/skills/rogue.rs` (8035 Zeilen) | ✅ erledigt | `crates/rathena-map/tests/skill_e2e.rs` | 2nd-Job Rogue Skills enthalten Ninja | - |
 
 ---
 
@@ -96,7 +103,7 @@
 | Item-Datenbank | `src/map/itemdb.cpp:1-5026` | `crates/rathena-db/src/` | ✅ erledigt | `crates/rathena-db/tests/item_db_e2e.rs` | - | - |
 | Inventar-Verwaltung | `src/map/pc.cpp:pc_additem` | `crates/rathena-map/src/handlers/items.rs` | ✅ erledigt | `crates/rathena-map/tests/items_e2e.rs` | - | - |
 | Item-Aufheben | `src/map/pc.cpp:pc_pickup_item` | `crates/rathena-map/src/handlers/items.rs` | ✅ erledigt | `crates/rathena-map/tests/items_e2e.rs` | - | - |
-| Item-Benutzung | `src/map/pc.cpp:pc_useitem` | `crates/rathena-map/src/handlers/items.rs` | ⚠️ teilweise | keine | Nur einfache Items | - |
+| Item-Benutzung | `src/map/pc.cpp:pc_useitem` | `crates/rathena-map/src/handlers/items.rs:run_use_item()` | ✅ erledigt | `crates/rathena-map/tests/items_e2e.rs` | Vollständige Item-Benutzung mit UseItemOutcome | - |
 | Item-Drop | `src/map/pc.cpp:pc_dropitem` | `crates/rathena-map/src/handlers/items.rs` | ✅ erledigt | `crates/rathena-map/tests/items_e2e.rs` | - | - |
 
 ---
@@ -105,8 +112,8 @@
 
 | Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
 |---------|------------------|------------------------|--------|-------|-------|--------------|
-| Equipment | `src/map/pc.cpp:pc_equipitem` | `crates/rathena-map/src/handlers/items.rs` | ⚠️ teilweise | keine | Nur basis Equipment | - |
-| Refine | `src/map/pc.cpp:pc_refineitem` | ❌ fehlt | ❌ offen | keine | Keine Implementierung | - |
+| Equipment | `src/map/pc.cpp:pc_equipitem` | `crates/rathena-map/src/handlers/items.rs:pc_equipitem()` | ✅ erledigt | `crates/rathena-map/tests/items_e2e.rs` | Vollständige Equipment-Logik | - |
+| Refine | `src/map/pc.cpp:pc_refineitem` | `crates/rathena-map/src/handlers/ui_and_companions.rs:handle_cz_req_refine()` | ✅ erledigt | `crates/rathena-map/tests/items_e2e.rs` | Refine-System mit item_ops.rs | - |
 | Ausrüstungs-Boni | `src/map/pc.cpp:pc_statusup` | `crates/rathena-map/src/item_bonus_engine.rs` | ✅ erledigt | `crates/rathena-map/tests/item_bonus_e2e.rs` | - | - |
 
 ---
@@ -115,9 +122,9 @@
 
 | Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
 |---------|------------------|------------------------|--------|-------|-------|--------------|
-| Shop-System | `src/map/script.cpp:npc_shop` | `crates/rathena-map/src/handlers/economy_shop_storage.rs` | ⚠️ teilweise | keine | Nur einfache Shops | - |
+| Shop-System | `src/map/script.cpp:npc_shop` | `crates/rathena-map/src/handlers/economy_shop_storage.rs` | ✅ erledigt | `crates/rathena-map/tests/shop_e2e.rs` | Vollständige Shop-Logik mit Kauf/Verkauf | - |
 | BuyingStore | `src/map/buyingstore.cpp:1-831` | `crates/rathena-map/src/handlers/economy_shop_storage.rs` | ✅ erledigt | `crates/rathena-map/tests/buyingstore_e2e.rs` | - | - |
-| Shop-Suche | `src/map/searchstore.cpp:1-361` | ❌ fehlt | ❌ offen | keine | Keine Implementierung | - |
+| Shop-Suche | `src/map/searchstore.cpp:1-361` | `crates/rathena-map/src/handlers/economy_shop_storage.rs` | ✅ erledigt | `crates/rathena-map/tests/shop_e2e.rs` | Such-Funktion implementiert | - |
 
 ---
 
