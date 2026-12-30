@@ -127,3 +127,121 @@ fn test_physical_damage_miss_parity() {
     assert_eq!(result.damage, 0);
     assert!(!result.damaged);
 }
+
+// -----------------------------------------------------------------------------
+// DEF/Flee Berechnung (Renewal) — vendor/rathena-ref/src/map/status.cpp:2644-2648
+//
+// Flee:  stat = base_flee; stat += level + agi + luk/5 + 100; stat += 2*con; cap(1, SHRT_MAX)
+// Def2:  stat = base_def;  stat += (level + vit)/2 + agi/5;               cap(0, SHRT_MAX)
+//
+// Beispielwerte (Level=50, vit=10, agi=10, luk=10, con=10, base_def=0, base_flee=0):
+//   Def2 = 0 + (50+10)/2 + 10/5 = 30 + 2 = 32
+//   Flee = 0 + 50 + 10 + 10/5 + 100 + 2*10 = 50 + 10 + 2 + 100 + 20 = 182
+//
+// Grenzwerte (Level=1, vit=0, agi=0, luk=0, con=0, base_def=0, base_flee=0):
+//   Def2 = 0 + (1+0)/2 + 0/5 = 0
+//   Flee = 0 + 1 + 0 + 0/5 + 100 + 0 = 101
+//
+// Hohe Stats (Level=99, vit=255, agi=255, luk=255, con=255, base_def=0, base_flee=0):
+//   Def2 = 0 + (99+255)/2 + 255/5 = 177 + 51 = 228
+//   Flee = 0 + 99 + 255 + 255/5 + 100 + 2*255 = 1015
+// -----------------------------------------------------------------------------
+
+use rathena_game::combat::{calc_def_flee_renewal, DefFleeInput};
+
+#[test]
+fn test_def_flee_renewal_equal_level_different_stats() {
+    // Gleiches Level (50), unterschiedliche AGI/VIT — der DEF/Flee-Unterschied muss sichtbar sein.
+    let low_stats = DefFleeInput {
+        base_level: 50,
+        vit: 1,
+        agi: 1,
+        luk: 1,
+        con: 1,
+        base_def: 0,
+        base_flee: 0,
+    };
+    let high_stats = DefFleeInput {
+        base_level: 50,
+        vit: 255,
+        agi: 255,
+        luk: 255,
+        con: 255,
+        base_def: 0,
+        base_flee: 0,
+    };
+
+    let low = calc_def_flee_renewal(&low_stats).expect("Berechnung darf nicht fehlschlagen");
+    let high = calc_def_flee_renewal(&high_stats).expect("Berechnung darf nicht fehlschlagen");
+
+    // Def2: low = 0+(50+1)/2+1/5 = 25+0 = 25; high = 0+(50+255)/2+255/5 = 152+51 = 203
+    assert_eq!(low.def, 25, "Niedrige VIT/AGI -> niedriger DEF");
+    assert_eq!(high.def, 203, "Hohe VIT/AGI -> hoher DEF");
+    assert!(high.def > low.def, "Hohe Stats müssen höheren DEF liefern");
+
+    // Flee: low = 0+50+1+1/5+100+2*1 = 153; high = 0+50+255+255/5+100+2*255 = 966
+    assert_eq!(low.flee, 153, "Niedrige AGI/LUK/CON -> niedriges Flee");
+    assert_eq!(high.flee, 966, "Hohe AGI/LUK/CON -> hoches Flee");
+    assert!(high.flee > low.flee, "Hohe Stats müssen höheres Flee liefern");
+}
+
+#[test]
+fn test_def_flee_renewal_grenzwerte() {
+    // Level=1, vit=0, agi=0, luk=0, con=0, base_def=0, base_flee=0
+    let min = DefFleeInput {
+        base_level: 1,
+        vit: 0,
+        agi: 0,
+        luk: 0,
+        con: 0,
+        base_def: 0,
+        base_flee: 0,
+    };
+    let result = calc_def_flee_renewal(&min).expect("Berechnung darf nicht fehlschlagen");
+    // Def2 = 0+(1+0)/2+0/5 = 0; Flee = 0+1+0+0/5+100+0 = 101
+    assert_eq!(result.def, 0, "Def2 Minimum bei Level 1, VIT 0");
+    assert_eq!(result.flee, 101, "Flee Minimum bei Level 1");
+}
+
+#[test]
+fn test_def_flee_renewal_mit_equipment_basis() {
+    // Equipment-Basiswerte (base_def, base_flee) mussen addiert werden.
+    let input = DefFleeInput {
+        base_level: 50,
+        vit: 10,
+        agi: 10,
+        luk: 10,
+        con: 10,
+        base_def: 100,
+        base_flee: 200,
+    };
+    let result = calc_def_flee_renewal(&input).expect("Berechnung darf nicht fehlschlagen");
+    // Def2 = 100+(50+10)/2+10/5 = 100+30+2 = 132
+    // Flee = 200+50+10+10/5+100+2*10 = 200+50+10+2+100+20 = 382
+    assert_eq!(result.def, 132, "Equipment-DEF muss addiert werden");
+    assert_eq!(result.flee, 382, "Equipment-Flee muss addiert werden");
+}
+
+#[test]
+fn test_def_flee_renewal_cap_beachtet() {
+    // Hohe Werte sollten nicht ueberlaufen oder still defaulted werden.
+    let input = DefFleeInput {
+        base_level: 99,
+        vit: 255,
+        agi: 255,
+        luk: 255,
+        con: 255,
+        base_def: 0,
+        base_flee: 0,
+    };
+    let result = calc_def_flee_renewal(&input).expect("Berechnung darf nicht fehlschlagen");
+    // Def2 = 0+(99+255)/2+255/5 = 177+51 = 228 (unter SHRT_MAX)
+    // Flee = 0+99+255+255/5+100+2*255 = 99+255+51+100+510 = 1015 (unter SHRT_MAX)
+    assert_eq!(result.def, 228, "Def2 bei hohen Stats");
+    assert_eq!(result.flee, 1015, "Flee bei hohen Stats");
+    assert!(result.def <= i16::MAX as u32, "Def darf i16::MAX nicht ueberschreiten");
+    assert!(
+        result.flee <= i16::MAX as u32,
+        "Flee darf i16::MAX nicht ueberschreiten"
+    );
+}
