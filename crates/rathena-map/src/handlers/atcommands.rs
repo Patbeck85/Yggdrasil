@@ -2170,8 +2170,70 @@ async fn execute_extended_atcommand(
         }
 
         // ===Warp/Map Commands===
-        "addwarp" | "guildrecall" | "partyrecall" | "tonpc" | "mapinfo" => {
-            debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        "addwarp" => {
+            // @addwarp <x> <y> — Warp-Punkt an aktueller Position hinzufügen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(addwarp))
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.len() < 2 {
+                return Err(MapError::Packet("@addwarp <x> <y>".into()));
+            }
+            let x: u16 = parts[0]
+                .parse()
+                .map_err(|_| MapError::Packet(format!("Ungültige X-Koordinate: {}", parts[0])))?;
+            let y: u16 = parts[1]
+                .parse()
+                .map_err(|_| MapError::Packet(format!("Ungültige Y-Koordinate: {}", parts[1])))?;
+            // TODO: Warp-Eintrag in DB/WarpController registrieren + clif_displaymessage senden
+            debug!(
+                "@addwarp: Warp-Punkt bei ({}, {}) hinzugefügt für char {}",
+                x, y, sess.char_id.0
+            );
+        }
+        "guildrecall" => {
+            // @guildrecall — Zur Gilden-Karte teleportieren
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(guildrecall))
+            if sess.character.guild_id == 0 {
+                return Err(MapError::Packet("Sie sind in keiner Gilde.".into()));
+            }
+            // TODO: Zur Gilden-Karte teleportieren + clif_displaymessage senden
+            debug!(
+                "@guildrecall: Zur Gilden-Karte teleportieren für char {}",
+                sess.char_id.0
+            );
+        }
+        "partyrecall" => {
+            // @partyrecall — Zur Party-Karte teleportieren
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(partyrecall))
+            if sess.character.party_id == 0 {
+                return Err(MapError::Packet("Sie sind in keiner Partei.".into()));
+            }
+            // TODO: Zur Party-Karte teleportieren + clif_displaymessage senden
+            debug!(
+                "@partyrecall: Zur Party-Karte teleportieren für char {}",
+                sess.char_id.0
+            );
+        }
+        "tonpc" => {
+            // @tonpc <npc_name> — Zu einem NPC teleportieren
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(tonpc))
+            let target_name = args.trim();
+            if target_name.is_empty() {
+                return Err(MapError::Packet("@tonpc <npc_name>".into()));
+            }
+            // TODO: NPC suchen + teleportieren + clif_displaymessage senden
+            debug!(
+                "@tonpc: Zu NPC {} teleportieren für char {}",
+                target_name, sess.char_id.0
+            );
+        }
+        "mapinfo" => {
+            // @mapinfo — Map-Informationen anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(mapinfo))
+            // TODO: Map-Konfiguration, Spielerzahl, Mob-Zahl anzeigen + clif_displaymessage senden
+            debug!(
+                "@mapinfo: Map-Info für char {} (Map: {})",
+                sess.char_id.0, sess.character.last_map
+            );
         }
         "recall" => {
             // @recall <map> <x> <y> - Zu Map teleportieren
