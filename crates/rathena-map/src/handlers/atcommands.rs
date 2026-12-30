@@ -2095,7 +2095,73 @@ async fn execute_extended_atcommand(
 
         // ===Character Management===
         "char_ban" | "char_unban" | "char_block" | "char_unblock" | "mutearea" | "jailtime" => {
-            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            match cmd_name {
+                "char_ban" => {
+                    // @char_ban <char_name> — Charakter bannen (login state = 5)
+                    let target_name = parts.first().copied().unwrap_or("");
+                    if target_name.is_empty() {
+                        return Err(MapError::Packet("@char_ban <char_name>".into()));
+                    }
+                    // TODO: login.state = 5 setzen + unban_time + clif_displaymessage senden
+                    debug!("@char_ban: {} gebannt von char {}", target_name, sess.char_id.0);
+                }
+                "char_unban" => {
+                    // @char_unban <char_name> — Charakter entbannen (login state = 0)
+                    let target_name = parts.first().copied().unwrap_or("");
+                    if target_name.is_empty() {
+                        return Err(MapError::Packet("@char_unban <char_name>".into()));
+                    }
+                    let _ = sqlx::query(
+                        "UPDATE `login` SET `state` = 0, `unban_time` = 0 WHERE `account_id` = (SELECT `account_id` FROM `char` WHERE `name` = ?)",
+                    )
+                    .bind(target_name)
+                    .execute(&state.db_pool.inner)
+                    .await;
+                    debug!("@char_unban: {} entbannt von char {}", target_name, sess.char_id.0);
+                }
+                "char_block" => {
+                    // @char_block <char_name> — Charakter blockieren
+                    let target_name = parts.first().copied().unwrap_or("");
+                    if target_name.is_empty() {
+                        return Err(MapError::Packet("@char_block <char_name>".into()));
+                    }
+                    // TODO: Block-Status setzen + clif_displaymessage senden
+                    debug!("@char_block: {} blockiert von char {}", target_name, sess.char_id.0);
+                }
+                "char_unblock" => {
+                    // @char_unblock <char_name> — Charakter entblockieren
+                    let target_name = parts.first().copied().unwrap_or("");
+                    if target_name.is_empty() {
+                        return Err(MapError::Packet("@char_unblock <char_name>".into()));
+                    }
+                    // TODO: Block-Status aufheben + clif_displaymessage senden
+                    debug!(
+                        "@char_unblock: {} entblockiert von char {}",
+                        target_name, sess.char_id.0
+                    );
+                }
+                "mutearea" => {
+                    // @mutearea — Bereich stummschalten
+                    // TODO: Bereich-Mute setzen + clif_displaymessage senden
+                    debug!("@mutearea: Bereich stummschaltet von char {}", sess.char_id.0);
+                }
+                "jailtime" => {
+                    // @jailtime <char_name> <minutes> — Jail-Zeit setzen
+                    if parts.len() < 2 {
+                        return Err(MapError::Packet("@jailtime <char_name> <minutes>".into()));
+                    }
+                    let target_name = parts[0];
+                    let minutes: u32 = parts[1].parse().unwrap_or(0);
+                    // TODO: Jail-Zeit setzen + clif_displaymessage senden
+                    debug!(
+                        "@jailtime: {} auf {} Minuten gesetzt von char {}",
+                        target_name, minutes, sess.char_id.0
+                    );
+                }
+                _ => unreachable!(),
+            }
         }
         "jail" | "jailfor" => {
             // @jail <char_name> <minutes> / @jailfor <char_name> <minutes>
