@@ -625,7 +625,13 @@ async fn test_mob_skill_supported_applies_damage() {
 
     let target = EntityId(700);
     let mut char = make_test_char(700, 1000);
-    char.base_level = 5; // tiefes Ziel-Level, damit Poring (hit=6, Level 1) treffen kann
+    char.base_level = 1; // gleiches Level wie Poring (Level 1), kein Level-Malus
+    char.vit = 0;
+    char.agi = 0;
+    char.luk = 0;
+    char.con = 0;
+    // Flee = 0 + 1 + 0 + 0/5 + 100 + 2*0 = 101
+    // hit_rate = 6 / 102 * 100 = 5.88% > 5% -> kein Miss
     state.sessions.write().await.insert(
         target,
         ClientSession {
@@ -754,12 +760,20 @@ async fn test_dead_target_not_attackable() {
 /// Erwartung Phase 2: Mob-Schaden wird aus den DB-Kampfwerten
 /// berechnet (kein hartkodierter ATK/Level/HIT-Default). Bekannter Mob
 /// (1002, ATK aus DB) liefert Schaden >= 1 (min_damage=1, Treffer sicher).
+/// Ziel: Level 1, alle Stats 0 -> Flee=101, Def2=0. Poring (hit=6, Level 1)
+/// trifft mit hit_rate = 6/102*100 = 5.88% > 5% (gleiches Level, kein Level-Malus).
 #[tokio::test]
 async fn test_mob_attack_damage_from_db_stats() {
     let (state, _pool) = build_test_state().await;
     let target = EntityId(900);
     let mut char = make_test_char(900, 1000);
-    char.base_level = 5; // tiefes Ziel-Level, damit Poring (hit=6, Level 1) treffen kann
+    char.base_level = 1; // gleiches Level wie Poring (Level 1), kein Level-Malus
+    char.vit = 0;
+    char.agi = 0;
+    char.luk = 0;
+    char.con = 0;
+    // Flee = 0 + 1 + 0 + 0/5 + 100 + 2*0 = 101
+    // hit_rate = 6 / (101+1) * 100 = 5.88% > 5% -> kein Miss
     state.sessions.write().await.insert(
         target,
         ClientSession {
@@ -826,12 +840,15 @@ async fn test_mob_skill_uses_target_def_flee_from_session() {
     let mut state = state;
     register_dummy_skill(&mut state, 42);
 
-    // Ziel A: niedrige Verteidigung (vit=1, agi=1, level=1) -> Treffer sicher, Schaden > 0
+    // Ziel A: niedrige Verteidigung (Level 1, alle Stats 0) -> Def2=0, Flee=101
+    // Poring (hit=6, Level 1) trifft mit 5.88% > 5% -> Schaden > 0
     let target_low = EntityId(701);
     let mut char_low = make_test_char(701, 1000);
     char_low.base_level = 1;
-    char_low.vit = 1;
-    char_low.agi = 1;
+    char_low.vit = 0;
+    char_low.agi = 0;
+    char_low.luk = 0;
+    char_low.con = 0;
     state.sessions.write().await.insert(
         target_low,
         ClientSession {
@@ -848,12 +865,15 @@ async fn test_mob_skill_uses_target_def_flee_from_session() {
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     state.session_out_tx.write().await.insert(target_low, tx);
 
-    // Ziel B: hohe Verteidigung (vit=100, agi=100, level=100) -> Miss / kein Schaden
+    // Ziel B: hohe Verteidigung (Level 100, vit=100, agi=100) -> Def2=120, Flee=322
+    // Poring trifft quasi nie (hit_rate < 5% nach Level-Malus).
     let target_high = EntityId(702);
     let mut char_high = make_test_char(702, 1000);
     char_high.base_level = 100;
     char_high.vit = 100;
     char_high.agi = 100;
+    char_high.luk = 10;
+    char_high.con = 10;
     state.sessions.write().await.insert(
         target_high,
         ClientSession {
@@ -951,16 +971,23 @@ async fn test_mob_skill_missing_target_session_skipped_and_logged() {
 
 /// Erwartung Punkt 4: mob_attack_damage liest DEF und Flee des Ziels
 /// aus der Session (statt hartkodierter 5/10).
+/// Die DEF/Flee-Berechnung folgt der rAthena Renewal-Formel
+/// (vendor/rathena-ref/src/map/status.cpp:2644-2648):
+///   Def2 = base_def + (level + vit)/2 + agi/5
+///   Flee = base_flee + level + agi + luk/5 + 100 + 2*con
 #[tokio::test]
 async fn test_mob_attack_damage_uses_target_def_flee_from_session() {
     let (state, _pool) = build_test_state().await;
 
-    // Ziel: niedrige Verteidigung (vit=1, agi=1, level=1) -> Treffer sicher, Schaden > 0
+    // Ziel: niedrige Verteidigung (Level 1, alle Stats 0) -> Flee=101, Def2=0
+    // Poring (hit=6, Level 1) trifft mit 5.88% und legt Schaden an.
     let target_low = EntityId(801);
     let mut char_low = make_test_char(801, 1000);
     char_low.base_level = 1;
-    char_low.vit = 1;
-    char_low.agi = 1;
+    char_low.vit = 0;
+    char_low.agi = 0;
+    char_low.luk = 0;
+    char_low.con = 0;
     state.sessions.write().await.insert(
         target_low,
         ClientSession {
@@ -975,12 +1002,15 @@ async fn test_mob_attack_damage_uses_target_def_flee_from_session() {
         },
     );
 
-    // Ziel: hohe Verteidigung (vit=100, agi=100, level=100) -> Miss / kein Schaden
+    // Ziel: hohe Verteidigung (Level 100, vit=100, agi=100) -> Flee=322, Def2=120
+    // Poring trifft quasi nie (hit_rate < 5% nach Level-Malus).
     let target_high = EntityId(802);
     let mut char_high = make_test_char(802, 1000);
     char_high.base_level = 100;
     char_high.vit = 100;
     char_high.agi = 100;
+    char_high.luk = 10;
+    char_high.con = 10;
     state.sessions.write().await.insert(
         target_high,
         ClientSession {
@@ -1243,23 +1273,27 @@ async fn test_respawn_zeny_conversion_guard() {
     );
 }
 
-/// Erwartung Punkt 2 (Vereinfachung, siehe ADR): DEF = vit, Flee = agi aus Session.
-/// Gleiches Level (50), unterschiedliche Stats — der Level-Effekt dominiert nicht.
-/// Niedrige Stats (vit=1, agi=1) -> Treffer sicher, Schaden > 0.
-/// Hohe Stats (vit=255, agi=255) -> Miss / kein Schaden.
-/// Nicht hartkodierte 5/10 verwenden (Vendor: status.cpp:2709-2715 Pre-RE, 2644-2648 Renewal).
+/// Erwartung Punkt 2 (Vereinfachung, siehe ADR): DEF/Flee aus rAthena Renewal-Formel
+/// (vendor/rathena-ref/src/map/status.cpp:2644-2648).
+/// Gleiches Level (1, wie Poring), unterschiedliche Stats — sichtbar unabhängig vom Level-Effekt.
+/// Poring: Level 1, hit=6.
+///   niedrige Stats: Flee=101 -> hit_rate=5.88% > 5% -> Treffer, Schaden >= 1
+///   hohe Stats:   Flee=478 -> hit_rate=1.25% < 5% -> Miss
+/// Nicht hartkodierte 5/10 verwenden.
 #[tokio::test]
 async fn test_mob_skill_def_flee_equal_level_different_stats() {
     let (state, _pool) = build_test_state().await;
     let mut state = state;
     register_dummy_skill(&mut state, 42);
 
-    // Ziel A: Level 50, niedrige Verteidigung (vit=1, agi=1)
+    // Ziel A: Level 1, niedrige Verteidigung (alle Stats 0) -> Def2=0, Flee=101
     let target_low = EntityId(751);
     let mut char_low = make_test_char(751, 1000);
-    char_low.base_level = 50;
-    char_low.vit = 1;
-    char_low.agi = 1;
+    char_low.base_level = 1;
+    char_low.vit = 0;
+    char_low.agi = 0;
+    char_low.luk = 0;
+    char_low.con = 0;
     state.sessions.write().await.insert(
         target_low,
         ClientSession {
@@ -1276,12 +1310,14 @@ async fn test_mob_skill_def_flee_equal_level_different_stats() {
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     state.session_out_tx.write().await.insert(target_low, tx);
 
-    // Ziel B: Level 50, hohe Verteidigung (vit=255, agi=255)
+    // Ziel B: Level 1, hohe Verteidigung (vit=255, agi=255, luk=255, con=255) -> Def2=128, Flee=478
     let target_high = EntityId(752);
     let mut char_high = make_test_char(752, 1000);
-    char_high.base_level = 50;
+    char_high.base_level = 1;
     char_high.vit = 255;
     char_high.agi = 255;
+    char_high.luk = 255;
+    char_high.con = 255;
     state.sessions.write().await.insert(
         target_high,
         ClientSession {
@@ -1336,17 +1372,22 @@ async fn test_mob_skill_def_flee_equal_level_different_stats() {
 }
 
 /// Erwartung Punkt 2 (Vereinfachung, siehe ADR): mob_attack_damage liest DEF/Flee aus Session.
-/// Gleiches Level (50), unterschiedliche Stats — sichtbar unabhängig vom Level-Effekt.
+/// Gleiches Level (1, wie Poring), unterschiedliche Stats — sichtbar unabhängig vom Level-Effekt.
+/// Poring: Level 1, hit=6. Bei Level-1-Zielen: Flee>=101, hit_rate=6/(flee+1)*100.
+///   niedrige Stats: Flee=101 -> hit_rate=5.88% > 5% -> Treffer, Schaden >= 1
+///   hohe Stats:   Flee=478 -> hit_rate=1.25% < 5% -> Miss
 #[tokio::test]
 async fn test_mob_attack_damage_def_flee_equal_level_different_stats() {
     let (state, _pool) = build_test_state().await;
 
-    // Ziel A: Level 50, niedrige Verteidigung (vit=1, agi=1)
+    // Ziel A: Level 1, niedrige Verteidigung (alle Stats 0) -> Def2=0, Flee=101
     let target_low = EntityId(851);
     let mut char_low = make_test_char(851, 1000);
-    char_low.base_level = 50;
-    char_low.vit = 1;
-    char_low.agi = 1;
+    char_low.base_level = 1;
+    char_low.vit = 0;
+    char_low.agi = 0;
+    char_low.luk = 0;
+    char_low.con = 0;
     state.sessions.write().await.insert(
         target_low,
         ClientSession {
@@ -1361,12 +1402,14 @@ async fn test_mob_attack_damage_def_flee_equal_level_different_stats() {
         },
     );
 
-    // Ziel B: Level 50, hohe Verteidigung (vit=255, agi=255)
+    // Ziel B: Level 1, hohe Verteidigung (vit=255, agi=255, luk=255, con=255) -> Def2=128, Flee=478
     let target_high = EntityId(852);
     let mut char_high = make_test_char(852, 1000);
-    char_high.base_level = 50;
+    char_high.base_level = 1;
     char_high.vit = 255;
     char_high.agi = 255;
+    char_high.luk = 255;
+    char_high.con = 255;
     state.sessions.write().await.insert(
         target_high,
         ClientSession {
@@ -1384,13 +1427,13 @@ async fn test_mob_attack_damage_def_flee_equal_level_different_stats() {
     let dmg_low = mob_attack_damage(&state, 1002, target_low).await;
     assert!(
         dmg_low.is_some() && dmg_low.unwrap() >= 1,
-        "Mob-Angriff auf Ziel mit niedriger DEF/Flee (Level 50, Stats 1) muss Schaden >= 1 liefern"
+        "Mob-Angriff auf Ziel mit niedriger DEF/Flee (Level 1, Stats 0) muss Schaden >= 1 liefern"
     );
 
     let dmg_high = mob_attack_damage(&state, 1002, target_high).await;
     assert!(
         dmg_high.is_none() || dmg_high.unwrap() == 0,
-        "Mob-Angriff auf Ziel mit hoher DEF/Flee (Level 50, Stats 255) darf keinen Schaden liefern — nicht hartkodierte 5/10"
+        "Mob-Angriff auf Ziel mit hoher DEF/Flee (Level 1, Stats 255) darf keinen Schaden liefern — nicht hartkodierte 5/10"
     );
 }
 

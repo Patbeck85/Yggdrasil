@@ -16,7 +16,7 @@ use crate::ground_units::{apply_ground_damage, GroundUnitEffect, GroundUnitEntry
 use crate::server::MapState;
 use bytes::Bytes;
 use rathena_common::{EntityId, GridCoord, MapId};
-use rathena_game::combat::{BattleFormula, DamageCalcParams};
+use rathena_game::combat::{calc_def_flee_renewal, BattleFormula, DamageCalcParams, DefFleeInput};
 use rathena_protocol::codec::PacketEncoder;
 use tokio::sync::mpsc;
 use tracing::{debug, warn};
@@ -50,6 +50,10 @@ pub async fn mob_attack_damage(state: &MapState, mob_id: u32, target_entity: Ent
         return None;
     };
 
+    // Ziel-Session lesen: DEF und Flee werden gemäß rAthena Renewal-Formel
+    // (vendor/rathena-ref/src/map/status.cpp:2644-2648) aus base_level/vit/agi/luk/con
+    // berechnet. Equipment-Anteile (base_def, base_flee) sind aktuell 0, da die
+    // Session keine Equipment-Werte trägt — dokumentiert, nicht still.
     let (target_level, target_def, target_flee) = {
         let sessions = state.sessions.read().await;
         let Some(session) = sessions.get(&target_entity) else {
@@ -58,19 +62,35 @@ pub async fn mob_attack_damage(state: &MapState, mob_id: u32, target_entity: Ent
             );
             return None;
         };
-        (
-            session.character.base_level,
-            session.character.vit,
-            session.character.agi,
-        )
+        let input = DefFleeInput {
+            base_level: session.character.base_level,
+            vit: u16::from(session.character.vit),
+            agi: u16::from(session.character.agi),
+            luk: u16::from(session.character.luk),
+            con: session.character.con,
+            // Equipment/Basis-DEF und -FLEE sind in der Session nicht vorhanden;
+            // 0 ist dokumentierter Platzhalter, kein stiller Default.
+            base_def: 0,
+            base_flee: 0,
+        };
+        let result = match calc_def_flee_renewal(&input) {
+            Some(r) => r,
+            None => {
+                warn!(
+                    "Mob-Angriff: DEF/Flee-Berechnung für Ziel {target_entity:?} fehlgeschlagen (checked-Arithmetik Overflow), Angriff abgebrochen"
+                );
+                return None;
+            }
+        };
+        (session.character.base_level, result.def, result.flee)
     };
 
     let battle = BattleFormula::new(state.battle_config.clone());
     let dmg_result = battle.calc_physical_damage(DamageCalcParams {
         attacker_atk: stats.attack,
         attacker_hit: stats.hit,
-        target_def: target_def.into(),
-        target_flee: target_flee.into(),
+        target_def,
+        target_flee,
         attacker_level: stats.level,
         target_level,
         weapon_size_mod: 1.0,
@@ -225,8 +245,9 @@ pub async fn apply_mob_skill_results(state: &MapState, results: Vec<MobSkillResu
                         );
                         continue;
                     };
-                    // Ziel-Session lesen: DEF (vit), Flee (agi) und Level aus Session.
-                    // Fehlt die Session, wird der Skill uebersprungen und geloggt
+                    // Ziel-Session lesen: DEF und Flee gemäß rAthena Renewal-Formel
+                    // (vendor/rathena-ref/src/map/status.cpp:2644-2648) aus base_level/vit/agi/luk/con.
+                    // Fehlt die Session, wird der Skill übersprungen und geloggt
                     // (kein stilles unwrap_or(50)-Default, keine hartkodierten 5/10).
                     let (target_level, target_def, target_flee) = {
                         let sessions = state.sessions.read().await;
@@ -237,18 +258,34 @@ pub async fn apply_mob_skill_results(state: &MapState, results: Vec<MobSkillResu
                             );
                             continue;
                         };
-                        (
-                            session.character.base_level,
-                            session.character.vit,
-                            session.character.agi,
-                        )
+                        let input = DefFleeInput {
+                            base_level: session.character.base_level,
+                            vit: u16::from(session.character.vit),
+                            agi: u16::from(session.character.agi),
+                            luk: u16::from(session.character.luk),
+                            con: session.character.con,
+                            // Equipment/Basis-DEF und -FLEE sind in der Session nicht vorhanden;
+                            // 0 ist dokumentierter Platzhalter, kein stiller Default.
+                            base_def: 0,
+                            base_flee: 0,
+                        };
+                        let result = match calc_def_flee_renewal(&input) {
+                            Some(r) => r,
+                            None => {
+                                warn!(
+                                    "Mob-Skill: DEF/Flee-Berechnung für Ziel {target_id:?} fehlgeschlagen (checked-Arithmetik Overflow), Skill nicht angewendet"
+                                );
+                                continue;
+                            }
+                        };
+                        (session.character.base_level, result.def, result.flee)
                     };
                     let battle = BattleFormula::new(state.battle_config.clone());
                     let dmg_result = battle.calc_physical_damage(DamageCalcParams {
                         attacker_atk: stats.attack,
                         attacker_hit: stats.hit,
-                        target_def: target_def.into(),
-                        target_flee: target_flee.into(),
+                        target_def,
+                        target_flee,
                         attacker_level: stats.level,
                         target_level,
                         weapon_size_mod: 1.0,
@@ -300,11 +337,24 @@ pub async fn add_ground_zone(
         115 => GroundUnitEffect::Quagmire,
         _ => GroundUnitEffect::StormGust,
     };
+    // skill_id und skill_lv sind u32 Parameter; u16-Conversion darf nicht still auf 0/1 fallen.
+    let Ok(skill_id_u16) = u16::try_from(skill_id) else {
+        warn!(
+            "add_ground_zone: skill_id {skill_id} passt nicht in u16, Boden-Zone wird nicht erstellt (kein stilles 0)"
+        );
+        return;
+    };
+    let Ok(skill_lv_u16) = u16::try_from(skill_lv) else {
+        warn!(
+            "add_ground_zone: skill_lv {skill_lv} passt nicht in u16, Boden-Zone wird nicht erstellt (kein stilles 1)"
+        );
+        return;
+    };
     let entry = GroundUnitEntry {
         effect,
         caster_id,
-        skill_id: u16::try_from(skill_id).unwrap_or(0),
-        skill_lv: u16::try_from(skill_lv).unwrap_or(1),
+        skill_id: skill_id_u16,
+        skill_lv: skill_lv_u16,
         pos,
         map_id,
         created_tick: 0,

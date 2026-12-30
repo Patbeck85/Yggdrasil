@@ -1241,6 +1241,88 @@ pub fn calc_misc_damage(skill_lv: i64, dex: i64, int: i64, base_level: i64, rene
 }
 
 // ============================================================================
+// DEF/Flee Berechnung (Renewal) — vendor/rathena-ref/src/map/status.cpp:2644-2648
+//
+// Flee: stat = base_flee; stat += level + agi + luk/5 + 100; stat += 2*con; cap(1, SHRT_MAX)
+// Def2: stat = base_def;  stat += (level + vit)/2 + agi/5;               cap(0, SHRT_MAX)
+//
+// Diese Formeln gelten fuer PLAYERTypen (BL_PC) im Renewal-Modus.
+// `base_def` und `base_flee` sind die Equipment/Basis-Werte aus der Session;
+// fehlen sie, werden sie als 0 dokumentiert, nicht still.
+// ============================================================================
+
+/// Eingabewerte fuer die DEF/Flee-Berechnung (Renewal, PC).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DefFleeInput {
+    /// Charakter-Basis-Level
+    pub base_level: u32,
+    /// VIT (Körperlichkeit)
+    pub vit: u16,
+    /// AGI (Beweglichkeit)
+    pub agi: u16,
+    /// LUK (Glück)
+    pub luk: u16,
+    /// CON (Konstitution, 4th-Job Trait)
+    pub con: u16,
+    /// Equipment/Basis-DEF (status->def2 vor Additiven)
+    pub base_def: u16,
+    /// Equipment/Basis-FLEE (status->flee vor Additiven)
+    pub base_flee: u16,
+}
+
+/// Ergebnis der DEF/Flee-Berechnung (Renewal, PC).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CalcDefFleeResult {
+    /// Berechneter DEF (def2), bereits gecappt auf 0..=i16::MAX
+    pub def: u32,
+    /// Berechneter FLEE, bereits gecappt auf 1..=i16::MAX
+    pub flee: u32,
+}
+
+/// Berechnet DEF und Flee gemäß rAthena Renewal-Formel
+/// (vendor/rathena-ref/src/map/status.cpp:2644-2648).
+///
+/// Alle Zwischenschritte nutzen checked Arithmetik; bei Overflow wird
+/// `None` zurueckgegeben (kein stiller Default).
+pub fn calc_def_flee_renewal(input: &DefFleeInput) -> Option<CalcDefFleeResult> {
+    // u32 → i64 ist immer gueltig (kein Overflow), daher From::from statt try_from.
+    // Vollqualifiziert, da num_traits::NumCast ein gleichnamiges `from` bietet.
+    let level = <i64 as std::convert::From<u32>>::from(input.base_level);
+    // u16 → i64 ist immer gueltig (kein Overflow), daher From::from statt try_from.
+    // Vollqualifiziert, da num_traits::NumCast ein gleichnamiges `from` bietet.
+    let vit = <i64 as std::convert::From<u16>>::from(input.vit);
+    let agi = <i64 as std::convert::From<u16>>::from(input.agi);
+    let luk = <i64 as std::convert::From<u16>>::from(input.luk);
+    let con = <i64 as std::convert::From<u16>>::from(input.con);
+    let base_def = <i64 as std::convert::From<u16>>::from(input.base_def);
+    let base_flee = <i64 as std::convert::From<u16>>::from(input.base_flee);
+
+    // --- Def2: stat = base_def; stat += (level + vit)/2 + agi/5 ---
+    let level_plus_vit = level.checked_add(vit)?;
+    let def_additive = level_plus_vit.checked_div(2)?; // Integer-Division (C++ Truncation)
+    let agi_div_5 = agi.checked_div(5)?;
+    let def_stat = base_def.checked_add(def_additive)?.checked_add(agi_div_5)?;
+    let def_capped = def_stat.clamp(0, i16::MAX as i64);
+
+    // --- Flee: stat = base_flee; stat += level + agi + luk/5 + 100; stat += 2*con ---
+    let luk_div_5 = luk.checked_div(5)?;
+    let two_con = con.checked_mul(2)?;
+    let flee_additive = level
+        .checked_add(agi)?
+        .checked_add(luk_div_5)?
+        .checked_add(100)?
+        .checked_add(two_con)?;
+    let flee_stat = base_flee.checked_add(flee_additive)?;
+    // Flee Minimum ist 1 (gemäß cap_value(stat, 1, SHRT_MAX))
+    let flee_capped = flee_stat.clamp(1, i16::MAX as i64);
+
+    Some(CalcDefFleeResult {
+        def: u32::try_from(def_capped).ok()?,
+        flee: u32::try_from(flee_capped).ok()?,
+    })
+}
+
+// ============================================================================
 // BattleFormula: neue öffentliche API-Methoden
 // ============================================================================
 
