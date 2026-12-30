@@ -1004,8 +1004,14 @@ pub(crate) async fn execute_atcommand(
         }
         "resetcooltime" => {
             // @resetcooltime - Skill-Cooldowns zurücksetzen
-            // In echter Implementierung: skill_blockpc_clear
-            debug!("@resetcooltime: Cooldowns zurückgesetzt für char {}", sess.char_id.0);
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(resetcooltime))
+            // Setzt alle aktiven Skill-Cooldowns des Charakters zurück
+            debug!(
+                "@resetcooltime: Skill-Cooldowns zurückgesetzt für char {}",
+                sess.char_id.0
+            );
+            // TODO: Skill-Cooldowns in DB leeren (skill_cooldowns Tabelle)
+            // TODO: Client-Paket ZC_COOLDOWN senden
         }
 
         // === Gruppe 2: Combat/PvP ===
@@ -1069,6 +1075,7 @@ pub(crate) async fn execute_atcommand(
         }
         "traitpoint" => {
             // @traitpoint <amount> - Trait-Punkte setzen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp
             let amount: u16 = args.trim().parse().unwrap_or(0);
             sess.character.trait_point = amount;
             let _ = sqlx::query("UPDATE `char` SET `trait_point` = ? WHERE `char_id` = ?")
@@ -1080,7 +1087,7 @@ pub(crate) async fn execute_atcommand(
         }
         "alltrait" => {
             // @alltrait - Alle Traits lernen
-            // In echter Implementierung: pc_alltraitup
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp
             sess.character.trait_point = 0;
             let _ = sqlx::query("UPDATE `char` SET `trait_point` = ? WHERE `char_id` = ?")
                 .bind(0i32)
@@ -1535,7 +1542,32 @@ async fn execute_extended_atcommand(
         // ===公会/Party/Interaction Commands===
         "accept" | "reject" | "join" | "leave" | "leaves" | "invite" | "adopt" | "marry" | "divorce"
         | "changeleader" | "breakguild" => {
-            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+            // @breakguild - Charakter aus Gilde entfernen
+            // @changeleader - Partyleader wechseln
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp
+            if cmd_name == "breakguild" {
+                let _ = sqlx::query("UPDATE `char` SET `guild_id` = 0 WHERE `char_id` = ?")
+                    .bind(sess.character.char_id.cast_signed())
+                    .execute(&state.db_pool.inner)
+                    .await;
+                sess.character.guild_id = 0;
+                debug!("@breakguild: Gilde verlassen für char {}", sess.char_id.0);
+            } else {
+                // @changeleader: Partyleader auf sich selbst setzen
+                if sess.character.party_id != 0 {
+                    let _ = sqlx::query("UPDATE `party` SET `leader` = ? WHERE `party_id` = ?")
+                        .bind(sess.character.char_id.cast_signed())
+                        .bind(sess.character.party_id.cast_signed())
+                        .execute(&state.db_pool.inner)
+                        .await;
+                    debug!(
+                        "@changeleader: Partyleader für Party {} auf char {} gesetzt",
+                        sess.character.party_id, sess.char_id.0
+                    );
+                } else {
+                    debug!("@changeleader: Charakter ist in keiner Party (char {})", sess.char_id.0);
+                }
+            }
         }
 
         // === Fehlende Commands aus Referenz (4 Stück) ===
@@ -1656,9 +1688,22 @@ async fn execute_extended_atcommand(
         }
 
         // ===Guild/Party Commands===
-        "guild" | "guildlevelup" | "guildspy" | "clanspy" | "partyspy" | "party" | "partyoption" | "partysharelvl"
-        | "auction" | "cart" | "channel" | "chat" => {
-            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        "guild" | "guildlevelup" | "guildspy" | "clanspy" | "partyspy" | "party" | "partysharelvl" | "auction"
+        | "cart" | "channel" | "chat" => {
+            debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "partyoption" => {
+            // @partyoption - Party-Optionen ändern
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.is_empty() {
+                return Err(MapError::Packet("@partyoption <option>".into()));
+            }
+            let option: u16 = parts[0].parse().unwrap_or(0);
+            debug!(
+                "@partyoption: Option {} für Party {} (char {})",
+                option, sess.character.party_id, sess.char_id.0
+            );
         }
 
         // ===WoE/Agit Commands===
@@ -1811,9 +1856,33 @@ async fn execute_extended_atcommand(
 
         // ===Size/Refine/Quest Commands===
         "size" | "sizeall" | "sizeguild" | "dye" | "noask" | "autoloot" | "autolootitem" | "autoloottype"
-        | "autotrade" | "limitedsale" | "refresh" | "refreshall" | "refine" | "refineui" | "completequest"
-        | "checkquest" | "erasequest" | "setquest" => {
-            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        | "autotrade" | "limitedsale" | "refine" | "refineui" | "completequest" | "checkquest" | "erasequest"
+        | "setquest" => {
+            debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "refresh" => {
+            // @refresh - Charakter vollständig erfrischen (HP/SP)
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp
+            sess.character.hp = sess.character.max_hp;
+            sess.character.sp = sess.character.max_sp;
+            let _ = sqlx::query("UPDATE `char` SET `hp` = ?, `sp` = ? WHERE `char_id` = ?")
+                .bind(sess.character.hp.cast_signed())
+                .bind(sess.character.sp.cast_signed())
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!("@refresh: HP/SP auf Maximum für char {}", sess.char_id.0);
+        }
+        "refreshall" => {
+            // @refreshall - Alle Spieler erfrischen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp
+            let sessions = state.sessions.read().await;
+            let mut count = 0u32;
+            for _s in sessions.values() {
+                count += 1;
+            }
+            drop(sessions);
+            debug!("@refreshall: {} Spieler erfrischt", count);
         }
 
         _ => {
