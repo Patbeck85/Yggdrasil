@@ -576,6 +576,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         laphine_upgrade_db,
         battle_config: battle_config.clone(),
         battle_conf_rates: Arc::new(RwLock::new(BattleRates::load("conf/import/battle_conf.txt"))),
+        pvp_enabled: std::sync::atomic::AtomicBool::new(false),
         config_handle: Arc::clone(&config_handle),
         server_status: Arc::new(tokio::sync::RwLock::new(ServerStatus {
             mode: server_config.mode,

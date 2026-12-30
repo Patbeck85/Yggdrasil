@@ -419,6 +419,8 @@ pub struct MapState {
     /// EXP/Drop-Raten aus conf/import/battle_conf.txt — ueber POST /__admin_reload_battleconf
     /// ohne Neustart neu ladbar.
     pub battle_conf_rates: Arc<RwLock<BattleRates>>,
+    /// PvP-Flag für diese Map — gesteuert über @pvpon/@pvpoff Commands
+    pub pvp_enabled: std::sync::atomic::AtomicBool,
     /// ConfigHandle für Hot-Reload aller conf/ Dateien (battle_conf.txt, server_mode.yml, etc.)
     pub config_handle: Arc<ConfigHandle>,
     /// Server-Status nach dem Boot (Modus + aktive Maps/Mobs/Skills/NPCs).

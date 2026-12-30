@@ -138,6 +138,7 @@ pub fn for_test(pool: Arc<ResilientPool>) -> Arc<MapState> {
         laphine_upgrade_db: Arc::new(ReformDb::empty()),
         battle_config: BattleConfig::default(),
         battle_conf_rates: Arc::new(RwLock::new(BattleRates::default())),
+        pvp_enabled: std::sync::atomic::AtomicBool::new(false),
         config_handle: Arc::clone(&config_handle),
         tls_acceptor: None,
         server_status: Arc::new(tokio::sync::RwLock::new(ServerStatus {

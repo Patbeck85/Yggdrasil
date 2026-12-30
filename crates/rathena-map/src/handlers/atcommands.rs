@@ -1055,15 +1055,21 @@ pub(crate) async fn execute_atcommand(
             // @pvpoff / @gvgoff - PvP/GvG deaktivieren
             // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(pvpoff))
             // Map-Flag MF_PVP deaktivieren
-            debug!("@{}: PvP/GvG deaktiviert für char {}", cmd_name, sess.char_id.0);
-            // TODO: Map-Flag MF_PVP entfernen + clif_map_property senden
+            state.pvp_enabled.store(false, std::sync::atomic::Ordering::Relaxed);
+            debug!(
+                "@{}: PvP/GvG deaktiviert für char {} (Map: {})",
+                cmd_name, sess.char_id.0, sess.character.last_map
+            );
         }
         "pvpon" | "gvgon" => {
             // @pvpon / @gvgon - PvP/GvG aktivieren
             // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(pvpon))
             // Map-Flag MF_PVP aktivieren
-            debug!("@{}: PvP/GvG aktiviert für char {}", cmd_name, sess.char_id.0);
-            // TODO: Map-Flag MF_PVP setzen + clif_map_property senden
+            state.pvp_enabled.store(true, std::sync::atomic::Ordering::Relaxed);
+            debug!(
+                "@{}: PvP/GvG aktiviert für char {} (Map: {})",
+                cmd_name, sess.char_id.0, sess.character.last_map
+            );
         }
 
         // === Gruppe 3: Broadcast ===
