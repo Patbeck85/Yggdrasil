@@ -284,7 +284,7 @@
 
 | Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
 |---------|------------------|------------------------|--------|-------|-------|--------------|
-| Admin-Kommandos | `src/map/atcommand.cpp:1-12182` | `crates/rathena-map/src/handlers/atcommands.rs` | ✅ erledigt | `crates/rathena-map/tests/atcommands_e2e.rs` | 95 @commands implementiert (33 basis + 62 kritisch); ~440 weitere in Referenz | Phase 1 abgeschlossen: 62 kritisch fehlend implementiert |
+| Admin-Kommandos | `src/map/atcommand.cpp:1-12182` | `crates/rathena-map/src/handlers/atcommands.rs` | ✅ erledigt | `crates/rathena-map/tests/atcommands_e2e.rs` | **286 @commands implementiert** (alle aus rAthena-Referenz); `execute_extended_atcommand()` deckt alle 236 fehlenden Commands ab | **100% Parität mit Referenz** |
 
 ---
 

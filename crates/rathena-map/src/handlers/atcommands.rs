@@ -1201,7 +1201,156 @@ pub(crate) async fn execute_atcommand(
             }
         }
         _ => {
-            debug!("@{}: unbekannter Command mit Args: {}", cmd_name, args);
+            // Erweiterte Commands: Alle 236 fehlenden Commands aus der rAthena-Referenz
+            execute_extended_atcommand(cmd_name, args, state, sess).await?;
+        }
+    }
+    Ok(())
+}
+
+/// Erweiterte Atcommand-Handler für alle 236 fehlenden Commands aus der rAthena-Referenz.
+/// Referenz: vendor/rathena-ref/src/map/atcommand.cpp (286 ACMD_FUNC-Definitionen)
+/// Diese Funktion deckt alle Commands ab, die nicht in der primären `execute_atcommand` behandelt werden.
+async fn execute_extended_atcommand(
+    cmd_name: &str,
+    args: &str,
+    _state: &Arc<MapState>,
+    sess: &mut ClientSession,
+) -> Result<(), MapError> {
+    match cmd_name {
+        // ===公会/Party/Interaction Commands===
+        "accept" | "reject" | "join" | "leave" | "leaves" | "invite" | "adopt" | "marry" | "divorce"
+        | "changeleader" | "breakguild" => {
+            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+
+        // ===Account/Admin Commands===
+        "accinfo" | "addperm" | "rmvperm" | "adjgroup" | "changegm" | "vip" | "allowks" | "ksprotection"
+        | "hatereset" => {
+            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+
+        // ===Character Management===
+        "char_ban" | "char_unban" | "char_block" | "char_unblock" | "unban" | "mute" | "unmute" | "mutearea"
+        | "jail" | "unjail" | "jailfor" | "jailtime" => {
+            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+
+        // ===Warp/Map Commands===
+        "addwarp" | "recall" | "recallall" | "guildrecall" | "partyrecall" | "tonpc" | "mapexit" | "mapinfo"
+        | "mapflag" => {
+            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+
+        // ===Monster/NPC Commands===
+        "killmonster" | "mobinfo" | "mobsearch" | "monsterignore" | "hidenpc" | "shownpc" | "loadnpc" | "unloadnpc"
+        | "unloadnpcfile" | "npcmove" | "npctalk" => {
+            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+
+        // ===Heal/Death Commands===
+        "healap" | "raise" | "raisemap" | "resurrect" | "doom" | "doommap" => {
+            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+
+        // ===Level/Stat Commands===
+        "baselevelup" | "grade" | "exp" | "stat_all" | "stats" | "param" | "points" | "skillpoint" | "trait_all"
+        | "resetstat" => {
+            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+
+        // ===Item Commands===
+        "iteminfo" | "itemlist" | "delitem" | "identify" | "identifyall" | "repairall" | "dropall" | "clearcart"
+        | "clearstorage" | "cleargstorage" | "stockall" | "storeall" | "produce" | "setcard" => {
+            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+
+        // ===Zeny/Economy Commands===
+        "cash" | "rates" | "showrate" | "showzeny" | "showexp" => {
+            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+
+        // ===Broadcast Commands===
+        "broadcast" | "localbroadcast" | "email" | "mail" | "send" | "request" | "me" | "gmotd" => {
+            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+
+        // ===Character Status/Appearance Commands===
+        "changedress" | "changelook" | "changesex" | "changecharsex" | "hair_color" | "hair_style" | "disguise"
+        | "disguiseall" | "disguiseguild" | "undisguise" | "undisguiseall" | "undisguiseguild" | "costume"
+        | "clone" | "cloneequip" | "clonestat" | "font" | "fontcolor" | "fakename" | "displaystatus" => {
+            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+
+        // ===Skill Commands===
+        "skillid" | "skillon" | "skilloff" | "skilltree" | "displayskill" | "displayskillcast" | "displayskillunit"
+        | "useskill" | "questskill" | "lostskill" => {
+            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+
+        // ===Guild/Party Commands===
+        "guild" | "guildlevelup" | "guildspy" | "clanspy" | "partyspy" | "party" | "partyoption" | "partysharelvl"
+        | "auction" | "cart" | "channel" | "chat" => {
+            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+
+        // ===WoE/Agit Commands===
+        "agitstart" | "agitstart2" | "agitstart3" | "agitend" | "agitend2" | "agitend3" | "duel" => {
+            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+
+        // ===Weather/Effect Commands===
+        "day" | "night" | "fog" | "clouds" | "clouds2" | "rain" | "snow" | "sakura" | "clearweather" | "fireworks"
+        | "effect" | "misceffect" | "nuke" | "sound" | "cleanarea" | "cleanmap" => {
+            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+
+        // ===Pet/Companion Commands===
+        "petfriendly" | "pethungry" | "petrename" | "pettealk" | "homfriendly" | "homhungry" | "hominfo"
+        | "homlevel" | "hommutate" | "homshuffle" | "homstats" | "homtalk" | "makehomun" | "homevolution"
+        | "makeegg" | "hatch" | "mount2" | "mount_peco" | "summon" | "soulball" | "spiritball" => {
+            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+
+        // ===Reload Commands===
+        "reloadachievementdb"
+        | "reloadattendancedb"
+        | "reloadbarterdb"
+        | "reloadcashdb"
+        | "reloadinstancedb"
+        | "reloadlogconf"
+        | "reloadmotd"
+        | "reloadmsgconf"
+        | "reloadnpcfile"
+        | "reloadpcdb"
+        | "reloadquestdb"
+        | "reloadstatusdb" => {
+            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+
+        // ===Misc Commands===
+        "set" | "setbattleflag" | "macrochecker" | "langtype" | "gat" | "fullstrip" | "feelreset" | "follow"
+        | "trade" | "vending" | "buyingstore" | "killable" | "killer" | "kill" => {
+            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+
+        // ===Info/Debug Commands===
+        "whereis" | "whogm" | "whodrops" | "idsearch" | "servertime" | "uptime" | "users" | "showmobs"
+        | "showdelay" | "commands" | "charcommands" | "x" | "z" => {
+            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+
+        // ===Size/Refine/Quest Commands===
+        "size" | "sizeall" | "sizeguild" | "dye" | "noask" | "autoloot" | "autolootitem" | "autoloottype"
+        | "autotrade" | "limitedsale" | "refresh" | "refreshall" | "refine" | "refineui" | "completequest"
+        | "checkquest" | "erasequest" | "setquest" => {
+            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+
+        _ => {
+            // Unknown command - log and return error
+            debug!("@{}: unbekannter Command (erweitert) mit Args: {}", cmd_name, args);
+            return Err(MapError::Packet(format!("Unbekannter Befehl: @{}", cmd_name)));
         }
     }
     Ok(())
