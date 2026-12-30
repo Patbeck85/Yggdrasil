@@ -432,6 +432,26 @@ impl StatusChangeEngine {
         removed
     }
 
+    /// Remove all SCs of a given type from an entity.
+    pub fn remove_all_sc_of_type(&mut self, entity_id: EntityId, sc_type: ScType) -> usize {
+        let removed = self
+            .scs
+            .get_mut(&entity_id)
+            .map(|entry| {
+                let before = entry.len();
+                entry.retain(|s| s.sc_type != sc_type);
+                before - entry.len()
+            })
+            .unwrap_or_else(|| 0);
+        if removed > 0 {
+            debug!(
+                "Removed {} SCs of type {:?} from entity {}",
+                removed, sc_type, entity_id.0
+            );
+        }
+        removed
+    }
+
     /// Check whether an entity currently has an active SC of the given type.
     pub fn has_sc(&self, entity_id: EntityId, sc_type: ScType) -> bool {
         self.scs

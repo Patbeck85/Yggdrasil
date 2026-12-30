@@ -126,6 +126,8 @@ pub enum ScType {
     ItemScript,
     /// Custom (for SCs not explicitly enumerated above)
     Custom(u16),
+    /// Skill cooldown tracking
+    Cooldown,
 }
 
 impl Default for ScType {

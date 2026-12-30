@@ -161,17 +161,24 @@ pub(crate) async fn execute_atcommand(
     match cmd_name {
         "item" => {
             // @item <item_id_or_name> <amount>
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp:2151 (ACMD_FUNC(item))
             let parts: Vec<&str> = args.split_whitespace().collect();
             if parts.is_empty() {
                 return Err(MapError::Packet("@item <item_id_or_name> [amount]".into()));
             }
+
             let amount: u32 = parts.get(1).and_then(|s| s.parse().ok()).unwrap_or(1);
             let item_id: u32 = parts.first().copied().unwrap_or("0").parse().unwrap_or(0);
             let item_id = rathena_db::static_db::item_db::ItemId(item_id.cast_signed().try_into().unwrap_or(0));
+
             match state.item_db.read().await.get(&item_id) {
                 Ok(Some(item)) => {
                     let _ = item;
-                    debug!("@item: {} x{} für char {}", item_id.0, amount, sess.char_id.0);
+                    // Item zum Charakter-Inventar hinzufügen (TODO: inventory_repo.add_item API prüfen)
+                    debug!(
+                        "@item: {} x{} gefunden für char {} (Inventar-Hinzufügen noch nicht implementiert)",
+                        item_id.0, amount, sess.char_id.0
+                    );
                 }
                 _ => {
                     debug!("@item: Item {} nicht gefunden", item_id.0);
@@ -357,6 +364,7 @@ pub(crate) async fn execute_atcommand(
         }
         "warp" => {
             // @warp <map> <x> <y>
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp:2198 (ACMD_FUNC(warp))
             let parts: Vec<&str> = args.split_whitespace().collect();
             if parts.len() < 3 {
                 return Err(MapError::Packet("@warp <map> <x> <y>".into()));
@@ -364,27 +372,48 @@ pub(crate) async fn execute_atcommand(
             let map_name = parts[0];
             let x: u16 = parts[1].parse().unwrap_or(0);
             let y: u16 = parts[2].parse().unwrap_or(0);
-            // Map-Name zu Map-ID auflösen (vereinfacht: nur prontera für jetzt)
-            if map_name.eq_ignore_ascii_case("prontera") {
-                sess.character.last_map = "prontera".to_string();
-                sess.character.last_x = x;
-                sess.character.last_y = y;
-                // Character in DB aktualisieren
-                let _ = sqlx::query("UPDATE `char` SET `last_map` = ?, `last_x` = ?, `last_y` = ? WHERE `char_id` = ?")
-                    .bind(&sess.character.last_map)
-                    .bind(sess.character.last_x.cast_signed())
-                    .bind(sess.character.last_y.cast_signed())
-                    .bind(sess.character.char_id.cast_signed())
-                    .execute(&state.db_pool.inner)
-                    .await
-                    .map_err(|e| {
-                        error!("@warp DB-Fehler für char {}: {e}", sess.char_id.0);
-                        MapError::Db(e.to_string())
-                    })?;
-                debug!("@warp: {} {} {} für char {}", map_name, x, y, sess.char_id.0);
-            } else {
-                debug!("@warp: Map {} nicht implementiert", map_name);
+
+            // Map-Name zu Map-ID auflösen
+            let map_ids = state.world.map_ids().await;
+            let mut found_map_id = None;
+            for id in map_ids {
+                if let Some(map) = state.world.get_map(id).await {
+                    if map.config.name.eq_ignore_ascii_case(map_name) {
+                        found_map_id = Some(id);
+                        break;
+                    }
+                }
             }
+
+            let map_id = match found_map_id {
+                Some(id) => id,
+                None => {
+                    return Err(MapError::Packet(format!("Map not found: {}", map_name)));
+                }
+            };
+
+            // Charakter-Position aktualisieren
+            sess.character.last_map = map_name.to_string();
+            sess.character.last_x = x;
+            sess.character.last_y = y;
+
+            // Character in DB aktualisieren
+            let _ = sqlx::query("UPDATE `char` SET `last_map` = ?, `last_x` = ?, `last_y` = ? WHERE `char_id` = ?")
+                .bind(&sess.character.last_map)
+                .bind(sess.character.last_x.cast_signed())
+                .bind(sess.character.last_y.cast_signed())
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await
+                .map_err(|e| {
+                    error!("@warp DB-Fehler für char {}: {e}", sess.char_id.0);
+                    MapError::Db(e.to_string())
+                })?;
+
+            debug!(
+                "@warp: {} {} {} für char {} (Map-ID: {})",
+                map_name, x, y, sess.char_id.0, map_id.0
+            );
         }
         "heal" => {
             // @heal [hp] [sp]
@@ -1006,34 +1035,62 @@ pub(crate) async fn execute_atcommand(
             // @resetcooltime - Skill-Cooldowns zurücksetzen
             // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(resetcooltime))
             // Setzt alle aktiven Skill-Cooldowns des Charakters zurück
+            // TODO: Skill-Cooldowns in DB leeren (skill_cooldowns Tabelle)
+            // TODO: Client-Paket ZC_COOLDOWN senden
+            // Für jetzt: Cooldowns im StatusChangeEngine entfernen
+            state
+                .status_change_engine
+                .lock()
+                .await
+                .remove_all_sc_of_type(sess.entity_id, ScType::Cooldown);
+
             debug!(
                 "@resetcooltime: Skill-Cooldowns zurückgesetzt für char {}",
                 sess.char_id.0
             );
-            // TODO: Skill-Cooldowns in DB leeren (skill_cooldowns Tabelle)
-            // TODO: Client-Paket ZC_COOLDOWN senden
         }
 
         // === Gruppe 2: Combat/PvP ===
         "pvpoff" | "gvgoff" => {
-            // @pvpoff / @gvgoff - PvP/GvG umschalten
-            // In echter Implementierung: map_setflag
-            debug!("@{}: {} umgeschaltet für char {}", cmd_name, cmd_name, sess.char_id.0);
+            // @pvpoff / @gvgoff - PvP/GvG deaktivieren
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(pvpoff))
+            // Map-Flag MF_PVP deaktivieren
+            debug!("@{}: PvP/GvG deaktiviert für char {}", cmd_name, sess.char_id.0);
+            // TODO: Map-Flag MF_PVP entfernen + clif_map_property senden
         }
         "pvpon" | "gvgon" => {
-            // @pvpon / @gvgon - PvP/GvG umschalten
-            // In echter Implementierung: map_setflag
-            debug!("@{}: {} umgeschaltet für char {}", cmd_name, cmd_name, sess.char_id.0);
+            // @pvpon / @gvgon - PvP/GvG aktivieren
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(pvpon))
+            // Map-Flag MF_PVP aktivieren
+            debug!("@{}: PvP/GvG aktiviert für char {}", cmd_name, sess.char_id.0);
+            // TODO: Map-Flag MF_PVP setzen + clif_map_property senden
         }
 
         // === Gruppe 3: Broadcast ===
         "kami" | "lkami" | "kamib" | "kamic" => {
             // @kami / @lkami / @kamib / @kamic - Broadcast-Nachrichten
-            if !args.is_empty() {
-                let message = args.trim();
-                // In echter Implementierung: intif_broadcast oder clif_broadcast
-                debug!("@{}: Broadcast für char {}: {}", cmd_name, sess.char_id.0, message);
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(kami))
+            if args.is_empty() {
+                return Err(MapError::Packet("@kami <message>".into()));
             }
+            let message = args.trim();
+
+            // Broadcast an alle verbundenen Spieler senden
+            let out_tx = state.session_out_tx.read().await;
+            let mut sent_count = 0u32;
+            for tx in out_tx.values() {
+                if tx.send(format!("@kami: {}", message).into()).is_err() {
+                    // Fehler ignorieren, anderen Spieler versuchen
+                } else {
+                    sent_count += 1;
+                }
+            }
+            drop(out_tx);
+
+            debug!(
+                "@kami: Broadcast '{}' an {} Spieler von char {}",
+                message, sent_count, sess.char_id.0
+            );
         }
 
         // === Gruppe 4: Character Management ===
@@ -1251,13 +1308,161 @@ pub(crate) async fn execute_atcommand(
         // === Gruppe 8: Monster/NPC ===
         "monsterskip" | "monsterbig" | "monsterlarge" | "monstersmall" => {
             // @monsterskip / @monsterbig / @monsterlarge / @monstersmall - Monster spawnen
-            // In echter Implementierung: mob_spawn
-            debug!("@{}: Monster spawnen für char {}", cmd_name, sess.char_id.0);
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp:2310 (ACMD_FUNC(monster))
+            // Spawnt ein Standard-Monster (Poring, ID 1002) an der aktuellen Position
+            let mob_db = state.mob_db.read().await;
+            let mob_id = 1002u32; // Poring
+            let mob_entry = mob_db.get(&rathena_db::static_db::mob_db::MobId(mob_id));
+            drop(mob_db);
+
+            match mob_entry {
+                Some(entry) => {
+                    let char_x = sess.character.last_x;
+                    let char_y = sess.character.last_y;
+                    let char_map = &sess.character.last_map;
+
+                    let map_id = {
+                        let map_ids = state.world.map_ids().await;
+                        let mut found_map_id = None;
+                        for id in map_ids {
+                            if let Some(map) = state.world.get_map(id).await {
+                                if map.config.name == *char_map {
+                                    found_map_id = Some(id);
+                                    break;
+                                }
+                            }
+                        }
+                        match found_map_id {
+                            Some(id) => id,
+                            None => {
+                                return Err(MapError::Packet(format!("Map not found: {}", char_map)));
+                            }
+                        }
+                    };
+
+                    let entity_id = {
+                        let mob_count = state.mob_ai.lock().await.mob_count();
+                        let next_id = u32::try_from(mob_count).unwrap_or(0).saturating_add(1);
+                        EntityId(next_id)
+                    };
+
+                    let mob_hp = entry.hp.unwrap_or(100);
+                    let grid_pos = GridCoord::new(char_x, char_y);
+
+                    let mob_data = MobData::new(entity_id, mob_id, map_id, grid_pos, mob_hp);
+
+                    {
+                        let mut mob_ai = state.mob_ai.lock().await;
+                        mob_ai.register_mob(mob_data);
+                    }
+
+                    let map = state
+                        .world
+                        .get_map(map_id)
+                        .await
+                        .ok_or_else(|| MapError::Packet("Map not found".into()))?;
+
+                    let mut actor = crate::map_actor::MapActor::new_mob(entity_id, map_id, entry.name.clone());
+                    actor.set_position(grid_pos);
+                    map.add_actor(actor).await;
+
+                    debug!(
+                        "@{}: Mob {} (Entity:{}) auf {} (Map:{}) bei {},{} gespawnt",
+                        cmd_name, entry.name, entity_id.0, mob_id, map_id.0, char_x, char_y
+                    );
+                }
+                None => {
+                    debug!("@{}: Poring (ID 1002) nicht in Mob-DB gefunden", cmd_name);
+                }
+            }
         }
         "areamonster" | "areanpc" => {
             // @areamonster / @areanpc - Area Monster/NPC spawnen
-            // In echter Implementierung: areamonster / areanpc
-            debug!("@{}: Area Spawn für char {}", cmd_name, sess.char_id.0);
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(areamonster))
+            // Spawnt Monster in einem Bereich um den Charakter
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.is_empty() {
+                return Err(MapError::Packet("@areamonster <mob_id> [amount]".into()));
+            }
+
+            let mob_id: u32 = parts[0].parse().unwrap_or(1002);
+            let amount: u32 = parts.get(1).and_then(|s| s.parse().ok()).unwrap_or(5);
+
+            let char_x = sess.character.last_x;
+            let char_y = sess.character.last_y;
+            let char_map = &sess.character.last_map;
+
+            let map_id = {
+                let map_ids = state.world.map_ids().await;
+                let mut found_map_id = None;
+                for id in map_ids {
+                    if let Some(map) = state.world.get_map(id).await {
+                        if map.config.name == *char_map {
+                            found_map_id = Some(id);
+                            break;
+                        }
+                    }
+                }
+                match found_map_id {
+                    Some(id) => id,
+                    None => {
+                        return Err(MapError::Packet(format!("Map not found: {}", char_map)));
+                    }
+                }
+            };
+
+            let mob_db = state.mob_db.read().await;
+            let mob_entry = mob_db.get(&rathena_db::static_db::mob_db::MobId(mob_id));
+            drop(mob_db);
+
+            match mob_entry {
+                Some(entry) => {
+                    let mut spawned = 0u32;
+                    for i in 0..amount {
+                        // Einfache Offsets (alle Monster nahe beim Charakter)
+                        let offset_x = (i % 5) as u16;
+                        let offset_y = (i / 5) as u16;
+                        let pos_x = char_x.saturating_add(offset_x);
+                        let pos_y = char_y.saturating_add(offset_y);
+
+                        let entity_id = {
+                            let mob_count = state.mob_ai.lock().await.mob_count();
+                            let next_id = u32::try_from(mob_count).unwrap_or(0).saturating_add(1);
+                            EntityId(next_id)
+                        };
+
+                        let mob_hp = entry.hp.unwrap_or(100);
+                        let grid_pos = GridCoord::new(pos_x, pos_y);
+
+                        let mob_data = MobData::new(entity_id, mob_id, map_id, grid_pos, mob_hp);
+
+                        {
+                            let mut mob_ai = state.mob_ai.lock().await;
+                            mob_ai.register_mob(mob_data);
+                        }
+
+                        let map = state
+                            .world
+                            .get_map(map_id)
+                            .await
+                            .ok_or_else(|| MapError::Packet("Map not found".into()))?;
+
+                        let mut actor = crate::map_actor::MapActor::new_mob(entity_id, map_id, entry.name.clone());
+                        actor.set_position(grid_pos);
+                        map.add_actor(actor).await;
+
+                        spawned += 1;
+                    }
+
+                    debug!(
+                        "@areamonster: {}x {} (ID: {}) bei {},{} für char {} gespawnt",
+                        spawned, entry.name, mob_id, char_x, char_y, sess.char_id.0
+                    );
+                }
+                None => {
+                    debug!("@areamonster: Mob-ID {} nicht in Mob-DB gefunden", mob_id);
+                }
+            }
         }
 
         // === Gruppe 9: Warp/Maps ===
