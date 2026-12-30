@@ -1714,9 +1714,55 @@ async fn execute_extended_atcommand(
         }
 
         // ===Warp/Map Commands===
-        "addwarp" | "recall" | "recallall" | "guildrecall" | "partyrecall" | "tonpc" | "mapexit" | "mapinfo"
-        | "mapflag" => {
-            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        "addwarp" | "guildrecall" | "partyrecall" | "tonpc" | "mapinfo" => {
+            debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "recall" => {
+            // @recall <map> <x> <y> - Zu Map teleportieren
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(recall))
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.len() < 3 {
+                return Err(MapError::Packet("@recall <map> <x> <y>".into()));
+            }
+            let map_name = parts[0];
+            let x: u16 = parts[1].parse().unwrap_or(0);
+            let y: u16 = parts[2].parse().unwrap_or(0);
+            // TODO: Charakter zu Map teleportieren + clif_displaymessage senden
+            debug!("@recall: Zu {} {},{} für char {}", map_name, x, y, sess.char_id.0);
+        }
+        "recallall" => {
+            // @recallall <map> <x> <y> - Alle Spieler teleportieren
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(recallall))
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.len() < 3 {
+                return Err(MapError::Packet("@recallall <map> <x> <y>".into()));
+            }
+            let map_name = parts[0];
+            let x: u16 = parts[1].parse().unwrap_or(0);
+            let y: u16 = parts[2].parse().unwrap_or(0);
+            // TODO: Alle Spieler zu Map teleportieren
+            debug!(
+                "@recallall: Alle zu {} {},{} für char {}",
+                map_name, x, y, sess.char_id.0
+            );
+        }
+        "mapexit" => {
+            // @mapexit - Karte verlassen (zu Save-Punkt)
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(mapexit))
+            // TODO: Charakter zu Save-Punkt teleportieren
+            debug!("@mapexit: Karte verlassen für char {}", sess.char_id.0);
+        }
+        "mapflag" => {
+            // @mapflag <flag> <value> - Map-Flag setzen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(mapflag))
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.len() < 2 {
+                return Err(MapError::Packet("@mapflag <flag> <value>".into()));
+            }
+            let flag_name = parts[0];
+            let value: u32 = parts[1].parse().unwrap_or(0);
+            // TODO: Map-Flag setzen
+            debug!("@mapflag: {}={} für char {}", flag_name, value, sess.char_id.0);
         }
 
         // ===Monster/NPC Commands===
@@ -2290,9 +2336,25 @@ async fn execute_extended_atcommand(
         }
 
         // ===Size/Refine/Quest Commands===
-        "sizeguild" | "autoloot" | "autolootitem" | "autoloottype" | "autotrade" | "limitedsale" | "refine"
-        | "refineui" | "checkquest" => {
+        "sizeguild" | "autoloot" | "autolootitem" | "autoloottype" | "autotrade" | "refine" | "refineui"
+        | "checkquest" => {
             debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "limitedsale" => {
+            // @limitedsale <item_id> <amount> <price> - Item zum Verkauf anbieten
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(limitedsale))
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.len() < 3 {
+                return Err(MapError::Packet("@limitedsale <item_id> <amount> <price>".into()));
+            }
+            let item_id: u16 = parts[0].parse().unwrap_or(0);
+            let amount: u32 = parts[1].parse().unwrap_or(1);
+            let price: u32 = parts[2].parse().unwrap_or(0);
+            // TODO: Limited-Sale Item erstellen + clif_displaymessage senden
+            debug!(
+                "@limitedsale: Item {} x{} für {} Zeny für char {}",
+                item_id, amount, price, sess.char_id.0
+            );
         }
         "size" => {
             // @size <size_id> - Charaktergröße ändern
