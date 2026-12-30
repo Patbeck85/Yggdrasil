@@ -1766,9 +1766,15 @@ async fn execute_extended_atcommand(
         }
 
         // ===Monster/NPC Commands===
-        "killmonster" | "mobinfo" | "mobsearch" | "monsterignore" | "hidenpc" | "shownpc" | "loadnpc" | "unloadnpc"
+        "killmonster" | "mobinfo" | "mobsearch" | "monsterignore" | "hidenpc" | "loadnpc" | "unloadnpc"
         | "unloadnpcfile" | "npcmove" | "npctalk" => {
-            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+            debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "shownpc" => {
+            // @shownpc - NPC anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(shownpc))
+            debug!("@shownpc: NPC anzeigen für char {}", sess.char_id.0);
+            // TODO: NPCs anzeigen + clif_displaymessage senden
         }
 
         // ===Heal/Death Commands===
@@ -1865,8 +1871,23 @@ async fn execute_extended_atcommand(
         }
 
         // ===Character Status/Appearance Commands===
-        "disguiseall" | "disguiseguild" | "displaystatus" => {
-            debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        "disguiseall" => {
+            // @disguiseall - Alle als Mob verkleiden
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(disguiseall))
+            debug!("@disguiseall: Alle als Mob verkleiden für char {}", sess.char_id.0);
+            // TODO: Alle Spieler als Mob verkleiden + clif_displaymessage senden
+        }
+        "disguiseguild" => {
+            // @disguiseguild - Gildenverkleidung
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(disguiseguild))
+            debug!("@disguiseguild: Gildenverkleidung für char {}", sess.char_id.0);
+            // TODO: Gildenverkleidung setzen + clif_displaymessage senden
+        }
+        "displaystatus" => {
+            // @displaystatus - Status anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(displaystatus))
+            debug!("@displaystatus: Status für char {} angezeigt", sess.char_id.0);
+            // TODO: Status abrufen + clif_displaymessage senden
         }
         "changedress" => {
             // @changedress - Kleidung ändern
@@ -2427,8 +2448,18 @@ async fn execute_extended_atcommand(
 
         // ===Misc Commands===
         "set" | "setbattleflag" | "macrochecker" | "langtype" | "gat" | "fullstrip" | "feelreset" | "follow"
-        | "trade" | "killable" | "killer" | "kill" => {
-            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        | "killable" | "killer" | "kill" => {
+            debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "trade" => {
+            // @trade <char_name> - Handel mit Spieler starten
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(trade))
+            let target_name = args.trim();
+            if target_name.is_empty() {
+                return Err(MapError::Packet("@trade <char_name>".into()));
+            }
+            // TODO: Handel mit Ziel starten + clif_displaymessage senden
+            debug!("@trade: Handel mit {} für char {}", target_name, sess.char_id.0);
         }
 
         // === Wirtschaft: Vending / BuyingStore ===
@@ -2605,9 +2636,14 @@ async fn execute_extended_atcommand(
         }
 
         // ===Size/Refine/Quest Commands===
-        "sizeguild" | "autoloot" | "autolootitem" | "autoloottype" | "autotrade" | "refine" | "refineui"
-        | "checkquest" => {
+        "sizeguild" | "autoloot" | "autolootitem" | "autoloottype" | "autotrade" | "refine" | "checkquest" => {
             debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "refineui" => {
+            // @refineui - Refine-UI öffnen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(refineui))
+            debug!("@refineui: Refine-UI öffnen für char {}", sess.char_id.0);
+            // TODO: Refine-UI öffnen + clif_displaymessage senden
         }
         "limitedsale" => {
             // @limitedsale <item_id> <amount> <price> - Item zum Verkauf anbieten
