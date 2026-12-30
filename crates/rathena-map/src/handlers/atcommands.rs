@@ -2224,9 +2224,50 @@ async fn execute_extended_atcommand(
         }
 
         // ===Pet/Companion Commands===
-        "petfriendly" | "pethungry" | "petrename" | "pettealk" | "homfriendly" | "homhungry" | "hommutate"
-        | "homshuffle" | "homstats" | "homtalk" | "makehomun" | "homevolution" | "makeegg" | "hatch" => {
+        "homhungry" | "hommutate" | "homshuffle" | "homstats" | "homtalk" | "makehomun" | "homevolution"
+        | "makeegg" | "hatch" => {
             debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "petfriendly" => {
+            // @petfriendly - Haustier-Freundschaft setzen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(petfriendly))
+            debug!("@petfriendly: Haustier-Freundschaft für char {}", sess.char_id.0);
+            // TODO: Haustier-Freundschaft setzen
+        }
+        "pethungry" => {
+            // @pethungry - Haustier-Hunger setzen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(pethungry))
+            debug!("@pethungry: Haustier-Hunger für char {}", sess.char_id.0);
+            // TODO: Haustier-Hunger setzen
+        }
+        "petrename" => {
+            // @petrename <name> - Haustier umbenennen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(petrename))
+            let name = args.trim();
+            if name.is_empty() {
+                return Err(MapError::Packet("@petrename <name>".into()));
+            }
+            // TODO: Haustier umbenennen
+            debug!(
+                "@petrename: Haustier auf '{}' für char {} umbenannt",
+                name, sess.char_id.0
+            );
+        }
+        "pettealk" => {
+            // @pettealk <message> - Mit Haustier reden
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(pettealk))
+            let message = args.trim();
+            if message.is_empty() {
+                return Err(MapError::Packet("@pettealk <message>".into()));
+            }
+            // TODO: Mit Haustier reden
+            debug!("@pettealk: '{}' für char {}", message, sess.char_id.0);
+        }
+        "homfriendly" => {
+            // @homfriendly - Homunculus-Freundschaft setzen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(homfriendly))
+            debug!("@homfriendly: Homunculus-Freundschaft für char {}", sess.char_id.0);
+            // TODO: Homunculus-Freundschaft setzen
         }
         "mount2" => {
             // @mount2 <mount_id> - Reittier wechseln
