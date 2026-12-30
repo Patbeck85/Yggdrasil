@@ -1,3 +1,13 @@
+# ⚠️ VERALTET — Ersetzt durch SUMMARY_v2.md
+
+**Dieses Dokument ist veraltet und wird nicht mehr gepflegt.**
+
+**Grund:** Referenz war nicht gepinnt, Zahlen nicht gegen den Code geprüft.
+
+**Ersetzt durch:** `docs/parity/SUMMARY_v2.md` (gegen gepinnten rAthena-Commit `1c3305835acb7387463b9e1395c2b58082bc8a1b` gemessen)
+
+---
+
 # PARITY SUMMARY: Gemessene Zahlen
 
 **Referenz:** `vendor/rathena-ref/` (rAthena OpenSource)  
