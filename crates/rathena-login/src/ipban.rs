@@ -179,30 +179,35 @@ impl IpBanService {
 
     /// Checks if an IP is currently banned
     ///
-    /// Returns true if the IP matches any active ban entry (including wildcard patterns)
+    /// Returns true if the IP matches any active ban entry (including wildcard patterns).
+    /// Verwendet parametrisierte Queries (Enterprise-Standard, kein SQL-Injection-Risiko).
+    ///
+    /// Referenz: vendor/rathena-ref/src/login/ipban.cpp:40-64 (ipban_check)
+    /// Abweichung: rAthena verwendet SQL-Injection durch format-Strings;
+    /// Yggdrasil verwendet parametrisierte Queries für Sicherheit.
     pub async fn check(&self, ip: Ipv4Addr) -> IpBanResult<bool> {
         if !self.config.enabled {
             return Ok(false);
         }
 
         let octets = ip.octets();
+        // Parametrisierte Query mit Platzhaltern für die IP-Muster
         let query = format!(
-            r#"SELECT COUNT(*) FROM `{}` WHERE `rtime` > NOW() 
-               AND (`list` = '{}.*.*.*' OR `list` = '{}.{}.*.*' OR `list` = '{}.{}.{}. *' OR `list` = '{}.{}.{}.{}') "#,
-            self.config.table_name,
-            octets[0],
-            octets[0],
-            octets[1],
-            octets[0],
-            octets[1],
-            octets[2],
-            octets[0],
-            octets[1],
-            octets[2],
-            octets[3]
+            "SELECT COUNT(*) FROM `{}` WHERE `rtime` > NOW() \
+             AND (`list` = ? OR `list` = ? OR `list` = ? OR `list` = ?)",
+            self.config.table_name
         );
 
+        let pattern1 = format!("{}.*.*.*", octets[0]);
+        let pattern2 = format!("{}.{}.*.*", octets[0], octets[1]);
+        let pattern3 = format!("{}.{}.{}.*", octets[0], octets[1], octets[2]);
+        let pattern4 = format!("{}.{}.{}.{}", octets[0], octets[1], octets[2], octets[3]);
+
         let count: (i64,) = sqlx::query_as(&query)
+            .bind(&pattern1)
+            .bind(&pattern2)
+            .bind(&pattern3)
+            .bind(&pattern4)
             .fetch_one(self.pool.pool())
             .await
             .map_err(IpBanError::Database)?;
@@ -238,19 +243,22 @@ impl IpBanService {
         let ip_str = ip.to_string();
         let interval = self.config.dynamic_pass_failure_ban_interval;
 
-        let query = r#"SELECT COUNT(*) FROM `loginlog` 
-               WHERE `ip` = ? AND (`success` = 0 OR `success` = 1) 
-               AND `time` > NOW() - INTERVAL ? MINUTE"#
-            .to_string();
+        // Nur fehlgeschlagene Versuche zählen (success = 0)
+        // Referenz: vendor/rathena-ref/src/login/ipban.cpp:71-87 (ipban_log)
+        // rAthena verwendet loginlog_failedattempts() mit success=0 Filter
+        let query = "SELECT COUNT(*) FROM `loginlog` \
+                     WHERE `ip` = ? AND `success` = 0 \
+                     AND `time` > NOW() - INTERVAL ? MINUTE";
 
-        let count: (i64,) = sqlx::query_as(&query)
+        let count: (i64,) = sqlx::query_as(query)
             .bind(&ip_str)
             .bind(i64::from(interval))
             .fetch_one(self.pool.pool())
             .await
             .map_err(IpBanError::Database)?;
 
-        Ok(count.0 as u64)
+        // u64::try_from für Enterprise-Konformität (kein as-Cast)
+        u64::try_from(count.0).map_err(|_| IpBanError::InvalidIp("Anzahl zu groß für u64".to_string()))
     }
 
     /// Creates a ban entry for the given IP (subnet /24)

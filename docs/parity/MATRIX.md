@@ -22,7 +22,7 @@
 |---------|------------------|------------------------|--------|-------|-------|--------------|
 | Account-Erstellung | `src/login/account.cpp:1-1043` | `crates/rathena-login/src/lib.rs` | ⚠️ teilweise | `crates/rathena-tests/tests/login_e2e.rs` | Fehlende Validierung gegen account_db.yml | - |
 | Login-Validierung | `src/login/account.cpp:200-400` | `crates/rathena-login/src/lib.rs` | ✅ erledigt | `crates/rathena-tests/tests/login_e2e.rs` | - | - |
-| IP-Ban | `src/login/ipban.cpp:1-230` | ❌ fehlt | ❌ offen | keine | Keine Implementierung gefunden | - |
+| IP-Ban | `src/login/ipban.cpp:1-230` | `crates/rathena-login/src/ipban.rs` | ✅ erledigt | `crates/rathena-login/src/ipban.rs:tests` | SQL-Injection-Bug behoben, parametrisierte Queries | - |
 | Captcha | `src/login/login.cpp:1-915` | ❌ fehlt | ❌ offen | keine | Keine Implementierung gefunden | - |
 | Login-Protokoll | `src/login/loginclif.cpp:1-572` | `crates/rathena-login/src/lib.rs` | ✅ erledigt | `crates/rathena-tests/tests/login_e2e.rs` | - | - |
 

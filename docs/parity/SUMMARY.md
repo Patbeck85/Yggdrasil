@@ -11,9 +11,9 @@
 
 | Status | Anzahl | Prozent |
 |--------|--------|---------|
-| ✅ erledigt | 42 | 42% |
+| ✅ erledigt | 43 | 43% |
 | ⚠️ teilweise | 28 | 28% |
-| ❌ offen | 28 | 28% |
+| ❌ offen | 27 | 27% |
 | 🚫 ausgeschlossen | 2 | 2% |
 | **Gesamt** | **100** | **100%** |
 
@@ -24,9 +24,9 @@
 ### 1. Login und Accountverwaltung
 | Status | Anzahl |
 |--------|--------|
-| ✅ erledigt | 2 |
+| ✅ erledigt | 3 |
 | ⚠️ teilweise | 1 |
-| ❌ offen | 2 |
+| ❌ offen | 1 |
 | **Gesamt** | **5** |
 
 ### 2. Char-Server
