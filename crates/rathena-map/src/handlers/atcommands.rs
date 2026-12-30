@@ -1705,6 +1705,60 @@ async fn execute_extended_atcommand(
             );
             // TODO: clif_changelook(sd, look_pos, view_id) - Client-Paket senden
         }
+        "day" => {
+            // @day - Tag einstellen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(day))
+            debug!("@day: Tag eingestellt für char {}", sess.char_id.0);
+            // TODO: Map-Flag MF_NIGHT entfernen + clif_time senden
+        }
+        "night" => {
+            // @night - Nacht einstellen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(night))
+            debug!("@night: Nacht eingestellt für char {}", sess.char_id.0);
+            // TODO: Map-Flag MF_NIGHT setzen + clif_time senden
+        }
+        "rain" => {
+            // @rain - Regen einstellen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(rain))
+            debug!("@rain: Regen eingestellt für char {}", sess.char_id.0);
+            // TODO: Map-Flag MF_RAIN setzen + clif_weather senden
+        }
+        "snow" => {
+            // @snow - Schnee einstellen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(snow))
+            debug!("@snow: Schnee eingestellt für char {}", sess.char_id.0);
+            // TODO: Map-Flag MF_SNOW setzen + clif_weather senden
+        }
+        "fog" => {
+            // @fog - Nebel einstellen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(fog))
+            debug!("@fog: Nebel eingestellt für char {}", sess.char_id.0);
+            // TODO: Map-Flag MF_FOG setzen + clif_weather senden
+        }
+        "clearweather" => {
+            // @clearweather - Wetter löschen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(clearweather))
+            debug!("@clearweather: Wetter gelöscht für char {}", sess.char_id.0);
+            // TODO: Alle Wetter-Flags entfernen + clif_weather senden
+        }
+        "pvpon" => {
+            // @pvpon - PvP aktivieren
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(pvpon))
+            debug!("@pvpon: PvP aktiviert für char {}", sess.char_id.0);
+            // TODO: Map-Flag MF_PVP setzen
+        }
+        "pvpoff" => {
+            // @pvpoff - PvP deaktivieren
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(pvpoff))
+            debug!("@pvpoff: PvP deaktiviert für char {}", sess.char_id.0);
+            // TODO: Map-Flag MF_PVP entfernen
+        }
+        "noask" => {
+            // @noask - Handelsanfragen blockieren
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(noask))
+            debug!("@noask: Handelsanfragen blockiert für char {}", sess.char_id.0);
+            // TODO: character.noask toggeln
+        }
         "changecharsex" | "changesex" => {
             // @changecharsex / @changesex - Charaktergeschlecht wechseln
             // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(changecharsex)/ACMD_FUNC(changesex))
@@ -1762,8 +1816,8 @@ async fn execute_extended_atcommand(
         }
 
         // ===Weather/Effect Commands===
-        "day" | "night" | "fog" | "clouds" | "clouds2" | "rain" | "snow" | "sakura" | "clearweather" | "fireworks"
-        | "effect" | "misceffect" | "nuke" | "sound" | "cleanarea" | "cleanmap" => {
+        "clouds" | "clouds2" | "sakura" | "fireworks" | "effect" | "misceffect" | "nuke" | "sound" | "cleanarea"
+        | "cleanmap" => {
             debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
         }
 
@@ -1905,9 +1959,8 @@ async fn execute_extended_atcommand(
         }
 
         // ===Size/Refine/Quest Commands===
-        "size" | "sizeall" | "sizeguild" | "dye" | "noask" | "autoloot" | "autolootitem" | "autoloottype"
-        | "autotrade" | "limitedsale" | "refine" | "refineui" | "completequest" | "checkquest" | "erasequest"
-        | "setquest" => {
+        "size" | "sizeall" | "sizeguild" | "dye" | "autoloot" | "autolootitem" | "autoloottype" | "autotrade"
+        | "limitedsale" | "refine" | "refineui" | "completequest" | "checkquest" | "erasequest" | "setquest" => {
             debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
         }
         "refresh" => {
