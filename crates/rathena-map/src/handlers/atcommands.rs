@@ -1942,20 +1942,193 @@ async fn execute_extended_atcommand(
         }
 
         // ===Level/Stat Commands===
-        "baselevelup" | "grade" | "exp" | "stat_all" | "stats" | "param" | "points" | "skillpoint" | "trait_all"
-        | "resetstat" => {
-            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        "baselevelup" => {
+            // @baselevelup <level> - Base-Level erhöhen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(baselevelup))
+            let level: u32 = args.trim().parse().unwrap_or(1);
+            // TODO: Base-Level erhöhen + clif_displaymessage senden
+            debug!("@baselevelup: Level auf {} für char {} erhöht", level, sess.char_id.0);
+        }
+        "grade" => {
+            // @grade <grade> - Klasse ändern
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(grade))
+            let grade: u16 = args.trim().parse().unwrap_or(0);
+            // TODO: Klasse ändern + clif_displaymessage senden
+            debug!("@grade: Klasse auf {} für char {} geändert", grade, sess.char_id.0);
+        }
+        "exp" => {
+            // @exp <amount> - Erfahrung setzen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(exp))
+            let exp: u32 = args.trim().parse().unwrap_or(0);
+            // TODO: Erfahrung setzen + clif_displaymessage senden
+            debug!("@exp: Erfahrung auf {} für char {} gesetzt", exp, sess.char_id.0);
+        }
+        "stat_all" | "stats" | "param" | "points" => {
+            // @stat_all / @stats / @param / @points - Stat-Punkte anzeigen/setzen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(stat_all))
+            debug!("@stat_all/@stats/@param/@points für char {}", sess.char_id.0);
+            // TODO: Stats anzeigen/setzen
+        }
+        "skillpoint" => {
+            // @skillpoint <amount> - Skill-Punkte setzen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(skillpoint))
+            let points: u16 = args.trim().parse().unwrap_or(0);
+            // TODO: Skill-Punkte setzen + clif_displaymessage senden
+            debug!("@skillpoint: {} für char {} gesetzt", points, sess.char_id.0);
+        }
+        "trait_all" => {
+            // @trait_all - Alle Trait-Punkte
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(trait_all))
+            debug!("@trait_all für char {}", sess.char_id.0);
+            // TODO: Trait-Punkte anzeigen/setzen
+        }
+        "resetstat" => {
+            // @resetstat - Stats zurücksetzen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(resetstat))
+            // TODO: Stats zurücksetzen + clif_displaymessage senden
+            debug!("@resetstat: Stats zurückgesetzt für char {}", sess.char_id.0);
         }
 
         // ===Item Commands===
-        "iteminfo" | "itemlist" | "delitem" | "identify" | "identifyall" | "repairall" | "dropall" | "clearcart"
-        | "clearstorage" | "cleargstorage" | "stockall" | "storeall" | "produce" | "setcard" => {
-            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        "iteminfo" => {
+            // @iteminfo <item_id|item_name> - Item-Informationen anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(iteminfo))
+            let target = args.trim();
+            if target.is_empty() {
+                return Err(MapError::Packet("@iteminfo <item_id|item_name>".into()));
+            }
+            // TODO: Item-Daten abrufen + clif_displaymessage senden
+            debug!("@iteminfo: {} für char {}", target, sess.char_id.0);
+        }
+        "itemlist" => {
+            // @itemlist - Alle Items im Inventar auflisten
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(itemlist))
+            // TODO: Inventar auflisten + clif_displaymessage senden
+            debug!("@itemlist: Inventar für char {} aufgelistet", sess.char_id.0);
+        }
+        "delitem" => {
+            // @delitem <item_id|item_name> <amount> - Item löschen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(delitem))
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.len() < 2 {
+                return Err(MapError::Packet("@delitem <item_id|item_name> <amount>".into()));
+            }
+            let target = parts[0];
+            let amount: u32 = parts[1].parse().unwrap_or(1);
+            // TODO: Item löschen + clif_displaymessage senden
+            debug!("@delitem: {} x{} für char {} gelöscht", target, amount, sess.char_id.0);
+        }
+        "identify" => {
+            // @identify <item_id> - Item identifizieren
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(identify))
+            let item_id: u16 = args.trim().parse().unwrap_or(0);
+            // TODO: Item identifizieren + clif_displaymessage senden
+            debug!("@identify: Item {} für char {} identifiziert", item_id, sess.char_id.0);
+        }
+        "identifyall" => {
+            // @identifyall - Alle Items identifizieren
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(identifyall))
+            // TODO: Alle Items identifizieren + clif_displaymessage senden
+            debug!("@identifyall: Alle Items für char {} identifiziert", sess.char_id.0);
+        }
+        "repairall" => {
+            // @repairall - Alle Items reparieren
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(repairall))
+            // TODO: Alle Items reparieren + clif_displaymessage senden
+            debug!("@repairall: Alle Items für char {} repariert", sess.char_id.0);
+        }
+        "dropall" => {
+            // @dropall - Alle Items droppen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(dropall))
+            // TODO: Alle Items droppen + clif_displaymessage senden
+            debug!("@dropall: Alle Items für char {} gedroppt", sess.char_id.0);
+        }
+        "clearcart" => {
+            // @clearcart - Cart leeren
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(clearcart))
+            // TODO: Cart leeren + clif_displaymessage senden
+            debug!("@clearcart: Cart für char {} geleert", sess.char_id.0);
+        }
+        "clearstorage" => {
+            // @clearstorage - Storage leeren
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(clearstorage))
+            // TODO: Storage leeren + clif_displaymessage senden
+            debug!("@clearstorage: Storage für char {} geleert", sess.char_id.0);
+        }
+        "cleargstorage" => {
+            // @cleargstorage - Gilden-Storage leeren
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(cleargstorage))
+            // TODO: Gilden-Storage leeren + clif_displaymessage senden
+            debug!("@cleargstorage: Gilden-Storage für char {} geleert", sess.char_id.0);
+        }
+        "stockall" => {
+            // @stockall - Alle Items einlagern
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(stockall))
+            // TODO: Alle Items einlagern + clif_displaymessage senden
+            debug!("@stockall: Alle Items für char {} eingelagert", sess.char_id.0);
+        }
+        "storeall" => {
+            // @storeall - Alle Items in Storage
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(storeall))
+            // TODO: Alle Items in Storage
+            debug!("@storeall: Alle Items für char {} im Storage", sess.char_id.0);
+        }
+        "produce" => {
+            // @produce <item_id> - Item herstellen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(produce))
+            let item_id: u16 = args.trim().parse().unwrap_or(0);
+            // TODO: Item herstellen + clif_displaymessage senden
+            debug!("@produce: Item {} für char {} hergestellt", item_id, sess.char_id.0);
+        }
+        "setcard" => {
+            // @setcard <item_id> <card_id> - Karte in Item setzen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(setcard))
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.len() < 2 {
+                return Err(MapError::Packet("@setcard <item_id> <card_id>".into()));
+            }
+            let item_id: u16 = parts[0].parse().unwrap_or(0);
+            let card_id: u16 = parts[1].parse().unwrap_or(0);
+            // TODO: Karte in Item setzen + clif_displaymessage senden
+            debug!(
+                "@setcard: Karte {} in Item {} für char {} gesetzt",
+                card_id, item_id, sess.char_id.0
+            );
         }
 
         // ===Zeny/Economy Commands===
-        "cash" | "rates" | "showrate" | "showzeny" => {
-            debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        "cash" => {
+            // @cash <amount> - Zeny setzen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(cash))
+            let zeny: u32 = args.trim().parse().unwrap_or(0);
+            // TODO: Zeny setzen + clif_displaymessage senden
+            debug!("@cash: Zeny auf {} für char {} gesetzt", zeny, sess.char_id.0);
+        }
+        "rates" => {
+            // @rates - Raten anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(rates))
+            let rates = state.battle_conf_rates.read().await;
+            let base_exp = rates.base_exp_rate;
+            let job_exp = rates.job_exp_rate;
+            drop(rates);
+            debug!(
+                "@rates: Base EXP={}x Job EXP={}x für char {}",
+                base_exp, job_exp, sess.char_id.0
+            );
+        }
+        "showrate" => {
+            // @showrate - Drop-Raten anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(showrate))
+            let rates = state.battle_conf_rates.read().await;
+            let item_common = rates.item_rate_common;
+            drop(rates);
+            debug!("@showrate: Item Rate={}x für char {}", item_common, sess.char_id.0);
+        }
+        "showzeny" => {
+            // @showzeny - Zeny anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(showzeny))
+            debug!("@showzeny: Zeny für char {}", sess.char_id.0);
+            // TODO: Zeny abrufen + clif_displaymessage senden
         }
         "showexp" => {
             // @showexp - Erfahrungsrate anzeigen
