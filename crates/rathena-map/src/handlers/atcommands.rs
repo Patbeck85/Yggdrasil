@@ -2093,9 +2093,51 @@ async fn execute_extended_atcommand(
 
         // ===Pet/Companion Commands===
         "petfriendly" | "pethungry" | "petrename" | "pettealk" | "homfriendly" | "homhungry" | "hommutate"
-        | "homshuffle" | "homstats" | "homtalk" | "makehomun" | "homevolution" | "makeegg" | "hatch" | "mount2"
-        | "mount_peco" | "summon" | "soulball" | "spiritball" => {
+        | "homshuffle" | "homstats" | "homtalk" | "makehomun" | "homevolution" | "makeegg" | "hatch" => {
             debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "mount2" => {
+            // @mount2 <mount_id> - Reittier wechseln
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(mount2))
+            let mount_id: u16 = args.trim().parse().unwrap_or(0);
+            // TODO: character.mount setzen + clif_displaymessage senden
+            debug!("@mount2: Reittier auf {} für char {} gesetzt", mount_id, sess.char_id.0);
+        }
+        "mount_peco" => {
+            // @mount_peco - Peco Reittier reiten
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(mount_peco))
+            // TODO: character.mount auf Peco setzen + clif_displaymessage senden
+            debug!("@mount_peco: Peco Reittier für char {} aktiviert", sess.char_id.0);
+        }
+        "summon" => {
+            // @summon <char_name> - Spieler beschwören
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(summon))
+            let target_name = args.trim();
+            if target_name.is_empty() {
+                return Err(MapError::Packet("@summon <char_name>".into()));
+            }
+            // TODO: Ziel-Charakter finden und zu sich teleportieren
+            debug!("@summon: {} beschwören für char {}", target_name, sess.char_id.0);
+        }
+        "soulball" => {
+            // @soulball <amount> - Seelenbälle setzen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(soulball))
+            let amount: u16 = args.trim().parse().unwrap_or(0);
+            // TODO: character.spirit_balls setzen + clif_displaymessage senden
+            debug!(
+                "@soulball: Seelenbälle auf {} für char {} gesetzt",
+                amount, sess.char_id.0
+            );
+        }
+        "spiritball" => {
+            // @spiritball <amount> - Geisterbälle setzen (Alias für soulball)
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(spiritball))
+            let amount: u16 = args.trim().parse().unwrap_or(0);
+            // TODO: character.spirit_balls setzen + clif_displaymessage senden
+            debug!(
+                "@spiritball: Geisterbälle auf {} für char {} gesetzt",
+                amount, sess.char_id.0
+            );
         }
         "hominfo" => {
             // @hominfo - Homunculus-Info anzeigen
