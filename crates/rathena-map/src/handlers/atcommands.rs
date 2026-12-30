@@ -2145,8 +2145,35 @@ async fn execute_extended_atcommand(
         }
 
         // ===Broadcast Commands===
-        "broadcast" | "localbroadcast" | "me" => {
-            debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        "broadcast" => {
+            // @broadcast <message> - Nachricht an alle Spieler
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(broadcast))
+            let message = args.trim();
+            if message.is_empty() {
+                return Err(MapError::Packet("@broadcast <message>".into()));
+            }
+            // TODO: Nachricht an alle senden + clif_displaymessage senden
+            debug!("@broadcast: {} für char {}", message, sess.char_id.0);
+        }
+        "localbroadcast" => {
+            // @localbroadcast <message> - Nachricht an Spieler in Umgebung
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(localbroadcast))
+            let message = args.trim();
+            if message.is_empty() {
+                return Err(MapError::Packet("@localbroadcast <message>".into()));
+            }
+            // TODO: Nachricht an Umgebung senden + clif_displaymessage senden
+            debug!("@localbroadcast: {} für char {}", message, sess.char_id.0);
+        }
+        "me" => {
+            // @me <action> - Aktion in Drittschreibform
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(me))
+            let action = args.trim();
+            if action.is_empty() {
+                return Err(MapError::Packet("@me <action>".into()));
+            }
+            // TODO: Aktion in Drittschreibform senden
+            debug!("@me: * {} für char {}", action, sess.char_id.0);
         }
         "mail" => {
             // @mail <char_name> <message> - E-Mail an Spieler senden
