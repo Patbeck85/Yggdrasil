@@ -1540,8 +1540,10 @@ async fn execute_extended_atcommand(
 ) -> Result<(), MapError> {
     match cmd_name {
         // ===公会/Party/Interaction Commands===
-        "accept" | "reject" | "join" | "leave" | "leaves" | "invite" | "adopt" | "marry" | "divorce"
-        | "changeleader" | "breakguild" => {
+        "accept" | "reject" | "join" | "leave" | "leaves" | "invite" | "adopt" | "marry" => {
+            debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "changeleader" | "breakguild" => {
             // @breakguild - Charakter aus Gilde entfernen
             // @changeleader - Partyleader wechseln
             // Referenz: vendor/rathena-ref/src/map/atcommand.cpp
@@ -1568,6 +1570,17 @@ async fn execute_extended_atcommand(
                     debug!("@changeleader: Charakter ist in keiner Party (char {})", sess.char_id.0);
                 }
             }
+        }
+        "divorce" => {
+            // @divorce - Scheidung
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(divorce))
+            let _ = sqlx::query("UPDATE `char` SET `partner_id` = 0 WHERE `char_id` = ?")
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            sess.character.partner_id = 0;
+            debug!("@divorce: Scheidung für char {}", sess.char_id.0);
+            // TODO: clif_displaymessage senden
         }
 
         // === Fehlende Commands aus Referenz (4 Stück) ===
@@ -1816,9 +1829,15 @@ async fn execute_extended_atcommand(
         }
 
         // ===Weather/Effect Commands===
-        "clouds" | "clouds2" | "sakura" | "fireworks" | "effect" | "misceffect" | "nuke" | "sound" | "cleanarea"
-        | "cleanmap" => {
-            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        "clouds" | "clouds2" | "sakura" | "fireworks" | "misceffect" | "nuke" | "sound" | "cleanarea" | "cleanmap" => {
+            debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "effect" => {
+            // @effect <effekt_id> - Effekt anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(effect))
+            let effect_id: u16 = args.trim().parse().unwrap_or(0);
+            // TODO: clif_specialeffect senden
+            debug!("@effect: Effekt {} für char {}", effect_id, sess.char_id.0);
         }
 
         // ===Pet/Companion Commands===
@@ -1959,9 +1978,47 @@ async fn execute_extended_atcommand(
         }
 
         // ===Size/Refine/Quest Commands===
-        "size" | "sizeall" | "sizeguild" | "dye" | "autoloot" | "autolootitem" | "autoloottype" | "autotrade"
-        | "limitedsale" | "refine" | "refineui" | "completequest" | "checkquest" | "erasequest" | "setquest" => {
+        "size" | "sizeall" | "sizeguild" | "autoloot" | "autolootitem" | "autoloottype" | "autotrade"
+        | "limitedsale" | "refine" | "refineui" | "checkquest" | "setquest" => {
             debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "dye" => {
+            // @dye <farbe> - Kleidungsfarbe ändern
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(dye))
+            let color: u16 = args.trim().parse().unwrap_or(0);
+            sess.character.clothes_color = color;
+            let _ = sqlx::query("UPDATE `char` SET `clothes_color` = ? WHERE `char_id` = ?")
+                .bind(color as i32)
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!("@dye: Kleiderfarbe auf {} gesetzt für char {}", color, sess.char_id.0);
+        }
+        "completequest" => {
+            // @completequest <quest_id> - Quest abschließen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(completequest))
+            let quest_id: u32 = args.trim().parse().unwrap_or(0);
+            let _ = sqlx::query("INSERT INTO `quest` (`char_id`, `quest_id`, `time`) VALUES (?, ?, UNIX_TIMESTAMP()) ON DUPLICATE KEY UPDATE `time` = UNIX_TIMESTAMP()")
+                .bind(sess.character.char_id.cast_signed())
+                .bind(quest_id as i32)
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!(
+                "@completequest: Quest {} abgeschlossen für char {}",
+                quest_id, sess.char_id.0
+            );
+            // TODO: clif_questupdate senden
+        }
+        "erasequest" => {
+            // @erasequest <quest_id> - Quest löschen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(erasequest))
+            let quest_id: u32 = args.trim().parse().unwrap_or(0);
+            let _ = sqlx::query("DELETE FROM `quest` WHERE `char_id` = ? AND `quest_id` = ?")
+                .bind(sess.character.char_id.cast_signed())
+                .bind(quest_id as i32)
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!("@erasequest: Quest {} gelöscht für char {}", quest_id, sess.char_id.0);
         }
         "refresh" => {
             // @refresh - Charakter vollständig erfrischen (HP/SP)
