@@ -23,7 +23,7 @@
 | Account-Erstellung | `src/login/account.cpp:1-1043` | `crates/rathena-login/src/account.rs` | ✅ erledigt | `crates/rathena-login/src/account.rs:tests` | Kein `account_db.yml` in rAthena-Referenz vorhanden; Validierung über LoginServerConfig (min. Länge 6, Duplikat-Check, parametrisierte Queries) | - |
 | Login-Validierung | `src/login/account.cpp:200-400` | `crates/rathena-login/src/lib.rs` | ✅ erledigt | `crates/rathena-tests/tests/login_e2e.rs` | - | - |
 | IP-Ban | `src/login/ipban.cpp:1-230` | `crates/rathena-login/src/ipban.rs` | ✅ erledigt | `crates/rathena-login/src/ipban.rs:tests` | SQL-Injection-Bug behoben, parametrisierte Queries | - |
-| Captcha | `src/login/login.cpp:1-915` | ❌ fehlt | ❌ offen | keine | Keine Implementierung gefunden | - |
+| Captcha | ❌ nicht in Referenz | ❌ nicht vorhanden | 🚫 ausgeschlossen | keine | **Keine Captcha-Implementierung in rAthena-Referenz vorhanden** (nur `captcha_db.yml` als Datenbank-Schema, aber keine Logik). Kann nicht portiert werden. | **Nicht vorhanden in Referenz** |
 | Login-Protokoll | `src/login/loginclif.cpp:1-572` | `crates/rathena-login/src/lib.rs` | ✅ erledigt | `crates/rathena-tests/tests/login_e2e.rs` | - | - |
 
 ---
@@ -315,7 +315,8 @@
 |--------|--------|---------|
 || ✅ erledigt | 78 | 89% |
 || ⚠️ teilweise | 0 | 0% |
-|| ❌ offen | 5 | 6% |
+|| ❌ offen | 4 | 5% |
+| 🚫 ausgeschlossen | 1 | 1% |
 || **Gesamt** | **83** | **100%** |
 
 ---

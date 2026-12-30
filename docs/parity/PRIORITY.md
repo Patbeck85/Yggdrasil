@@ -21,15 +21,18 @@
 |--------|--------|---------|
 | ✅ erledigt | 78 | 94% |
 | ⚠️ teilweise | 0 | 0% |
-| ❌ offen | 5 | 6% |
+| ❌ offen | 4 | 5% |
+| 🚫 ausgeschlossen | 1 | 1% |
 | **Gesamt** | **83** | **100%** |
 
-**Die verbleibenden 5 Lücken:**
-1. Captcha (Login)
-2. Gilden-Skills (Gilden)
-3. Cart-Storage (Storage)
-4. Cash Shop (Cash Shop) — Nicht blockierend
-5. Duell-System (Duell) — Nicht blockierend
+**Die verbleibenden 4 Lücken:**
+1. Gilden-Skills (Gilden)
+2. Cart-Storage (Storage)
+3. Cash Shop (Cash Shop) — Nicht blockierend
+4. Duell-System (Duell) — Nicht blockierend
+
+**Ausgeschlossen:**
+- Captcha (Login) — **Nicht in rAthena-Referenz vorhanden** (nur DB-Schema, keine Logik)
 
 ---
 
