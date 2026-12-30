@@ -2447,9 +2447,111 @@ async fn execute_extended_atcommand(
         }
 
         // ===Misc Commands===
-        "set" | "setbattleflag" | "macrochecker" | "langtype" | "gat" | "fullstrip" | "feelreset" | "follow"
-        | "killable" | "killer" | "kill" => {
-            debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        "set" => {
+            // @set <variable> <wert> - Variable setzen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(set))
+            let parts: Vec<&str> = args.splitn(2, ' ').collect();
+            if parts.len() < 2 {
+                return Err(MapError::Packet("@set <variable> <wert>".into()));
+            }
+            let variable = parts[0];
+            let wert = parts[1];
+            // TODO: Variable in DB/Config setzen + clif_displaymessage senden
+            debug!("@set: Variable {} = {} für char {}", variable, wert, sess.char_id.0);
+        }
+        "setbattleflag" => {
+            // @setbattleflag <flag> <wert> - Battle-Flag setzen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(setbattleflag))
+            let parts: Vec<&str> = args.splitn(2, ' ').collect();
+            if parts.len() < 2 {
+                return Err(MapError::Packet("@setbattleflag <flag> <wert>".into()));
+            }
+            let flag = parts[0];
+            let wert: u32 = parts[1].parse().unwrap_or(0);
+            // TODO: Battle-Flag setzen + clif_displaymessage senden
+            debug!("@setbattleflag: Flag {} = {} für char {}", flag, wert, sess.char_id.0);
+        }
+        "macrochecker" => {
+            // @macrochecker - Makro-Checker
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(macrochecker))
+            debug!("@macrochecker: Makro-Check für char {}", sess.char_id.0);
+            // TODO: Makro-Check ausführen
+        }
+        "langtype" => {
+            // @langtype <typ> - Sprache ändern
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(langtype))
+            let lang_type: u16 = args.trim().parse().unwrap_or(0);
+            // TODO: language_type setzen + clif_displaymessage senden
+            debug!(
+                "@langtype: Sprache auf {} für char {} gesetzt",
+                lang_type, sess.char_id.0
+            );
+        }
+        "gat" => {
+            // @gat <x1> <y1> <x2> <y2> - Bereich anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(gat))
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.len() < 4 {
+                return Err(MapError::Packet("@gat <x1> <y1> <x2> <y2>".into()));
+            }
+            let x1: u16 = parts[0].parse().unwrap_or(0);
+            let y1: u16 = parts[1].parse().unwrap_or(0);
+            let x2: u16 = parts[2].parse().unwrap_or(0);
+            let y2: u16 = parts[3].parse().unwrap_or(0);
+            // TODO: Bereich anzeigen + clif_displaymessage senden
+            debug!("@gat: Bereich {} {} {} {} für char {}", x1, y1, x2, y2, sess.char_id.0);
+        }
+        "fullstrip" => {
+            // @fullstrip - Alle Ausrüstung ablegen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(fullstrip))
+            // TODO: Alle Ausrüstung ablegen + clif_displaymessage senden
+            debug!("@fullstrip: Alle Ausrüstung ablegen für char {}", sess.char_id.0);
+        }
+        "feelreset" => {
+            // @feelreset - Gefühl zurücksetzen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(feelreset))
+            debug!("@feelreset: Gefühl zurücksetzen für char {}", sess.char_id.0);
+            // TODO: Gefühl zurücksetzen
+        }
+        "follow" => {
+            // @follow <char_name> - Spieler folgen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(follow))
+            let target_name = args.trim();
+            if target_name.is_empty() {
+                return Err(MapError::Packet("@follow <char_name>".into()));
+            }
+            // TODO: Spieler folgen + clif_displaymessage senden
+            debug!("@follow: {} folgen für char {}", target_name, sess.char_id.0);
+        }
+        "killable" => {
+            // @killable <an/aus> - Killable-Flag setzen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(killable))
+            let setting = args.trim();
+            if setting.is_empty() {
+                return Err(MapError::Packet("@killable <an|aus>".into()));
+            }
+            // TODO: killable-Flag setzen
+            debug!("@killable: {} für char {}", setting, sess.char_id.0);
+        }
+        "killer" => {
+            // @killer <an/aus> - Killer-Flag setzen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(killer))
+            let setting = args.trim();
+            if setting.is_empty() {
+                return Err(MapError::Packet("@killer <an|aus>".into()));
+            }
+            // TODO: killer-Flag setzen
+            debug!("@killer: {} für char {}", setting, sess.char_id.0);
+        }
+        "kill" => {
+            // @kill <char_name> - Spieler töten
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(kill))
+            let target_name = args.trim();
+            if target_name.is_empty() {
+                return Err(MapError::Packet("@kill <char_name>".into()));
+            }
+            // TODO: Spieler töten + clif_displaymessage senden
+            debug!("@kill: {} töten für char {}", target_name, sess.char_id.0);
         }
         "trade" => {
             // @trade <char_name> - Handel mit Spieler starten
