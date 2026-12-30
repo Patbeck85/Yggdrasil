@@ -71,7 +71,7 @@
 |---------|------------------|------------------------|--------|-------|-------|--------------|
 || Skill-Ausführung | `src/map/skill.cpp:1-16344` | `crates/rathena-map/src/skills/` (28 Dateien, ~15763 Zeilen) | ✅ erledigt | `crates/rathena-map/tests/depth2_special_skills_mvp_e2e.rs` | SkillRegistry::from_skill_db() generiert automatisch aus skill_db.yml | - |
 || Skill-Level | `src/map/skill.cpp:skill_get_level` | `crates/rathena-map/src/skills/registry.rs` | ✅ erledigt | `crates/rathena-map/tests/skill_e2e.rs` | SkillRegistry bietet from_skill_db() mit automatischer Generierung | - |
-|| Skill-Bäume | `src/map/skill.cpp:skill_tree` | `crates/rathena-map/src/skills/registry.rs` | ❌ offen | keine | skill_tree.yml wird **nicht** geladen; SkillRegistry nutzt nur skill_db.yml + auto_factory | MVP first |
+|| Skill-Bäume | `src/map/skill.cpp:skill_tree` | `crates/rathena-map/src/skills/skill_tree.rs` | ✅ erledigt | `crates/rathena-map/src/skills/skill_tree.rs:tests` | SkillTreeRegistry mit Vererbung, Excludes, Requirements, Coverage-Check | - |
 || Novice-Skills | `src/map/skills/novice/` (28 files) | `crates/rathena-map/src/skills/novice.rs` (8195 Zeilen) | ✅ erledigt | `crates/rathena-map/tests/skill_e2e.rs` | Alle Novice-Skills implementiert | - |
 || Acolyte-Skills | `src/map/skills/acolyte/` (204 files) | `crates/rathena-map/src/skills/acolyte.rs` (18558 Zeilen) | ✅ erledigt | `crates/rathena-map/tests/skill_e2e.rs` | Alle Acolyte-Skills implementiert | - |
 || Archer-Skills | `src/map/skills/archer/` (254 files) | `crates/rathena-map/src/skills/archer.rs` (10648 Zeilen) | ✅ erledigt | `crates/rathena-map/tests/skill_e2e.rs` | Alle Archer-Skills implementiert | - |

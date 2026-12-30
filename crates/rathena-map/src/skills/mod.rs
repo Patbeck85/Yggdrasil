@@ -27,6 +27,7 @@ pub mod priest;
 pub mod registry;
 pub mod rogue;
 pub mod sage;
+pub mod skill_tree;
 pub mod special_skills;
 pub mod swordman;
 pub mod thief;
