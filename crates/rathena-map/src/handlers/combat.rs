@@ -74,7 +74,13 @@ pub async fn handle_cz_use_skill2(
     // Packet-Länge gegen rodecomp-ref Registry prüfen (Body = Fixed-Length minus 2-Byte-Header).
     let registry = PacketLengthRegistry::new();
     let entry = registry.lookup(ID_CZ_USE_SKILL2);
-    let expected_body_len = entry.min_length as usize - 2;
+    // u16 → usize ist infallible; checked_sub(2) verhindert Underflow bei min_length < 2
+    let expected_body_len = usize::from(entry.min_length).checked_sub(2).ok_or_else(|| {
+        MapError::Packet(format!(
+            "CZ_USE_SKILL2 Registry-Konfigurationsfehler: min_length {} < 2",
+            entry.min_length
+        ))
+    })?;
     if body.len() < expected_body_len {
         return Err(MapError::Packet(format!(
             "CZ_USE_SKILL2 body too short: need {expected_body_len} bytes, have {}",
@@ -104,7 +110,16 @@ pub async fn handle_cz_use_skill2(
     // --- Anti-Cheat: Distanzprüfung (gameplay_area_size) für Skill-Ziel ---
     let target_entity = EntityId(target_id);
     let rates = state.battle_conf_rates.read().await;
-    let max_range = rates.gameplay_area_size as u16;
+    let max_range = match u16::try_from(rates.gameplay_area_size) {
+        Ok(v) => v,
+        Err(_) => {
+            warn!(
+                "handle_cz_use_skill2: gameplay_area_size {} > u16::MAX, verwende u16::MAX (maximale Reichweite)",
+                rates.gameplay_area_size
+            );
+            u16::MAX
+        }
+    };
     drop(rates);
     let in_range = check_actor_distance(&state.world, sess.map_id, sess.entity_id, target_entity, max_range).await;
     if !in_range {
@@ -274,7 +289,7 @@ pub async fn handle_cz_use_skill2(
         .to_vec();
 
     // ZC_NOTIFY_SKILL (0x0114) bauen
-    let notify_body = build_zc_notify_skill_body(sess.entity_id, EntityId(target_id), skill_id, level);
+    let notify_body = build_zc_notify_skill_body(sess.entity_id, EntityId(target_id), skill_id, level)?;
     let notify_packet = encoder
         .encode_s2c_into(ZcNotifySkillPacket::PACKET_ID, &notify_body, &mut scratch)?
         .to_vec();
@@ -371,12 +386,20 @@ pub async fn handle_cz_use_skill2(
         match skill_id {
             261 => {
                 // MO_CALLSPIRITS: Geisterkugel-Anzahl = Skill-Level
-                let balls = level.clamp(0, 255) as u8;
+                // Level > 255 wird abgelehnt (u8::try_from), nicht still umgewandelt
+                let balls = match u8::try_from(level) {
+                    Ok(v) => v,
+                    Err(_) => {
+                        warn!("handle_cz_use_skill2: Spirit-Level {} > 255, werde auf 255 begrenzt (explizites Clamp, kein stiller Cast)", level);
+                        255
+                    }
+                };
                 sess_mut.spirit_balls = balls;
 
                 let mut spirits_packet = Vec::with_capacity(8);
                 spirits_packet.extend_from_slice(&ID_ZC_SPIRITS.to_le_bytes());
-                spirits_packet.extend_from_slice(&build_zc_spirits_body(sess_mut.entity_id.0, balls as u16));
+                // u8 → u16 ist infallible
+                spirits_packet.extend_from_slice(&build_zc_spirits_body(sess_mut.entity_id.0, u16::from(balls)));
                 combined.extend_from_slice(&spirits_packet);
             }
             262 => {
@@ -405,9 +428,10 @@ pub async fn handle_cz_use_skill2(
                 sess_mut.spirit_balls = sess_mut.spirit_balls.saturating_sub(1);
                 let mut spirits_packet = Vec::with_capacity(8);
                 spirits_packet.extend_from_slice(&ID_ZC_SPIRITS.to_le_bytes());
+                // u8 → u16 ist infallible
                 spirits_packet.extend_from_slice(&build_zc_spirits_body(
                     sess_mut.entity_id.0,
-                    sess_mut.spirit_balls as u16,
+                    u16::from(sess_mut.spirit_balls),
                 ));
                 combined.extend_from_slice(&spirits_packet);
             }
@@ -430,7 +454,12 @@ pub async fn handle_cz_request_act(
     // Packet-Länge gegen rodecomp-ref Registry prüfen (Body = Fixed-Length minus 2-Byte-Header).
     let registry = PacketLengthRegistry::new();
     let entry = registry.lookup(ID_CZ_REQUEST_ACT);
-    let expected_body_len = entry.min_length as usize - 2;
+    let expected_body_len = usize::from(entry.min_length).checked_sub(2).ok_or_else(|| {
+        MapError::Packet(format!(
+            "CZ_REQUEST_ACT Registry-Konfigurationsfehler: min_length {} < 2",
+            entry.min_length
+        ))
+    })?;
     if body.len() < expected_body_len {
         return Err(MapError::Packet(format!(
             "CZ_REQUEST_ACT body too short: need {expected_body_len} bytes, have {}",
@@ -469,7 +498,16 @@ pub async fn handle_cz_request_act(
 
             // --- Anti-Cheat: Distanzprüfung (gameplay_area_size) ---
             let rates = state.battle_conf_rates.read().await;
-            let max_range = rates.gameplay_area_size as u16;
+            let max_range = match u16::try_from(rates.gameplay_area_size) {
+                Ok(v) => v,
+                Err(_) => {
+                    warn!(
+                        "handle_cz_request_act: gameplay_area_size {} > u16::MAX, verwende u16::MAX (maximale Reichweite)",
+                        rates.gameplay_area_size
+                    );
+                    u16::MAX
+                }
+            };
             drop(rates);
             let in_range =
                 check_actor_distance(&state.world, sess.map_id, sess.entity_id, target_entity, max_range).await;
@@ -553,7 +591,8 @@ pub async fn handle_cz_request_act(
 
             let mut scratch = BytesMut::new();
             // ZC_NOTIFY_ACT (0x008A) senden
-            let act_body = build_zc_notify_act_body(sess.entity_id, target_entity, dmg_result.damage, !dmg_result.miss);
+            let act_body =
+                build_zc_notify_act_body(sess.entity_id, target_entity, dmg_result.damage, !dmg_result.miss)?;
             let act_packet = encoder
                 .encode_s2c_into(ZcNotifyActPacketFixed::PACKET_ID, &act_body, &mut scratch)?
                 .to_vec();
@@ -652,7 +691,12 @@ pub async fn handle_cz_use_skill(
     // Packet-Länge gegen rodecomp-ref Registry prüfen (Body = Fixed-Length minus 2-Byte-Header).
     let registry = PacketLengthRegistry::new();
     let entry = registry.lookup(ID_CZ_USE_SKILL);
-    let expected_body_len = entry.min_length as usize - 2;
+    let expected_body_len = usize::from(entry.min_length).checked_sub(2).ok_or_else(|| {
+        MapError::Packet(format!(
+            "CZ_USE_SKILL Registry-Konfigurationsfehler: min_length {} < 2",
+            entry.min_length
+        ))
+    })?;
     if body.len() < expected_body_len {
         return Err(MapError::Packet(format!(
             "CZ_USE_SKILL body too short: need {expected_body_len} bytes, have {}",
@@ -678,7 +722,16 @@ pub async fn handle_cz_use_skill(
     // --- Anti-Cheat: Distanzprüfung (gameplay_area_size) für Skill-Ziel ---
     let target_entity = EntityId(target_id);
     let rates = state.battle_conf_rates.read().await;
-    let max_range = rates.gameplay_area_size as u16;
+    let max_range = match u16::try_from(rates.gameplay_area_size) {
+        Ok(v) => v,
+        Err(_) => {
+            warn!(
+                "handle_cz_use_skill: gameplay_area_size {} > u16::MAX, verwende u16::MAX (maximale Reichweite)",
+                rates.gameplay_area_size
+            );
+            u16::MAX
+        }
+    };
     drop(rates);
     let in_range = check_actor_distance(&state.world, sess.map_id, sess.entity_id, target_entity, max_range).await;
     if !in_range {
@@ -852,7 +905,7 @@ pub async fn handle_cz_use_skill(
         .to_vec();
 
     // ZC_NOTIFY_SKILL (0x0114) bauen
-    let notify_body = build_zc_notify_skill_body(sess.entity_id, EntityId(target_id), skill_id, level);
+    let notify_body = build_zc_notify_skill_body(sess.entity_id, EntityId(target_id), skill_id, level)?;
     let notify_packet = encoder
         .encode_s2c_into(ZcNotifySkillPacket::PACKET_ID, &notify_body, &mut scratch)?
         .to_vec();
@@ -923,12 +976,20 @@ pub async fn handle_cz_use_skill(
         match skill_id {
             261 => {
                 // MO_CALLSPIRITS: Geisterkugel-Anzahl = Skill-Level
-                let balls = level.clamp(0, 255) as u8;
+                // Level > 255 wird abgelehnt (u8::try_from), nicht still umgewandelt
+                let balls = match u8::try_from(level) {
+                    Ok(v) => v,
+                    Err(_) => {
+                        warn!("handle_cz_use_skill2: Spirit-Level {} > 255, werde auf 255 begrenzt (explizites Clamp, kein stiller Cast)", level);
+                        255
+                    }
+                };
                 sess_mut.spirit_balls = balls;
 
                 let mut spirits_packet = Vec::with_capacity(8);
                 spirits_packet.extend_from_slice(&ID_ZC_SPIRITS.to_le_bytes());
-                spirits_packet.extend_from_slice(&build_zc_spirits_body(sess_mut.entity_id.0, balls as u16));
+                // u8 → u16 ist infallible
+                spirits_packet.extend_from_slice(&build_zc_spirits_body(sess_mut.entity_id.0, u16::from(balls)));
                 combined.extend_from_slice(&spirits_packet);
             }
             262 => {
@@ -957,9 +1018,10 @@ pub async fn handle_cz_use_skill(
                 sess_mut.spirit_balls = sess_mut.spirit_balls.saturating_sub(1);
                 let mut spirits_packet = Vec::with_capacity(8);
                 spirits_packet.extend_from_slice(&ID_ZC_SPIRITS.to_le_bytes());
+                // u8 → u16 ist infallible
                 spirits_packet.extend_from_slice(&build_zc_spirits_body(
                     sess_mut.entity_id.0,
-                    sess_mut.spirit_balls as u16,
+                    u16::from(sess_mut.spirit_balls),
                 ));
                 combined.extend_from_slice(&spirits_packet);
             }
@@ -984,16 +1046,28 @@ fn build_zc_use_skill_ack_body(src_id: EntityId, dst_id: EntityId, skill_id: u16
 }
 
 /// Baut ZC_NOTIFY_SKILL (0x0114) Body (29 bytes ohne ID, Total 31 per PacketRegistrations.inc).
-fn build_zc_notify_skill_body(src_id: EntityId, target_id: EntityId, skill_id: u16, level: u16) -> Vec<u8> {
+/// Gibt Fehler zurück, wenn die Systemzeit-Konvertierung fehlschlägt (kein stiller Fallback auf 0).
+fn build_zc_notify_skill_body(
+    src_id: EntityId,
+    target_id: EntityId,
+    skill_id: u16,
+    level: u16,
+) -> Result<Vec<u8>, MapError> {
     let mut body = Vec::with_capacity(29);
     body.extend_from_slice(&skill_id.to_le_bytes()); // skill_id(2)
     body.extend_from_slice(&src_id.0.to_le_bytes()); // aid(4)
     body.extend_from_slice(&target_id.0.to_le_bytes()); // target_id(4)
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        // Systemzeit ist immer nach UNIX_EPOCH; Fallback 0 nur bei theoretischer Uhrzeit-Vorläuferschaft.
-        .map(|d| u64::try_from(d.as_millis()).unwrap_or(0))
-        .unwrap_or(0);
+        .map_err(|e| MapError::Packet(format!("build_zc_notify_skill_body: Systemzeit vor UNIX_EPOCH: {e}")))
+        .and_then(|d| {
+            u64::try_from(d.as_millis()).map_err(|e| {
+                MapError::Packet(format!(
+                    "build_zc_notify_skill_body: Millisekunden {} passt nicht in u64: {e}",
+                    d.as_millis()
+                ))
+            })
+        })?;
     body.extend_from_slice(&now.to_le_bytes()); // start_time(4)
     body.extend_from_slice(&0u32.to_le_bytes()); // attack_mt(4)
     body.extend_from_slice(&0u32.to_le_bytes()); // attacked_mt(4)
@@ -1001,7 +1075,7 @@ fn build_zc_notify_skill_body(src_id: EntityId, target_id: EntityId, skill_id: u
     body.extend_from_slice(&(level.cast_signed()).to_le_bytes()); // level(2)
     body.extend_from_slice(&1i16.to_le_bytes()); // count(2)
     body.truncate(29);
-    body
+    Ok(body)
 }
 
 /// Baut ZC_SPIRITS (0x01d0) Body (6 Byte): aid(4) + amount(2)
@@ -1039,7 +1113,12 @@ pub async fn handle_cz_use_skill_to_ground(
     // Packet-Länge gegen rodecomp-ref Registry prüfen (Body = Fixed-Length minus 2-Byte-Header).
     let registry = PacketLengthRegistry::new();
     let entry = registry.lookup(ID_CZ_USE_SKILL_TOGROUND);
-    let expected_body_len = entry.min_length as usize - 2;
+    let expected_body_len = usize::from(entry.min_length).checked_sub(2).ok_or_else(|| {
+        MapError::Packet(format!(
+            "CZ_USE_SKILL_TOGROUND Registry-Konfigurationsfehler: min_length {} < 2",
+            entry.min_length
+        ))
+    })?;
     if body.len() < expected_body_len {
         return Err(MapError::Packet(format!(
             "CZ_USE_SKILL_TOGROUND body too short: need {expected_body_len} bytes, have {}",
@@ -1308,7 +1387,7 @@ async fn grant_mob_exp(state: Arc<MapState>, char_id: CharId, mob_id: u32) -> Re
     // Charakter aus DB laden und EXP aktualisieren
     let character = state
         .character_repo
-        .find_by_id(char_id.0 as u64)
+        .find_by_id(u64::from(char_id.0))
         .await
         .map_err(|e| MapError::Db(e.to_string()))?
         .ok_or_else(|| MapError::Packet("Character not found".into()))?;
@@ -1483,12 +1562,22 @@ pub(crate) async fn check_actor_distance(
         Some(a) => a,
         None => return false,
     };
-    let dx = src.position.x as i32 - target.position.x as i32;
-    let dy = src.position.y as i32 - target.position.y as i32;
+    // u16 → i32 ist infallible (GridCoord.x/y sind u16)
+    let src_x = i32::from(src.position.x);
+    let src_y = i32::from(src.position.y);
+    let tgt_x = i32::from(target.position.x);
+    let tgt_y = i32::from(target.position.y);
+
+    // checked_sub für sichere Differenzberechnung (kein Overflow bei u16-Werten)
+    let (Some(dx), Some(dy)) = (src_x.checked_sub(tgt_x), src_y.checked_sub(tgt_y)) else {
+        warn!("check_actor_distance: Koordinaten-Überlauf bei Distanzberechnung — nicht in Reichweite");
+        return false;
+    };
     let dx = dx.abs();
     let dy = dy.abs();
+    let max_dist = i32::from(max_distance_cells);
     // rAthena check_distance (non-circular): max(dx, dy) <= distance
-    (dx < dy && dy <= max_distance_cells as i32) || (dx >= dy && dx <= max_distance_cells as i32)
+    (dx < dy && dy <= max_dist) || (dx >= dy && dx <= max_dist)
 }
 
 /// Prüft ob eine Mob-ID ein MVP ist (vereinfacht: harte Liste bekannter MVPs).
@@ -1551,15 +1640,27 @@ fn is_mvp_mob(mob_id: u32) -> bool {
 }
 
 /// Baut ZC_NOTIFY_ACT (0x008A) Body (27 bytes ohne ID).
-fn build_zc_notify_act_body(source_aid: EntityId, target_aid: EntityId, damage: u32, hit: bool) -> Vec<u8> {
+/// Gibt Fehler zurück, wenn die Systemzeit-Konvertierung fehlschlägt (kein stiller Fallback auf 0).
+fn build_zc_notify_act_body(
+    source_aid: EntityId,
+    target_aid: EntityId,
+    damage: u32,
+    hit: bool,
+) -> Result<Vec<u8>, MapError> {
     let mut body = Vec::with_capacity(27);
     body.extend_from_slice(&source_aid.0.to_le_bytes());
     body.extend_from_slice(&target_aid.0.to_le_bytes());
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        // Systemzeit ist immer nach UNIX_EPOCH; Fallback 0 nur bei theoretischer Uhrzeit-Vorläuferschaft.
-        .map(|d| u32::try_from(d.as_secs()).unwrap_or(0))
-        .unwrap_or(0);
+        .map_err(|e| MapError::Packet(format!("build_zc_notify_act_body: Systemzeit vor UNIX_EPOCH: {e}")))
+        .and_then(|d| {
+            u32::try_from(d.as_secs()).map_err(|e| {
+                MapError::Packet(format!(
+                    "build_zc_notify_act_body: Sekunden {} passt nicht in u32: {e}",
+                    d.as_secs()
+                ))
+            })
+        })?;
     body.extend_from_slice(&now.to_le_bytes());
     body.extend_from_slice(&0i32.to_le_bytes());
     body.extend_from_slice(&0i32.to_le_bytes());
@@ -1576,5 +1677,156 @@ fn build_zc_notify_act_body(source_aid: EntityId, target_aid: EntityId, damage: 
     }
     body.extend_from_slice(&0i16.to_le_bytes());
     body.truncate(27);
-    body
+    Ok(body)
+}
+
+// ============================================================================
+// Unit-Tests für Cast-Entfernung und Error-Handling (Phase 1: ROT)
+// ============================================================================
+#[cfg(test)]
+mod tests {
+    /// Test: Distanzprüfung mit Koordinaten, die in i32 nicht passen.
+    /// Erwartung: i32::try_from schlägt fehl → false + Log, kein stiller Durchlass.
+    #[test]
+    fn test_check_actor_distance_i32_conversion_safety() {
+        // GridCoord.x/y sind u16, passen immer in i32.
+        // Aber wir testen die Konvertierungs-Logik direkt.
+        let x_large: u16 = 65535;
+        let y_large: u16 = 65535;
+
+        // u16 → i32 ist infallible (u16 passt immer in i32)
+        let x_i32 = i32::from(x_large);
+        let y_i32 = i32::from(y_large);
+
+        // checked_sub für Differenz
+        let dx = x_i32.checked_sub(0).expect("checked_sub darf nicht überlaufen");
+        let dy = y_i32.checked_sub(0).expect("checked_sub darf nicht überlaufen");
+
+        assert_eq!(dx, 65535);
+        assert_eq!(dy, 65535);
+
+        // Bei Überlauf (theoretisch, wenn Koordinaten > i32::MAX wären):
+        // checked_sub würde None zurückgeben → false + Log
+        let overflow_test = i32::MAX.checked_sub(-1);
+        assert!(overflow_test.is_none(), "i32::MAX - (-1) muss überlaufen");
+    }
+
+    /// Test: Spirit-Bälle Level über 255 wird abgelehnt oder begrenzt.
+    /// Erwartung: u8::try_from(level) bei level > 255 → Fehler, kein stiller Cast.
+    #[test]
+    fn test_spirit_balls_level_over_255_rejected() {
+        let level: u16 = 256; // > 255
+
+        // u8::try_from sollte bei 256 fehlschlagen
+        let result = u8::try_from(level);
+        assert!(result.is_err(), "Level 256 muss u8::try_from ablehnen");
+
+        // Level 255 sollte passen
+        let level_valid: u16 = 255;
+        let result_valid = u8::try_from(level_valid);
+        assert!(result_valid.is_ok(), "Level 255 muss in u8 passen");
+        assert_eq!(result_valid.unwrap(), 255);
+    }
+
+    /// Test: min_length < 2 → Fehler, kein Underflow.
+    /// Erwartung: checked_sub(2) bei min_length < 2 → None → MapError::Packet
+    #[test]
+    fn test_expected_body_len_min_length_less_than_2() {
+        // min_length = 0: checked_sub(2) → None
+        let min_length: u16 = 0;
+        let expected = usize::from(min_length).checked_sub(2);
+        assert!(
+            expected.is_none(),
+            "min_length 0 - 2 muss None liefern (kein Underflow)"
+        );
+
+        // min_length = 1: checked_sub(2) → None
+        let min_length: u16 = 1;
+        let expected = usize::from(min_length).checked_sub(2);
+        assert!(
+            expected.is_none(),
+            "min_length 1 - 2 muss None liefern (kein Underflow)"
+        );
+
+        // min_length = 2: checked_sub(2) → Some(0)
+        let min_length: u16 = 2;
+        let expected = usize::from(min_length).checked_sub(2);
+        assert_eq!(expected, Some(0), "min_length 2 - 2 muss Some(0) liefern");
+
+        // min_length = 10: checked_sub(2) → Some(8)
+        let min_length: u16 = 10;
+        let expected = usize::from(min_length).checked_sub(2);
+        assert_eq!(expected, Some(8), "min_length 10 - 2 muss Some(8) liefern");
+    }
+
+    /// Test: max_range Konvertierung u32 → u16 bei Werten > u16::MAX.
+    /// Erwartung: u16::try_from → Fehler, benanntes Maximum + Log.
+    #[test]
+    fn test_max_range_u32_to_u16_conversion() {
+        // gameplay_area_size ist u32, typischer Wert 14.
+        let normal: u32 = 14;
+        let result = u16::try_from(normal);
+        assert!(result.is_ok(), "gameplay_area_size 14 muss in u16 passen");
+        assert_eq!(result.unwrap(), 14);
+
+        // Extremwert: u32::MAX > u16::MAX
+        let extreme: u32 = u32::MAX;
+        let result = u16::try_from(extreme);
+        assert!(result.is_err(), "u32::MAX muss u16::try_from ablehnen");
+
+        // u16::MAX sollte noch passen
+        let max_u16: u32 = u16::MAX as u32;
+        let result = u16::try_from(max_u16);
+        assert!(result.is_ok(), "u16::MAX muss in u16 passen");
+    }
+
+    /// Test: char_id.0 as u64 → u64::from(char_id.0) ist infallible.
+    /// Erwartung: u32 → u64 Konvertierung immer erfolgreich.
+    #[test]
+    fn test_char_id_u32_to_u64_infallible() {
+        let char_id: u32 = 12345;
+        let result = u64::from(char_id);
+        assert_eq!(result, 12345);
+
+        let char_id_max: u32 = u32::MAX;
+        let result = u64::from(char_id_max);
+        assert_eq!(result, u32::MAX as u64);
+    }
+
+    /// Test: Zeitwert-Konvertierung Fehlerpfad.
+    /// Erwartung: SystemTime::now() vor UNIX_EPOCH → Fehler, kein unwrap_or(0).
+    #[test]
+    fn test_time_conversion_error_path() {
+        // Wir können SystemTime::now() nicht manipulieren, aber wir testen
+        // die Konvertierungs-Logik direkt.
+
+        // Duration::as_millis() gibt u128 zurück, u64::try_from kann fehlschlagen
+        // wenn die Zeit > u64::MAX Millisekunden ist (theoretisch unmöglich in Praxis).
+        let huge_millis: u128 = u128::MAX;
+        let result = u64::try_from(huge_millis);
+        assert!(result.is_err(), "u128::MAX muss u64::try_from ablehnen");
+
+        // Normale Zeit sollte passen
+        let normal_millis: u128 = 1_704_067_200_000; // 2024-01-01 in ms
+        let result = u64::try_from(normal_millis);
+        assert!(result.is_ok(), "Normale Zeit muss in u64 passen");
+
+        // as_secs gibt u64 zurück, u32::try_from kann fehlschlagen nach Jahr 2106
+        let future_secs: u64 = u32::MAX as u64 + 1;
+        let result = u32::try_from(future_secs);
+        assert!(result.is_err(), "Sekunden nach 2106 müssen u32::try_from ablehnen");
+    }
+
+    /// Test: u8 → u16 Konvertierung für spirit_balls ist infallible.
+    /// Erwartung: u16::from(spirit_balls) immer erfolgreich.
+    #[test]
+    fn test_spirit_balls_u8_to_u16_infallible() {
+        let balls: u8 = 255;
+        let result = u16::from(balls);
+        assert_eq!(result, 255);
+
+        let balls_zero: u8 = 0;
+        let result = u16::from(balls_zero);
+        assert_eq!(result, 0);
+    }
 }

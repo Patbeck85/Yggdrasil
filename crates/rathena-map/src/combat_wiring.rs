@@ -32,10 +32,9 @@ pub async fn is_target_attackable(state: &MapState, target_id: EntityId) -> bool
     session.character.hp > 0
 }
 
-/// Berechnet den Mob-Angriffsschaden aus den DB-Kampfwerten (statt
-/// hartkodierter Defaults: ATK unwrap_or(20), Level unwrap_or(1), HIT = 10).
-/// Die Kampfwerte werden ueber das MobRepository (rathena-db) geladen, nicht
-/// ueber einen direkten Zugriff auf state.mob_db (Schicht-Regel).
+/// Berechnet den Mob-Angriffsschaden aus den DB-Kampfwerten (MobRepository).
+/// Die Kampfwerte werden über das MobRepository (rathena-db) geladen, nicht
+/// über einen direkten Zugriff auf state.mob_db (Schicht-Regel).
 /// Fehlen die Kampfwerte (unbekannte Mob-ID), wird None zurueckgegeben und
 /// der Angriff vom Aufrufer uebersprungen (kein Default-Mob).
 ///
