@@ -1743,13 +1743,69 @@ async fn execute_extended_atcommand(
         }
 
         // ===Zeny/Economy Commands===
-        "cash" | "rates" | "showrate" | "showzeny" | "showexp" => {
-            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        "cash" | "rates" | "showrate" | "showzeny" => {
+            debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "showexp" => {
+            // @showexp - Erfahrungsrate anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(showexp))
+            let rates = state.battle_conf_rates.read().await;
+            let base_exp = rates.base_exp_rate;
+            let job_exp = rates.job_exp_rate;
+            drop(rates);
+            debug!(
+                "@showexp: Base EXP={}x Job EXP={}x für char {}",
+                base_exp, job_exp, sess.char_id.0
+            );
+            // TODO: clif_displaymessage mit Rates senden
         }
 
         // ===Broadcast Commands===
-        "broadcast" | "localbroadcast" | "email" | "mail" | "send" | "request" | "me" => {
+        "broadcast" | "localbroadcast" | "me" => {
             debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "mail" => {
+            // @mail <char_name> <message> - E-Mail an Spieler senden
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(mail))
+            let parts: Vec<&str> = args.splitn(2, ' ').collect();
+            if parts.len() < 2 {
+                return Err(MapError::Packet("@mail <char_name> <message>".into()));
+            }
+            let target_name = parts[0];
+            let message = parts[1];
+            // TODO: E-Mail an Ziel senden + clif_displaymessage senden
+            debug!(
+                "@mail: Nachricht an {} für char {}: {}",
+                target_name, sess.char_id.0, message
+            );
+        }
+        "email" => {
+            // @email - E-Mail Funktion (Alias für mail)
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp
+            debug!("@email: E-Mail für char {}", sess.char_id.0);
+            // TODO: Gleich wie @mail
+        }
+        "send" => {
+            // @send <char_name> <item_id> <amount> - Item senden
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(send))
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.len() < 3 {
+                return Err(MapError::Packet("@send <char_name> <item_id> <amount>".into()));
+            }
+            let target_name = parts[0];
+            let item_id: u16 = parts[1].parse().unwrap_or(0);
+            let amount: u32 = parts[2].parse().unwrap_or(1);
+            // TODO: Item an Ziel senden
+            debug!(
+                "@send: Item {} x{} an {} für char {}",
+                item_id, amount, target_name, sess.char_id.0
+            );
+        }
+        "request" => {
+            // @request - Anfrage senden
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp
+            debug!("@request: Anfrage für char {}", sess.char_id.0);
+            // TODO: Anfrage verarbeiten
         }
         "gmotd" => {
             // @gmotd <message> - GM Nachricht des Tages
@@ -2163,8 +2219,20 @@ async fn execute_extended_atcommand(
         }
 
         // ===Info/Debug Commands===
-        "whereis" | "showmobs" | "showdelay" | "commands" | "charcommands" | "x" | "z" => {
+        "whereis" | "commands" | "charcommands" | "x" | "z" => {
             debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "showmobs" => {
+            // @showmobs - Mob-Infos anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(showmobs))
+            debug!("@showmobs: Mob-Infos für char {} angezeigt", sess.char_id.0);
+            // TODO: Mob-Liste aus Map abrufen + clif_displaymessage senden
+        }
+        "showdelay" => {
+            // @showdelay - Verzögerungsinfos anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(showdelay))
+            debug!("@showdelay: Verzögerungsinfos für char {} angezeigt", sess.char_id.0);
+            // TODO: Verzögerungsinfos sammeln + clif_displaymessage senden
         }
         "servertime" => {
             // @servertime - Serverzeit anzeigen
