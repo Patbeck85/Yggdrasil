@@ -1905,9 +1905,51 @@ async fn execute_extended_atcommand(
         }
 
         // ===Skill Commands===
-        "skillid" | "skillon" | "skilloff" | "skilltree" | "displayskill" | "displayskillcast" | "displayskillunit"
-        | "useskill" | "questskill" | "lostskill" => {
-            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        "skillid" | "skilltree" | "displayskill" | "displayskillcast" | "displayskillunit" | "questskill"
+        | "lostskill" => {
+            debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "skillon" => {
+            // @skillon <skill_id> <level> - Skill aktivieren
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(skillon))
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.is_empty() {
+                return Err(MapError::Packet("@skillon <skill_id> [level]".into()));
+            }
+
+            let skill_id: u16 = parts[0].parse().unwrap_or(0);
+            let level: u16 = parts.get(1).and_then(|s| s.parse().ok()).unwrap_or(1);
+
+            // TODO: Skill in character.skills speichern + clif_skillinfoblock senden
+            debug!(
+                "@skillon: Skill {} Level {} für char {} aktiviert",
+                skill_id, level, sess.char_id.0
+            );
+        }
+        "skilloff" => {
+            // @skilloff <skill_id> - Skill deaktivieren
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(skilloff))
+            let skill_id: u16 = args.trim().parse().unwrap_or(0);
+
+            // TODO: Skill aus character.skills entfernen
+            debug!("@skilloff: Skill {} für char {} deaktiviert", skill_id, sess.char_id.0);
+        }
+        "useskill" => {
+            // @useskill <skill_id> <level> - Skill benutzen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(useskill))
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.len() < 2 {
+                return Err(MapError::Packet("@useskill <skill_id> <level>".into()));
+            }
+
+            let skill_id: u16 = parts[0].parse().unwrap_or(0);
+            let level: u16 = parts[1].parse().unwrap_or(1);
+
+            // TODO: Skill ausführen (pc_useskill)
+            debug!(
+                "@useskill: Skill {} Level {} für char {} ausgeführt",
+                skill_id, level, sess.char_id.0
+            );
         }
 
         // ===Guild/Party Commands===
@@ -2113,9 +2155,26 @@ async fn execute_extended_atcommand(
         }
 
         // ===Size/Refine/Quest Commands===
-        "size" | "sizeall" | "sizeguild" | "autoloot" | "autolootitem" | "autoloottype" | "autotrade"
-        | "limitedsale" | "refine" | "refineui" | "checkquest" | "setquest" => {
+        "sizeguild" | "autoloot" | "autolootitem" | "autoloottype" | "autotrade" | "limitedsale" | "refine"
+        | "refineui" | "checkquest" | "setquest" => {
             debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "size" => {
+            // @size <size_id> - Charaktergröße ändern
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(size))
+            let size_id: u16 = args.trim().parse().unwrap_or(0);
+            // TODO: character.size setzen + clif_size senden
+            debug!("@size: Größe auf {} gesetzt für char {}", size_id, sess.char_id.0);
+        }
+        "sizeall" => {
+            // @sizeall <size_id> - Alle Charaktergröße ändern
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(sizeall))
+            let size_id: u16 = args.trim().parse().unwrap_or(0);
+            // TODO: Alle Sessions durchlaufen + Größe setzen
+            debug!(
+                "@sizeall: Alle Größen auf {} für char {} gesetzt",
+                size_id, sess.char_id.0
+            );
         }
         "dye" => {
             // @dye <farbe> - Kleidungsfarbe ändern
