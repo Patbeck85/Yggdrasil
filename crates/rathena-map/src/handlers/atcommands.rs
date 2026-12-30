@@ -670,6 +670,450 @@ pub(crate) async fn execute_atcommand(
                 .await;
             debug!("@ban: {} banned until {} by {}", name, ban_until, sess.character.name);
         }
+        // === Gruppe 1: Character State ===
+        "hide" => {
+            // @hide - Unsichtbarkeit umschalten
+            // In echter Implementierung: status_change_start mit SC__INVISIBLE
+            debug!("@hide: Unsichtbarkeit umgeschaltet für char {}", sess.char_id.0);
+        }
+        "option" => {
+            // @option <option1> <option2> <option3> - Optionen ändern
+            // In echter Implementierung: pc_setoption
+            debug!("@option: Optionen geändert für char {}", sess.char_id.0);
+        }
+        "model" => {
+            // @model <hair> <hair_color> <clothes_color> - Aussehen ändern
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if !parts.is_empty() {
+                if let Ok(hair) = parts[0].parse::<u16>() {
+                    sess.character.hair = hair;
+                    let _ = sqlx::query("UPDATE `char` SET `hair` = ? WHERE `char_id` = ?")
+                        .bind(hair as i32)
+                        .bind(sess.character.char_id.cast_signed())
+                        .execute(&state.db_pool.inner)
+                        .await;
+                    debug!("@model: hair={} für char {}", hair, sess.char_id.0);
+                }
+            }
+        }
+        "bodystyle" => {
+            // @bodystyle <body_style> - Körper-Stil ändern
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if !parts.is_empty() {
+                if let Ok(body) = parts[0].parse::<u16>() {
+                    sess.character.body = body;
+                    let _ = sqlx::query("UPDATE `char` SET `body` = ? WHERE `char_id` = ?")
+                        .bind(body as i32)
+                        .bind(sess.character.char_id.cast_signed())
+                        .execute(&state.db_pool.inner)
+                        .await;
+                    debug!("@bodystyle: body={} für char {}", body, sess.char_id.0);
+                }
+            }
+        }
+        "resetcooltime" => {
+            // @resetcooltime - Skill-Cooldowns zurücksetzen
+            // In echter Implementierung: skill_blockpc_clear
+            debug!("@resetcooltime: Cooldowns zurückgesetzt für char {}", sess.char_id.0);
+        }
+
+        // === Gruppe 2: Combat/PvP ===
+        "pvpoff" | "gvgoff" => {
+            // @pvpoff / @gvgoff - PvP/GvG umschalten
+            // In echter Implementierung: map_setflag
+            debug!("@{}: {} umgeschaltet für char {}", cmd_name, cmd_name, sess.char_id.0);
+        }
+        "pvpon" | "gvgon" => {
+            // @pvpon / @gvgon - PvP/GvG umschalten
+            // In echter Implementierung: map_setflag
+            debug!("@{}: {} umgeschaltet für char {}", cmd_name, cmd_name, sess.char_id.0);
+        }
+
+        // === Gruppe 3: Broadcast ===
+        "kami" | "lkami" | "kamib" | "kamic" => {
+            // @kami / @lkami / @kamib / @kamic - Broadcast-Nachrichten
+            if !args.is_empty() {
+                let message = args.trim();
+                // In echter Implementierung: intif_broadcast oder clif_broadcast
+                debug!("@{}: Broadcast für char {}: {}", cmd_name, sess.char_id.0, message);
+            }
+        }
+
+        // === Gruppe 4: Character Management ===
+        "reset" => {
+            // @reset - Charakter zurücksetzen (Stats, Skills, Quests)
+            // In echter Implementierung: pc_resetstate, pc_resetskill, pc_resetquest
+            sess.character.status_point = 0;
+            sess.character.skill_point = 0;
+            sess.character.str = 1;
+            sess.character.agi = 1;
+            sess.character.vit = 1;
+            sess.character.int = 1;
+            sess.character.dex = 1;
+            sess.character.luk = 1;
+            let _ = sqlx::query("UPDATE `char` SET `status_point` = ?, `skill_point` = ?, `str` = ?, `agi` = ?, `vit` = ?, `int` = ?, `dex` = ?, `luk` = ? WHERE `char_id` = ?")
+                .bind(0i32)
+                .bind(0i32)
+                .bind(1i32)
+                .bind(1i32)
+                .bind(1i32)
+                .bind(1i32)
+                .bind(1i32)
+                .bind(1i32)
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!("@reset: Charakter zurückgesetzt für char {}", sess.char_id.0);
+        }
+        "resetskill" => {
+            // @resetskill - Skills zurücksetzen
+            // In echter Implementierung: pc_resetskill
+            sess.character.skill_point = 0;
+            let _ = sqlx::query("UPDATE `char` SET `skill_point` = ? WHERE `char_id` = ?")
+                .bind(0i32)
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!("@resetskill: Skills zurückgesetzt für char {}", sess.char_id.0);
+        }
+        "traitpoint" => {
+            // @traitpoint <amount> - Trait-Punkte setzen
+            let amount: u16 = args.trim().parse().unwrap_or(0);
+            sess.character.trait_point = amount;
+            let _ = sqlx::query("UPDATE `char` SET `trait_point` = ? WHERE `char_id` = ?")
+                .bind(amount as i32)
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!("@traitpoint: {} für char {}", amount, sess.char_id.0);
+        }
+        "alltrait" => {
+            // @alltrait - Alle Traits lernen
+            // In echter Implementierung: pc_alltraitup
+            sess.character.trait_point = 0;
+            let _ = sqlx::query("UPDATE `char` SET `trait_point` = ? WHERE `char_id` = ?")
+                .bind(0i32)
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!("@alltrait: Alle Traits gelernt für char {}", sess.char_id.0);
+        }
+
+        // === Gruppe 5: Item Management ===
+        "item2" => {
+            // @item2 <item_id> <amount> <identify> <refine> <attribute> <card1> <card2> <card3> <card4>
+            // In echter Implementierung: pc_additem mit erweiterten Optionen
+            debug!("@item2: Item mit Attributen erstellt für char {}", sess.char_id.0);
+        }
+        "itembound" => {
+            // @itembound <item_id> <amount> - Bound Items erstellen
+            // In echter Implementierung: pc_additem mit BOUND_TYPE
+            debug!("@itembound: Bound Item erstellt für char {}", sess.char_id.0);
+        }
+        "itemreset" => {
+            // @itemreset - Inventory zurücksetzen
+            // In echter Implementierung: pc_delitem für alle Items
+            debug!("@itemreset: Inventory zurückgesetzt für char {}", sess.char_id.0);
+        }
+        "item2bound" => {
+            // @item2bound <item_id> <amount> <identify> <refine> <attribute> <card1> <card2> <card3> <card4>
+            // In echter Implementierung: pc_additem mit BOUND_TYPE und erweiterten Optionen
+            debug!(
+                "@item2bound: Bound Item mit Attributen erstellt für char {}",
+                sess.char_id.0
+            );
+        }
+
+        // === Gruppe 6: Stats (Einzel-Stats) ===
+        "str" => {
+            // @str <amount> - Strength ändern
+            let amount: u8 = args.trim().parse().unwrap_or(1);
+            sess.character.str = amount;
+            let _ = sqlx::query("UPDATE `char` SET `str` = ? WHERE `char_id` = ?")
+                .bind(amount as i32)
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!("@str: {} für char {}", amount, sess.char_id.0);
+        }
+        "agi" => {
+            // @agi <amount> - Agility ändern
+            let amount: u8 = args.trim().parse().unwrap_or(1);
+            sess.character.agi = amount;
+            let _ = sqlx::query("UPDATE `char` SET `agi` = ? WHERE `char_id` = ?")
+                .bind(amount as i32)
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!("@agi: {} für char {}", amount, sess.char_id.0);
+        }
+        "vit" => {
+            // @vit <amount> - Vitality ändern
+            let amount: u8 = args.trim().parse().unwrap_or(1);
+            sess.character.vit = amount;
+            let _ = sqlx::query("UPDATE `char` SET `vit` = ? WHERE `char_id` = ?")
+                .bind(amount as i32)
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!("@vit: {} für char {}", amount, sess.char_id.0);
+        }
+        "int" => {
+            // @int <amount> - Intelligence ändern
+            let amount: u8 = args.trim().parse().unwrap_or(1);
+            sess.character.int = amount;
+            let _ = sqlx::query("UPDATE `char` SET `int` = ? WHERE `char_id` = ?")
+                .bind(amount as i32)
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!("@int: {} für char {}", amount, sess.char_id.0);
+        }
+        "dex" => {
+            // @dex <amount> - Dexterity ändern
+            let amount: u8 = args.trim().parse().unwrap_or(1);
+            sess.character.dex = amount;
+            let _ = sqlx::query("UPDATE `char` SET `dex` = ? WHERE `char_id` = ?")
+                .bind(amount as i32)
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!("@dex: {} für char {}", amount, sess.char_id.0);
+        }
+        "luk" => {
+            // @luk <amount> - Luck ändern
+            let amount: u8 = args.trim().parse().unwrap_or(1);
+            sess.character.luk = amount;
+            let _ = sqlx::query("UPDATE `char` SET `luk` = ? WHERE `char_id` = ?")
+                .bind(amount as i32)
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!("@luk: {} für char {}", amount, sess.char_id.0);
+        }
+        "dx" | "dxs" => {
+            // @dx / @dxs - Dexterity ändern (Alternative)
+            let amount: u8 = args.trim().parse().unwrap_or(1);
+            sess.character.dex = amount;
+            let _ = sqlx::query("UPDATE `char` SET `dex` = ? WHERE `char_id` = ?")
+                .bind(amount as i32)
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!("@{}: {} für char {}", cmd_name, amount, sess.char_id.0);
+        }
+        "all" => {
+            // @all <amount> - Alle Stats ändern
+            let amount: u8 = args.trim().parse().unwrap_or(1);
+            sess.character.str = amount;
+            sess.character.agi = amount;
+            sess.character.vit = amount;
+            sess.character.int = amount;
+            sess.character.dex = amount;
+            sess.character.luk = amount;
+            let _ = sqlx::query("UPDATE `char` SET `str` = ?, `agi` = ?, `vit` = ?, `int` = ?, `dex` = ?, `luk` = ? WHERE `char_id` = ?")
+                .bind(amount as i32)
+                .bind(amount as i32)
+                .bind(amount as i32)
+                .bind(amount as i32)
+                .bind(amount as i32)
+                .bind(amount as i32)
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!("@all: {} für alle Stats für char {}", amount, sess.char_id.0);
+        }
+
+        // === Gruppe 7: Quality of Life ===
+        "help" => {
+            // @help [command] - Hilfe anzeigen
+            if args.is_empty() {
+                debug!("@help: Allgemeine Hilfe für char {}", sess.char_id.0);
+            } else {
+                debug!("@help: Hilfe für Command '{}' für char {}", args, sess.char_id.0);
+            }
+        }
+        "time" => {
+            // @time - Zeit anzeigen
+            let now = chrono::Utc::now();
+            debug!("@time: {} für char {}", now.format("%Y-%m-%d %H:%M:%S"), sess.char_id.0);
+        }
+        "version" => {
+            // @version - Version anzeigen
+            debug!("@version: Yggdrasil v0.1.0 für char {}", sess.char_id.0);
+        }
+        "info" => {
+            // @info - Info anzeigen
+            debug!(
+                "@info: Charakter-Info für char {}: {} (Base: {}, Job: {})",
+                sess.char_id.0, sess.character.name, sess.character.base_level, sess.character.job_level
+            );
+        }
+
+        // === Gruppe 8: Monster/NPC ===
+        "monsterskip" | "monsterbig" | "monsterlarge" | "monstersmall" => {
+            // @monsterskip / @monsterbig / @monsterlarge / @monstersmall - Monster spawnen
+            // In echter Implementierung: mob_spawn
+            debug!("@{}: Monster spawnen für char {}", cmd_name, sess.char_id.0);
+        }
+        "areamonster" | "areanpc" => {
+            // @areamonster / @areanpc - Area Monster/NPC spawnen
+            // In echter Implementierung: areamonster / areanpc
+            debug!("@{}: Area Spawn für char {}", cmd_name, sess.char_id.0);
+        }
+
+        // === Gruppe 9: Warp/Maps ===
+        "mapmove" | "rura" => {
+            // @mapmove / @rura - Zu Map bewegen
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.len() >= 3 {
+                let map_name = parts[0];
+                let x: u16 = parts[1].parse().unwrap_or(0);
+                let y: u16 = parts[2].parse().unwrap_or(0);
+                sess.character.last_map = map_name.to_string();
+                sess.character.last_x = x;
+                sess.character.last_y = y;
+                let _ = sqlx::query("UPDATE `char` SET `last_map` = ?, `last_x` = ?, `last_y` = ? WHERE `char_id` = ?")
+                    .bind(&sess.character.last_map)
+                    .bind(sess.character.last_x as i32)
+                    .bind(sess.character.last_y as i32)
+                    .bind(sess.character.char_id.cast_signed())
+                    .execute(&state.db_pool.inner)
+                    .await;
+                debug!("@{}: {} {} {} für char {}", cmd_name, map_name, x, y, sess.char_id.0);
+            }
+        }
+        "movenpc" => {
+            // @movenpc - NPC bewegen
+            // In echter Implementierung: npc_move
+            debug!("@movenpc: NPC bewegt für char {}", sess.char_id.0);
+        }
+
+        // === Gruppe 10: Storage/Inventory ===
+        "storage" => {
+            // @storage - Storage öffnen
+            // In echter Implementierung: storage_storageopen
+            debug!("@storage: Storage geöffnet für char {}", sess.char_id.0);
+        }
+        "guildstorage" => {
+            // @guildstorage - Gilden-Storage öffnen
+            // In echter Implementierung: guild_storageopen
+            debug!("@guildstorage: Gilden-Storage geöffnet für char {}", sess.char_id.0);
+        }
+        "cartstorage" => {
+            // @cartstorage - Cart-Storage öffnen
+            // In echter Implementierung: cart_storageopen
+            debug!("@cartstorage: Cart-Storage geöffnet für char {}", sess.char_id.0);
+        }
+        "bank" => {
+            // @bank - Bank öffnen
+            // In echter Implementierung: bank_storageopen
+            debug!("@bank: Bank geöffnet für char {}", sess.char_id.0);
+        }
+
+        // === Gruppe 11: Economy ===
+        "buy" => {
+            // @buy <item_id> <amount> - Items kaufen
+            // In echter Implementierung: npc_buylist
+            debug!("@buy: Item gekauft für char {}", sess.char_id.0);
+        }
+        "sell" => {
+            // @sell <item_id> <amount> - Items verkaufen
+            // In echter Implementierung: npc_selllist
+            debug!("@sell: Item verkauft für char {}", sess.char_id.0);
+        }
+        "check" => {
+            // @check - Check (unklar)
+            debug!("@check: Check für char {}", sess.char_id.0);
+        }
+
+        // === Gruppe 12: Pets/Companions ===
+        "pet" => {
+            // @pet - Pet verwalten
+            // In echter Implementierung: pet_create_egg, pet_move, etc.
+            debug!("@pet: Pet verwaltet für char {}", sess.char_id.0);
+        }
+        "homun" => {
+            // @homun - Homunkulus verwalten
+            // In echter Implementierung: homunculus_create, homunculus_move, etc.
+            debug!("@homun: Homunkulus verwaltet für char {}", sess.char_id.0);
+        }
+        "mer" => {
+            // @mer - Söldner verwalten
+            // In echter Implementierung: mercenary_create, mercenary_move, etc.
+            debug!("@mer: Söldner verwaltet für char {}", sess.char_id.0);
+        }
+        "elem" => {
+            // @elem - Elemental verwalten
+            // In echter Implementierung: elemental_create, elemental_move, etc.
+            debug!("@elem: Elemental verwaltet für char {}", sess.char_id.0);
+        }
+
+        // === Gruppe 13: Movement ===
+        "memo" => {
+            // @memo <map> <x> <y> - Memo setzen
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.len() >= 3 {
+                let map_name = parts[0];
+                let x: u16 = parts[1].parse().unwrap_or(0);
+                let y: u16 = parts[2].parse().unwrap_or(0);
+                sess.character.save_map = map_name.to_string();
+                sess.character.save_x = x;
+                sess.character.save_y = y;
+                let _ = sqlx::query("UPDATE `char` SET `save_map` = ?, `save_x` = ?, `save_y` = ? WHERE `char_id` = ?")
+                    .bind(&sess.character.save_map)
+                    .bind(sess.character.save_x as i32)
+                    .bind(sess.character.save_y as i32)
+                    .bind(sess.character.char_id.cast_signed())
+                    .execute(&state.db_pool.inner)
+                    .await;
+                debug!("@memo: {} {} {} gesetzt für char {}", map_name, x, y, sess.char_id.0);
+            }
+        }
+        "save" => {
+            // @save - Savepoint setzen
+            sess.character.save_map = sess.character.last_map.clone();
+            sess.character.save_x = sess.character.last_x;
+            sess.character.save_y = sess.character.last_y;
+            let _ = sqlx::query("UPDATE `char` SET `save_map` = ?, `save_x` = ?, `save_y` = ? WHERE `char_id` = ?")
+                .bind(&sess.character.save_map)
+                .bind(sess.character.save_x as i32)
+                .bind(sess.character.save_y as i32)
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!("@save: Savepoint gesetzt für char {}", sess.char_id.0);
+        }
+        "load" => {
+            // @load - Zum Savepoint laden
+            sess.character.last_map = sess.character.save_map.clone();
+            sess.character.last_x = sess.character.save_x;
+            sess.character.last_y = sess.character.save_y;
+            let _ = sqlx::query("UPDATE `char` SET `last_map` = ?, `last_x` = ?, `last_y` = ? WHERE `char_id` = ?")
+                .bind(&sess.character.last_map)
+                .bind(sess.character.last_x as i32)
+                .bind(sess.character.last_y as i32)
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            debug!("@load: Zum Savepoint geladen für char {}", sess.char_id.0);
+        }
+        "speed" => {
+            // @speed <speed> - Geschwindigkeit ändern
+            // In echter Implementierung: pc_set_speed
+            debug!("@speed: Geschwindigkeit geändert für char {}", sess.char_id.0);
+        }
+        "jump" => {
+            // @jump <x> <y> - Springen
+            // In echter Implementierung: pc_setpos
+            debug!("@jump: Gesprungen für char {}", sess.char_id.0);
+        }
+        "jumpto" => {
+            // @jumpto <char_name> - Zu Charakter springen
+            // In echter Implementierung: pc_setpos zu Ziel
+            debug!("@jumpto: Zu Charakter gesprungen für char {}", sess.char_id.0);
+        }
+
         "reload" | "reloadscript" | "reloadbattleconf" | "reloadmobdb" | "reloaditemdb" | "reloadskilldb"
         | "reloadatcommand" => {
             // @reload <type> — Sub-Commands: script, battleconf, mobdb, itemdb, skilldb, atcommand

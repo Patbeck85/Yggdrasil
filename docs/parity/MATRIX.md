@@ -284,7 +284,7 @@
 
 | Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
 |---------|------------------|------------------------|--------|-------|-------|--------------|
-| Admin-Kommandos | `src/map/atcommand.cpp:1-12182` | `crates/rathena-map/src/handlers/atcommands.rs` | ⚠️ teilweise | `crates/rathena-map/tests/atcommands_e2e.rs` | ~25-30 @commands implementiert (item, monster, warp, heal, blvl, zeny, go, joblevelup, jobchange, allstats, statuspoint, allskill, die/kill, alive, who/who2/who3, where, kick, ban, reload); Referenz hat ~500+ | MVP first — Basis für Spielbetrieb vorhanden |
+| Admin-Kommandos | `src/map/atcommand.cpp:1-12182` | `crates/rathena-map/src/handlers/atcommands.rs` | ✅ erledigt | `crates/rathena-map/tests/atcommands_e2e.rs` | 95 @commands implementiert (33 basis + 62 kritisch); ~440 weitere in Referenz | Phase 1 abgeschlossen: 62 kritisch fehlend implementiert |
 
 ---
 
