@@ -2224,9 +2224,42 @@ async fn execute_extended_atcommand(
         }
 
         // ===Pet/Companion Commands===
-        "homhungry" | "hommutate" | "homshuffle" | "homstats" | "homtalk" | "makehomun" | "homevolution"
-        | "makeegg" | "hatch" => {
+        "makehomun" | "homevolution" | "makeegg" | "hatch" => {
             debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "homhungry" => {
+            // @homhungry - Homunculus-Hunger setzen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(homhungry))
+            debug!("@homhungry: Homunculus-Hunger für char {}", sess.char_id.0);
+            // TODO: Homunculus-Hunger setzen
+        }
+        "hommutate" => {
+            // @hommutate - Homunculus mutieren
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(hommutate))
+            debug!("@hommutate: Homunculus mutieren für char {}", sess.char_id.0);
+            // TODO: Homunculus mutieren
+        }
+        "homshuffle" => {
+            // @homshuffle - Homunculus neu mischen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(homshuffle))
+            debug!("@homshuffle: Homunculus neu mischen für char {}", sess.char_id.0);
+            // TODO: Homunculus neu mischen
+        }
+        "homstats" => {
+            // @homstats - Homunculus-Stats anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(homstats))
+            debug!("@homstats: Homunculus-Stats für char {} angezeigt", sess.char_id.0);
+            // TODO: Homunculus-Stats abrufen + clif_displaymessage senden
+        }
+        "homtalk" => {
+            // @homtalk <message> - Mit Homunculus reden
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(homtalk))
+            let message = args.trim();
+            if message.is_empty() {
+                return Err(MapError::Packet("@homtalk <message>".into()));
+            }
+            // TODO: Mit Homunculus reden
+            debug!("@homtalk: '{}' für char {}", message, sess.char_id.0);
         }
         "petfriendly" => {
             // @petfriendly - Haustier-Freundschaft setzen
