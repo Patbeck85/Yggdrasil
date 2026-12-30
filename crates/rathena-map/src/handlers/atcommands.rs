@@ -1865,9 +1865,49 @@ async fn execute_extended_atcommand(
         }
 
         // ===Character Status/Appearance Commands===
-        "changedress" | "hair_color" | "hair_style" | "disguiseall" | "disguiseguild" | "undisguiseall"
-        | "undisguiseguild" | "displaystatus" => {
+        "disguiseall" | "disguiseguild" | "displaystatus" => {
             debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "changedress" => {
+            // @changedress - Kleidung ändern
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(changedress))
+            debug!("@changedress: Kleidung ändern für char {}", sess.char_id.0);
+            // TODO: Kleidung ändern + clif_displaymessage senden
+        }
+        "hair_color" => {
+            // @hair_color <farbe> - Haarfarbe ändern
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(hair_color))
+            let color: u16 = args.trim().parse().unwrap_or(0);
+            // TODO: character.hair_color setzen + clif_displaymessage senden
+            debug!(
+                "@hair_color: Haarfarbe auf {} für char {} gesetzt",
+                color, sess.char_id.0
+            );
+        }
+        "hair_style" => {
+            // @hair_style <stil> - Frisur ändern
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(hair_style))
+            let style: u16 = args.trim().parse().unwrap_or(0);
+            // TODO: character.hair_style setzen + clif_displaymessage senden
+            debug!("@hair_style: Frisur auf {} für char {} gesetzt", style, sess.char_id.0);
+        }
+        "undisguiseall" => {
+            // @undisguiseall - Alle Verkleidungen aufheben
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(undisguiseall))
+            debug!(
+                "@undisguiseall: Alle Verkleidungen aufheben für char {}",
+                sess.char_id.0
+            );
+            // TODO: Alle Verkleidungen aufheben
+        }
+        "undisguiseguild" => {
+            // @undisguiseguild - Gilden-Verkleidungen aufheben
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(undisguiseguild))
+            debug!(
+                "@undisguiseguild: Gilden-Verkleidungen aufheben für char {}",
+                sess.char_id.0
+            );
+            // TODO: Gilden-Verkleidungen aufheben
         }
         "disguise" => {
             // @disguise <mob_id> - Als Mob verkleiden
