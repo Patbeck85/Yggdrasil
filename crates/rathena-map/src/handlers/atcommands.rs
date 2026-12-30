@@ -8,9 +8,10 @@
 //!
 //! Extrahiert aus `server.rs` im Rahmen von MOD-10 (0 Verhaltensänderung).
 
-use crate::handlers::{ClientSession, MapState};
 use crate::quest_system::AtCommandResponse;
 use crate::server::MapError;
+use crate::server::{ClientSession, MapState};
+use crate::ScType;
 use chrono;
 use rathena_common::server_mode::ServerMode;
 
@@ -849,8 +850,69 @@ pub(crate) async fn execute_atcommand(
         // === Gruppe 1: Character State ===
         "hide" => {
             // @hide - Unsichtbarkeit umschalten
-            // In echter Implementierung: status_change_start mit SC__INVISIBLE
-            debug!("@hide: Unsichtbarkeit umgeschaltet für char {}", sess.char_id.0);
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp:1127 (ACMD_FUNC(hide))
+            // OPTION_INVISIBLE = 0x00000040 (vendor/rathena-ref/src/map/status.hpp:3032)
+            const OPTION_INVISIBLE: i32 = 0x00000040;
+
+            let is_invisible = state
+                .status_change_engine
+                .lock()
+                .await
+                .has_sc(sess.entity_id, ScType::Hide);
+
+            if is_invisible {
+                // Unsichtbarkeit aus: OPTION_INVISIBLE Bit löschen
+                sess.character.option &= !OPTION_INVISIBLE;
+                state
+                    .status_change_engine
+                    .lock()
+                    .await
+                    .remove_sc(sess.entity_id, ScType::Hide);
+
+                // ZC_STATE_CHANGE Paket senden (bodyState=0, healthState=0, effectState=0)
+                let mut body = Vec::with_capacity(11);
+                body.extend_from_slice(&0x00BBu16.to_le_bytes()); // packetType
+                body.extend_from_slice(&sess.entity_id.0.to_le_bytes()); // AID
+                body.extend_from_slice(&0u16.to_le_bytes()); // bodyState (opt1)
+                body.extend_from_slice(&0u16.to_le_bytes()); // healthState (opt2)
+                body.extend_from_slice(&0u16.to_le_bytes()); // effectState (option)
+                body.push(0u8); // isPKModeON
+
+                let out_tx = state.session_out_tx.read().await;
+                if let Some(tx) = out_tx.get(&sess.entity_id) {
+                    let _ = tx.send(body.into());
+                }
+                drop(out_tx);
+
+                debug!("@hide: Invisible Off für char {}", sess.char_id.0);
+            } else {
+                // Unsichtbarkeit an: OPTION_INVISIBLE Bit setzen
+                sess.character.option |= OPTION_INVISIBLE;
+                state.status_change_engine.lock().await.apply_sc(
+                    sess.entity_id,
+                    ScType::Hide,
+                    1,
+                    0,
+                    u32::MAX, // Dauer: unbegrenzt (wie @hide in rAthena)
+                );
+
+                // ZC_STATE_CHANGE Paket senden (effectState = OPTION_INVISIBLE)
+                let mut body = Vec::with_capacity(11);
+                body.extend_from_slice(&0x00BBu16.to_le_bytes()); // packetType
+                body.extend_from_slice(&sess.entity_id.0.to_le_bytes()); // AID
+                body.extend_from_slice(&0u16.to_le_bytes()); // bodyState (opt1)
+                body.extend_from_slice(&0u16.to_le_bytes()); // healthState (opt2)
+                body.extend_from_slice(&(OPTION_INVISIBLE as u16).to_le_bytes()); // effectState (option)
+                body.push(0u8); // isPKModeON
+
+                let out_tx = state.session_out_tx.read().await;
+                if let Some(tx) = out_tx.get(&sess.entity_id) {
+                    let _ = tx.send(body.into());
+                }
+                drop(out_tx);
+
+                debug!("@hide: Invisible On für char {}", sess.char_id.0);
+            }
         }
         "option" => {
             // @option <option1> <option2> <option3> - Optionen ändern
