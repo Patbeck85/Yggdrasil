@@ -2074,8 +2074,27 @@ async fn execute_extended_atcommand(
         }
 
         // ===Weather/Effect Commands===
-        "sound" | "cleanarea" | "cleanmap" => {
-            debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        "sound" => {
+            // @sound <sound_id> - Sound abspielen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(sound))
+            let sound_id: u16 = args.trim().parse().unwrap_or(0);
+            // TODO: clif_sound senden
+            debug!("@sound: Sound {} für char {}", sound_id, sess.char_id.0);
+        }
+        "cleanarea" => {
+            // @cleanarea - Gegenstände auf dem Boden in Bereich entfernen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(cleanarea))
+            // TODO: Boden-Items in Bereich entfernen
+            debug!("@cleanarea: Boden-Items entfernen für char {}", sess.char_id.0);
+        }
+        "cleanmap" => {
+            // @cleanmap - Alle Gegenstände auf der Map entfernen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(cleanmap))
+            // TODO: Alle Boden-Items auf Map entfernen
+            debug!(
+                "@cleanmap: Alle Boden-Items auf Map entfernen für char {}",
+                sess.char_id.0
+            );
         }
         "sakura" => {
             // @sakura - Kirschblüten-Effekt
