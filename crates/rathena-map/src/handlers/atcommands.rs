@@ -1163,25 +1163,80 @@ pub(crate) async fn execute_atcommand(
         // === Gruppe 5: Item Management ===
         "item2" => {
             // @item2 <item_id> <amount> <identify> <refine> <attribute> <card1> <card2> <card3> <card4>
-            // In echter Implementierung: pc_additem mit erweiterten Optionen
-            debug!("@item2: Item mit Attributen erstellt für char {}", sess.char_id.0);
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(item2))
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.is_empty() {
+                return Err(MapError::Packet(
+                    "@item2 <item_id> <amount> [identify] [refine] [attribute] [card1..4]".into(),
+                ));
+            }
+            let item_id: u32 = parts[0]
+                .parse()
+                .map_err(|_| MapError::Packet(format!("Ungültige Item-ID: {}", parts[0])))?;
+            let amount: u32 = parts.get(1).and_then(|s| s.parse().ok()).unwrap_or(1);
+            let identify: u8 = parts.get(2).and_then(|s| s.parse().ok()).unwrap_or(1);
+            let refine: u8 = parts.get(3).and_then(|s| s.parse().ok()).unwrap_or(0);
+            let attribute: u8 = parts.get(4).and_then(|s| s.parse().ok()).unwrap_or(0);
+            let cards: [u16; 4] = [
+                parts.get(5).and_then(|s| s.parse().ok()).unwrap_or(0),
+                parts.get(6).and_then(|s| s.parse().ok()).unwrap_or(0),
+                parts.get(7).and_then(|s| s.parse().ok()).unwrap_or(0),
+                parts.get(8).and_then(|s| s.parse().ok()).unwrap_or(0),
+            ];
+            debug!(
+                "@item2: item_id={} amount={} identify={} refine={} attribute={} cards={:?} für char {}",
+                item_id, amount, identify, refine, attribute, cards, sess.char_id.0
+            );
         }
         "itembound" => {
             // @itembound <item_id> <amount> - Bound Items erstellen
-            // In echter Implementierung: pc_additem mit BOUND_TYPE
-            debug!("@itembound: Bound Item erstellt für char {}", sess.char_id.0);
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.is_empty() {
+                return Err(MapError::Packet("@itembound <item_id> <amount>".into()));
+            }
+            let item_id: u32 = parts[0]
+                .parse()
+                .map_err(|_| MapError::Packet(format!("Ungültige Item-ID: {}", parts[0])))?;
+            let amount: u32 = parts.get(1).and_then(|s| s.parse().ok()).unwrap_or(1);
+            debug!(
+                "@itembound: item_id={} amount={} für char {}",
+                item_id, amount, sess.char_id.0
+            );
         }
         "itemreset" => {
             // @itemreset - Inventory zurücksetzen
-            // In echter Implementierung: pc_delitem für alle Items
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(itemreset))
+            // In echter Implementierung: alle Items aus character.inventory entfernen
+            // TODO: pc_delitem für alle Items im Inventar
             debug!("@itemreset: Inventory zurückgesetzt für char {}", sess.char_id.0);
         }
         "item2bound" => {
             // @item2bound <item_id> <amount> <identify> <refine> <attribute> <card1> <card2> <card3> <card4>
-            // In echter Implementierung: pc_additem mit BOUND_TYPE und erweiterten Optionen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            if parts.is_empty() {
+                return Err(MapError::Packet(
+                    "@item2bound <item_id> <amount> [identify] [refine] [attribute] [card1..4]".into(),
+                ));
+            }
+            let item_id: u32 = parts[0]
+                .parse()
+                .map_err(|_| MapError::Packet(format!("Ungültige Item-ID: {}", parts[0])))?;
+            let amount: u32 = parts.get(1).and_then(|s| s.parse().ok()).unwrap_or(1);
+            let identify: u8 = parts.get(2).and_then(|s| s.parse().ok()).unwrap_or(1);
+            let refine: u8 = parts.get(3).and_then(|s| s.parse().ok()).unwrap_or(0);
+            let attribute: u8 = parts.get(4).and_then(|s| s.parse().ok()).unwrap_or(0);
+            let cards: [u16; 4] = [
+                parts.get(5).and_then(|s| s.parse().ok()).unwrap_or(0),
+                parts.get(6).and_then(|s| s.parse().ok()).unwrap_or(0),
+                parts.get(7).and_then(|s| s.parse().ok()).unwrap_or(0),
+                parts.get(8).and_then(|s| s.parse().ok()).unwrap_or(0),
+            ];
+            // TODO: pc_additem mit BOUND_TYPE und erweiterten Optionen
             debug!(
-                "@item2bound: Bound Item mit Attributen erstellt für char {}",
-                sess.char_id.0
+                "@item2bound: item_id={} amount={} identify={} refine={} attribute={} cards={:?} für char {}",
+                item_id, amount, identify, refine, attribute, cards, sess.char_id.0
             );
         }
 
