@@ -1,5 +1,7 @@
-# Referenz-Repositories nicht in eigenen Commits landen lassen
-vendor/
+# Referenz-Repositories: vendor/rathena-ref ist ein Submodul (getrackt),
+# andere vendor/-Unterordner (z.B. rodecomp-ref) bleiben ignoriert.
+vendor/*
+!vendor/rathena-ref
 
 # Temporäre Build-Kopie für den rodecomp-Client (nicht ins Repo)
 .build-client/

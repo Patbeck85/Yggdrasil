@@ -1,0 +1,3 @@
+[submodule "vendor/rathena-ref"]
+	path = vendor/rathena-ref
+	url = https://github.com/rathena/rathena.git
