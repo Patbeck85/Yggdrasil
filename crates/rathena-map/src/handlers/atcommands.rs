@@ -2163,9 +2163,55 @@ async fn execute_extended_atcommand(
         }
 
         // ===Info/Debug Commands===
-        "whereis" | "whogm" | "whodrops" | "servertime" | "uptime" | "users" | "showmobs" | "showdelay"
-        | "commands" | "charcommands" | "x" | "z" => {
+        "whereis" | "showmobs" | "showdelay" | "commands" | "charcommands" | "x" | "z" => {
             debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "servertime" => {
+            // @servertime - Serverzeit anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(servertime))
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs();
+            debug!("@servertime: Serverzeit {} für char {}", now, sess.char_id.0);
+            // TODO: clif_displaymessage mit formatierter Zeit senden
+        }
+        "uptime" => {
+            // @uptime - Server-Uptime anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(uptime))
+            // TODO: Startzeit des Servers speichern und Uptime berechnen
+            debug!("@uptime: Uptime für char {} angezeigt", sess.char_id.0);
+        }
+        "users" => {
+            // @users - Anzahl online Spieler anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(users))
+            let sessions = state.sessions.read().await;
+            let count = sessions.len();
+            drop(sessions);
+            debug!("@users: {} Spieler online für char {}", count, sess.char_id.0);
+            // TODO: clif_displaymessage mit Anzahl senden
+        }
+        "whodrops" => {
+            // @whodrops <item_name> - Drops für Item anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(whodrops))
+            let item_name = args.trim();
+            if item_name.is_empty() {
+                return Err(MapError::Packet("@whodrops <item_name>".into()));
+            }
+            // TODO: Item-DB durchsuchen + Mob-Drops anzeigen
+            debug!("@whodrops: Suche nach {} für char {}", item_name, sess.char_id.0);
+        }
+        "whogm" => {
+            // @whogm - Online GMs anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(whogm))
+            let sessions = state.sessions.read().await;
+            let gm_count = 0u32;
+            for s in sessions.values() {
+                // TODO: GM-Level prüfen und zählen
+                let _ = s;
+            }
+            drop(sessions);
+            debug!("@whogm: {} GMs online für char {}", gm_count, sess.char_id.0);
         }
         "idsearch" => {
             // @idsearch <item_id|mob_id|skill_id> - ID-Suche
