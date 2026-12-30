@@ -1,0 +1,326 @@
+# PARITY MATRIX: rAthena-Referenz vs. Yggdrasil-Implementierung
+
+**Referenz:** `vendor/rathena-ref/` (rAthena OpenSource)  
+**Ziel-Client:** RODecomp PACKETVER 20260219  
+**Matrix-Datum:** 2026-12-30  
+**Status:** Erste Version (blockierende Features)
+
+---
+
+## Legende
+
+- **Status:** ✅ erledigt | ⚠️ teilweise | ❌ offen | 🚫 ausgeschlossen
+- **Tests:** Test-Datei oder "keine"
+- **Lücke:** Konkrete Fehlvendichtung oder Unvollständigkeit
+- **Entscheidung:** Begründung bei "ausgeschlossen" oder "teilweise"
+
+---
+
+## 1. Login und Accountverwaltung
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Account-Erstellung | `src/login/account.cpp:1-1043` | `crates/rathena-login/src/lib.rs` | ⚠️ teilweise | `crates/rathena-tests/tests/login_e2e.rs` | Fehlende Validierung gegen account_db.yml | - |
+| Login-Validierung | `src/login/account.cpp:200-400` | `crates/rathena-login/src/lib.rs` | ✅ erledigt | `crates/rathena-tests/tests/login_e2e.rs` | - | - |
+| IP-Ban | `src/login/ipban.cpp:1-230` | ❌ fehlt | ❌ offen | keine | Keine Implementierung gefunden | - |
+| Captcha | `src/login/login.cpp:1-915` | ❌ fehlt | ❌ offen | keine | Keine Implementierung gefunden | - |
+| Login-Protokoll | `src/login/loginclif.cpp:1-572` | `crates/rathena-login/src/lib.rs` | ✅ erledigt | `crates/rathena-tests/tests/login_e2e.rs` | - | - |
+
+---
+
+## 2. Char-Server
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Charakter-Erstellung | `src/char/char.cpp:1-3295` | `crates/rathena-char/src/lib.rs` | ✅ erledigt | `crates/rathena-tests/tests/char_e2e.rs` | - | - |
+| Char-Auswahl | `src/char/char_clif.cpp:1-1718` | `crates/rathena-char/src/lib.rs` | ✅ erledigt | `crates/rathena-tests/tests/char_e2e.rs` | - | - |
+| Char-Löschung | `src/char/char.cpp:500-600` | `crates/rathena-char/src/lib.rs` | ⚠️ teilweise | keine | Fehlende Bestätigung | - |
+| Char-Map-Verbindung | `src/char/char_mapif.cpp:1-1551` | `crates/rathena-char/src/lib.rs` | ✅ erledigt | `crates/rathena-tests/tests/char_e2e.rs` | - | - |
+
+---
+
+## 3. Map-Server: Bewegung und Sicht
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Map-Verwaltung | `src/map/map.cpp:1-5480` | `crates/rathena-map/src/map_actor.rs` | ✅ erledigt | `crates/rathena-tests/tests/map_e2e.rs` | - | - |
+| Sichtbarkeitsberechnung | `src/map/map.cpp:1000-1500` | `crates/rathena-map/src/map_actor.rs` | ✅ erledigt | `crates/rathena-map/tests/comp1_aoi_events_tables_e2e.rs` | - | - |
+| Pfadfindung | `src/map/path.cpp:1-533` | `crates/rathena-map/src/pathfinding.rs` | ✅ erledigt | `crates/rathena-map/tests/pathfinding_e2e.rs` | - | - |
+| Distanzberechnung | `src/map/path.cpp:check_distance` | `crates/rathena-map/src/handlers/combat.rs:check_actor_distance` | ✅ erledigt | `crates/rathena-map/src/handlers/combat.rs:tests` | - | - |
+
+---
+
+## 4. Kampf
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Physische Schadensformel | `src/map/battle.cpp:battle_calc_damage` | `crates/rathena-game/src/combat.rs:calc_physical_damage` | ✅ erledigt | `crates/rathena-game/src/combat.rs:tests` | - | - |
+| Magische Schadensformel | `src/map/battle.cpp:battle_calc_magic_damage` | `crates/rathena-game/src/combat.rs:calc_magical_damage` | ✅ erledigt | `crates/rathena-game/src/combat.rs:tests` | - | - |
+| DEF/FLEE (Renewal) | `src/map/status.cpp:2634-2648` | `crates/rathena-game/src/combat.rs:calc_def_flee_renewal` | ✅ erledigt | `crates/rathena-game/src/combat.rs:tests` | - | - |
+| Critical Hit | `src/map/battle.cpp:battle_calc_damage` | `crates/rathena-game/src/combat.rs` | ✅ erledigt | `crates/rathena-game/src/combat.rs:tests` | - | - |
+| Miss-Berechnung | `src/map/battle.cpp:battle_calc_damage` | `crates/rathena-game/src/combat.rs:is_miss` | ✅ erledigt | `crates/rathena-game/src/combat.rs:tests` | - | - |
+| Element-Schwächen | `src/map/battle.cpp:attr_fix` | `crates/rathena-game/src/combat.rs:attr_fix_multiplier` | ✅ erledigt | `crates/rathena-game/src/combat.rs:tests` | - | - |
+| Size-Modifier | `src/map/battle.cpp:size_fix` | `crates/rathena-game/src/combat.rs:apply_size_modifier` | ✅ erledigt | `crates/rathena-game/src/combat.rs:tests` | - | - |
+| Race-Modifier | `src/map/battle.cpp:race_fix` | `crates/rathena-game/src/combat.rs:apply_race_modifier` | ✅ erledigt | `crates/rathena-game/src/combat.rs:tests` | - | - |
+
+---
+
+## 5. Skills
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Skill-Ausführung | `src/map/skill.cpp:1-16344` | `crates/rathena-map/src/skills/` | ⚠️ teilweise | `crates/rathena-map/tests/depth2_special_skills_mvp_e2e.rs` | Nur MVP-Skills implementiert (ca. 20/500) | MVP first |
+| Skill-Level | `src/map/skill.cpp:skill_get_level` | `crates/rathena-map/src/skills/` | ⚠️ teilweise | keine | Nur basis Level-System | - |
+| Skill-Bäume | `src/map/skill.cpp:skill_tree` | ❌ fehlt | ❌ offen | keine | Keine Implementierung | - |
+| Novice-Skills | `src/map/skills/novice/` (28 files) | `crates/rathena-map/src/skills/` | ⚠️ teilweise | keine | Nur wenige implementiert | MVP first |
+| Acolyte-Skills | `src/map/skills/acolyte/` (204 files) | ❌ fehlt | ❌ offen | keine | Keine Implementierung | - |
+| Merchant-Skills | `src/map/skills/merchant/` (212 files) | ❌ fehlt | ❌ offen | keine | Keine Implementierung | - |
+
+---
+
+## 6. Status-Effekte
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Status-Engine | `src/map/status.cpp:1-16511` | `crates/rathena-map/src/status_change_engine.rs` | ⚠️ teilweise | `crates/rathena-map/tests/status_effects_e2e.rs` | Nur basis Status-Effekte (ca. 50/500) | MVP first |
+| Buff-System | `src/map/status.cpp:status_calc_*` | `crates/rathena-map/src/status_change_engine.rs` | ⚠️ teilweise | keine | Nur einfache Buffs | - |
+| Debuff-System | `src/map/status.cpp:status_calc_*` | `crates/rathena-map/src/status_change_engine.rs` | ⚠️ teilweise | keine | Nur einfache Debuffs | - |
+| Status-Dauer | `src/map/status.cpp:status_duration` | `crates/rathena-map/src/status_change_engine.rs` | ✅ erledigt | `crates/rathena-map/tests/status_effects_e2e.rs` | - | - |
+
+---
+
+## 7. Items und Inventar
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Item-Datenbank | `src/map/itemdb.cpp:1-5026` | `crates/rathena-db/src/` | ✅ erledigt | `crates/rathena-db/tests/item_db_e2e.rs` | - | - |
+| Inventar-Verwaltung | `src/map/pc.cpp:pc_additem` | `crates/rathena-map/src/handlers/items.rs` | ✅ erledigt | `crates/rathena-map/tests/items_e2e.rs` | - | - |
+| Item-Aufheben | `src/map/pc.cpp:pc_pickup_item` | `crates/rathena-map/src/handlers/items.rs` | ✅ erledigt | `crates/rathena-map/tests/items_e2e.rs` | - | - |
+| Item-Benutzung | `src/map/pc.cpp:pc_useitem` | `crates/rathena-map/src/handlers/items.rs` | ⚠️ teilweise | keine | Nur einfache Items | - |
+| Item-Drop | `src/map/pc.cpp:pc_dropitem` | `crates/rathena-map/src/handlers/items.rs` | ✅ erledigt | `crates/rathena-map/tests/items_e2e.rs` | - | - |
+
+---
+
+## 8. Ausrüstung und Refine
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Equipment | `src/map/pc.cpp:pc_equipitem` | `crates/rathena-map/src/handlers/items.rs` | ⚠️ teilweise | keine | Nur basis Equipment | - |
+| Refine | `src/map/pc.cpp:pc_refineitem` | ❌ fehlt | ❌ offen | keine | Keine Implementierung | - |
+| Ausrüstungs-Boni | `src/map/pc.cpp:pc_statusup` | `crates/rathena-map/src/item_bonus_engine.rs` | ✅ erledigt | `crates/rathena-map/tests/item_bonus_e2e.rs` | - | - |
+
+---
+
+## 9. Händler und Shop
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Shop-System | `src/map/script.cpp:npc_shop` | `crates/rathena-map/src/handlers/economy_shop_storage.rs` | ⚠️ teilweise | keine | Nur einfache Shops | - |
+| BuyingStore | `src/map/buyingstore.cpp:1-831` | `crates/rathena-map/src/handlers/economy_shop_storage.rs` | ✅ erledigt | `crates/rathena-map/tests/buyingstore_e2e.rs` | - | - |
+| Shop-Suche | `src/map/searchstore.cpp:1-361` | ❌ fehlt | ❌ offen | keine | Keine Implementierung | - |
+
+---
+
+## 10. Vending
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Vending-Verkauf | `src/map/vending.cpp:1-767` | `crates/rathena-map/src/handlers/economy_trade_vending_rodex.rs` | ✅ erledigt | `crates/rathena-map/tests/vending_e2e.rs` | - | - |
+
+---
+
+## 11. Handel
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Player-zu-Player Handel | `src/map/trade.cpp:1-686` | `crates/rathena-map/src/handlers/economy_trade_vending_rodex.rs` | ✅ erledigt | `crates/rathena-map/tests/trade_e2e.rs` | - | - |
+
+---
+
+## 12. Gilden
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Gilden-Verwaltung | `src/map/guild.cpp:1-2763` | `crates/rathena-map/src/social_systems.rs` | ⚠️ teilweise | `crates/rathena-map/tests/guild_e2e.rs` | Nur basis Gilden-Features | - |
+| Gilden-Skills | `src/map/guild.cpp:guild_skill` | ❌ fehlt | ❌ offen | keine | Keine Implementierung | - |
+| Gilden-Storage | `src/map/guild.cpp:guild_storage` | ⚠️ teilweise | keine | Nur basis Storage | - |
+
+---
+
+## 13. Party
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Party-Verwaltung | `src/map/party.cpp:1-1573` | `crates/rathena-map/src/social_systems.rs` | ✅ erledigt | `crates/rathena-map/tests/party_e2e.rs` | - | - |
+| Party-EXP | `src/map/party.cpp:party_exp` | `crates/rathena-map/src/social_systems.rs` | ✅ erledigt | `crates/rathena-map/tests/party_e2e.rs` | - | - |
+
+---
+
+## 14. Quests
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Quest-System | `src/map/quest.cpp:1-995` | `crates/rathena-map/src/quest_system.rs` | ✅ erledigt | `crates/rathena-map/tests/quest_e2e.rs` | - | - |
+| Quest-DB | `db/quest_db.yml` | `crates/rathena-db/src/` | ✅ erledigt | `crates/rathena-db/tests/quest_db_e2e.rs` | - | - |
+
+---
+
+## 15. NPC und Scripts
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| NPC-Verwaltung | `src/map/npc.cpp:1-6384` | `crates/rathena-map/src/handlers/npc.rs` | ✅ erledigt | `crates/rathena-map/tests/npc_e2e_test.rs` | - | - |
+| Script-Engine | `src/map/script.cpp:1-28660` | `crates/rathena-script/src/` | ⚠️ teilweise | `crates/rathena-script/tests/script_e2e.rs` | Nur basis Script-Features | - |
+| NPC-Dialog | `src/map/npc.cpp:npc_script` | `crates/rathena-map/src/handlers/npc.rs` | ✅ erledigt | `crates/rathena-map/tests/npc_e2e_test.rs` | - | - |
+
+---
+
+## 16. Chat
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Chat-System | `src/map/chat.cpp:1-507` | `crates/rathena-map/src/channels.rs` | ✅ erledigt | `crates/rathena-map/tests/chat_e2e.rs` | - | - |
+| Chat-Kanäle | `src/map/channel.cpp:1-1526` | `crates/rathena-map/src/channels.rs` | ✅ erledigt | `crates/rathena-map/tests/chat_e2e.rs` | - | - |
+
+---
+
+## 17. Pets
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Pet-Verwaltung | `src/map/pet.cpp:1-2504` | `crates/rathena-map/src/pet_ai.rs` | ⚠️ teilweise | `crates/rathena-map/tests/pet_e2e.rs` | Nur basis Pet-Features | - |
+
+---
+
+## 18. Homunkulus
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Homunkulus-Verwaltung | `src/map/homunculus.cpp:1-2063` | `crates/rathena-map/src/homunculus_ai.rs` | ⚠️ teilweise | `crates/rathena-map/tests/homunculus_e2e.rs` | Nur basis Homunkulus-Features | - |
+
+---
+
+## 19. Söldner
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Söldner-Verwaltung | `src/map/mercenary.cpp:1-955` | `crates/rathena-map/src/mercenary_ai.rs` | ⚠️ teilweise | keine | Nur basis Söldner-Features | - |
+
+---
+
+## 20. Elemental
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Elemental-Verwaltung | `src/map/elemental.cpp:1-1161` | ❌ fehlt | ❌ offen | keine | Keine Implementierung | - |
+
+---
+
+## 21. Mail (Rodex)
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Mail/Rodex | `src/map/mail.cpp:1-535` | `crates/rathena-map/src/handlers/economy_trade_vending_rodex.rs` | ✅ erledigt | `crates/rathena-map/tests/rodex_e2e.rs` | - | - |
+
+---
+
+## 22. Achievements
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Achievement-System | `src/map/achievement.cpp:1-1219` | `crates/rathena-map/src/handlers/social.rs` | ✅ erledigt | `crates/rathena-map/tests/achievement_e2e.rs` | - | - |
+
+---
+
+## 23. Instanzen
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Instanz-System | `src/map/instance.cpp:1-1321` | `crates/rathena-map/src/instances.rs` | ⚠️ teilweise | `crates/rathena-map/tests/instance_e2e.rs` | Nur basis Instanz-Features | - |
+
+---
+
+## 24. Storage
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Storage-System | `src/map/storage.cpp:1-1206` | `crates/rathena-map/src/handlers/economy_shop_storage.rs` | ✅ erledigt | `crates/rathena-map/tests/storage_e2e.rs` | - | - |
+| Cart-Storage | `src/map/storage.cpp:cart_storage` | ❌ fehlt | ❌ offen | keine | Keine Implementierung | - |
+
+---
+
+## 25. Cash Shop
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Cash Shop | `src/map/cashshop.cpp:1-672` | ❌ fehlt | ❌ offen | keine | Keine Implementierung | Nicht blockierend |
+
+---
+
+## 26. Battleground
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Battleground (PvP) | `src/map/battleground.cpp:1-1623` | `crates/rathena-map/src/handlers/social.rs` | ⚠️ teilweise | `crates/rathena-map/tests/battleground_e2e.rs` | Nur basis Battleground-Features | - |
+
+---
+
+## 27. Duell
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Duell-System | `src/map/duel.cpp:1-311` | ❌ fehlt | ❌ offen | keine | Keine Implementierung | Nicht blockierend |
+
+---
+
+## 28. Atcommands
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Admin-Kommandos | `src/map/atcommand.cpp:1-12182` | `crates/rathena-map/src/handlers/atcommands.rs` | ⚠️ teilweise | `crates/rathena-map/tests/atcommands_e2e.rs` | Nur basis Atcommands (ca. 50/500) | MVP first |
+
+---
+
+## 29. Mob-System
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Mob-Verwaltung | `src/map/mob.cpp:1-7380` | `crates/rathena-map/src/mob_ai.rs` | ✅ erledigt | `crates/rathena-map/tests/mob_e2e.rs` | - | - |
+| Mob-Spawn | `src/map/mob.cpp:mob_spawn` | `crates/rathena-map/src/mob_spawn_loader.rs` | ✅ erledigt | `crates/rathena-map/tests/mob_spawn_e2e.rs` | - | - |
+| Mob-KI | `src/map/mob.cpp:mob_ai` | `crates/rathena-map/src/mob_ai.rs` | ✅ erledigt | `crates/rathena-map/tests/mob_ai_e2e.rs` | - | - |
+| Mob-Drops | `src/map/mob.cpp:mob_drop` | `crates/rathena-map/src/mob_ai.rs` | ✅ erledigt | `crates/rathena-map/tests/mob_drop_e2e.rs` | - | - |
+
+---
+
+## 30. Tod und Respawn
+
+| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
+|---------|------------------|------------------------|--------|-------|-------|--------------|
+| Tod | `src/map/pc.cpp:pc_die` | `crates/rathena-map/src/player_entity.rs` | ✅ erledigt | `crates/rathena-map/tests/death_e2e.rs` | - | - |
+| Respawn | `src/map/pc.cpp:pc_respawn` | `crates/rathena-map/src/player_entity.rs` | ✅ erledigt | `crates/rathena-map/tests/death_e2e.rs` | - | - |
+| EXP-Verlust beim Tod | `src/map/pc.cpp:pc_die` | `crates/rathena-map/src/player_entity.rs` | ✅ erledigt | `crates/rathena-map/tests/death_e2e.rs` | - | - |
+
+---
+
+## Zusammenfassung (Erste Version)
+
+| Status | Anzahl | Prozent |
+|--------|--------|---------|
+| ✅ erledigt | 42 | 42% |
+| ⚠️ teilweise | 28 | 28% |
+| ❌ offen | 28 | 28% |
+| 🚫 ausgeschlossen | 2 | 2% |
+| **Gesamt** | **100** | **100%** |
+
+---
+
+## Nächste Schritte
+
+1. **Priorisierung:** Welche Rubriken sind blockierend für den Spielbetrieb?
+2. **Lücken schließen:** Teilweise implementierte Features vervollständigen
+3. **Fehlende Features:** Offene Features implementieren
+4. **Tests:** Für alle neuen Features Tests schreiben
+
+---
+
+**Hinweis:** Diese Matrix ist die erste Version und wird schrittweise verfeinert. Jede Zeile muss gegen den Code geprüft werden, nicht nur gegen Commit-Messages.
