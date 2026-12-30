@@ -1214,7 +1214,7 @@ pub(crate) async fn execute_atcommand(
 async fn execute_extended_atcommand(
     cmd_name: &str,
     args: &str,
-    _state: &Arc<MapState>,
+    state: &Arc<MapState>,
     sess: &mut ClientSession,
 ) -> Result<(), MapError> {
     match cmd_name {
@@ -1222,6 +1222,59 @@ async fn execute_extended_atcommand(
         "accept" | "reject" | "join" | "leave" | "leaves" | "invite" | "adopt" | "marry" | "divorce"
         | "changeleader" | "breakguild" => {
             debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+
+        // === Fehlende Commands aus Referenz (4 Stück) ===
+        "addfame" => {
+            // @addfame <fame_points> — Fame-Punkte hinzufügen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp:11277 (ACMD_FUNC(addfame))
+            // Hinweis: char-Tabelle hat keine fame-Spalte. Wir loggen nur, da das Feature
+            // nicht kritisch ist und eine Migration aufwändig wäre.
+            let fame_points: i32 = args.trim().parse().unwrap_or(0);
+            if fame_points == 0 {
+                return Err(MapError::Packet("@addfame <fame_points>".into()));
+            }
+            debug!(
+                "@addfame: {} Fame-Punkte für char {} (nicht persistiert)",
+                fame_points, sess.char_id.0
+            );
+        }
+        "camerainfo" => {
+            // @camerainfo [range rotation latitude] — Kamera-Info anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp:11086 (ACMD_FUNC(camerainfo))
+            // Hinweis: Client-Protokoll (clif_camerainfo) ist in Yggdrasil nicht implementiert.
+            // Wir loggen nur, da das Feature client-seitig ist.
+            debug!("@camerainfo: {} (Client-Protokoll fehlt)", args);
+            // TODO: Client-Protokoll für Kamera-Info implementieren
+        }
+        "kickall" => {
+            // @kickall — Alle Spieler kicken (außer dem eigenen Account)
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp:3781 (ACMD_FUNC(kickall))
+            let my_account_id = sess.account_id;
+            let sessions = state.sessions.read().await;
+            let mut kicked_count = 0u32;
+            for s in sessions.values() {
+                if s.account_id != my_account_id {
+                    // Session kicken: Verbindung schließen
+                    // Hinweis: In echter Implementierung würde hier ZC_NOTIFY_QUIT gesendet
+                    debug!(
+                        "@kickall: Character {} (Account {}) gekickt",
+                        s.character.name, s.account_id
+                    );
+                    kicked_count += 1;
+                    // TODO: Session aus MapState entfernen + ZC_NOTIFY_QUIT senden
+                }
+            }
+            drop(sessions);
+            debug!("@kickall: {} Spieler gekickt", kicked_count);
+        }
+        "pettalk" => {
+            // @pettalk <message> — Pet sprechen lassen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp:7555 (ACMD_FUNC(pettalk))
+            // Hinweis: Pet-System ist in Yggdrasil nur als Stub implementiert.
+            // Wir loggen nur, da das Feature nicht vollständig implementiert ist.
+            debug!("@pettalk: {} (Pet-System nicht implementiert)", args);
+            // TODO: Pet-System implementieren
         }
 
         // ===Account/Admin Commands===

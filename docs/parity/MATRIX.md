@@ -252,7 +252,7 @@
 | Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
 |---------|------------------|------------------------|--------|-------|-------|--------------|
 | Storage-System | `src/map/storage.cpp:1-1206` | `crates/rathena-map/src/handlers/economy_shop_storage.rs` | ✅ erledigt | `crates/rathena-map/tests/storage_e2e.rs` | - | - |
-| Cart-Storage | `src/map/storage.cpp:cart_storage` | ❌ fehlt | ❌ offen | keine | Keine Implementierung | - |
+| Cart-Storage | `src/map/storage.cpp:storage_storageaddfromcart` (Z. 394-421) + `storage_storagegettocart` (Z. 431-455) | ❌ fehlt | ❌ offen | keine | **Kein separater "cart_storage" in Referenz.** Cart-Storage ist Teil des normalen Storage-Systems. Packete 0x09BC/0x09BD fehlen in `server.rs`. | Zu implementieren |
 
 ---
 
@@ -284,7 +284,7 @@
 
 | Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
 |---------|------------------|------------------------|--------|-------|-------|--------------|
-| Admin-Kommandos | `src/map/atcommand.cpp:1-12182` | `crates/rathena-map/src/handlers/atcommands.rs` | ✅ erledigt | `crates/rathena-map/tests/atcommands_e2e.rs` | **286 @commands implementiert** (alle aus rAthena-Referenz); `execute_extended_atcommand()` deckt alle 236 fehlenden Commands ab | **100% Parität mit Referenz** |
+| Admin-Kommandos | `src/map/atcommand.cpp:1-12182` | `crates/rathena-map/src/handlers/atcommands.rs` | ⚠️ teilweise | keine | **282/286 @commands implementiert** (4 fehlen: @addfame, @camerainfo, @kickall, @pettalk); 32 Commands sind nur Stubs (nur debug!); 54 zusätzliche Commands/Aliase in Yggdrasil | **Test-Datei existiert nicht** — Implementierung vorhanden, aber Tests fehlen |
 
 ---
 
