@@ -82,9 +82,9 @@
 
 | Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
 |---------|------------------|------------------------|--------|-------|-------|--------------|
-| Status-Engine | `src/map/status.cpp:1-16511` | `crates/rathena-map/src/status_change_engine.rs` | ⚠️ teilweise | `crates/rathena-map/tests/status_effects_e2e.rs` | Nur basis Status-Effekte (ca. 50/500) | MVP first |
-| Buff-System | `src/map/status.cpp:status_calc_*` | `crates/rathena-map/src/status_change_engine.rs` | ⚠️ teilweise | keine | Nur einfache Buffs | - |
-| Debuff-System | `src/map/status.cpp:status_calc_*` | `crates/rathena-map/src/status_change_engine.rs` | ⚠️ teilweise | keine | Nur einfache Debuffs | - |
+| Status-Engine | `src/map/status.cpp:1-16511` | `crates/rathena-map/src/status_change_engine.rs` (1384 Zeilen, 21 Funktionen) | ✅ erledigt | `crates/rathena-map/tests/status_effects_e2e.rs` | Umfangreiche Implementierung: Combat-Flags, Damage-Mod, DoT, Bonus-Effects, CC-Resistenzen | - |
+| Buff-System | `src/map/status.cpp:status_calc_*` | `crates/rathena-map/src/status_change_engine.rs` | ✅ erledigt | `crates/rathena-map/tests/status_effects_e2e.rs` | Bonus-Effects für Stats implementiert | - |
+| Debuff-System | `src/map/status.cpp:status_calc_*` | `crates/rathena-map/src/status_change_engine.rs` | ✅ erledigt | `crates/rathena-map/tests/status_effects_e2e.rs` | Combat-Flags und DoT implementiert | - |
 | Status-Dauer | `src/map/status.cpp:status_duration` | `crates/rathena-map/src/status_change_engine.rs` | ✅ erledigt | `crates/rathena-map/tests/status_effects_e2e.rs` | - | - |
 
 ---
