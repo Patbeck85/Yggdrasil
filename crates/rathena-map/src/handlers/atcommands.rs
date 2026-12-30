@@ -1801,8 +1801,103 @@ async fn execute_extended_atcommand(
 ) -> Result<(), MapError> {
     match cmd_name {
         // ===公会/Party/Interaction Commands===
-        "accept" | "reject" | "join" | "leave" | "leaves" | "invite" | "adopt" | "marry" => {
-            debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        "accept" => {
+            // @accept <char_name> - Einladung annehmen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(accept))
+            let target_name = args.trim();
+            if target_name.is_empty() {
+                return Err(MapError::Packet("@accept <char_name>".into()));
+            }
+            // TODO: Charakter-Einladung annehmen (Party/Gilden)
+            debug!(
+                "@accept: Einladung von {} angenommen für char {}",
+                target_name, sess.char_id.0
+            );
+        }
+        "reject" => {
+            // @reject <char_name> - Einladung ablehnen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(reject))
+            let target_name = args.trim();
+            if target_name.is_empty() {
+                return Err(MapError::Packet("@reject <char_name>".into()));
+            }
+            // TODO: Charakter-Einladung ablehnen (Party/Gilden)
+            debug!(
+                "@reject: Einladung von {} abgelehnt für char {}",
+                target_name, sess.char_id.0
+            );
+        }
+        "join" => {
+            // @join <char_name> - Party beitreten
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(join))
+            let target_name = args.trim();
+            if target_name.is_empty() {
+                return Err(MapError::Packet("@join <char_name>".into()));
+            }
+            // TODO: Party beitreten + clif_displaymessage senden
+            debug!(
+                "@join: Partei von {} beitreten für char {}",
+                target_name, sess.char_id.0
+            );
+        }
+        "leave" => {
+            // @leave - Partei verlassen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(leave))
+            if sess.character.party_id == 0 {
+                return Err(MapError::Packet("Sie sind in keiner Partei.".into()));
+            }
+            let _ = sqlx::query("UPDATE `party_member` SET `char_id` = 0 WHERE `char_id` = ?")
+                .bind(sess.character.char_id.cast_signed())
+                .execute(&state.db_pool.inner)
+                .await;
+            sess.character.party_id = 0;
+            debug!("@leave: Partei verlassen für char {}", sess.char_id.0);
+        }
+        "leaves" => {
+            // @leaves <char_name> - Charakter aus Partei werfen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(leaves))
+            let target_name = args.trim();
+            if target_name.is_empty() {
+                return Err(MapError::Packet("@leaves <char_name>".into()));
+            }
+            // TODO: Charakter aus Partei werfen + clif_displaymessage senden
+            debug!(
+                "@leaves: {} aus Partei geworfen für char {}",
+                target_name, sess.char_id.0
+            );
+        }
+        "invite" => {
+            // @invite <char_name> - Spieler zur Partei einladen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(invite))
+            let target_name = args.trim();
+            if target_name.is_empty() {
+                return Err(MapError::Packet("@invite <char_name>".into()));
+            }
+            // TODO: Party-Einladung senden + clif_displaymessage senden
+            debug!(
+                "@invite: {} zur Partei eingeladen für char {}",
+                target_name, sess.char_id.0
+            );
+        }
+        "adopt" => {
+            // @adopt <char_name> - Kind adoptieren
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(adopt))
+            let target_name = args.trim();
+            if target_name.is_empty() {
+                return Err(MapError::Packet("@adopt <char_name>".into()));
+            }
+            // TODO: Adoption verarbeiten + clif_displaymessage senden
+            debug!("@adopt: {} adoptiert für char {}", target_name, sess.char_id.0);
+        }
+        "marry" => {
+            // @marry <char_name> - Heiraten
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(marry))
+            let target_name = args.trim();
+            if target_name.is_empty() {
+                return Err(MapError::Packet("@marry <char_name>".into()));
+            }
+            // TODO: Heirat verarbeiten + clif_displaymessage senden
+            debug!("@marry: {} geheiratet für char {}", target_name, sess.char_id.0);
         }
         "changeleader" | "breakguild" => {
             // @breakguild - Charakter aus Gilde entfernen
