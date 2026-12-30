@@ -20,6 +20,7 @@ pub mod inter_server;
 pub mod lengths;
 pub mod login_char_packets;
 pub mod obfuscation;
+pub mod packet_reader;
 pub mod rate_limit;
 
 /// C2S packet opcodes for PACKETVER 20260219.
@@ -64,6 +65,7 @@ pub use inter_server::{
     LoginToCharPacket, MtlsConfig, PlayerCountPacket, ReqAuthPacket, ReqSaveCharPacket, SendMiscPacket,
 };
 pub use login_char_packets::*;
+pub use packet_reader::{PacketBodyReader, PacketReadError};
 pub use rate_limit::{RateLimitConfig, RateLimitStats, RateLimiter};
 
 // Game Mode Packet Modules (REM-3.3b)

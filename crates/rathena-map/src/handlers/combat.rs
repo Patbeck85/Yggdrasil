@@ -15,7 +15,7 @@ use crate::{
     DamageLogEntry, DamageLogFlag, FloorItemDrop, MobSkillState, ShardedWorldDirectory, WorldMap,
 };
 use bytes::BytesMut;
-use rathena_common::{CharId, EntityId, GridCoord, MapId};
+use rathena_common::{CharId, EntityId, MapId};
 use rathena_db::repositories::CharacterStats;
 use rathena_game::combat::{BattleFormula, DamageCalcParams};
 use rathena_protocol::codec::PacketEncoder;
@@ -23,6 +23,8 @@ use rathena_protocol::gameplay_packets::{ZcNotifyActPacketFixed, ZcNotifySkillPa
 use rathena_protocol::item_trade_packets::ZcItemEntryPacket;
 use rathena_protocol::item_trade_packets::ZcItemFallEntryPacket;
 use rathena_protocol::map_packets::ZcNotifyVanishPacket;
+use rathena_protocol::packet_reader::PacketBodyReader;
+use rathena_protocol::registry::PacketLengthRegistry;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -61,28 +63,39 @@ pub(crate) const ID_ZC_MSG_STATE_CHANGE3: u16 = 0x0983;
 
 /// CZ_USE_SKILL2 (0x0438, Fixed 10): V2-Skill benutzen — mit Anti-Cheat Distanz-Check.
 /// Entspricht funktional handle_cz_use_skill, nur anderes Packet-Format (V2).
+/// Body-Länge laut rodecomp-ref PacketRegistrations.inc: Fixed(10) → Body = 8 Byte
+/// (skill_lv .W + skill_id .W + target_id .L).
 pub async fn handle_cz_use_skill2(
     state: Arc<MapState>,
     session: &mut Option<ClientSession>,
     body: &[u8],
     encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
-    if body.len() < 10 {
-        return Err(MapError::Packet("CZ_USE_SKILL2 body too short".into()));
+    // Packet-Länge gegen rodecomp-ref Registry prüfen (Body = Fixed-Length minus 2-Byte-Header).
+    let registry = PacketLengthRegistry::new();
+    let entry = registry.lookup(ID_CZ_USE_SKILL2);
+    let expected_body_len = entry.min_length as usize - 2;
+    if body.len() < expected_body_len {
+        return Err(MapError::Packet(format!(
+            "CZ_USE_SKILL2 body too short: need {expected_body_len} bytes, have {}",
+            body.len()
+        )));
     }
 
     let sess = session
         .as_ref()
         .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
 
-    let skill_id = u16::from_le_bytes([body.first().copied().unwrap_or(0), body.get(1).copied().unwrap_or(0)]);
-    let target_id = u32::from_le_bytes([
-        body.get(2).copied().unwrap_or(0),
-        body.get(3).copied().unwrap_or(0),
-        body.get(4).copied().unwrap_or(0),
-        body.get(5).copied().unwrap_or(0),
-    ]);
-    let level = u16::from_le_bytes([body.get(6).copied().unwrap_or(1), body.get(7).copied().unwrap_or(0)]);
+    let mut reader = PacketBodyReader::new(body);
+    let skill_id = reader
+        .read_u16_le()
+        .map_err(|e| MapError::Packet(format!("CZ_USE_SKILL2 skill_id Lesefehler: {e}")))?;
+    let target_id = reader
+        .read_u32_le()
+        .map_err(|e| MapError::Packet(format!("CZ_USE_SKILL2 target_id Lesefehler: {e}")))?;
+    let level = reader
+        .read_u16_le()
+        .map_err(|e| MapError::Packet(format!("CZ_USE_SKILL2 level Lesefehler: {e}")))?;
     debug!(
         "UseSkill2: skill_id={} level={} target=0x{:08X}",
         skill_id, level, target_id
@@ -103,10 +116,10 @@ pub async fn handle_cz_use_skill2(
     }
 
     // Skill aus Registry holen
+    // skill_id ist u16 und passt immer in u32 (SkillId) — kein unwrap_or(0), kein stiller Default.
+    let skill_id_u32 = u32::from(skill_id);
     let skill_registry = state.skill_registry.clone();
-    let behavior = skill_registry.get_behavior(rathena_db::static_db::skill_db::SkillId(
-        skill_id.cast_signed().try_into().unwrap_or(0),
-    ));
+    let behavior = skill_registry.get_behavior(rathena_db::static_db::skill_db::SkillId(skill_id_u32));
 
     let mut mob_died = false;
     let mut mob_id_for_exp: u32 = 0;
@@ -300,15 +313,24 @@ pub async fn handle_cz_use_skill2(
         }
 
         if is_mvp_mob(mob_id_for_exp) {
-            let mvplog = rathena_db::repositories::NewMvpLog {
-                kill_char_id: sess.character.char_id,
-                monster_id: i16::try_from(mob_id_for_exp).unwrap_or(0),
-                prize: 0,
-                mvpexp: 0,
-                map: sess.character.last_map.clone(),
-            };
-            if let Err(e) = state.log_repo.insert_mvplog(&mvplog).await {
-                error!("insert_mvplog fehlgeschlagen: {e}");
+            match i16::try_from(mob_id_for_exp) {
+                Ok(monster_id_i16) => {
+                    let mvplog = rathena_db::repositories::NewMvpLog {
+                        kill_char_id: sess.character.char_id,
+                        monster_id: monster_id_i16,
+                        prize: 0,
+                        mvpexp: 0,
+                        map: sess.character.last_map.clone(),
+                    };
+                    if let Err(e) = state.log_repo.insert_mvplog(&mvplog).await {
+                        error!("insert_mvplog fehlgeschlagen: {e}");
+                    }
+                }
+                Err(_) => {
+                    warn!(
+                        "handle_cz_use_skill2: mob_id {mob_id_for_exp} passt nicht in i16 für MVP-Log, MVP-Log übersprungen (kein Monster-ID 0)"
+                    );
+                }
             }
         }
         if let Err(e) = crate::server::update_quest_kill_counter(&state.db_pool, sess.char_id.0, mob_id_for_exp).await {
@@ -397,27 +419,36 @@ pub async fn handle_cz_use_skill2(
 
 /// CZ_REQUEST_ACT (0x0089): Aktion (Sit/Stand/Attack).
 /// action=2: Sitzen, action=3: Aufstehen, action=0/1: Angriff (bestehende Logik).
+/// Body-Länge laut rodecomp-ref PacketRegistrations.inc: Fixed(11) → Body = 9 Byte
+/// (target id .L + action .B).
 pub async fn handle_cz_request_act(
     state: Arc<MapState>,
     session: &mut Option<ClientSession>,
     body: &[u8],
     encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
-    if body.len() < 5 {
-        return Err(MapError::Packet("CZ_REQUEST_ACT body too short".into()));
+    // Packet-Länge gegen rodecomp-ref Registry prüfen (Body = Fixed-Length minus 2-Byte-Header).
+    let registry = PacketLengthRegistry::new();
+    let entry = registry.lookup(ID_CZ_REQUEST_ACT);
+    let expected_body_len = entry.min_length as usize - 2;
+    if body.len() < expected_body_len {
+        return Err(MapError::Packet(format!(
+            "CZ_REQUEST_ACT body too short: need {expected_body_len} bytes, have {}",
+            body.len()
+        )));
     }
 
     let sess = session
         .as_ref()
         .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
 
-    let target_id = u32::from_le_bytes([
-        body.first().copied().unwrap_or(0),
-        body.get(1).copied().unwrap_or(0),
-        body.get(2).copied().unwrap_or(0),
-        body.get(3).copied().unwrap_or(0),
-    ]);
-    let action = body.get(4).copied().unwrap_or(0);
+    let mut reader = PacketBodyReader::new(body);
+    let target_id = reader
+        .read_u32_le()
+        .map_err(|e| MapError::Packet(format!("CZ_REQUEST_ACT target_id Lesefehler: {e}")))?;
+    let action = reader
+        .read_u8()
+        .map_err(|e| MapError::Packet(format!("CZ_REQUEST_ACT action Lesefehler: {e}")))?;
 
     match action {
         2 => {
@@ -555,15 +586,24 @@ pub async fn handle_cz_request_act(
                 }
                 // mvplog: MVP-Kill loggen (falls MVP)
                 if is_mvp_mob(mob_id_for_exp) {
-                    let mvplog = rathena_db::repositories::NewMvpLog {
-                        kill_char_id: sess.character.char_id,
-                        monster_id: i16::try_from(mob_id_for_exp).unwrap_or(0),
-                        prize: 0,  // Would need MVP drop table lookup
-                        mvpexp: 0, // Would need MVP EXP table lookup
-                        map: sess.character.last_map.clone(),
-                    };
-                    if let Err(e) = state.log_repo.insert_mvplog(&mvplog).await {
-                        error!("insert_mvplog fehlgeschlagen: {e}");
+                    match i16::try_from(mob_id_for_exp) {
+                        Ok(monster_id_i16) => {
+                            let mvplog = rathena_db::repositories::NewMvpLog {
+                                kill_char_id: sess.character.char_id,
+                                monster_id: monster_id_i16,
+                                prize: 0,  // Would need MVP drop table lookup
+                                mvpexp: 0, // Would need MVP EXP table lookup
+                                map: sess.character.last_map.clone(),
+                            };
+                            if let Err(e) = state.log_repo.insert_mvplog(&mvplog).await {
+                                error!("insert_mvplog fehlgeschlagen: {e}");
+                            }
+                        }
+                        Err(_) => {
+                            warn!(
+                                "handle_cz_request_act: mob_id {mob_id_for_exp} passt nicht in i16 für MVP-Log, MVP-Log übersprungen (kein Monster-ID 0)"
+                            );
+                        }
                     }
                 }
                 if let Err(e) =
@@ -601,34 +641,39 @@ pub async fn handle_cz_request_act(
 }
 
 /// CZ_USE_SKILL (0x0113): Skill auf Ziel entitity ausführen.
+/// Body-Länge laut rodecomp-ref PacketRegistrations.inc: Fixed(25) → Body = 23 Byte
+/// (skill_lv .W + skill_id .W + target_id .L).
 pub async fn handle_cz_use_skill(
     state: Arc<MapState>,
     session: &mut Option<ClientSession>,
     body: &[u8],
     encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
-    if body.len() < 8 {
-        return Err(MapError::Packet("CZ_USE_SKILL body too short".into()));
+    // Packet-Länge gegen rodecomp-ref Registry prüfen (Body = Fixed-Length minus 2-Byte-Header).
+    let registry = PacketLengthRegistry::new();
+    let entry = registry.lookup(ID_CZ_USE_SKILL);
+    let expected_body_len = entry.min_length as usize - 2;
+    if body.len() < expected_body_len {
+        return Err(MapError::Packet(format!(
+            "CZ_USE_SKILL body too short: need {expected_body_len} bytes, have {}",
+            body.len()
+        )));
     }
 
     let sess = session
         .as_ref()
         .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
 
-    let skill_id = u16::from_le_bytes([
-        *body.first().ok_or_else(|| MapError::Packet("body index 0".into()))?,
-        *body.get(1).ok_or_else(|| MapError::Packet("body index 1".into()))?,
-    ]);
-    let level = u16::from_le_bytes([
-        *body.get(2).ok_or_else(|| MapError::Packet("body index 2".into()))?,
-        *body.get(3).ok_or_else(|| MapError::Packet("body index 3".into()))?,
-    ]);
-    let target_id = u32::from_le_bytes([
-        *body.get(4).ok_or_else(|| MapError::Packet("body index 4".into()))?,
-        *body.get(5).ok_or_else(|| MapError::Packet("body index 5".into()))?,
-        *body.get(6).ok_or_else(|| MapError::Packet("body index 6".into()))?,
-        *body.get(7).ok_or_else(|| MapError::Packet("body index 7".into()))?,
-    ]);
+    let mut reader = PacketBodyReader::new(body);
+    let skill_id = reader
+        .read_u16_le()
+        .map_err(|e| MapError::Packet(format!("CZ_USE_SKILL skill_id Lesefehler: {e}")))?;
+    let level = reader
+        .read_u16_le()
+        .map_err(|e| MapError::Packet(format!("CZ_USE_SKILL level Lesefehler: {e}")))?;
+    let target_id = reader
+        .read_u32_le()
+        .map_err(|e| MapError::Packet(format!("CZ_USE_SKILL target_id Lesefehler: {e}")))?;
 
     // --- Anti-Cheat: Distanzprüfung (gameplay_area_size) für Skill-Ziel ---
     let target_entity = EntityId(target_id);
@@ -645,10 +690,10 @@ pub async fn handle_cz_use_skill(
     }
 
     // Skill aus Registry holen
+    // skill_id ist u16 und passt immer in u32 (SkillId) — kein unwrap_or(0), kein stiller Default.
+    let skill_id_u32 = u32::from(skill_id);
     let skill_registry = state.skill_registry.clone();
-    let behavior = skill_registry.get_behavior(rathena_db::static_db::skill_db::SkillId(
-        skill_id.cast_signed().try_into().unwrap_or(0),
-    ));
+    let behavior = skill_registry.get_behavior(rathena_db::static_db::skill_db::SkillId(skill_id_u32));
 
     let mut mob_died = false;
     let mut mob_id_for_exp: u32 = 0;
@@ -946,6 +991,7 @@ fn build_zc_notify_skill_body(src_id: EntityId, target_id: EntityId, skill_id: u
     body.extend_from_slice(&target_id.0.to_le_bytes()); // target_id(4)
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
+        // Systemzeit ist immer nach UNIX_EPOCH; Fallback 0 nur bei theoretischer Uhrzeit-Vorläuferschaft.
         .map(|d| u64::try_from(d.as_millis()).unwrap_or(0))
         .unwrap_or(0);
     body.extend_from_slice(&now.to_le_bytes()); // start_time(4)
@@ -982,38 +1028,45 @@ fn build_zc_msg_state_change3_body(params: StateChangePacketParams) -> Vec<u8> {
 }
 
 /// CZ_USE_SKILL_TOGROUND (0x0116): Skill auf Bodenposition.
+/// Body-Länge laut rodecomp-ref PacketRegistrations.inc: Fixed(17) → Body = 15 Byte
+/// (skill_id .W + x .W + y .W + ...).
 pub async fn handle_cz_use_skill_to_ground(
     state: Arc<MapState>,
     session: &mut Option<ClientSession>,
     body: &[u8],
     encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
-    if body.len() < 6 {
-        return Err(MapError::Packet("CZ_USE_SKILL_TOGROUND body too short".into()));
+    // Packet-Länge gegen rodecomp-ref Registry prüfen (Body = Fixed-Length minus 2-Byte-Header).
+    let registry = PacketLengthRegistry::new();
+    let entry = registry.lookup(ID_CZ_USE_SKILL_TOGROUND);
+    let expected_body_len = entry.min_length as usize - 2;
+    if body.len() < expected_body_len {
+        return Err(MapError::Packet(format!(
+            "CZ_USE_SKILL_TOGROUND body too short: need {expected_body_len} bytes, have {}",
+            body.len()
+        )));
     }
 
     let _sess = session
         .as_ref()
         .ok_or_else(|| MapError::Packet("Not logged in".into()))?;
 
-    let skill_id = u16::from_le_bytes([
-        *body.first().ok_or_else(|| MapError::Packet("body index 0".into()))?,
-        *body.get(1).ok_or_else(|| MapError::Packet("body index 1".into()))?,
-    ]);
-    let _x = u16::from_le_bytes([
-        *body.get(2).ok_or_else(|| MapError::Packet("body index 2".into()))?,
-        *body.get(3).ok_or_else(|| MapError::Packet("body index 3".into()))?,
-    ]);
-    let _y = u16::from_le_bytes([
-        *body.get(4).ok_or_else(|| MapError::Packet("body index 4".into()))?,
-        *body.get(5).ok_or_else(|| MapError::Packet("body index 5".into()))?,
-    ]);
+    let mut reader = PacketBodyReader::new(body);
+    let skill_id = reader
+        .read_u16_le()
+        .map_err(|e| MapError::Packet(format!("CZ_USE_SKILL_TOGROUND skill_id Lesefehler: {e}")))?;
+    let _x = reader
+        .read_u16_le()
+        .map_err(|e| MapError::Packet(format!("CZ_USE_SKILL_TOGROUND x Lesefehler: {e}")))?;
+    let _y = reader
+        .read_u16_le()
+        .map_err(|e| MapError::Packet(format!("CZ_USE_SKILL_TOGROUND y Lesefehler: {e}")))?;
 
     // Skill aus Registry holen
+    // skill_id ist u16 und passt immer in u32 (SkillId) — kein unwrap_or(0), kein stiller Default.
+    let skill_id_u32 = u32::from(skill_id);
     let skill_registry = state.skill_registry.clone();
-    let behavior = skill_registry.get_behavior(rathena_db::static_db::skill_db::SkillId(
-        skill_id.cast_signed().try_into().unwrap_or(0),
-    ));
+    let behavior = skill_registry.get_behavior(rathena_db::static_db::skill_db::SkillId(skill_id_u32));
 
     let Some(behavior) = behavior else {
         debug!("CZ_USE_SKILL_TOGROUND: Skill {} nicht in Registry", skill_id);
@@ -1294,7 +1347,12 @@ async fn spawn_item_drop(
     amount: u16,
 ) -> Result<Vec<u8>, MapError> {
     let mob_actor = map.get_actor(pos_entity).await;
-    let pos = mob_actor.map(|a| a.position).unwrap_or_else(|| GridCoord::new(0, 0));
+    let Some(mob_actor) = mob_actor else {
+        return Err(MapError::Packet(format!(
+            "spawn_item_drop: Positions-Entität {pos_entity:?} nicht auf Map gefunden"
+        )));
+    };
+    let pos = mob_actor.position;
 
     // Atomare GID-Generierung (kollisionsfrei)
     let item_gid = state.next_floor_item_gid.fetch_add(1, Ordering::Relaxed);
@@ -1302,7 +1360,14 @@ async fn spawn_item_drop(
     // Echte numerische item_db-ID zum Item-Namen auflösen (für den Client)
     let item_id_num = {
         let name_to_id = state.item_name_to_id.read().await;
-        name_to_id.get(item_name).copied().unwrap_or(0)
+        match name_to_id.get(item_name).copied() {
+            Some(id) => id,
+            None => {
+                return Err(MapError::Packet(format!(
+                    "spawn_item_drop: Item-Name '{item_name}' nicht in item_name_to_id gefunden"
+                )));
+            }
+        }
     };
 
     // FloorItem in MapState einfügen (Anti-Dupe bei Pickup)
@@ -1368,6 +1433,7 @@ async fn spawn_item_drop(
     {
         let rates = state.battle_conf_rates.read().await;
         let view_area_size = u16::try_from(rates.view_area_size).unwrap_or(u16::MAX);
+        // view_area_size stammt aus BattleConfig (u32→u16, immer gültig); u16::MAX als Fallback bedeutet "maximale Sichtweite".
         drop(rates);
         let neighbors = map.get_actors_in_radius(pos, view_area_size).await;
         let out_tx = state.session_out_tx.read().await;
@@ -1491,6 +1557,7 @@ fn build_zc_notify_act_body(source_aid: EntityId, target_aid: EntityId, damage: 
     body.extend_from_slice(&target_aid.0.to_le_bytes());
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
+        // Systemzeit ist immer nach UNIX_EPOCH; Fallback 0 nur bei theoretischer Uhrzeit-Vorläuferschaft.
         .map(|d| u32::try_from(d.as_secs()).unwrap_or(0))
         .unwrap_or(0);
     body.extend_from_slice(&now.to_le_bytes());
