@@ -2074,8 +2074,39 @@ async fn execute_extended_atcommand(
         }
 
         // ===Weather/Effect Commands===
-        "clouds" | "clouds2" | "sakura" | "misceffect" | "nuke" | "sound" | "cleanarea" | "cleanmap" => {
+        "sound" | "cleanarea" | "cleanmap" => {
             debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "sakura" => {
+            // @sakura - Kirschblüten-Effekt
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(sakura))
+            // TODO: clif_specialeffect mit Sakura-Effekt senden
+            debug!("@sakura: Kirschblüten-Effekt für char {}", sess.char_id.0);
+        }
+        "clouds" => {
+            // @clouds - Wolken-Effekt
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(clouds))
+            // TODO: clif_specialeffect mit Wolken-Effekt senden
+            debug!("@clouds: Wolken-Effekt für char {}", sess.char_id.0);
+        }
+        "clouds2" => {
+            // @clouds2 - Wolken-Effekt 2
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(clouds2))
+            // TODO: clif_specialeffect mit Wolken-Effekt 2 senden
+            debug!("@clouds2: Wolken-Effekt 2 für char {}", sess.char_id.0);
+        }
+        "misceffect" => {
+            // @misceffect <effect_id> - Verschiedene Effekte
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(misceffect))
+            let effect_id: u16 = args.trim().parse().unwrap_or(0);
+            // TODO: clif_specialeffect mit effect_id senden
+            debug!("@misceffect: Effekt {} für char {}", effect_id, sess.char_id.0);
+        }
+        "nuke" => {
+            // @nuke - Alle Mobs auf der Map töten
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(nuke))
+            // TODO: Alle Mobs auf aktueller Map töten
+            debug!("@nuke: Alle Mobs auf Map töten für char {}", sess.char_id.0);
         }
         "fireworks" => {
             // @fireworks - Feuerwerk anzeigen
