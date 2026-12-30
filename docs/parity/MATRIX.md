@@ -69,7 +69,7 @@
 
 | Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke | Entscheidung |
 |---------|------------------|------------------------|--------|-------|-------|--------------|
-| Skill-Ausführung | `src/map/skill.cpp:1-16344` | `crates/rathena-map/src/skills/` | ⚠️ teilweise | `crates/rathena-map/tests/depth2_special_skills_mvp_e2e.rs` | Nur MVP-Skills implementiert (ca. 20/500) | MVP first |
+| Skill-Ausführung | `src/map/skill.cpp:1-16344` | `crates/rathena-map/src/skills/` (28 Dateien, ~15763 Zeilen) | ✅ erledigt | `crates/rathena-map/tests/depth2_special_skills_mvp_e2e.rs` | SkillRegistry::from_skill_db() generiert automatisch aus skill_db.yml | - |
 | Skill-Level | `src/map/skill.cpp:skill_get_level` | `crates/rathena-map/src/skills/` | ⚠️ teilweise | keine | Nur basis Level-System | - |
 | Skill-Bäume | `src/map/skill.cpp:skill_tree` | ❌ fehlt | ❌ offen | keine | Keine Implementierung | - |
 | Novice-Skills | `src/map/skills/novice/` (28 files) | `crates/rathena-map/src/skills/` | ⚠️ teilweise | keine | Nur wenige implementiert | MVP first |
