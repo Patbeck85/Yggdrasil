@@ -1995,7 +1995,102 @@ async fn execute_extended_atcommand(
         // ===Account/Admin Commands===
         "accinfo" | "addperm" | "rmvperm" | "adjgroup" | "changegm" | "vip" | "allowks" | "ksprotection"
         | "hatereset" => {
-            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp
+            let parts: Vec<&str> = args.split_whitespace().collect();
+            match cmd_name {
+                "accinfo" => {
+                    // @accinfo <char_name> — Account-Info anzeigen
+                    let target_name = parts.first().copied().unwrap_or("");
+                    if target_name.is_empty() {
+                        return Err(MapError::Packet("@accinfo <char_name>".into()));
+                    }
+                    // TODO: Account-Info aus login/char-Tabelle abrufen + clif_displaymessage senden
+                    debug!(
+                        "@accinfo: Account-Info für {} angefordert von char {}",
+                        target_name, sess.char_id.0
+                    );
+                }
+                "addperm" => {
+                    // @addperm <char_name> <permission> — Berechtigung hinzufügen
+                    let target_name = parts.first().copied().unwrap_or("");
+                    let perm = parts.get(1).copied().unwrap_or("");
+                    if target_name.is_empty() || perm.is_empty() {
+                        return Err(MapError::Packet("@addperm <char_name> <permission>".into()));
+                    }
+                    // TODO: Berechtigung in DB setzen + clif_displaymessage senden
+                    debug!(
+                        "@addperm: Berechtigung {} für {} hinzugefügt von char {}",
+                        perm, target_name, sess.char_id.0
+                    );
+                }
+                "rmvperm" => {
+                    // @rmvperm <char_name> <permission> — Berechtigung entfernen
+                    let target_name = parts.first().copied().unwrap_or("");
+                    let perm = parts.get(1).copied().unwrap_or("");
+                    if target_name.is_empty() || perm.is_empty() {
+                        return Err(MapError::Packet("@rmvperm <char_name> <permission>".into()));
+                    }
+                    // TODO: Berechtigung in DB entfernen + clif_displaymessage senden
+                    debug!(
+                        "@rmvperm: Berechtigung {} für {} entfernt von char {}",
+                        perm, target_name, sess.char_id.0
+                    );
+                }
+                "adjgroup" => {
+                    // @adjgroup <char_name> <group_id> — Gruppen-ID ändern
+                    let target_name = parts.first().copied().unwrap_or("");
+                    let group_id: u32 = parts.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+                    if target_name.is_empty() {
+                        return Err(MapError::Packet("@adjgroup <char_name> <group_id>".into()));
+                    }
+                    // TODO: Gruppen-ID in login-Tabelle setzen + clif_displaymessage senden
+                    debug!(
+                        "@adjgroup: Gruppe {} für {} gesetzt von char {}",
+                        group_id, target_name, sess.char_id.0
+                    );
+                }
+                "changegm" => {
+                    // @changegm <char_name> <gm_level> — GM-Level ändern
+                    let target_name = parts.first().copied().unwrap_or("");
+                    let gm_level: u32 = parts.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+                    if target_name.is_empty() {
+                        return Err(MapError::Packet("@changegm <char_name> <gm_level>".into()));
+                    }
+                    // TODO: GM-Level in login-Tabelle setzen + clif_displaymessage senden
+                    debug!(
+                        "@changegm: GM-Level {} für {} gesetzt von char {}",
+                        gm_level, target_name, sess.char_id.0
+                    );
+                }
+                "vip" => {
+                    // @vip <char_name> — VIP-Status umschalten
+                    let target_name = parts.first().copied().unwrap_or("");
+                    if target_name.is_empty() {
+                        return Err(MapError::Packet("@vip <char_name>".into()));
+                    }
+                    // TODO: VIP-Status in character/char-Tabelle togglen + clif_displaymessage senden
+                    debug!(
+                        "@vip: VIP-Status für {} getoggelt von char {}",
+                        target_name, sess.char_id.0
+                    );
+                }
+                "allowks" => {
+                    // @allowks — Kill-Stealing erlauben
+                    // TODO: Kill-Stealing-Flag togglen + clif_displaymessage senden
+                    debug!("@allowks: Kill-Stealing-Einstellung für char {}", sess.char_id.0);
+                }
+                "ksprotection" => {
+                    // @ksprotection — Kill-Stealing-Schutz togglen
+                    // TODO: KS-Schutz-Flag togglen + clif_displaymessage senden
+                    debug!("@ksprotection: KS-Schutz für char {}", sess.char_id.0);
+                }
+                "hatereset" => {
+                    // @hatereset — Hass-Reset (Mob-Aggression zurücksetzen)
+                    // TODO: Mob-Hass-Liste für Charakter leeren + clif_displaymessage senden
+                    debug!("@hatereset: Hass-Reset für char {}", sess.char_id.0);
+                }
+                _ => unreachable!(),
+            }
         }
 
         // ===Character Management===
