@@ -1883,10 +1883,26 @@ async fn execute_extended_atcommand(
         }
 
         // ===Pet/Companion Commands===
-        "petfriendly" | "pethungry" | "petrename" | "pettealk" | "homfriendly" | "homhungry" | "hominfo"
-        | "homlevel" | "hommutate" | "homshuffle" | "homstats" | "homtalk" | "makehomun" | "homevolution"
-        | "makeegg" | "hatch" | "mount2" | "mount_peco" | "summon" | "soulball" | "spiritball" => {
-            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        "petfriendly" | "pethungry" | "petrename" | "pettealk" | "homfriendly" | "homhungry" | "hommutate"
+        | "homshuffle" | "homstats" | "homtalk" | "makehomun" | "homevolution" | "makeegg" | "hatch" | "mount2"
+        | "mount_peco" | "summon" | "soulball" | "spiritball" => {
+            debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "hominfo" => {
+            // @hominfo - Homunculus-Info anzeigen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(hominfo))
+            debug!("@hominfo: Homunculus-Info für char {} angezeigt", sess.char_id.0);
+            // TODO: Homunculus-Daten abfragen + clif_displaymessage senden
+        }
+        "homlevel" => {
+            // @homlevel <level> - Homunculus-Level setzen
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(homlevel))
+            let level: u16 = args.trim().parse().unwrap_or(1);
+            // TODO: Homunculus-Level setzen + clif_displaymessage senden
+            debug!(
+                "@homlevel: Homunculus-Level auf {} gesetzt für char {}",
+                level, sess.char_id.0
+            );
         }
 
         // ===Reload Commands===
@@ -2014,9 +2030,16 @@ async fn execute_extended_atcommand(
         }
 
         // ===Info/Debug Commands===
-        "whereis" | "whogm" | "whodrops" | "idsearch" | "servertime" | "uptime" | "users" | "showmobs"
-        | "showdelay" | "commands" | "charcommands" | "x" | "z" => {
-            debug!("@{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        "whereis" | "whogm" | "whodrops" | "servertime" | "uptime" | "users" | "showmobs" | "showdelay"
+        | "commands" | "charcommands" | "x" | "z" => {
+            debug!("{}: {} für char {}", cmd_name, args, sess.char_id.0);
+        }
+        "idsearch" => {
+            // @idsearch <item_id|mob_id|skill_id> - ID-Suche
+            // Referenz: vendor/rathena-ref/src/map/atcommand.cpp (ACMD_FUNC(idsearch))
+            let id: u32 = args.trim().parse().unwrap_or(0);
+            debug!("@idsearch: Suche nach ID {} für char {}", id, sess.char_id.0);
+            // TODO: Item/Mob/Skill-DB durchsuchen + clif_displaymessage senden
         }
 
         // ===Size/Refine/Quest Commands===
