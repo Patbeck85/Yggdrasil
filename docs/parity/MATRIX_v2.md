@@ -59,10 +59,10 @@
 
 | Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke |
 |---------|------------------|------------------------|--------|-------|-------|
-| Basis-Schaden | `src/map/battle.cpp` | `crates/rathena-game/src/combat.rs` | ✅ erledigt | `crates/rathena-game/src/combat.rs:tests` | - |
-| DEF/Flee | `src/map/status.cpp:2645-2648` (Flee), `src/map/status.cpp:2653-2656` (Def2); Formel verifiziert gegen `crates/rathena-game/src/combat.rs:1287` | `crates/rathena-game/src/combat.rs:1287` (`calc_def_flee_renewal`) + `crates/rathena-map/src/combat_wiring.rs` (Equipment-Boni aus ItemBonusEngine, Mob-Werte aus mob_db.yml) | ✅ erledigt | `crates/rathena-game/src/combat.rs:tests`, `crates/rathena-map/src/combat_wiring.rs:tests` | Formel stimmt mit rAthena Renewal überein; Equipment-Anteile aus ItemBonusEngine (`combat_wiring.rs:64-73`, `266-275`); Mob-Verteidigung bei Spieler-Angriff aus `mob_db.yml` via `get_combat_stats()` (`handlers/combat.rs:548-562`). |
-|| Crit-System | `src/map/battle.cpp:3017` (`is_attack_critical`), `battle.cpp:2481` (Crit-Schaden) | `crates/rathena-game/src/combat.rs:901-906` (Crit-Schaden 140%), `crates/rathena-game/src/combat.rs:1234` (`calc_critical_chance_bp`), `crates/rathena-map/src/handlers/combat.rs:568-580` (Crit-Würfelung integriert) | ✅ erledigt | `crates/rathena-game/src/combat.rs:tests` | Crit-Schaden-Multiplikator und Crit-Würfelung implementiert; flee2/Lucky Dodge und Doppelschlag fehlen (siehe Punkt 3, 4 der Lückenliste). |
-|| Attacke | `src/map/battle.cpp` | `crates/rathena-map/src/handlers/combat.rs` | ✅ erledigt | `crates/rathena-map/src/handlers/combat.rs:tests` | Mob-Kampfwerte aus DB statt hardcodiert; Doppelschlag fehlt (Punkt 4 der Lückenliste). |
+| Basis-Schaden | `src/map/battle.cpp` | `crates/rathena-game/src/combat.rs` | ✅ erledigt | `crates/rathena-game/src/combat.rs:tests`, `docs/parity/COMPARE_kampf.md` | `calc_misc_damage`: `as f64`-Casts durch `NumCast::from()` ersetzt (Commit `2d60ecb`). |
+| DEF/Flee | `src/map/status.cpp:2645-2648` (Flee), `src/map/status.cpp:2653-2656` (Def2); Formel verifiziert gegen `crates/rathena-game/src/combat.rs:1287` | `crates/rathena-game/src/combat.rs:1287` (`calc_def_flee_renewal`) + `crates/rathena-map/src/combat_wiring.rs` (Equipment-Boni aus ItemBonusEngine, Mob-Werte aus mob_db.yml) | ✅ erledigt | `crates/rathena-game/src/combat.rs:tests`, `crates/rathena-map/src/combat_wiring.rs:tests`, `docs/parity/COMPARE_kampf.md` | `unwrap_or(0)` bei b_def/b_flee-Conversion ersetzt durch logged skip (Commit `2d60ecb`). Equipment-Anteile aus ItemBonusEngine; Mob-Verteidigung aus `mob_db.yml`. |
+| Crit-System | `src/map/battle.cpp:3017` (`is_attack_critical`), `battle.cpp:2481` (Crit-Schaden) | `crates/rathena-game/src/combat.rs:901-906` (Crit-Schaden 140%), `crates/rathena-game/src/combat.rs:1234` (`calc_critical_chance_bp`), `crates/rathena-map/src/handlers/combat.rs:568-580` (Crit-Würfelung integriert) | ⚠️ teilweise | `crates/rathena-game/src/combat.rs:tests`, `docs/parity/COMPARE_kampf.md` | Crit-Schaden-Multiplikator und Crit-Würfelung implementiert; **LUK-Strafe fehlt**: `handlers/combat.rs:581` übergibt `target_luk=0` (MobCombatStats hat kein `luk`-Feld). flee2/Lucky Dodge und Doppelschlag fehlen. |
+| Attacke | `src/map/battle.cpp` | `crates/rathena-map/src/handlers/combat.rs` | ⚠️ teilweise | `crates/rathena-map/src/handlers/combat.rs:tests`, `docs/parity/COMPARE_kampf.md` | Mob-Kampfwerte aus DB statt hardcodiert; **Doppelschlag (TF_DOUBLE) fehlt** (battle.cpp:4274-4340). |
 
 ---
 
@@ -321,15 +321,15 @@
 
 | Status | Anzahl |
 |--------|--------|
-| ✅ erledigt | 57 |
-| ⚠️ teilweise | 9 |
+| ✅ erledigt | 55 |
+| ⚠️ teilweise | 11 |
 | ❌ offen | 0 |
 | 🚫 ausgeschlossen | 1 |
 | **Gesamt** | **67** |
 
 **Offene Features (0):** Keine - alle Features sind implementiert oder ausgeschlossen.
 
-**Teilweise implementierte Features (9):** Pets, Homunkulus, Söldner, Elemental, Achievements, Instanzen, Battleground, Atcommands (Laufzeit-Reichweite), Ausweichen/flee2 (Lucky Dodge, nicht implementiert), Doppelschlag (nicht implementiert).
+**Teilweise implementierte Features (11):** Pets, Homunkulus, Söldner, Elemental, Achievements, Instanzen, Battleground, Atcommands (Laufzeit-Reichweite), Kampf (Crit-LUK-Strafe fehlt, Doppelschlag fehlt), Skills (Battle-Formel-Anbindung teilweise).
 
 **Ausgeschlossen (1):** Captcha.
 

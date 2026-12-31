@@ -11,13 +11,15 @@
 
 | Status | Anzahl | Prozent |
 |--------|--------|---------|
-| ✅ erledigt | 57 | 85.1% |
-| ⚠️ teilweise | 9 | 13.4% |
+| ✅ erledigt | 55 | 82.1% |
+| ⚠️ teilweise | 11 | 16.4% |
 | ❌ offen | 0 | 0.0% |
 | 🚫 ausgeschlossen | 1 | 1.5% |
 | **Gesamt** | **67** | **100%** |
 
-**Kontrolle:** 57 + 9 + 0 + 1 = 67 = Anzahl der Feature-Zeilen in MATRIX_v2.md. Die Summe stimmt mit der Matrix überein.
+**Kontrolle:** 55 + 11 + 0 + 1 = 67 = Anzahl der Feature-Zeilen in MATRIX_v2.md. Die Summe stimmt mit der Matrix überein.
+
+**Paritäts-Audit 2026-12-31:** Kampf-Rubrik neu bewertet: Crit-System und Attacke von ✅ auf ⚠️ korrigiert (LUK-Strafe fehlt, Doppelschlag fehlt). 3 Abweichungen behoben (Commit `2d60ecb`), 6 offen (dokumentiert in `docs/parity/COMPARE_kampf.md`).
 
 **Korrektur:** Die zuvor behaupteten Quoten von 89% / 94% waren nie gegen den Code verifiziert (siehe CLAIMS.md).
 

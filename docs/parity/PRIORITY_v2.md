@@ -63,15 +63,16 @@
 
 ---
 
-### 4. Kampf ⚠️ teilweise (Reihenfolge 4) — STATUS KORRIGIERT (war ✅ erledigt)
+### 4. Kampf ⚠️ teilweise (Reihenfolge 4) — Paritäts-Audit 2026-12-31
 
-**Begründung:** Kampf-Logik vorhanden, aber mit konkreten, dokumentierten Lücken.
+**Begründung:** Kampf-Logik vorhanden, aber mit konkreten, dokumentierten Lücken. Paritäts-Audit am 2026-12-31: 12 Funktionen verglichen, 9 Abweichungen gefunden, 3 behoben, 6 offen.
 
 **Code-Belege:**
 - `crates/rathena-game/src/combat.rs:784` — `calc_vit_def_renewal` (vit_def = def2)
 - `crates/rathena-game/src/combat.rs:798` — `defense_reduction_renewal`
 - `crates/rathena-game/src/combat.rs:1287` — `calc_def_flee_renewal` (Flee/Def2 mit checked Arithmetik, inline-Tests ab Zeile 1374)
 - `crates/rathena-map/src/handlers/combat.rs` — `handle_cz_restart` (CZ_RESTART 0x00B2, Angriffs-Dispatch)
+- `docs/parity/COMPARE_kampf.md` — Vollständige Vergleichstabelle (12 Funktionen)
 
 **Formel-Verifikation (rAthena `vendor/rathena-ref/src/map/status.cpp`):**
 - Flee: `stat = status->flee; stat += level + agi + luk/5 + 100; stat += 2*con; cap(1, SHRT_MAX)` — Zeilen 2645-2648. Yggdrasil `calc_def_flee_renewal` stimmt Zeile-für-Zeile überein (`combat.rs:1297-1315`).
@@ -79,13 +80,19 @@
 - Phys. DEF-Reduktion (Renewal): `damage * (4000 + def1) / (4000 + 10 * def1) - vit_def` (vit_def = def2, battle.cpp:4814) — Yggdrasil `defense_reduction_renewal` (`combat.rs:798`).
 - **Zitat-Korrektur:** `combat.rs` zitiert `status.cpp:2644-2648` für beide Formeln; Def2 steht aber erst in 2653-2656 (außerhalb des zitierten Bereichs).
 
-**Konkrete Lücken (Restliste):**
-1. **Mob-Verteidigung bei Spieler-Angriff:** ✅ erledigt — `handle_cz_request_act` (`handlers/combat.rs:544-574`) liest nun Mob-Kampfwerte (`defense`, `hit`, `level`) aus `mob_db.yml` via `state.mob_repository.get_combat_stats()` statt hardcodierter `target_def: 10`, `target_flee: 30`, `target_level: 1`. Bei fehlenden Werten wird der Angriff übersprungen und geloggt (kein stilles Default).
-2. **Crit-Würfelung:** ✅ erledigt — `calc_critical_chance_bp()` (`combat.rs:1234`) implementiert gemäß rAthena `battle.cpp:3017` (`cri` aus `character.crt`, Luk-Abzug *2 für PC, *3 für Mob, Cap 0..=1000). In `handle_cz_request_act` integriert (`handlers/combat.rs:568-580`), würfelt mit `state.rng` (ChaCha20Rng).
-3. **Ausweichen (flee2 / Lucky Dodge):** ⚠️ offen — `flee2` Feld fehlt in `MobCombatStats` und `Character`; rAthena `battle.cpp:5424` nicht implementiert.
-4. **Doppelschlag:** ⚠️ offen — rAthena `battle_calc_base_weapon_attack` (`battle.cpp:2443`) nicht implementiert.
+**Behobene Abweichungen (Commit `2d60ecb`):**
+1. **`unwrap_or(0)` in combat_wiring.rs:68-69, 268-269:** ✅ behoben — Overflow wird jetzt geloggt + Angriff/Skill übersprungen (ERROR-001).
+2. **`as f64`-Casts in calc_misc_damage (combat.rs:1242-1253):** ✅ behoben — `NumCast::from(i64)` statt `as f64` (Enterprise-Regel).
 
-**Status:** ⚠️ teilweise — Basis-Schaden, DEF/Flee (mit Equipment-Boni und Mob-Werten aus DB), Crit-Schaden (140%) und Crit-Würfelung sind implementiert; Bodenzonen-Schaden skill_lv-abhängig; Mob-Verteidigung bei Spieler-Angriff aus DB; Ausweichen (flee2) und Doppelschlag fehlen.
+**Offene Abweichungen (dokumentiert in COMPARE_kampf.md):**
+3. **Crit-LUK-Strafe:** ⚠️ offen — `handlers/combat.rs:581` übergibt `target_luk=0`; `MobCombatStats` hat kein `luk`-Feld (Datenlücke).
+4. **Bodenzonen-Schaden:** ⚠️ offen — `ground_skill_base_damage` nutzt hardcodierte Werte statt `calc_misc_damage`.
+5. **Doppelschlag (TF_DOUBLE):** ⚠️ offen — nicht implementiert (battle.cpp:4274-4340).
+6. **flee2 / Lucky Dodge:** ⚠️ offen — `flee2`-Feld fehlt in Datenmodellen (battle.cpp:5424).
+7. **Pre-RE vit_def:** ⚠️ offen — fehlt zufällige Komponente (battle.cpp:4810-4812).
+8. **Equipment-Boni:** ⚠️ offen — `b_def`/`b_flee` aggregiert nur `bonus bDef`/`bonus bFlee` + Karten, nicht Basis-Equip-DEF.
+
+**Status:** ⚠️ teilweise — Basis-Schaden, DEF/Flee (mit Equipment-Boni und Mob-Werten aus DB), Crit-Schaden (140%) und Crit-Würfelung sind implementiert; 3 Abweichungen behoben, 6 offen (dokumentiert).
 
 ---
 
