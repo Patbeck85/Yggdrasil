@@ -50,9 +50,11 @@ pub async fn mob_attack_damage(state: &MapState, mob_id: u32, target_entity: Ent
     };
 
     // Ziel-Session lesen: DEF und Flee werden gemäß rAthena Renewal-Formel
-    // (vendor/rathena-ref/src/map/status.cpp:2644-2648) aus base_level/vit/agi/luk/con
-    // berechnet. Equipment-Anteile (base_def, base_flee) sind aktuell 0, da die
-    // Session keine Equipment-Werte trägt — dokumentiert, nicht still.
+    // (vendor/rathena-ref/src/map/status.cpp:2645-2648, :2653-2656) aus
+    // base_level/vit/agi/luk/con berechnet. Equipment-Anteile (base_def, base_flee)
+    // werden aus dem ItemBonusEngine gelesen (b_def / b_flee aus ausgerüsteten
+    // Items + Karten). Fehlen Equipment-Daten, wird 0 verwendet – dokumentiert,
+    // nicht still.
     let (target_level, target_def, target_flee) = {
         let sessions = state.sessions.read().await;
         let Some(session) = sessions.get(&target_entity) else {
@@ -61,16 +63,18 @@ pub async fn mob_attack_damage(state: &MapState, mob_id: u32, target_entity: Ent
             );
             return None;
         };
+        // Equipment-Boni aus ItemBonusEngine (ausgerüstete Items + Karten)
+        let agg = state.item_bonus_engine.get_bonuses(target_entity);
+        let base_def = u16::try_from(agg.bonus.b_def.max(0)).unwrap_or(0);
+        let base_flee = u16::try_from(agg.bonus.b_flee.max(0)).unwrap_or(0);
         let input = DefFleeInput {
             base_level: session.character.base_level,
             vit: u16::from(session.character.vit),
             agi: u16::from(session.character.agi),
             luk: u16::from(session.character.luk),
             con: session.character.con,
-            // Equipment/Basis-DEF und -FLEE sind in der Session nicht vorhanden;
-            // 0 ist dokumentierter Platzhalter, kein stiller Default.
-            base_def: 0,
-            base_flee: 0,
+            base_def,
+            base_flee,
         };
         let result = match calc_def_flee_renewal(&input) {
             Some(r) => r,
@@ -245,9 +249,11 @@ pub async fn apply_mob_skill_results(state: &MapState, results: Vec<MobSkillResu
                         continue;
                     };
                     // Ziel-Session lesen: DEF und Flee gemäß rAthena Renewal-Formel
-                    // (vendor/rathena-ref/src/map/status.cpp:2644-2648) aus base_level/vit/agi/luk/con.
-                    // Fehlt die Session, wird der Skill übersprungen und geloggt
-                    // (kein stilles unwrap_or(50)-Default, keine hartkodierten 5/10).
+                    // (vendor/rathena-ref/src/map/status.cpp:2645-2648, :2653-2656)
+                    // aus base_level/vit/agi/luk/con. Equipment-Anteile werden
+                    // aus dem ItemBonusEngine gelesen. Fehlt die Session, wird
+                    // der Skill übersprungen und geloggt (kein stilles
+                    // unwrap_or(50)-Default, keine hartkodierten 5/10).
                     let (target_level, target_def, target_flee) = {
                         let sessions = state.sessions.read().await;
                         let Some(session) = sessions.get(&target_id) else {
@@ -257,16 +263,18 @@ pub async fn apply_mob_skill_results(state: &MapState, results: Vec<MobSkillResu
                             );
                             continue;
                         };
+                        // Equipment-Boni aus ItemBonusEngine
+                        let agg = state.item_bonus_engine.get_bonuses(target_id);
+                        let base_def = u16::try_from(agg.bonus.b_def.max(0)).unwrap_or(0);
+                        let base_flee = u16::try_from(agg.bonus.b_flee.max(0)).unwrap_or(0);
                         let input = DefFleeInput {
                             base_level: session.character.base_level,
                             vit: u16::from(session.character.vit),
                             agi: u16::from(session.character.agi),
                             luk: u16::from(session.character.luk),
                             con: session.character.con,
-                            // Equipment/Basis-DEF und -FLEE sind in der Session nicht vorhanden;
-                            // 0 ist dokumentierter Platzhalter, kein stiller Default.
-                            base_def: 0,
-                            base_flee: 0,
+                            base_def,
+                            base_flee,
                         };
                         let result = match calc_def_flee_renewal(&input) {
                             Some(r) => r,
@@ -366,12 +374,14 @@ pub async fn add_ground_zone(
 
 /// Wendet Bodenzonen-Schaden auf Entitäten an einer Position an.
 /// Schaden wird nur Entitäten im Bereich einer aktiven Boden-Zone zugewiesen.
+/// Der Basisschaden wird pro Ground-Unit aus deren skill_id abgeleitet
+/// (siehe `ground_skill_base_damage` in ground_units.rs).
 ///
-/// Vendor-Referenz: vendor/rathena-ref/src/map/skill.cpp:296 (skill_unit_onplace)
+/// Vendor-Referenz: vendor/rathena-ref/src/map/skill.cpp:6712 (skill_unit_onplace_timer)
 /// und vendor/rathena-ref/src/map/battle.cpp (map_extra_damage).
 pub async fn apply_ground_damage_to_entities(state: &MapState, target_pos: GridCoord) -> GroundDamageResult {
     let controller = state.ground_units.lock().await;
-    let result = apply_ground_damage(&controller, target_pos, 10);
+    let result = apply_ground_damage(&controller, target_pos);
     GroundDamageResult {
         total_damage: result.damage,
         zones_triggered: result.zones_triggered,
