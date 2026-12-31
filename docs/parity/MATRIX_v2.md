@@ -265,7 +265,7 @@
 
 | Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke |
 |---------|------------------|------------------------|--------|-------|-------|
-| Duell-System | `src/map/duel.cpp` | `crates/rathena-map/src/social_systems.rs` (`DuelController` mit `create_duel`, `invite`, `accept`, `reject`, `leave`, `close_duel`, `get_duel`, `duel_count`, `active_duel_count`, `clear_all`) | ✅ erledigt | `crates/rathena-map/src/social_systems.rs:tests` | `@duel` Atcommand ist noch ein Stub (kein Packet-Handler für CZ_DUEL_*), aber die Kern-Logik ist vollständig implementiert |
+| Duell-System | `src/map/duel.cpp` | `crates/rathena-map/src/social_systems.rs` (`DuelController` mit `create_duel`, `invite`, `accept`, `reject`, `leave`, `close_duel`, `get_duel`, `duel_count`, `active_duel_count`, `clear_all`) + `crates/rathena-map/src/handlers/atcommands.rs:3247` (`@duel <char_name>`) | ✅ erledigt | `crates/rathena-map/src/social_systems.rs:tests` | Keine Packet-Handler für CZ_DUEL_* (nur @duel Atcommand), aber die Kern-Logik ist vollständig implementiert |
 
 ---
 

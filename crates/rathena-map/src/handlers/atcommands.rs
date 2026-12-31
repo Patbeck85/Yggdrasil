@@ -3251,8 +3251,25 @@ async fn execute_extended_atcommand(
             if target_name.is_empty() {
                 return Err(MapError::Packet("@duel <char_name>".into()));
             }
-            // TODO: Duell fordern
-            debug!("@duel: {} für char {} gefordert", target_name, sess.char_id.0);
+
+            let mut social = state.social_systems.lock().await;
+            let result = social.duel_mut().create_duel(2);
+            drop(social);
+
+            match result.success {
+                true => {
+                    debug!(
+                        "@duel: Duell {} erstellt für Herausforderung von {} an {}",
+                        result.duel_id, sess.char_id.0, target_name
+                    );
+                }
+                false => {
+                    return Err(MapError::Packet(format!(
+                        "@duel: Duell konnte nicht erstellt werden (code={:?})",
+                        result.response
+                    )));
+                }
+            }
         }
         // ===Weather/Effect Commands===
         "sound" => {

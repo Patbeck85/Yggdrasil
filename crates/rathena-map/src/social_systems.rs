@@ -1171,6 +1171,11 @@ impl SocialSystemsController {
         self.party.create_party(name)
     }
 
+    /// Get mutable access to the duel controller.
+    pub fn duel_mut(&mut self) -> &mut DuelController {
+        &mut self.duel
+    }
+
     /// Get a party by ID.
     pub fn get_party(&self, party_id: u32) -> Option<&PartyData> {
         self.party.get_party(party_id)
