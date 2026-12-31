@@ -11,13 +11,13 @@
 
 | Status | Anzahl | Prozent |
 |--------|--------|---------|
-| ✅ erledigt | 57 | 85.1% |
-| ⚠️ teilweise | 9 | 13.4% |
+| ✅ erledigt | 56 | 83.6% |
+| ⚠️ teilweise | 10 | 14.9% |
 | ❌ offen | 0 | 0.0% |
 | 🚫 ausgeschlossen | 1 | 1.5% |
 | **Gesamt** | **67** | **100%** |
 
-**Kontrolle:** 57 + 9 + 0 + 1 = 67 = Anzahl der Feature-Zeilen in MATRIX_v2.md. Die Summe stimmt mit der Matrix überein.
+**Kontrolle:** 56 + 10 + 0 + 1 = 67 = Anzahl der Feature-Zeilen in MATRIX_v2.md. Die Summe stimmt mit der Matrix überein.
 
 **Korrektur:** Die zuvor behaupteten Quoten von 89% / 94% waren nie gegen den Code verifiziert (siehe CLAIMS.md).
 
