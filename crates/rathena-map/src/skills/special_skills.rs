@@ -568,6 +568,14 @@ mod tests {
             battle: battle(),
             caster_atk,
             caster_matk,
+            caster_str: 0,
+            caster_dex: 0,
+            caster_agi: 0,
+            caster_int: 0,
+            caster_vit: 0,
+            caster_luk: 0,
+            caster_base_level: 1,
+            caster_job_level: 1,
             targets: targets(),
         }
     }
@@ -651,6 +659,14 @@ mod tests {
             battle: battle(),
             caster_atk: 0,
             caster_matk: 0,
+            caster_str: 0,
+            caster_dex: 0,
+            caster_agi: 0,
+            caster_int: 0,
+            caster_vit: 0,
+            caster_luk: 0,
+            caster_base_level: 1,
+            caster_job_level: 1,
             targets: &[],
         };
         match skill.on_execute(1, &ctx) {

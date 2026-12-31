@@ -15,7 +15,7 @@ use crate::{
     skills::behavior::*,
 };
 use rathena_common::EntityId;
-use rathena_game::combat::{DamageCalcParams, DamageType};
+use rathena_game::combat::{DamageType, Element, MagicalDamageParams, PhysicalDamageParams, Race};
 
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
@@ -85,23 +85,38 @@ impl SkillBehavior for TargetedWeaponSkill {
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
         let power = self.power.get(level as usize).copied().unwrap_or(100);
         let mut effects = Vec::new();
-        for &(target, def, _mdef) in ctx.targets {
-            let dmg = ctx
-                .battle
-                .calc_physical_damage(DamageCalcParams {
-                    attacker_atk: ctx.caster_atk,
-                    attacker_hit: 95,
-                    target_def: def,
-                    target_flee: 80,
-                    attacker_level: 1,
-                    target_level: 1,
-                    weapon_size_mod: 1.0,
-                    target_size_mod: 1.0,
-                    is_critical: false,
-                })
-                .damage
-                .saturating_mul(power)
-                .saturating_div(100);
+        for &(target, target_def, _target_mdef) in ctx.targets {
+            let detailed = PhysicalDamageParams {
+                atk: ctx.caster_atk,
+                atk2: 0,
+                dex: ctx.caster_dex,
+                agi: ctx.caster_agi,
+                str: ctx.caster_str,
+                luk: ctx.caster_luk,
+                base_level: ctx.caster_base_level,
+                weapon_type: 0,
+                target_def,
+                target_def2: 0,
+                target_size: 1,
+                weapon_size_mod_pct: 100,
+                is_critical: false,
+                renewal: true,
+                skill_ratio_pct: power as i32,
+                add_damage: 0,
+                left_handed: false,
+                gvg_bg: false,
+                atk_ele: Element::Neutral,
+                def_ele: Element::Neutral,
+                target_race: Race::None,
+                card_race_bonus: 1000,
+                card_size_bonus: 1000,
+                card_ele_bonus: 1000,
+                left_hand_atk: 0,
+                right_hand_atk: 0,
+                refine_level: 0,
+            };
+            let dmg = ctx.battle.calc_physical_damage_detailed_api(detailed).unwrap_or(0);
+            let dmg = dmg.max(0) as u32;
             effects.push(SkillEffect::Damage {
                 target,
                 amount: dmg,
@@ -156,13 +171,24 @@ impl SkillBehavior for BoltMagicSkill {
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
         let power = self.power.get(level as usize).copied().unwrap_or(100);
         let mut effects = Vec::new();
-        for &(target, _def, mdef) in ctx.targets {
-            let dmg = ctx
-                .battle
-                .calc_magical_damage(ctx.caster_matk, mdef, 1, 1, false)
-                .damage
-                .saturating_mul(power)
-                .saturating_div(100);
+        for &(target, _def, target_mdef) in ctx.targets {
+            let detailed = MagicalDamageParams {
+                matk_min: ctx.caster_matk,
+                matk_max: ctx.caster_matk,
+                int: ctx.caster_int,
+                dex: ctx.caster_dex,
+                base_level: ctx.caster_base_level,
+                target_mdef,
+                target_mdef2: 0,
+                target_size: 1,
+                is_critical: false,
+                renewal: true,
+                skill_ratio_pct: power as i32,
+                add_damage: 0,
+                gvg_bg: false,
+            };
+            let dmg = ctx.battle.calc_magical_damage_detailed_api(detailed).unwrap_or(0);
+            let dmg = dmg.max(0) as u32;
             effects.push(SkillEffect::Damage {
                 target,
                 amount: dmg,
@@ -534,6 +560,14 @@ mod tests {
             battle: battle(),
             caster_atk: 100,
             caster_matk: 0,
+            caster_str: 0,
+            caster_dex: 0,
+            caster_agi: 0,
+            caster_int: 0,
+            caster_vit: 0,
+            caster_luk: 0,
+            caster_base_level: 1,
+            caster_job_level: 1,
             targets: &targets,
         };
         match skill.on_execute(5, &ctx) {
@@ -581,6 +615,14 @@ mod tests {
             battle: battle(),
             caster_atk: 0,
             caster_matk: 120,
+            caster_str: 0,
+            caster_dex: 0,
+            caster_agi: 0,
+            caster_int: 0,
+            caster_vit: 0,
+            caster_luk: 0,
+            caster_base_level: 1,
+            caster_job_level: 1,
             targets: &targets,
         };
         match skill.on_execute(5, &ctx) {
@@ -628,6 +670,14 @@ mod tests {
             battle: battle(),
             caster_atk: 0,
             caster_matk: 0,
+            caster_str: 0,
+            caster_dex: 0,
+            caster_agi: 0,
+            caster_int: 0,
+            caster_vit: 0,
+            caster_luk: 0,
+            caster_base_level: 1,
+            caster_job_level: 1,
             targets: &[],
         };
         match skill.on_execute(5, &ctx) {
@@ -685,6 +735,14 @@ mod tests {
             battle: battle(),
             caster_atk: 0,
             caster_matk: 0,
+            caster_str: 0,
+            caster_dex: 0,
+            caster_agi: 0,
+            caster_int: 0,
+            caster_vit: 0,
+            caster_luk: 0,
+            caster_base_level: 1,
+            caster_job_level: 1,
             targets,
         };
         match skill.on_execute(5, &ctx) {
@@ -726,6 +784,14 @@ mod tests {
             battle: battle(),
             caster_atk: 0,
             caster_matk: 0,
+            caster_str: 0,
+            caster_dex: 0,
+            caster_agi: 0,
+            caster_int: 0,
+            caster_vit: 0,
+            caster_luk: 0,
+            caster_base_level: 1,
+            caster_job_level: 1,
             targets: &targets,
         };
         match skill.on_execute(5, &ctx) {
@@ -762,6 +828,14 @@ mod tests {
             battle: battle(),
             caster_atk: 0,
             caster_matk: 0,
+            caster_str: 0,
+            caster_dex: 0,
+            caster_agi: 0,
+            caster_int: 0,
+            caster_vit: 0,
+            caster_luk: 0,
+            caster_base_level: 1,
+            caster_job_level: 1,
             targets: &targets,
         };
         match skill.on_execute(5, &ctx) {
@@ -798,6 +872,14 @@ mod tests {
             battle: battle(),
             caster_atk: 0,
             caster_matk: 0,
+            caster_str: 0,
+            caster_dex: 0,
+            caster_agi: 0,
+            caster_int: 0,
+            caster_vit: 0,
+            caster_luk: 0,
+            caster_base_level: 1,
+            caster_job_level: 1,
             targets,
         };
         match skill.on_execute(5, &ctx) {

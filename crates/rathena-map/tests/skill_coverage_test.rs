@@ -134,6 +134,14 @@ fn test_skill_execution_samples() {
             battle,
             caster_atk: 100,
             caster_matk: 100,
+            caster_str: 0,
+            caster_dex: 0,
+            caster_agi: 0,
+            caster_int: 0,
+            caster_vit: 0,
+            caster_luk: 0,
+            caster_base_level: 1,
+            caster_job_level: 1,
             targets: &targets,
         };
         behavior.on_execute(level, &ctx)
@@ -157,6 +165,14 @@ fn test_skill_execution_samples() {
             battle,
             caster_atk: 0,
             caster_matk: 0,
+            caster_str: 0,
+            caster_dex: 0,
+            caster_agi: 0,
+            caster_int: 0,
+            caster_vit: 0,
+            caster_luk: 0,
+            caster_base_level: 1,
+            caster_job_level: 1,
             targets: &[],
         };
         behavior.on_execute(level, &ctx)
@@ -199,6 +215,14 @@ fn test_skill_execution_samples() {
             battle: &battle,
             caster_atk: 0,
             caster_matk: 0,
+            caster_str: 0,
+            caster_dex: 0,
+            caster_agi: 0,
+            caster_int: 0,
+            caster_vit: 0,
+            caster_luk: 0,
+            caster_base_level: 1,
+            caster_job_level: 1,
             targets: &[],
         };
         match behavior.on_execute(1, &ctx) {

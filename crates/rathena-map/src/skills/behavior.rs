@@ -161,8 +161,21 @@ pub struct ExecuteContext<'a> {
     pub target: crate::unit_controller::CastTarget,
     pub level: u16,
     pub battle: &'a BattleFormula,
+    /// Angreifer-ATK (Waffe, inkl. Refine/Items/Boni).
     pub caster_atk: u32,
+    /// Angreifer-MATK.
     pub caster_matk: u32,
+    /// Angreifer-Statuswerte für Battle-Formel (STR, DEX, AGI, INT, VIT, LUK).
+    pub caster_str: u32,
+    pub caster_dex: u32,
+    pub caster_agi: u32,
+    pub caster_int: u32,
+    pub caster_vit: u32,
+    pub caster_luk: u32,
+    /// Angreifer Base-Level für Battle-Formel.
+    pub caster_base_level: u32,
+    /// Angreifer Job-Level.
+    pub caster_job_level: u32,
     /// Einzelziele mit (def, mdef) für Einziel-Skills.
     pub targets: &'a [(EntityId, u32, u32)],
 }

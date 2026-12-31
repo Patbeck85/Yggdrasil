@@ -168,6 +168,8 @@ Ziel dieses Durchlaufs: Jede Statusangabe in PRIORITY_v2.md und SUMMARY_v2.md wu
 
 **Wichtigste Erkenntnis:** Die Quoten 89% / 94% aus alten Commits waren nicht gegen den Code verifiziert. Die tatsächliche erledigte Quote der MATRIX_v2.md-Zeilen beträgt 56/67 = 83.6%.
 
+**Battle-Formel-Anbindung (2026-12-31):** TargetedWeaponSkill und BoltMagicSkill verwenden jetzt `calc_physical_damage_detailed_api` / `calc_magical_damage_detailed_api` aus `crates/rathena-game/src/combat.rs` mit echten Charakterstats (STR, DEX, AGI, INT, VIT, LUK, BaseLevel) aus der Session. Die Formeln entsprechen `vendor/rathena-ref/src/map/battle.cpp` (battle_calc_damage Zeile 1668, battle_calc_defense_reduction Zeile 4720). GroundAreaSkill tick_damage bleibt hardcodiert (kein Battle-Context im Tick-Kontext verfügbar).
+
 ---
 
 ## Duell-Rubrik-Audit (2026-12-31) — Status ✅ erledigt

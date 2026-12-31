@@ -260,14 +260,14 @@ Siehe blockierende Rubrik 10 (wiederhergestellte Sektion).
 | Kategorie | Anzahl |
 |-----------|--------|
 | **Blockierende Rubriken erledigt** | 8 (Login, Char, Bewegung, Status-Effekte, Items, Ausrüstung, NPC/Scripts, Tod/Respawn) |
-| **Blockierende Rubriken teilweise** | 2 (Kampf, Skills) |
+| **Blockierende Rubriken teilweise** | 2 (Kampf, Skills - Battle-Formel für TargetedWeaponSkill/BoltMagicSkill angebunden, GroundAreaSkill tick_damage noch hardcodiert) |
 | **Nicht-blockierende Rubriken erledigt** | 11 (Händler/Shop, Vending, Handel, Party, Quests, Chat, Mail/Rodex, Mob-System, Gilden, Cash Shop, Duell, Cart-Storage) |
-| **Nicht-blockierende Rubriken teilweise** | 9 (Skill-Effekte (nur Archetypen, Battle-Formeln fehlen), Pets, Homunkulus, Söldner, Elemental, Achievements, Instanzen, Battleground, Atcommands) |
+| **Nicht-blockierende Rubriken teilweise** | 9 (Skill-Effekte (Battle-Formel für Einziel-Skills angebunden, GroundAreaSkill fehlt), Pets, Homunkulus, Söldner, Elemental, Achievements, Instanzen, Battleground, Atcommands) |
 | **Nicht-blockierende Rubriken offen** | 0 |
 
 **Gesamt: 30 Rubriken.** Matrix-Zeilen: 67 (56 erledigt / 10 teilweise / 0 offen / 1 ausgeschlossen = 83.6% erledigt).
 
-**Ehrlicher Stand:** Das Spiel ist grundsätzlich spielbar (Login, Char, Bewegung, Items, NPCs, Tod/Respawn funktionieren), aber nicht alle blockierenden Rubriken sind zu 100% erledigt: Kampf hat Lücken bei DEF/Flee (Equipment-Anteile fehlen) und Bodenschaden (konstant statt skill_lv), und Skills liegen größtenteils nur als Archetypen vor. Die zuvor behaupteten Quoten von 89% / 94% waren nie gegen den Code verifiziert (siehe CLAIMS.md).
+**Ehrlicher Stand:** Das Spiel ist grundsätzlich spielbar (Login, Char, Bewegung, Items, NPCs, Tod/Respawn funktionieren). Battle-Formel-Anbindung: TargetedWeaponSkill und BoltMagicSkill verwenden jetzt `calc_physical_damage_detailed_api` / `calc_magical_damage_detailed_api` mit echten Charakterstats (STR, DEX, AGI, INT, VIT, LUK, BaseLevel) aus vendor/rathena-ref/src/map/battle.cpp. Kampf hat noch Lücken bei DEF/Flee (Equipment-Anteile) und Bodenschaden. GroundAreaSkill tick_damage noch hardcodiert.
 
 ---
 

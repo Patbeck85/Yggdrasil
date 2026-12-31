@@ -173,6 +173,14 @@ pub async fn handle_cz_use_skill2(
                 battle: &battle,
                 caster_atk: 100,
                 caster_matk: 50,
+                caster_str: sess.character.str as u32,
+                caster_dex: sess.character.dex as u32,
+                caster_agi: sess.character.agi as u32,
+                caster_int: sess.character.int as u32,
+                caster_vit: sess.character.vit as u32,
+                caster_luk: sess.character.luk as u32,
+                caster_base_level: sess.character.base_level,
+                caster_job_level: sess.character.job_level,
                 targets: &targets,
             };
 
@@ -823,6 +831,14 @@ pub async fn handle_cz_use_skill(
                 battle: &battle,
                 caster_atk: 100,
                 caster_matk: 50,
+                caster_str: sess.character.str as u32,
+                caster_dex: sess.character.dex as u32,
+                caster_agi: sess.character.agi as u32,
+                caster_int: sess.character.int as u32,
+                caster_vit: sess.character.vit as u32,
+                caster_luk: sess.character.luk as u32,
+                caster_base_level: sess.character.base_level,
+                caster_job_level: sess.character.job_level,
                 targets: &targets,
             };
 
