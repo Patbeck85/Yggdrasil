@@ -166,4 +166,18 @@ Ziel dieses Durchlaufs: Jede Statusangabe in PRIORITY_v2.md und SUMMARY_v2.md wu
 | MATRIX_v2 (alt) | Test-Dateien in Tests-Spalte (z. B. `login_e2e.rs`, `combat_e2e.rs`, `skill_e2e.rs`, `items_e2e.rs`, `shop_e2e.rs`, `guild_e2e.rs`, `party_e2e.rs`, `chat_e2e.rs`, `pet_e2e.rs`, `mob_e2e.rs`, `death_e2e.rs`, `rodex_e2e.rs`, `item_db_e2e.rs`, `mob_db_e2e.rs`) | ❌ nicht existent | Zitierte Dateien existieren nicht; Spalte korrigiert auf "keine" bzw. vorhandene Dateien (`npc_e2e_test.rs`, `pathfinding_e2e.rs`, `char/login integration_test.rs`) |
 | SUMMARY_v2 (alt) | Atcommands 343 Commands (286 + 57 Aliase), ~32 Stubs | ⚠️ nicht haltbar | Gemessen: 327 Match-Arme; 31 runtime-ausführbare Bindings; Stubs nicht automatisiert exakt zählbar |
 
-**Wichtigste Erkenntnis:** Die Quoten 89% / 94% aus alten Commits waren nicht gegen den Code verifiziert. Die tatsächliche erledigte Quote der MATRIX_v2.md-Zeilen beträgt 50/67 = 74.6%.
+**Wichtigste Erkenntnis:** Die Quoten 89% / 94% aus alten Commits waren nicht gegen den Code verifiziert. Die tatsächliche erledigte Quote der MATRIX_v2.md-Zeilen beträgt 48/67 = 71.6%.
+
+---
+
+## Kampf-Rubrik-Audit (2026-12-31) — Status ⚠️ teilweise bleibt
+
+Die Rubrik Kampf wurde von „⚠️ teilweise" neu geprüft. Umsetzung der fünf offenen Punkte:
+
+| Punkt | Status | Beleg |
+|-------|--------|-------|
+| 1. Equipment-Anteile in DEF/Flee | ✅ erledigt | `combat_wiring.rs:64-73`, `266-275` lesen `b_def`/`b_flee` aus `state.item_bonus_engine.get_bonuses(target_entity)` statt hartkodierter 0 |
+| 2. Renewal-Formel verifiziert | ✅ erledigt | `defense_reduction_renewal` (`combat.rs:798`) = `damage * (4000 + def1) / (4000 + 10 * def1) - vit_def` (vit_def = def2, battle.cpp:4814); Tests mit Referenzwerten in `combat.rs:test_defense_reduction_renewal_reference_values` |
+| 3. Bodenzonen-Schaden | ✅ erledigt | `ground_skill_base_damage` (`ground_units.rs:357`) ersetzt Konstante 10; `apply_ground_damage_to_entities` (`combat_wiring.rs:382`) ruft ohne hardcodierte 10 auf |
+| 4. Mob-Werte-Herkunft | ⚠️ teilweise | Mob-Angriff auf Spieler liest DB-Werte (`mob_attack_damage`, `combat_wiring.rs:44-105`); Spieler-Angriff auf Mob nutzt hardcodiertes `target_def: 10`, `target_flee: 30` (`handlers/combat.rs:547-548`) — Lücke dokumentiert |
+| 5. Crit, Ausweichen, Doppelschlag | ⚠️ teilweise | Crit-Schaden 140% (`combat.rs:901-906`); Crit-Würfelung (`is_attack_critical`, battle.cpp:3017) fehlt; flee2/Lucky Dodge (battle.cpp:5424) fehlt; Doppelschlag (battle.cpp:2443) fehlt |

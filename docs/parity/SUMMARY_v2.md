@@ -11,13 +11,13 @@
 
 | Status | Anzahl | Prozent |
 |--------|--------|---------|
-| ✅ erledigt | 50 | 74.6% |
-| ⚠️ teilweise | 12 | 17.9% |
+| ✅ erledigt | 48 | 71.6% |
+| ⚠️ teilweise | 14 | 20.9% |
 | ❌ offen | 4 | 6.0% |
 | 🚫 ausgeschlossen | 1 | 1.5% |
 | **Gesamt** | **67** | **100%** |
 
-**Kontrolle:** 50 + 12 + 4 + 1 = 67 = Anzahl der Feature-Zeilen in MATRIX_v2.md. Die Summe stimmt mit der Matrix überein.
+**Kontrolle:** 48 + 14 + 4 + 1 = 67 = Anzahl der Feature-Zeilen in MATRIX_v2.md. Die Summe stimmt mit der Matrix überein.
 
 **Korrektur:** Die zuvor behaupteten Quoten von 89% / 94% waren nie gegen den Code verifiziert (siehe CLAIMS.md).
 
@@ -36,8 +36,8 @@
 - ✅ erledigt: 4
 
 ### 4. Kampf (4 Zeilen)
-- ✅ erledigt: 3
-- ⚠️ teilweise: 1 (DEF/Flee: Equipment-Anteile fehlen)
+- ✅ erledigt: 1 (Basis-Schaden)
+- ⚠️ teilweise: 3 (DEF/Flee: Equipment-Anteile über ItemBonusEngine; Crit-System: nur Schaden-Multiplikator, keine Würfelung; Attacke: Mob-Verteidigung nicht berücksichtigt)
 
 ### 5. Skills (4 Zeilen)
 - ✅ erledigt: 3
@@ -134,9 +134,9 @@
 
 ---
 
-## Teilweise implementierte Features (11)
+## Teilweise implementierte Features (14)
 
-1. **DEF/Flee** — `crates/rathena-game/src/combat.rs:1287`: Equipment-Anteile fehlen (`combat_wiring.rs:70-73`)
+1. **DEF/Flee** — `crates/rathena-game/src/combat.rs:1287`: Equipment-Anteile werden aus ItemBonusEngine gelesen (`combat_wiring.rs:64-73`, `266-275`), Formel verifiziert
 2. **Skill-Effekte** — `crates/rathena-map/src/skills/auto_factory.rs:394-501`: Archetypen mit hardcodierten Werten statt individueller skill_db-Effekte
 3. **Pets** — `crates/rathena-map/src/pet_ai.rs`: Datenmodell + Handler, KI/Interaktion fehlen
 4. **Homunkulus** — `crates/rathena-map/src/homunculus_ai.rs`: Datenmodell + Handler, KI fehlen
@@ -147,6 +147,8 @@
 9. **Cart-Storage** — `crates/rathena-map/src/handlers/atcommands.rs:1567`: Stub + Repository, Packete 0x09BC/0x09BD fehlen
 10. **Battleground** — `crates/rathena-map/src/social_systems.rs:631`: Controller vorhanden, Pakete fehlen
 11. **Atcommands (Admin-Kommandos)** — `crates/rathena-map/src/main.rs:285-438`: nur 31 von 327 Match-Armen registriert
+12. **Crit-System** — `crates/rathena-game/src/combat.rs:901-906`: nur Schaden-Multiplikator (140%), Crit-Würfelung fehlt
+13. **Attacke** — `crates/rathena-map/src/handlers/combat.rs:547-548`: Mob-Verteidigung bei Spieler-Angriff nicht berücksichtigt (hardcodierte target_def/target_flee)
 
 ---
 
@@ -173,4 +175,4 @@
 
 ## Verifizierung
 
-Die Summary wurde aus `docs/parity/MATRIX_v2.md` gemessen und gegen die Tabellenzeilen geprüft. Die Summe (51+11+4+1 = 67) stimmt mit der Anzahl der Feature-Zeilen in der Matrix überein. Alle rAthena-Datei-Zitate existieren im gepinnten Submodul; die drei ungültigen Zitate der alten Matrix (`src/map/inventory.cpp`, `src/map/pickup.cpp`, `src/map/refine.cpp`) wurden auf `src/map/pc.cpp` korrigiert.
+Die Summary wurde aus `docs/parity/MATRIX_v2.md` gemessen und gegen die Tabellenzeilen geprüft. Die Summe (48+14+4+1 = 67) stimmt mit der Anzahl der Feature-Zeilen in der Matrix überein. Alle rAthena-Datei-Zitate existieren im gepinnten Submodul; die drei ungültigen Zitate der alten Matrix (`src/map/inventory.cpp`, `src/map/pickup.cpp`, `src/map/refine.cpp`) wurden auf `src/map/pc.cpp` korrigiert.

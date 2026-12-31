@@ -60,9 +60,9 @@
 | Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke |
 |---------|------------------|------------------------|--------|-------|-------|
 | Basis-Schaden | `src/map/battle.cpp` | `crates/rathena-game/src/combat.rs` | ✅ erledigt | `crates/rathena-game/src/combat.rs:tests` | - |
-| DEF/Flee | `src/map/status.cpp:2645-2648` (Flee), `src/map/status.cpp:2653-2656` (Def2); Formel verifiziert gegen `crates/rathena-game/src/combat.rs:1287` | `crates/rathena-game/src/combat.rs:1287` (`calc_def_flee_renewal`) | ⚠️ teilweise | `crates/rathena-game/src/combat.rs:tests` | Equipment-Anteile fehlen: `base_def`/`base_flee` = 0, weil die Session keine Equipment-Werte trägt (`combat_wiring.rs:70-73`). Formel selbst stimmt mit rAthena Renewal überein. |
-| Crit-System | `src/map/battle.cpp` | `crates/rathena-game/src/combat.rs` | ✅ erledigt | `crates/rathena-game/src/combat.rs:tests` | - |
-| Attacke | `src/map/battle.cpp` | `crates/rathena-map/src/handlers/combat.rs` | ✅ erledigt | `crates/rathena-map/src/handlers/combat.rs:tests` | - |
+| DEF/Flee | `src/map/status.cpp:2645-2648` (Flee), `src/map/status.cpp:2653-2656` (Def2); Formel verifiziert gegen `crates/rathena-game/src/combat.rs:1287` | `crates/rathena-game/src/combat.rs:1287` (`calc_def_flee_renewal`) + `crates/rathena-map/src/combat_wiring.rs` (Equipment-Boni aus ItemBonusEngine) | ⚠️ teilweise | `crates/rathena-game/src/combat.rs:tests` | Formel stimmt mit rAthena Renewal überein; Equipment-Anteile werden aus ItemBonusEngine gelesen (`combat_wiring.rs:64-73`, `266-275`). |
+| Crit-System | `src/map/battle.cpp:3017` (`is_attack_critical`), `battle.cpp:2481` (Crit-Schaden) | `crates/rathena-game/src/combat.rs:901-906` (Crit-Schaden 140%) | ⚠️ teilweise | `crates/rathena-game/src/combat.rs:tests` | Crit-Schaden-Multiplikator implementiert; Crit-Würfelung (`sstatus->cri`, `tstatus->luk`, SC-Sleep etc.) fehlt. |
+| Attacke | `src/map/battle.cpp` | `crates/rathena-map/src/handlers/combat.rs` | ⚠️ teilweise | `crates/rathena-map/src/handlers/combat.rs:tests` | Mob-Verteidigung bei Spieler-Angriff nicht berücksichtigt: `target_def`/`target_flee` hardcodiert auf 10/30 (`combat.rs:547-548`) statt Mob-Kampfwerte aus `mob_db.yml`. |
 
 ---
 
@@ -321,19 +321,19 @@
 
 | Status | Anzahl |
 |--------|--------|
-| ✅ erledigt | 51 |
-| ⚠️ teilweise | 11 |
+| ✅ erledigt | 48 |
+| ⚠️ teilweise | 14 |
 | ❌ offen | 4 |
 | 🚫 ausgeschlossen | 1 |
 | **Gesamt** | **67** |
 
 **Offene Features (4):** Item-Drop, Gilden-Skills, Cash Shop, Duell-System.
 
-**Teilweise implementierte Features (11):** DEF/Flee (Equipment-Anteile fehlen), Skill-Effekte (nur Archetypen), Pets, Homunkulus, Söldner, Elemental, Achievements, Instanzen, Cart-Storage, Battleground, Atcommands (Laufzeit-Reichweite).
+**Teilweise implementierte Features (14):** DEF/Flee (Equipment-Anteile über ItemBonusEngine, Formel verifiziert), Skill-Effekte (nur Archetypen), Pets, Homunkulus, Söldner, Elemental, Achievements, Instanzen, Cart-Storage, Battleground, Atcommands (Laufzeit-Reichweite), Crit-System (nur Schaden-Multiplikator, keine Würfelung), Attacke (Mob-Verteidigung bei Spieler-Angriff nicht berücksichtigt).
 
 **Ausgeschlossen (1):** Captcha.
 
-**Korrektur:** Die anfängliche Zusammenfassung (52/6/9/3 = 70) stimmte weder mit der ersten MATRIX_v2 (62 Zeilen, 50/4/7/1) noch mit der korrigierten Matrix (67 Zeilen, 50/12/4/1) überein. Die zuvor behaupteten Quoten von 89% / 94% waren nie gegen den Code verifiziert (siehe CLAIMS.md).
+**Korrektur:** Die anfängliche Zusammenfassung (52/6/9/3 = 70) stimmte weder mit der ersten MATRIX_v2 (62 Zeilen, 50/4/7/1) noch mit der korrigierten Matrix (67 Zeilen, 48/14/4/1) überein. Die zuvor behaupteten Quoten von 89% / 94% waren nie gegen den Code verifiziert (siehe CLAIMS.md).
 
 ---
 

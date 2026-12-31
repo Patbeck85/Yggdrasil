@@ -76,13 +76,16 @@
 **Formel-Verifikation (rAthena `vendor/rathena-ref/src/map/status.cpp`):**
 - Flee: `stat = status->flee; stat += level + agi + luk/5 + 100; stat += 2*con; cap(1, SHRT_MAX)` — Zeilen 2645-2648. Yggdrasil `calc_def_flee_renewal` stimmt Zeile-für-Zeile überein (`combat.rs:1297-1315`).
 - Def2: `stat = status->def2; stat += ((float)level + status->vit)/2 + agi/5; cap(0, SHRT_MAX)` — Zeilen 2653-2656. Yggdrasil `combat.rs:1300-1304` stimmt überein.
+- Phys. DEF-Reduktion (Renewal): `damage * (4000 + def1) / (4000 + 10 * def1) - vit_def` (vit_def = def2, battle.cpp:4814) — Yggdrasil `defense_reduction_renewal` (`combat.rs:798`).
 - **Zitat-Korrektur:** `combat.rs` zitiert `status.cpp:2644-2648` für beide Formeln; Def2 steht aber erst in 2653-2656 (außerhalb des zitierten Bereichs).
 
-**Konkrete Lücken:**
-1. **Equipment-Anteile fehlen in DEF und Flee:** `combat_wiring.rs:70-73` — `base_def: 0`, `base_flee: 0` sind dokumentierte Platzhalter, weil die Session keine Equipment-Werte trägt. Der Ausrüstungs-Bonus zu DEF/Flee (rAthena: `status->def` inkl. Items) fehlt damit.
-2. **Bodenzonen-Schaden vereinfacht:** `combat_wiring.rs:374` — `apply_ground_damage(&controller, target_pos, 10)` verwendet eine Konstante 10 statt skill_lvl-abhängiger Formel; `auto_factory.rs:425-431` hardcodet `tick_damage: 10` pro GroundArea-Skill.
+**Konkrete Lücken (Restliste):**
+1. **Mob-Verteidigung bei Spieler-Angriff nicht berücksichtigt:** `crates/rathena-map/src/handlers/combat.rs:547-548` verwendet hardcodiertes `target_def: 10`, `target_flee: 30` statt Mob-Kampfwerte aus `mob_db.yml`. Gleiches gilt für Skill-Angriffe auf Mobs (`handle_cz_use_skill`, `handle_cz_use_skill2`).
+2. **Crit-Wahrscheinlichkeit nicht implementiert:** Nur Crit-Schaden-Multiplikator (140%, `combat.rs:901-906`) ist vorhanden. Die Crit-Würfelung nach rAthena `is_attack_critical` (`battle.cpp:3017`, `sstatus->cri`, `tstatus->luk`, SC-Sleep etc.) fehlt.
+3. **Ausweichen (flee2 / Lucky Dodge) nicht implementiert:** rAthena `battle.cpp:5424` (`tstatus->flee2 && rnd()%1000 < tstatus->flee2`) fehlt.
+4. **Doppelschlag nicht implementiert:** rAthena `battle_calc_base_weapon_attack` (`battle.cpp:2443`, `critical` Parameter) fehlt.
 
-**Status:** ⚠️ teilweise — Basis-Schaden, Crit-System und Attacke sind implementiert; DEF/Flee ohne Equipment-Anteile und Bodenschaden ohne skill_lv-Skalierung sind Lücken.
+**Status:** ⚠️ teilweise — Basis-Schaden, DEF/Flee-Formel, Crit-Schaden und Bodenzonen-Schaden sind implementiert; Mob-Verteidigung bei Spieler-Angriff, Crit-Wahrscheinlichkeit, Ausweichen und Doppelschlag fehlen.
 
 ---
 
