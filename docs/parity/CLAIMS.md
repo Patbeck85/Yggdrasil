@@ -168,6 +168,8 @@ Ziel dieses Durchlaufs: Jede Statusangabe in PRIORITY_v2.md und SUMMARY_v2.md wu
 
 **Wichtigste Erkenntnis:** Die Quoten 89% / 94% aus alten Commits waren nicht gegen den Code verifiziert. Die tatsächliche erledigte Quote der MATRIX_v2.md-Zeilen beträgt 57/67 = 85.1%.
 
+**Pet-Packet-Handler (2026-12-31):** Die vier Pet-Packet-Handler (`handle_cz_pet_menu` 0x01A1, `handle_cz_pet_food` 0x022D, `handle_cz_pet_return_egg` 0x02A0, `handle_cz_pet_egg_select` 0x0388) wurden in `ui_and_companions.rs` implementiert. Sie nutzen den bestehenden `PetController` in `MapState` und senden korrekte S2C-Pakete (ZC_PROPERTY_PET 0x01A2, ZC_FEED_PET 0x01A3, ZC_CHANGESTATE_PET 0x01A7). 6 neue Unit-Tests in `ui_and_companions.rs`, 16 Tests in `pet_ai.rs` (insgesamt 865 Unit-Tests grün).
+
 **Battle-Formel-Anbindung (2026-12-31):** TargetedWeaponSkill, BoltMagicSkill und GroundAreaSkill verwenden jetzt `calc_physical_damage_detailed_api` / `calc_magical_damage_detailed_api` aus `crates/rathena-game/src/combat.rs` mit echten Charakterstats (STR, DEX, AGI, INT, VIT, LUK, BaseLevel) aus der Session. Die Formeln entsprechen `vendor/rathena-ref/src/map/battle.cpp` (battle_calc_damage Zeile 1668, battle_calc_defense_reduction Zeile 4720). Alle Skill-Archetypen sind jetzt mit der Battle-Formel verbunden.
 
 ---

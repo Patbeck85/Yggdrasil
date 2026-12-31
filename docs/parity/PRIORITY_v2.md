@@ -199,8 +199,8 @@
 **Code:** `crates/rathena-map/src/channels.rs` (Chat-Kanäle, `create_channel`, `add_member`); inline-Tests vorhanden; zitierte `chat_e2e.rs` existiert nicht.
 
 ### 18. Pets ⚠️ teilweise (Status korrigiert: war ✅ erledigt in alter Matrix, ⚠️ "nur Stub" in v2 — beides ungenau)
-**Code:** `crates/rathena-map/src/pet_ai.rs:1-502` (PetData, Intimacy/Hunger-Enums); `crates/rathena-map/src/handlers/ui_and_companions.rs:230-260` (Packet-Handler `handle_cz_pet_menu`, `pet_food`, `pet_return_egg`); PetController in `main.rs`.
-**Lücke:** Vollständige Pet-KI, Spawn, Zucht und Interaktion fehlen. Datenmodell und Packet-Handler vorhanden.
+**Code:** `crates/rathena-map/src/pet_ai.rs:1-502` (PetData, Intimacy/Hunger-Enums, PetController); `crates/rathena-map/src/handlers/ui_and_companions.rs` (Packet-Handler `handle_cz_pet_menu` 0x01A1, `handle_cz_pet_food` 0x022D, `handle_cz_pet_return_egg` 0x02A0, `handle_cz_pet_egg_select` 0x0388 — implementiert mit PetController-Integration); 16 Tests in `pet_ai.rs`, 6 Tests in `ui_and_companions.rs`.
+**Lücke:** Pet-AI/Tick-Logik (Hunger-Verlust über Zeit, Intimacy-Decay) und DB-Persistenz fehlen noch. @pet @pettalk @petfriendly @pethungry @petrename @pettealk Atcommands sind noch Stubs.
 
 ### 19. Homunkulus ⚠️ teilweise
 **Code:** `crates/rathena-map/src/homunculus_ai.rs:1-424` (HomunculusData, Grade/State); `crates/rathena-map/src/handlers/ui_and_companions.rs:290-300` (Handler); HomunculusController in `main.rs`.

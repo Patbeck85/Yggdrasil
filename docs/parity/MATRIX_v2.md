@@ -183,7 +183,7 @@
 
 | Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke |
 |---------|------------------|------------------------|--------|-------|-------|
-| Pet-System | `src/map/pet.cpp` | `crates/rathena-map/src/pet_ai.rs` | ⚠️ teilweise | keine | Datenmodell (`PetData`, Intimacy/Hunger) und Packet-Handler (`ui_and_companions.rs:230-260`) vorhanden; vollständige KI, Spawn und Interaktion fehlen |
+| Pet-System | `src/map/pet.cpp` | `crates/rathena-map/src/pet_ai.rs` | ⚠️ teilweise | `crates/rathena-map/src/pet_ai.rs:tests` (16 Tests), `crates/rathena-map/src/handlers/ui_and_companions.rs:tests` (6 Tests) | Grundgerüst vorhanden (PetData, PetController, PetDb); @pet @pettalk @petfriendly @pethungry @petrename @pettealk nur Stubs (atcommands.rs:1623, 1667, 3905); **Packet-Handler implementiert: handle_cz_pet_menu (0x01A1), handle_cz_pet_food (0x022D), handle_cz_pet_return_egg (0x02A0), handle_cz_pet_egg_select (0x0388)**. PetController in MapState integriert. Pet-AI/Tick-Logik und DB-Persistenz fehlen noch. |
 
 ---
 
