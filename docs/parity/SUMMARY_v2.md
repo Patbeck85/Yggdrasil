@@ -1,8 +1,8 @@
 # PARITY SUMMARY v2 — Gemessene Zahlen aus MATRIX_v2.md
 
-**Referenz:** rAthena Commit `1c3305835acb7387463b9e1395c2b58082bc8a1b` (vendor/rathena-ref, Git-Submodul)
+**Referenz:** rAthena Commit `1c3305835acb7387463b9e1395c2b58082bc8a1b` (vendor/rathena-ref)
 **Ziel-Client:** Ragnarok Online PACKETVER 20260219
-**Summary-Datum:** 2026-12-31 (korrigiert gegen Code, siehe docs/parity/CLAIMS.md)
+**Summary-Datum:** 2026-12-31 (Paritäts-Audit 6 Rubriken abgeschlossen)
 **Grundlage:** docs/parity/MATRIX_v2.md (Zeilen aus den tatsächlichen Tabellenzeilen gezählt)
 
 ---
@@ -19,7 +19,31 @@
 
 **Kontrolle:** 55 + 11 + 0 + 1 = 67 = Anzahl der Feature-Zeilen in MATRIX_v2.md. Die Summe stimmt mit der Matrix überein.
 
-**Paritäts-Audit 2026-12-31:** Kampf-Rubrik neu bewertet: Crit-System und Attacke von ✅ auf ⚠️ korrigiert (LUK-Strafe fehlt, Doppelschlag fehlt). 3 Abweichungen behoben (Commit `2d60ecb`), 6 offen (dokumentiert in `docs/parity/COMPARE_kampf.md`).
+---
+
+## Paritäts-Audit 2026-12-31 — 6 Rubriken
+
+| Rubrik | Compare-Datei | Abweichungen gefunden | Behoben | Offen |
+|--------|---------------|----------------------|---------|-------|
+| 1. KAMPF | `COMPARE_kampf.md` | 9 | 3 | 6 |
+| 2. SKILLS | `COMPARE_skills.md` | 15 | 0 | 15 |
+| 3. PETS | `COMPARE_pets.md` | 10 | 0 | 10 |
+| 4. CART-STORAGE | `COMPARE_cart_storage.md` | 7 | 0 | 7 |
+| 5. DUEL | `COMPARE_duel.md` | 8 | 0 | 8 |
+| 6. ATCOMMANDS | `COMPARE_atcommands.md` | 20 | 0 | 20 |
+| **Gesamt** | — | **69** | **3** | **66** |
+
+**Behobene Abweichungen (Commit `2d60ecb`):**
+1. `unwrap_or(0)` in combat_wiring.rs:68-69, 268-269 — Overflow wird jetzt geloggt + Angriff/Skill übersprungen
+2. `as f64`-Casts in calc_misc_damage (combat.rs:1242-1253) — `NumCast::from(i64)` statt `as f64`
+
+**Offene Abweichungen (dokumentiert in COMPARE-Dateien):**
+- Kampf: Crit-LUK-Strafe, Bodenzonen-Schaden, Doppelschlag, flee2/Lucky Dodge, Pre-RE vit_def, Equipment-Boni
+- Skills: Hardcodierte Power/tick_damage/amount-Werte in auto_factory.rs
+- Pets: pet_db.yml nicht verwendet, Hunger-Timer fehlt, Feed-Werte hardcodiert
+- Cart-Storage: Nur Open-Handler, keine Add/Remove, keine Atomicität
+- Duel: Zustandsmaschine fehlt, keine Player-Zuweisung, Todes-Handling fehlt
+- Atcommands: 39 Commits ohne Tests, nur 31/327 runtime-ausführbar, 9 Commands fehlen
 
 **Korrektur:** Die zuvor behaupteten Quoten von 89% / 94% waren nie gegen den Code verifiziert (siehe CLAIMS.md).
 
