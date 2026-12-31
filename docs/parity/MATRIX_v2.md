@@ -94,7 +94,7 @@
 | Item-Use | `src/map/pc.cpp` | `crates/rathena-map/src/handlers/items.rs:run_use_item` | ✅ erledigt | `crates/rathena-map/src/handlers/items.rs:tests` | - |
 | Item-Pickup | `src/map/pc.cpp` | `crates/rathena-map/src/handlers/items.rs` | ✅ erledigt | `crates/rathena-map/src/handlers/items.rs:tests` | - |
 | Item-DB | `db/item_db.yml` | `crates/rathena-map/src/item_db.rs` | ✅ erledigt | keine | - |
-| Item-Drop | `src/map/pc.cpp` (`pc_dropitem`) | ❌ fehlt | ❌ offen | keine | Kein CZ_REQ_DROPITEM-Handler gefunden; `pc_dropitem`-Äquivalent nicht implementiert |
+| Item-Drop | `src/map/pc.cpp` (`pc_dropitem`) | `crates/rathena-map/src/handlers/items.rs` (`handle_cz_item_throw`, CZ_ITEM_THROW 0x00A2) + `crates/rathena-map/src/server.rs:1092` | ✅ erledigt | `crates/rathena-map/src/handlers/items.rs:tests` | - |
 
 **Korrektur rAthena-Zitat:** Die alte Matrix zitierte `src/map/inventory.cpp` und `src/map/pickup.cpp`; beide existieren im Submodul nicht (Logik sitzt in `src/map/pc.cpp`). Zitate korrigiert.
 
@@ -321,13 +321,13 @@
 
 | Status | Anzahl |
 |--------|--------|
-| ✅ erledigt | 51 |
+| ✅ erledigt | 52 |
 | ⚠️ teilweise | 11 |
-| ❌ offen | 4 |
+| ❌ offen | 3 |
 | 🚫 ausgeschlossen | 1 |
 | **Gesamt** | **67** |
 
-**Offene Features (4):** Item-Drop, Gilden-Skills, Cash Shop, Duell-System.
+**Offene Features (3):** Gilden-Skills, Cash Shop, Duell-System.
 
 **Teilweise implementierte Features (11):** Skill-Effekte (nur Archetypen), Pets, Homunkulus, Söldner, Elemental, Achievements, Instanzen, Cart-Storage, Battleground, Atcommands (Laufzeit-Reichweite), Ausweichen/flee2 (Lucky Dodge, nicht implementiert), Doppelschlag (nicht implementiert).
 
