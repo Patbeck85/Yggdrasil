@@ -333,4 +333,57 @@
 
 **Ausgeschlossen (1):** Captcha.
 
-**Korrektur:** Die anfängliche Zusammenfassung (52/6/9/3 = 70) stimmte weder mit den Tabellenzeilen (62) noch mit den korrigierten Statusen (67) überein. Die tatsächliche erledigte Quote beträgt 51/67 = 76.1%.
+**Korrektur:** Die anfängliche Zusammenfassung (52/6/9/3 = 70) stimmte weder mit der ersten MATRIX_v2 (62 Zeilen, 50/4/7/1) noch mit der korrigierten Matrix (67 Zeilen, 50/12/4/1) überein. Die zuvor behaupteten Quoten von 89% / 94% waren nie gegen den Code verifiziert (siehe CLAIMS.md).
+
+---
+
+## Zitat-Verifizierung (Schritt 4: rAthena-Zitate in MATRIX_v2)
+
+Jede Zeile mit rAthena-Zitat wurde im gepinnten Submodul
+`vendor/rathena-ref` @ `1c3305835acb7387463b9e1395c2b58082bc8a1b` auf
+Datei-Existenz und (wo Zeilen angegeben) auf Zeilen-Gültigkeit per `grep`
+geprüft.
+
+### Datei-Zitate — alle existieren im Submodul
+
+`src/login/account.cpp`, `src/login/ipban.cpp`, `src/login/loginclif.cpp`,
+`src/char/char.cpp`, `src/char/char_clif.cpp`, `src/char/char_mapif.cpp`,
+`src/map/map.cpp`, `src/map/path.cpp`, `src/map/battle.cpp`,
+`src/map/skill.cpp`, `db/pre-re/skill_tree.yml`, `src/map/status.cpp`,
+`db/item_db.yml`, `src/map/pc.cpp`, `src/map/script.cpp`,
+`src/map/vending.cpp`, `src/map/trade.cpp`, `src/map/guild.cpp`,
+`src/map/party.cpp`, `src/map/quest.cpp`, `src/map/chat.cpp`,
+`src/map/pet.cpp`, `src/map/homunculus.cpp`, `src/map/mercenary.cpp`,
+`src/map/elemental.cpp`, `src/map/mail.cpp`, `src/map/achievement.cpp`,
+`src/map/instance.cpp`, `src/map/storage.cpp`, `src/map/cashshop.cpp`,
+`src/map/battleground.cpp`, `src/map/duel.cpp`, `src/map/atcommand.cpp`,
+`db/mob_db.yml`
+
+### Korrigierte Zitate (existierten nicht im Submodul)
+
+| Altes (ungültiges) Zitat | Korrektur | Begründung |
+|--------------------------|-----------|------------|
+| `src/map/inventory.cpp` | `src/map/pc.cpp` | rAthena führt Inventar/Items in `pc.cpp`; `inventory.cpp` existiert nicht |
+| `src/map/pickup.cpp` | `src/map/pc.cpp` | Pickup-Logik in `pc.cpp` (`pc_pickup_item`); `pickup.cpp` existiert nicht |
+| `src/map/refine.cpp` | `src/map/pc.cpp` | Refine-Logik in `pc.cpp` (`pc_refineitem`); `refine.cpp` existiert nicht |
+
+### Verifizierte Zeilenzitate
+
+| Zitat | Inhalt | Ergebnis |
+|-------|--------|----------|
+| `src/map/atcommand.cpp:11277` | `ACMD_FUNC(addfame)` | ✅ bestätigt |
+| `src/map/atcommand.cpp:11086` | `ACMD_FUNC(camerainfo)` | ✅ bestätigt |
+| `src/map/atcommand.cpp:3781` | `ACMD_FUNC(kickall)` | ✅ bestätigt |
+| `src/map/atcommand.cpp:7555` | `ACMD_FUNC(pettalk)` | ✅ bestätigt |
+| `src/map/status.cpp:2645-2648` | Flee-Formel (PC, Renewal) | ✅ bestätigt |
+| `src/map/status.cpp:2653-2656` | Def2-Formel (PC, Renewal) | ✅ bestätigt |
+| `src/map/pc.cpp:9653` | `pc_respawn` | ✅ bestätigt |
+| `src/map/storage.cpp:394` | `storage_storageaddfromcart` | ✅ bestätigt |
+
+**Hinweis zum Combat-Zitat:** `crates/rathena-game/src/combat.rs` zitiert
+`status.cpp:2644-2648` für DEF und Flee. Die Flee-Formel steht in 2645-2648,
+die Def2-Formel jedoch erst in 2653-2656 — der Zitat-Bereich deckt Def2 nicht
+ab. In MATRIX_v2.md korrigiert auf `2645-2648` (Flee) und `2653-2656` (Def2).
+
+**Nicht verifiziert:** `src/map/pc.cpp:pc_die` — Funktionsname `pc_die` nicht
+im Submodul gefunden (Tod-Zeile zitiert `src/map/pc.cpp` ohne Zeilenzahl).
