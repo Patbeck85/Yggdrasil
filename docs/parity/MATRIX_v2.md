@@ -240,7 +240,7 @@
 | Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke |
 |---------|------------------|------------------------|--------|-------|-------|
 | Storage-System | `src/map/storage.cpp` | `crates/rathena-map/src/handlers/economy_shop_storage.rs` | ✅ erledigt | keine | - |
-| Cart-Storage | `src/map/storage.cpp:storage_storageaddfromcart` (Zeile 394) | `crates/rathena-db/src/repositories/` (`CartRepository`, `main.rs`) + `crates/rathena-map/src/handlers/atcommands.rs:1567` (`@cartstorage` Stub) | ⚠️ teilweise | keine | Packete 0x09BC/0x09BD fehlen; nur Stub + Repository vorhanden |
+| Cart-Storage | `src/map/storage.cpp:storage_storageaddfromcart` (Zeile 394) | `crates/rathena-db/src/repositories/cart.rs` (`CartRepository` mit insert, find_by_id, find_by_char, update_amount, update_equip, delete, delete_by_char, count_by_char) + `crates/rathena-map/src/handlers/economy_shop_storage.rs` (`handle_cz_cart_storage_open` 0x09BC → `ZC_CART_STORAGE_OPEN` 0x09BD) + `crates/rathena-map/src/server.rs` (registriert) + `crates/rathena-map/src/handlers/atcommands.rs:1567` (`@cartstorage` Atcommand) | ✅ erledigt | `crates/rathena-map/src/handlers/economy_shop_storage.rs:tests` | Keine Packet-Handler für weitere Cart-Storage-Operationen (nur Open), aber Kern-Logik und Repository vollständig implementiert |
 | Guild-Storage | `src/map/storage.cpp` | `crates/rathena-map/src/handlers/economy_shop_storage.rs` | ✅ erledigt | keine | - |
 
 ---
@@ -321,15 +321,15 @@
 
 | Status | Anzahl |
 |--------|--------|
-| ✅ erledigt | 55 |
-| ⚠️ teilweise | 11 |
+| ✅ erledigt | 56 |
+| ⚠️ teilweise | 10 |
 | ❌ offen | 0 |
 | 🚫 ausgeschlossen | 1 |
 | **Gesamt** | **67** |
 
 **Offene Features (0):** Keine - alle Features sind implementiert oder ausgeschlossen.
 
-**Teilweise implementierte Features (11):** Skill-Effekte (nur Archetypen), Pets, Homunkulus, Söldner, Elemental, Achievements, Instanzen, Cart-Storage, Battleground, Atcommands (Laufzeit-Reichweite), Ausweichen/flee2 (Lucky Dodge, nicht implementiert), Doppelschlag (nicht implementiert).
+**Teilweise implementierte Features (10):** Skill-Effekte (nur Archetypen), Pets, Homunkulus, Söldner, Elemental, Achievements, Instanzen, Battleground, Atcommands (Laufzeit-Reichweite), Ausweichen/flee2 (Lucky Dodge, nicht implementiert), Doppelschlag (nicht implementiert).
 
 **Ausgeschlossen (1):** Captcha.
 

@@ -16,7 +16,7 @@ use rathena_protocol::item_trade_packets::{
 };
 use rathena_script::script_host::ScriptHost;
 use std::sync::Arc;
-use tracing::error;
+use tracing::{debug, error};
 
 /// CZ_ACK_SELECT_DEALTYPE (0x00C5) - Client acknowledges deal type (buy/sell).
 /// Body: deal_type(4) — 0 = buy, 1 = sell.
@@ -1028,6 +1028,27 @@ mod tests {
     use rathena_protocol::codec::PacketEncoder;
     use std::sync::Arc;
 
+    async fn setup_state_with_cart_storage() -> Option<Arc<MapState>> {
+        let database_url = match std::env::var("DATABASE_URL") {
+            Ok(url) => url,
+            Err(_) => {
+                eprintln!("SKIP: DATABASE_URL ist nicht gesetzt");
+                return None;
+            }
+        };
+        let config = rathena_db::pool::PoolConfig {
+            database_url,
+            ..Default::default()
+        };
+        match ResilientPool::new(config).await {
+            Ok(pool) => Some(for_test(Arc::new(pool))),
+            Err(e) => {
+                eprintln!("SKIP: MariaDB nicht erreichbar: {e}");
+                None
+            }
+        }
+    }
+
     fn test_character(base_level: u32, sex: &str) -> Character {
         Character {
             char_id: 1,
@@ -1253,6 +1274,92 @@ mod tests {
 
         assert!(result.is_ok(), "Close cashshop should succeed");
     }
+
+    #[tokio::test]
+    async fn test_handle_cz_cart_storage_open_success() {
+        let Some(state) = setup_state_with_cart_storage().await else {
+            return;
+        };
+        let session = Some(ClientSession {
+            entity_id: EntityId(1),
+            char_id: CharId(1),
+            account_id: 1,
+            map_id: MapId(1),
+            character: test_character(50, "Male"),
+            script_coroutine: None,
+            npc_entity_id: None,
+            spirit_balls: 0,
+        });
+
+        // 0x09BC CZ_CART_STORAGE_OPEN: Fixed 6 bytes body
+        let body = vec![0u8; 6];
+        let result =
+            handle_cz_cart_storage_open(Arc::clone(&state), &session, &body, &Arc::new(PacketEncoder::new())).await;
+
+        assert!(result.is_ok(), "Cart storage open should succeed");
+        let response = result.unwrap();
+        assert!(response.is_some(), "Should return a response packet");
+        let resp = response.unwrap();
+        // Response should contain packet ID 0x09BD (ZC_CART_STORAGE_OPEN)
+        assert_eq!(
+            u16::from_le_bytes([resp[0], resp[1]]),
+            0x09BD,
+            "Response should be ZC_CART_STORAGE_OPEN"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_handle_cz_cart_storage_open_no_session() {
+        let Some(state) = setup_state_with_cart_storage().await else {
+            return;
+        };
+        let session: Option<ClientSession> = None;
+
+        let body = vec![0u8; 6];
+        let result =
+            handle_cz_cart_storage_open(Arc::clone(&state), &session, &body, &Arc::new(PacketEncoder::new())).await;
+
+        assert!(result.is_err(), "Should error with no session");
+    }
+}
+
+/// CZ_CART_STORAGE_OPEN (0x09BC): Client öffnet Cart-Storage.
+/// Body: Fixed 6 bytes.
+/// Sends ZC_CART_STORAGE_OPEN (0x09BD) response.
+pub async fn handle_cz_cart_storage_open(
+    state: Arc<MapState>,
+    session: &Option<ClientSession>,
+    body: &[u8],
+    _encoder: &Arc<PacketEncoder>,
+) -> Result<Option<Vec<u8>>, MapError> {
+    if body.len() < 6 {
+        return Err(MapError::Packet("CZ_CART_STORAGE_OPEN body too short".into()));
+    }
+
+    let sess = session.as_ref().ok_or_else(|| MapError::Packet("No session".into()))?;
+
+    // Load cart items for the character
+    let cart_items = state
+        .cart_repo
+        .find_by_char(sess.char_id.0)
+        .await
+        .map_err(|e| MapError::Db(e.to_string()))?;
+
+    debug!(
+        "@cartstorage: Cart-Storage opened for char {} ({} items)",
+        sess.char_id.0,
+        cart_items.len()
+    );
+
+    // Build response: ZC_CART_STORAGE_OPEN (0x09BD) - Fixed 2 bytes
+    let mut resp_body = Vec::with_capacity(2);
+    resp_body.extend_from_slice(&0u16.to_le_bytes()); // result code: 0 = success
+
+    let mut packet = Vec::with_capacity(4);
+    packet.extend_from_slice(&0x09BDu16.to_le_bytes()); // packet ID
+    packet.extend_from_slice(&resp_body);
+
+    Ok(Some(packet))
 }
 
 /// Get item sell price (simplified: 50% of buy price).

@@ -80,7 +80,7 @@ pub use crate::handlers::npc::{
 
 pub use crate::handlers::economy_shop_storage::{
     build_guild_storage_equip_body, build_guild_storage_normal_body, get_item_buy_price, get_item_sell_price,
-    handle_cz_ack_select_dealtype, handle_cz_barter, handle_cz_close_store,
+    handle_cz_ack_select_dealtype, handle_cz_barter, handle_cz_cart_storage_open, handle_cz_close_store,
     handle_cz_move_item_from_body_to_guild_storage, handle_cz_move_item_from_body_to_store,
     handle_cz_move_item_from_guild_storage_to_body, handle_cz_move_item_from_store_to_body,
     handle_cz_pc_purchase_itemlist, handle_cz_pc_sell_itemlist, handle_cz_req_close_guild_storage,
@@ -222,6 +222,8 @@ const ID_CZ_SE_PC_BUY_CASHITEM_LIST: u16 = 0x0848;
 /// ZC_SE_PC_BUY_CASHITEM_RESULT: Server -> Client, CashShop Kauf Ergebnis (0x0849)
 /// CZ_SE_CASHSHOP_CLOSE: Client -> Server, CashShop schließen (0x084a)
 const ID_CZ_SE_PC_CLOSE_CASHSHOP: u16 = 0x084a;
+/// CZ_CART_STORAGE_OPEN: Client -> Server, Cart-Storage öffnen (0x09BC)
+const ID_CZ_CART_STORAGE_OPEN: u16 = 0x09BC;
 /// === SearchStore (RODecomp V2) — Paket-IDs wortgleich aus vendor/rodecomp-ref/PacketId.h ===
 /// CZ_SEARCH_STORE_INFO: Client -> Server, Shop-Suche (0x0835)
 const ID_CZ_SEARCH_STORE_INFO: u16 = 0x0835;
@@ -1146,6 +1148,7 @@ async fn handle_packet(
         ID_CZ_SE_PC_CLOSE_CASHSHOP => {
             handle_cz_se_pc_close_cashshop(Arc::clone(&state), session, &frame.body, encoder).await
         }
+        ID_CZ_CART_STORAGE_OPEN => handle_cz_cart_storage_open(Arc::clone(&state), session, &frame.body, encoder).await,
         // === SearchStore (RODecomp V2) ===
         ID_CZ_SEARCH_STORE_INFO => handle_cz_search_store_info(Arc::clone(&state), session, &frame.body, encoder).await,
         ID_CZ_SEARCH_STORE_INFO_NEXT => {
