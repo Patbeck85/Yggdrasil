@@ -65,8 +65,27 @@ pub async fn mob_attack_damage(state: &MapState, mob_id: u32, target_entity: Ent
         };
         // Equipment-Boni aus ItemBonusEngine (ausgerüstete Items + Karten)
         let agg = state.item_bonus_engine.get_bonuses(target_entity);
-        let base_def = u16::try_from(agg.bonus.b_def.max(0)).unwrap_or(0);
-        let base_flee = u16::try_from(agg.bonus.b_flee.max(0)).unwrap_or(0);
+        // Overflow darf nicht still zu 0 werden (ERROR-001): loggen + Angriff ueberspringen.
+        let base_def = match u16::try_from(agg.bonus.b_def.max(0)) {
+            Ok(v) => v,
+            Err(e) => {
+                warn!(
+                    "Mob-Angriff: b_def {} passt nicht in u16 ({e}) — Angriff uebersprungen (kein stiller 0-Wert)",
+                    agg.bonus.b_def
+                );
+                return None;
+            }
+        };
+        let base_flee = match u16::try_from(agg.bonus.b_flee.max(0)) {
+            Ok(v) => v,
+            Err(e) => {
+                warn!(
+                    "Mob-Angriff: b_flee {} passt nicht in u16 ({e}) — Angriff uebersprungen (kein stiller 0-Wert)",
+                    agg.bonus.b_flee
+                );
+                return None;
+            }
+        };
         let input = DefFleeInput {
             base_level: session.character.base_level,
             vit: u16::from(session.character.vit),
@@ -264,9 +283,28 @@ pub async fn apply_mob_skill_results(state: &MapState, results: Vec<MobSkillResu
                             continue;
                         };
                         // Equipment-Boni aus ItemBonusEngine
+                        // Overflow darf nicht still zu 0 werden (ERROR-001): loggen + Skill ueberspringen.
                         let agg = state.item_bonus_engine.get_bonuses(target_id);
-                        let base_def = u16::try_from(agg.bonus.b_def.max(0)).unwrap_or(0);
-                        let base_flee = u16::try_from(agg.bonus.b_flee.max(0)).unwrap_or(0);
+                        let base_def = match u16::try_from(agg.bonus.b_def.max(0)) {
+                            Ok(v) => v,
+                            Err(e) => {
+                                warn!(
+                                    "Mob-Skill: b_def {} passt nicht in u16 ({e}) — Skill {} nicht angewendet (kein stiller 0-Wert)",
+                                    agg.bonus.b_def, skill_id
+                                );
+                                continue;
+                            }
+                        };
+                        let base_flee = match u16::try_from(agg.bonus.b_flee.max(0)) {
+                            Ok(v) => v,
+                            Err(e) => {
+                                warn!(
+                                    "Mob-Skill: b_flee {} passt nicht in u16 ({e}) — Skill {} nicht angewendet (kein stiller 0-Wert)",
+                                    agg.bonus.b_flee, skill_id
+                                );
+                                continue;
+                            }
+                        };
                         let input = DefFleeInput {
                             base_level: session.character.base_level,
                             vit: u16::from(session.character.vit),

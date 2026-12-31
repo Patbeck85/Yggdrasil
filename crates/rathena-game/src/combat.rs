@@ -1239,16 +1239,31 @@ pub fn calc_critical_chance_bp(attacker_crit_bp: u32, target_luk: u32, target_is
 }
 
 /// Calculate misc damage.
+///
+/// Formel gegen vendor/rathena-ref/src/map/battle.cpp:6340+ verifiziert:
+/// Renewal: `(int64)(skill_lv * dex * (3.0 + (float)lv / 100.0) * (1.0 + (float)int / 35.0))`
+/// Pre-RE:  `(int64)(skill_lv * (dex / 2.0 + 50.0) * ((100.0 + int) / 100.0))`
+///
+/// `NumCast::from(i64)` statt `as f64` (Enterprise-Regel: keine as-Casts bei Schaden).
+/// `NumCast::from(i64) -> Option<f64>` ist für Skill-Schaden-Werte immer `Some`
+/// (Präzisionsverlust erst bei > 2^53, irrelevant für gameplay-typische Werte).
 pub fn calc_misc_damage(skill_lv: i64, dex: i64, int: i64, base_level: i64, renewal: bool) -> Option<i64> {
+    // NumCast::from(i64) -> Option<f64>: immer Some (Präzisionsverlust nur bei > 2^53,
+    // für Skill-Schaden-Werte irrelevant). Kein `as f64` (Enterprise-Regel).
+    let skill_lv_f: f64 = NumCast::from(skill_lv)?;
+    let dex_f: f64 = NumCast::from(dex)?;
+    let int_f: f64 = NumCast::from(int)?;
+    let base_level_f: f64 = NumCast::from(base_level)?;
+
     if renewal {
-        let term1 = 3.0f64 + base_level as f64 / 100.0f64;
-        let term2 = 1.0f64 + int as f64 / 35.0f64;
-        let damage_f64 = skill_lv as f64 * dex as f64 * term1 * term2;
+        let term1 = 3.0f64 + base_level_f / 100.0f64;
+        let term2 = 1.0f64 + int_f / 35.0f64;
+        let damage_f64 = skill_lv_f * dex_f * term1 * term2;
         f64_to_i64_trunc(damage_f64)
     } else {
-        let term1 = dex as f64 / 2.0f64 + 50.0f64;
-        let term2 = (100.0f64 + int as f64) / 100.0f64;
-        let damage_f64 = skill_lv as f64 * term1 * term2;
+        let term1 = dex_f / 2.0f64 + 50.0f64;
+        let term2 = (100.0f64 + int_f) / 100.0f64;
+        let damage_f64 = skill_lv_f * term1 * term2;
         f64_to_i64_trunc(damage_f64)
     }
 }
