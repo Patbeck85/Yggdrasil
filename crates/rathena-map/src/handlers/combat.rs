@@ -10,6 +10,7 @@ use crate::skills::behavior::{
     CasterResources, ExecuteContext, ExecuteResult, RequirementContext, RequirementResult, SkillEffect,
 };
 use crate::{
+    combat_wiring::mob_combat_stats_to_damage_params,
     status_change_engine::{sc_type_to_id, StateChangePacketParams},
     unit_controller::CastTarget,
     DamageLogEntry, DamageLogFlag, FloorItemDrop, MobSkillState, ShardedWorldDirectory, WorldMap,
@@ -17,7 +18,7 @@ use crate::{
 use bytes::BytesMut;
 use rathena_common::{CharId, EntityId, MapId};
 use rathena_db::repositories::CharacterStats;
-use rathena_game::combat::{BattleFormula, DamageCalcParams};
+use rathena_game::combat::BattleFormula;
 use rathena_protocol::codec::PacketEncoder;
 use rathena_protocol::gameplay_packets::{ZcNotifyActPacketFixed, ZcNotifySkillPacket, ZcUseSkillAckPacket};
 use rathena_protocol::item_trade_packets::ZcItemEntryPacket;
@@ -539,54 +540,77 @@ pub async fn handle_cz_request_act(
                 debug!("CZ_REQUEST_ACT: Mob {} nicht im AI-Controller", target_id);
                 return Ok(None);
             };
+            let mob_id_for_exp = mob.mob_id;
+            let mob_db_id = mob.mob_id;
+            let mob_hp = mob.hp;
+            let mob_max_hp = mob.max_hp;
+            drop(mob_ai);
+
+            // Mob-Kampfwerte aus mob_db.yml laden (statt hardcodierter target_def/target_flee)
+            let stats = match state.mob_repository.get_combat_stats(mob_db_id) {
+                Ok(Some(s)) => s,
+                Ok(None) => {
+                    warn!(
+                        "CZ_REQUEST_ACT: Mob {mob_db_id} hat keine Kampfwerte in mob_db.yml — Angriff übersprungen (kein stilles Default)"
+                    );
+                    return Ok(None);
+                }
+                Err(e) => {
+                    warn!(
+                        "CZ_REQUEST_ACT: Mob {mob_db_id} Kampfwerte konnte nicht geladen werden: {e} — Angriff übersprungen"
+                    );
+                    return Ok(None);
+                }
+            };
 
             let battle = BattleFormula::new(state.battle_config.clone());
-            let dmg_result = battle.calc_physical_damage(DamageCalcParams {
-                attacker_atk: 100,
-                attacker_hit: 50,
-                target_def: 10,
-                target_flee: 30,
-                attacker_level: 50,
-                target_level: 1,
-                weapon_size_mod: 1.0,
-                target_size_mod: 1.0,
-                is_critical: false,
-            });
-
+            let dmg_result = battle.calc_physical_damage(mob_combat_stats_to_damage_params(
+                stats.defense, // mob_defense
+                stats.hit,     // mob_hit (beste DB-Annäherung für flee)
+                stats.level,   // mob_level
+                100,           // attacker_atk (vereinfacht, später aus Spieler-Stats)
+                50,            // attacker_hit (vereinfacht, später aus Spieler-Stats)
+                50,            // attacker_level (vereinfacht, später aus Spieler-Stats)
+            ));
             let mut mob_died = false;
-            let mob_id_for_exp = mob.mob_id;
             if !dmg_result.miss {
                 let damage = dmg_result.damage;
-                mob.damage_log.push_back(DamageLogEntry::new(
-                    sess.char_id.0,
-                    damage.cast_signed().into(),
-                    0,
-                    DamageLogFlag::Normal,
-                ));
-                let new_hp = mob.hp.saturating_sub(damage);
-                mob.hp = new_hp;
-                mob.attacked_id = Some(sess.entity_id);
-                mob.target_id = Some(sess.entity_id);
-                mob.skill_state = MobSkillState::Berserk;
+                let new_hp = mob_hp.saturating_sub(damage);
 
-                debug!(
-                    "CZ_REQUEST_ACT: Mob {} nimmt {} Schaden, HP={}/{}",
-                    target_id, damage, new_hp, mob.max_hp
-                );
+                // Mob-Daten erneut sperren für HP-Update und ggf. Entfernung
+                let mut mob_ai = state.mob_ai.lock().await;
+                if let Some(mob) = mob_ai.get_mob_mut(target_entity) {
+                    mob.damage_log.push_back(DamageLogEntry::new(
+                        sess.char_id.0,
+                        damage.cast_signed().into(),
+                        0,
+                        DamageLogFlag::Normal,
+                    ));
+                    mob.hp = new_hp;
+                    mob.attacked_id = Some(sess.entity_id);
+                    mob.target_id = Some(sess.entity_id);
+                    mob.skill_state = MobSkillState::Berserk;
 
-                if new_hp == 0 {
-                    mob.dead = true;
-                    mob_died = true;
-                    mob_ai.remove_mob(target_entity);
-                    // --- COMP-2a: OnNPCKillEvent — Mob wurde getötet (durch Spieler) ---
-                    if let Err(e) = fire_system_event(&state, "OnNPCKillEvent").await {
-                        error!("fire_system_event(OnNPCKillEvent) fehlgeschlagen: {e}");
-                    }
-                    // --- COMP-2a: OnPCKillEvent — Spieler hat einen Mob getötet ---
-                    if let Err(e) = fire_system_event(&state, "OnPCKillEvent").await {
-                        error!("fire_system_event(OnPCKillEvent) fehlgeschlagen: {e}");
+                    debug!(
+                        "CZ_REQUEST_ACT: Mob {} nimmt {} Schaden, HP={}/{}",
+                        target_id, damage, new_hp, mob_max_hp
+                    );
+
+                    if new_hp == 0 {
+                        mob.dead = true;
+                        mob_died = true;
+                        mob_ai.remove_mob(target_entity);
+                        // --- COMP-2a: OnNPCKillEvent — Mob wurde getötet (durch Spieler) ---
+                        if let Err(e) = fire_system_event(&state, "OnNPCKillEvent").await {
+                            error!("fire_system_event(OnNPCKillEvent) fehlgeschlagen: {e}");
+                        }
+                        // --- COMP-2a: OnPCKillEvent — Spieler hat einen Mob getötet ---
+                        if let Err(e) = fire_system_event(&state, "OnPCKillEvent").await {
+                            error!("fire_system_event(OnPCKillEvent) fehlgeschlagen: {e}");
+                        }
                     }
                 }
+                drop(mob_ai);
             }
 
             let mut scratch = BytesMut::new();

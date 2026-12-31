@@ -388,9 +388,79 @@ pub async fn apply_ground_damage_to_entities(state: &MapState, target_pos: GridC
     }
 }
 
+/// Wandelt Mob-Kampfwerte (aus `mob_db.yml` via `MobRepository`) in
+/// `DamageCalcParams` für einen Spielerangriff auf einen Mob um.
+///
+/// Vendor-Referenz: vendor/rathena-ref/src/map/battle.cpp — Spielerangriffe
+/// auf Mobs nutzen die Kampfwerte des Ziels (def2, flee, base_level).
+///
+/// `target_def` wird aus `mob_defense` gelesen (Mob-Verteidigung aus DB).
+/// `target_flee` wird aus `mob_hit` gelesen (beste verfügbare DB-Wert-Annäherung,
+/// da `MobCombatStats` kein eigenes `flee` Feld hat — dokumentiert, nicht still auf 0).
+/// `target_level` wird aus `mob_level` gelesen.
+pub fn mob_combat_stats_to_damage_params(
+    mob_defense: u32,
+    mob_hit: u32,
+    mob_level: u32,
+    attacker_atk: u32,
+    attacker_hit: u32,
+    attacker_level: u32,
+) -> DamageCalcParams {
+    DamageCalcParams {
+        attacker_atk,
+        attacker_hit,
+        target_def: mob_defense,
+        target_flee: mob_hit,
+        attacker_level,
+        target_level: mob_level,
+        weapon_size_mod: 1.0,
+        target_size_mod: 1.0,
+        is_critical: false,
+    }
+}
+
 /// Ergebnis eines Bodenzonen-Schadens-Aufrufs.
 #[derive(Debug, Clone, Default)]
 pub struct GroundDamageResult {
     pub total_damage: u32,
     pub zones_triggered: usize,
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
+mod tests {
+    use super::*;
+
+    // --- Punkt 4: Mob-Verteidigung bei Spieler-Angriff aus mob_db.yml ---
+    #[test]
+    fn test_mob_combat_stats_to_damage_params() {
+        let params = mob_combat_stats_to_damage_params(10, 30, 5, 100, 50, 50);
+
+        // target_def aus mob_defense (nicht hardcodiert 10 als Default)
+        assert_eq!(params.target_def, 10, "target_def muss aus mob_defense kommen");
+        // target_flee aus mob_hit (beste DB-Annäherung, kein stilles 0)
+        assert_eq!(params.target_flee, 30, "target_flee muss aus mob_hit kommen");
+        // target_level aus mob_level (nicht hardcodiert 1)
+        assert_eq!(params.target_level, 5, "target_level muss aus mob_level kommen");
+        assert_eq!(params.attacker_atk, 100);
+        assert_eq!(params.attacker_hit, 50);
+        assert!(!params.is_critical);
+    }
+
+    #[test]
+    fn test_mob_combat_stats_zero_defense() {
+        // Mob ohne Verteidigungswerte (defense=0, hit=0, level=1)
+        let params = mob_combat_stats_to_damage_params(0, 0, 1, 10, 5, 1);
+
+        assert_eq!(params.target_def, 0);
+        assert_eq!(params.target_flee, 0);
+        assert_eq!(params.target_level, 1);
+        // Kein stiller Default: alle Werte stammen aus der DB, auch wenn 0
+    }
 }
