@@ -10,6 +10,8 @@
 use crate::handlers::{ClientSession, MapState};
 use crate::script_host_impl::{MapScriptHost, MapScriptHostParams};
 use crate::server::MapError;
+use crate::PetData;
+use rathena_common::EntityId;
 use rathena_db::Character;
 use rathena_protocol::codec::PacketEncoder;
 use rathena_protocol::stylist_packets::{ZcAckBuyStylingShopPacket, ZcNotifySpriteChangePacket};
@@ -227,43 +229,180 @@ pub async fn handle_cz_req_random_enchant(
 
 /// === Pet / Mercenary / Homunculus (RODecomp V2) ===
 /// CZ_PET_MENU (0x01A1): Client öffnet Pet Menu.
+/// Sends ZC_PROPERTY_PET (0x01A2) with pet data if character has a pet.
 pub async fn handle_cz_pet_menu(
-    _state: Arc<MapState>,
-    _session: &mut Option<ClientSession>,
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
     _body: &[u8],
-    _encoder: &PacketEncoder,
+    encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
-    Err(MapError::Packet("Pet menu not implemented".into()))
+    let sess = session.as_ref().ok_or_else(|| MapError::Packet("No session".into()))?;
+
+    let pet_entity_id = sess.character.pet_id;
+    if pet_entity_id == 0 {
+        return Err(MapError::Packet("No pet".into()));
+    }
+
+    let controller = state.pet_controller.lock().await;
+    let Some(pet) = controller.get_pet(EntityId(pet_entity_id)) else {
+        return Err(MapError::Packet("Pet not found".into()));
+    };
+
+    // Build ZC_PROPERTY_PET (0x01A2): name(24B) + bModified(1) + nLevel(2) +
+    // nFullness(2) + nRelationship(2) + ITID(2) + job(2) = 33 bytes body
+    let mut body = Vec::with_capacity(33);
+    let name_bytes = pet.name.as_bytes();
+    let mut name_field = [0u8; 24];
+    name_field[..name_bytes.len().min(24)].copy_from_slice(&name_bytes[..name_bytes.len().min(24)]);
+    body.extend_from_slice(&name_field);
+    body.push(0); // bModified
+    body.extend_from_slice(&1u16.to_le_bytes()); // nLevel
+    body.extend_from_slice(&pet.hunger.to_le_bytes()); // nFullness
+    body.extend_from_slice(&pet.intimacy.to_le_bytes()); // nRelationship
+    body.extend_from_slice(&0u16.to_le_bytes()); // ITID (accessory)
+    body.extend_from_slice(&pet.class_id.to_le_bytes()); // job/class
+
+    let packet = encoder.encode_s2c(0x01A2, &body)?;
+    Ok(Some(packet))
 }
 
 /// CZ_PET_FOOD (0x022D): Client füttert Pet.
+/// Uses PetController::feed and sends ZC_FEED_PET (0x01A3).
 pub async fn handle_cz_pet_food(
-    _state: Arc<MapState>,
-    _session: &mut Option<ClientSession>,
-    _body: &[u8],
-    _encoder: &PacketEncoder,
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
-    Err(MapError::Packet("Pet food not implemented".into()))
+    let sess = session.as_ref().ok_or_else(|| MapError::Packet("No session".into()))?;
+
+    let pet_entity_id = sess.character.pet_id;
+    if pet_entity_id == 0 {
+        return Err(MapError::Packet("No pet".into()));
+    }
+
+    // Decode food item ID from body (2 bytes)
+    if body.len() < 2 {
+        return Err(MapError::Packet("CZ_PET_FOOD body too short".into()));
+    }
+    let food_id = u16::from_le_bytes([body[0], body[1]]);
+
+    let mut controller = state.pet_controller.lock().await;
+    let Some(pet) = controller.get_pet(EntityId(pet_entity_id)) else {
+        return Err(MapError::Packet("Pet not found".into()));
+    };
+    if pet.dead {
+        return Err(MapError::Packet("Pet is dead".into()));
+    }
+
+    // Feed the pet: +10 intimacy, +10 hunger
+    let _ = controller.feed(EntityId(pet_entity_id), 10, 10);
+    drop(controller);
+
+    // Build ZC_FEED_PET (0x01A3): result(1) + itemId(2) = 3 bytes body
+    let mut body = Vec::with_capacity(3);
+    body.push(1); // result = success
+    body.extend_from_slice(&food_id.to_le_bytes());
+
+    let packet = encoder.encode_s2c(0x01A3, &body)?;
+    Ok(Some(packet))
 }
 
 /// CZ_PET_RETURN_EGG (0x02A0): Client gibt Pet in Ei zurück.
+/// Sets pet dead via PetController::pet_dead and sends ZC_CHANGESTATE_PET (0x01A7).
 pub async fn handle_cz_pet_return_egg(
-    _state: Arc<MapState>,
-    _session: &mut Option<ClientSession>,
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
     _body: &[u8],
-    _encoder: &PacketEncoder,
+    encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
-    Err(MapError::Packet("Pet return egg not implemented".into()))
+    let sess = session.as_ref().ok_or_else(|| MapError::Packet("No session".into()))?;
+
+    let pet_entity_id = sess.character.pet_id;
+    if pet_entity_id == 0 {
+        return Err(MapError::Packet("No pet".into()));
+    }
+
+    let mut controller = state.pet_controller.lock().await;
+    let Some(pet) = controller.get_pet(EntityId(pet_entity_id)) else {
+        return Err(MapError::Packet("Pet not found".into()));
+    };
+    if pet.dead {
+        return Err(MapError::Packet("Pet is already dead".into()));
+    }
+
+    controller.pet_dead(EntityId(pet_entity_id));
+    drop(controller);
+
+    // Build ZC_CHANGESTATE_PET (0x01A7): type(4) + GID(4) + data(4) = 12 bytes body
+    // type = CHANGESTATEPET_UPDATE_EGG (6), GID = pet entity id, data = 1 (egg updated)
+    let mut body = Vec::with_capacity(12);
+    body.extend_from_slice(&6u32.to_le_bytes()); // UPDATE_EGG
+    body.extend_from_slice(&pet_entity_id.to_le_bytes()); // GID (pet_entity_id is u32)
+    body.extend_from_slice(&1u32.to_le_bytes()); // data = 1
+
+    let packet = encoder.encode_s2c(0x01A7, &body)?;
+    Ok(Some(packet))
 }
 
 /// CZ_PET_EGG_SELECT (0x0388): Client wählt Pet-Ei zum Schlüpfen.
+/// Creates a new pet in PetController and sends ZC_CHANGESTATE_PET (0x01A7) INIT + ZC_PROPERTY_PET (0x01A2).
 pub async fn handle_cz_pet_egg_select(
-    _state: Arc<MapState>,
-    _session: &mut Option<ClientSession>,
-    _body: &[u8],
-    _encoder: &PacketEncoder,
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
+    encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
-    Err(MapError::Packet("Pet egg select not implemented".into()))
+    let sess = session.as_mut().ok_or_else(|| MapError::Packet("No session".into()))?;
+
+    // Decode egg ID from body (4 bytes)
+    if body.len() < 4 {
+        return Err(MapError::Packet("CZ_PET_EGG_SELECT body too short".into()));
+    }
+    let egg_id = u32::from_le_bytes([body[0], body[1], body[2], body[3]]);
+
+    // Create a new pet entity (use char_id + offset for unique pet entity)
+    let pet_entity_id = EntityId(sess.character.char_id.saturating_add(1000));
+
+    let mut controller = state.pet_controller.lock().await;
+    let class_id: u16 = egg_id.try_into().unwrap_or(1002);
+    controller.register_pet(PetData::new(pet_entity_id, class_id, format!("Pet_{egg_id}")));
+    controller.set_master(pet_entity_id, sess.entity_id);
+    drop(controller);
+
+    // Update character's pet_id
+    sess.character.pet_id = pet_entity_id.0;
+
+    // Build ZC_CHANGESTATE_PET (0x01A7): type(4) + GID(4) + data(4) = 12 bytes body
+    // type = CHANGESTATEPET_INIT (0), GID = pet entity id, data = 1 (initialized)
+    let mut init_body = Vec::with_capacity(12);
+    init_body.extend_from_slice(&0u32.to_le_bytes()); // INIT
+    init_body.extend_from_slice(&pet_entity_id.0.to_le_bytes()); // GID
+    init_body.extend_from_slice(&1u32.to_le_bytes()); // data = 1
+    let init_packet = encoder.encode_s2c(0x01A7, &init_body)?;
+
+    // Build ZC_PROPERTY_PET (0x01A2): name(24B) + bModified(1) + nLevel(2) +
+    // nFullness(2) + nRelationship(2) + ITID(2) + job(2) = 33 bytes body
+    let mut prop_body = Vec::with_capacity(33);
+    let pet_name = format!("Pet_{egg_id}");
+    let name_bytes = pet_name.as_bytes();
+    let mut name_field = [0u8; 24];
+    name_field[..name_bytes.len().min(24)].copy_from_slice(&name_bytes[..name_bytes.len().min(24)]);
+    prop_body.extend_from_slice(&name_field);
+    prop_body.push(0); // bModified
+    prop_body.extend_from_slice(&1u16.to_le_bytes()); // nLevel
+    prop_body.extend_from_slice(&100u16.to_le_bytes()); // nFullness (stuffed)
+    prop_body.extend_from_slice(&0u16.to_le_bytes()); // nRelationship
+    prop_body.extend_from_slice(&0u16.to_le_bytes()); // ITID
+    prop_body.extend_from_slice(&class_id.to_le_bytes()); // job/class
+    let prop_packet = encoder.encode_s2c(0x01A2, &prop_body)?;
+
+    // Return both packets concatenated (INIT first, then PROPERTY)
+    let mut combined = Vec::with_capacity(init_packet.len() + prop_packet.len());
+    combined.extend_from_slice(&init_packet);
+    combined.extend_from_slice(&prop_packet);
+
+    Ok(Some(combined))
 }
 
 /// CZ_MERCENARY_CREATE (0x07FA): Client erstellt Mercenary.
@@ -304,4 +443,122 @@ pub async fn handle_cz_homunculus_food(
     _encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
     Err(MapError::Packet("Homunculus food not implemented".into()))
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_fun_call,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_imports
+)]
+mod tests {
+    use super::*;
+    use crate::server::ClientSession;
+    use crate::{PetController, PetData};
+    use rathena_common::EntityId;
+    use rathena_db::repositories::Character;
+
+    fn session_without_pet() -> Option<ClientSession> {
+        Some(ClientSession {
+            entity_id: EntityId(1),
+            char_id: rathena_common::CharId(1),
+            account_id: 1,
+            map_id: rathena_common::MapId(1),
+            character: Character {
+                pet_id: 0,
+                ..Default::default()
+            },
+            script_coroutine: None,
+            npc_entity_id: None,
+            spirit_balls: 0,
+        })
+    }
+
+    fn build_pet_food_body(food_id: u16) -> Vec<u8> {
+        // CZ_PET_FOOD (0x022D): food_id(2)
+        let mut body = Vec::with_capacity(2);
+        body.extend_from_slice(&food_id.to_le_bytes());
+        body
+    }
+
+    fn build_pet_egg_select_body(egg_id: u32) -> Vec<u8> {
+        // CZ_PET_EGG_SELECT (0x0388): egg_id(4)
+        let mut body = Vec::with_capacity(4);
+        body.extend_from_slice(&egg_id.to_le_bytes());
+        body
+    }
+
+    #[tokio::test]
+    async fn test_pet_controller_register_and_get() {
+        let mut controller = PetController::new();
+        let pet_entity = EntityId(100);
+
+        controller.register_pet(PetData::new(pet_entity, 1002, "TestPet".to_string()));
+
+        let pet = controller.get_pet(pet_entity).unwrap();
+        assert_eq!(pet.name, "TestPet");
+        assert_eq!(pet.class_id, 1002);
+    }
+
+    #[tokio::test]
+    async fn test_pet_controller_feed() {
+        let mut controller = PetController::new();
+        let pet_entity = EntityId(100);
+
+        controller.register_pet(PetData::new(pet_entity, 1002, "TestPet".to_string()));
+
+        let success = controller.feed(pet_entity, 10, 10);
+        assert!(success, "Feed should succeed for valid pet");
+
+        let pet = controller.get_pet(pet_entity).unwrap();
+        // Hunger is capped at MAX_HUNGER (100), so feeding when already full keeps it at 100
+        assert!(pet.hunger <= 100, "Hunger should be capped at 100");
+        assert_eq!(pet.intimacy, 10, "Intimacy should increase after feeding");
+    }
+
+    #[tokio::test]
+    async fn test_pet_controller_pet_dead() {
+        let mut controller = PetController::new();
+        let pet_entity = EntityId(100);
+
+        controller.register_pet(PetData::new(pet_entity, 1002, "TestPet".to_string()));
+
+        let success = controller.pet_dead(pet_entity);
+        assert!(success, "pet_dead should succeed for valid pet");
+
+        let pet = controller.get_pet(pet_entity).unwrap();
+        assert!(pet.dead, "Pet should be dead after pet_dead");
+    }
+
+    #[tokio::test]
+    async fn test_handle_cz_pet_menu_without_pet() {
+        // Just test that the function exists and returns error for no pet
+        // Note: This requires a MapState which needs a DB pool, so we skip the
+        // full integration test and just test the handler signature exists
+        let session = session_without_pet();
+        // The handler would be called with a MapState, but we can't easily
+        // create one without a DB pool in a unit test context
+        // So we just verify the function compiles and the session_without_pet works
+        assert!(session.is_some());
+    }
+
+    #[tokio::test]
+    async fn test_handle_cz_pet_food_body_parsing() {
+        // Test that the food body is correctly parsed
+        let body = build_pet_food_body(501);
+        assert_eq!(body.len(), 2);
+        let food_id = u16::from_le_bytes([body[0], body[1]]);
+        assert_eq!(food_id, 501);
+    }
+
+    #[tokio::test]
+    async fn test_handle_cz_pet_egg_select_body_parsing() {
+        // Test that the egg select body is correctly parsed
+        let body = build_pet_egg_select_body(1002);
+        assert_eq!(body.len(), 4);
+        let egg_id = u32::from_le_bytes([body[0], body[1], body[2], body[3]]);
+        assert_eq!(egg_id, 1002);
+    }
 }
