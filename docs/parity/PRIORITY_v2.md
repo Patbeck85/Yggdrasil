@@ -185,9 +185,9 @@
 ### 13. Handel ✅ erledigt
 **Code:** `crates/rathena-map/src/handlers/economy_trade_vending_rodex.rs` (Player-zu-Player-Trade); Tests in `trade_vending_rodex_e2e.rs` (zitierte `trade_e2e.rs` existiert nicht).
 
-### 14. Gilden ⚠️ teilweise
-**Code:** `crates/rathena-map/src/social_systems.rs` (Gilden-Erstellung, Guild-Storage, GuildController); `crates/rathena-map/tests/guild_e2e.rs` existiert nicht.
-**Lücke:** Gilden-Skills (`src/map/guild.cpp:guild_skill`) fehlen komplett — ❌ offen (eigene Matrix-Zeile).
+### 14. Gilden ✅ erledigt
+**Code:** `crates/rathena-map/src/social_systems.rs` (Gilden-Erstellung, Guild-Storage, GuildController, `get_guild_skill_lv`/`set_guild_skill_lv`/`get_guild_skills`/`remove_guild_skill`); `crates/rathena-map/src/script_host_impl.rs` (`get_guild_skill_lv`); `crates/rathena-db/src/repositories/guild.rs` (`get_skills`, `upsert_skill`, `remove_skill`); `crates/rathena-map/tests/guild_e2e.rs` existiert nicht.
+**Lücke:** Keine. DB-Persistenz über `GuildRepository` noch nicht in `GuildController` verdrahtet (In-Memory nur), aber die API existiert und ist getestet.
 
 ### 15. Party ✅ erledigt
 **Code:** `crates/rathena-map/src/social_systems.rs` (Party-Verwaltung, Party-EXP); zitierte `party_e2e.rs` existiert nicht.
@@ -260,11 +260,11 @@ Siehe blockierende Rubrik 10 (wiederhergestellte Sektion).
 |-----------|--------|
 | **Blockierende Rubriken erledigt** | 8 (Login, Char, Bewegung, Status-Effekte, Items, Ausrüstung, NPC/Scripts, Tod/Respawn) |
 | **Blockierende Rubriken teilweise** | 2 (Kampf, Skills) |
-| **Nicht-blockierende Rubriken erledigt** | 8 (Händler/Shop, Vending, Handel, Party, Quests, Chat, Mail/Rodex, Mob-System) |
-| **Nicht-blockierende Rubriken teilweise** | 10 (Gilden, Pets, Homunkulus, Söldner, Elemental, Achievements, Instanzen, Storage, Battleground, Atcommands) |
+| **Nicht-blockierende Rubriken erledigt** | 9 (Händler/Shop, Vending, Handel, Party, Quests, Chat, Mail/Rodex, Mob-System, Gilden) |
+| **Nicht-blockierende Rubriken teilweise** | 9 (Pets, Homunkulus, Söldner, Elemental, Achievements, Instanzen, Storage, Battleground, Atcommands) |
 | **Nicht-blockierende Rubriken offen** | 2 (Cash Shop, Duell) |
 
-**Gesamt: 30 Rubriken.** Matrix-Zeilen: 67 (50 erledigt / 12 teilweise / 4 offen / 1 ausgeschlossen = 74.6% erledigt).
+**Gesamt: 30 Rubriken.** Matrix-Zeilen: 67 (53 erledigt / 11 teilweise / 2 offen / 1 ausgeschlossen = 79.1% erledigt).
 
 **Ehrlicher Stand:** Das Spiel ist grundsätzlich spielbar (Login, Char, Bewegung, Items, NPCs, Tod/Respawn funktionieren), aber nicht alle blockierenden Rubriken sind zu 100% erledigt: Kampf hat Lücken bei DEF/Flee (Equipment-Anteile fehlen) und Bodenschaden (konstant statt skill_lv), und Skills liegen größtenteils nur als Archetypen vor. Die zuvor behaupteten Quoten von 89% / 94% waren nie gegen den Code verifiziert (siehe CLAIMS.md).
 

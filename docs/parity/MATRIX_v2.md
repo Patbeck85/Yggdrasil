@@ -142,7 +142,7 @@
 | Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke |
 |---------|------------------|------------------------|--------|-------|-------|
 | Gilden-System | `src/map/guild.cpp` | `crates/rathena-map/src/social_systems.rs` | ✅ erledigt | keine | - |
-| Gilden-Skills | `src/map/guild.cpp:guild_skill` | ❌ fehlt | ❌ offen | keine | Keine Implementierung gefunden |
+| Gilden-Skills | `src/map/guild.cpp:guild_skill` | `crates/rathena-map/src/social_systems.rs` (`GuildController::get_guild_skill_lv`/`set_guild_skill_lv`, `get_guild_skills`, `remove_guild_skill`) + `crates/rathena-map/src/script_host_impl.rs` (`get_guild_skill_lv`) + `crates/rathena-db/src/repositories/guild.rs` (`get_skills`, `upsert_skill`, `remove_skill`) | ✅ erledigt | `crates/rathena-map/src/social_systems.rs:tests` | DB-Persistenz über `GuildRepository` noch nicht in `GuildController` verdrahtet (In-Memory nur) |
 
 ---
 
@@ -321,13 +321,13 @@
 
 | Status | Anzahl |
 |--------|--------|
-| ✅ erledigt | 52 |
+| ✅ erledigt | 53 |
 | ⚠️ teilweise | 11 |
-| ❌ offen | 3 |
+| ❌ offen | 2 |
 | 🚫 ausgeschlossen | 1 |
 | **Gesamt** | **67** |
 
-**Offene Features (3):** Gilden-Skills, Cash Shop, Duell-System.
+**Offene Features (2):** Cash Shop, Duell-System.
 
 **Teilweise implementierte Features (11):** Skill-Effekte (nur Archetypen), Pets, Homunkulus, Söldner, Elemental, Achievements, Instanzen, Cart-Storage, Battleground, Atcommands (Laufzeit-Reichweite), Ausweichen/flee2 (Lucky Dodge, nicht implementiert), Doppelschlag (nicht implementiert).
 

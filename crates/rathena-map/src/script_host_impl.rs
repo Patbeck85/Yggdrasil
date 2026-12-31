@@ -1800,6 +1800,18 @@ impl ScriptHost for MapScriptHost {
         }
     }
 
+    fn get_guild_skill_lv(&mut self, skill_id: i32) -> ScriptHostResult<i32> {
+        let guild_controller = match &self.guild_controller {
+            Some(c) => c.clone(),
+            None => return Ok(0),
+        };
+        // Finde die Guild des angeschlossenen Charakters
+        let Some(guild_id) = guild_controller.get_guild_id_for_member(self.attached_rid) else {
+            return Ok(0);
+        };
+        Ok(guild_controller.get_guild_skill_lv(guild_id, skill_id as u32) as i32)
+    }
+
     fn get_free_cell(&mut self) -> ScriptHostResult<i32> {
         let world = Arc::clone(&self.world);
         let count = tokio::task::block_in_place(|| {

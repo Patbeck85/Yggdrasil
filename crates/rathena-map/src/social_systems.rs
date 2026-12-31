@@ -389,6 +389,8 @@ impl GuildData {
 pub struct GuildController {
     /// Guilds, keyed by guild ID
     guilds: HashMap<u32, GuildData>,
+    /// Guild skills, keyed by (guild_id, skill_id) -> level
+    guild_skills: HashMap<(u32, u32), u8>,
     /// Next guild ID
     next_guild_id: u32,
 }
@@ -404,8 +406,55 @@ impl GuildController {
     pub fn new() -> Self {
         Self {
             guilds: HashMap::new(),
+            guild_skills: HashMap::new(),
             next_guild_id: 1,
         }
+    }
+
+    /// Get the level of a guild skill. Returns 0 if the guild or skill is unknown.
+    pub fn get_guild_skill_lv(&self, guild_id: u32, skill_id: u32) -> u32 {
+        self.guild_skills.get(&(guild_id, skill_id)).copied().unwrap_or(0) as u32
+    }
+
+    /// Set the level of a guild skill. Returns false if the guild does not exist.
+    pub fn set_guild_skill_lv(&mut self, guild_id: u32, skill_id: u32, lv: u8) -> bool {
+        if !self.guilds.contains_key(&guild_id) {
+            return false;
+        }
+        self.guild_skills.insert((guild_id, skill_id), lv);
+        true
+    }
+
+    /// Remove a guild skill. Returns true if a skill was removed.
+    pub fn remove_guild_skill(&mut self, guild_id: u32, skill_id: u32) -> bool {
+        self.guild_skills.remove(&(guild_id, skill_id)).is_some()
+    }
+
+    /// Get all skill levels for a guild as (skill_id, level) pairs.
+    pub fn get_guild_skills(&self, guild_id: u32) -> Vec<(u32, u8)> {
+        self.guild_skills
+            .iter()
+            .filter_map(
+                |((gid, sid), lv)| {
+                    if *gid == guild_id {
+                        Some((*sid, *lv))
+                    } else {
+                        None
+                    }
+                },
+            )
+            .collect()
+    }
+
+    /// Find the guild ID for a character. Returns None if the character is not in any guild.
+    pub fn get_guild_id_for_member(&self, char_id: u32) -> Option<u32> {
+        self.guilds.iter().find_map(|(gid, g)| {
+            if g.members.iter().any(|m| m.char_id == char_id) {
+                Some(*gid)
+            } else {
+                None
+            }
+        })
     }
 
     /// Create a guild.
@@ -469,6 +518,7 @@ impl GuildController {
     /// Clear all guilds (e.g. on map unload).
     pub fn clear_all(&mut self) {
         self.guilds.clear();
+        self.guild_skills.clear();
         self.next_guild_id = 1;
         debug!("Cleared all guilds");
     }
@@ -1959,5 +2009,80 @@ mod tests {
         let deserialized: ClanResult = serde_json::from_str(&json).unwrap();
         assert!(deserialized.success);
         assert_eq!(deserialized.clan_id, 1);
+    }
+
+    // -----------------------------------------------------------------------
+    // Guild Skill tests
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn test_guild_skill_set_and_get() {
+        let mut controller = GuildController::new();
+        controller.create_guild("TestGuild".to_string(), 1);
+
+        // Nicht gesetzte Skills sollten 0 zurückgeben
+        assert_eq!(controller.get_guild_skill_lv(1, 1001), 0);
+
+        // Skill-Level setzen
+        assert!(controller.set_guild_skill_lv(1, 1001, 5));
+        assert_eq!(controller.get_guild_skill_lv(1, 1001), 5);
+
+        // Einen weiteren Skill setzen
+        assert!(controller.set_guild_skill_lv(1, 1002, 3));
+        assert_eq!(controller.get_guild_skill_lv(1, 1002), 3);
+
+        // Erster Skill unverändert
+        assert_eq!(controller.get_guild_skill_lv(1, 1001), 5);
+    }
+
+    #[test]
+    fn test_guild_skill_unknown_guild() {
+        let mut controller = GuildController::new();
+        controller.create_guild("TestGuild".to_string(), 1);
+
+        // Unbekannte Guild sollte 0 zurückgeben
+        assert_eq!(controller.get_guild_skill_lv(999, 1001), 0);
+        assert!(!controller.set_guild_skill_lv(999, 1001, 5));
+    }
+
+    #[test]
+    fn test_guild_skill_overwrite() {
+        let mut controller = GuildController::new();
+        controller.create_guild("TestGuild".to_string(), 1);
+
+        controller.set_guild_skill_lv(1, 1001, 3);
+        assert_eq!(controller.get_guild_skill_lv(1, 1001), 3);
+
+        // Überschreiben
+        assert!(controller.set_guild_skill_lv(1, 1001, 7));
+        assert_eq!(controller.get_guild_skill_lv(1, 1001), 7);
+
+        // Heruntersetzen
+        assert!(controller.set_guild_skill_lv(1, 1001, 1));
+        assert_eq!(controller.get_guild_skill_lv(1, 1001), 1);
+    }
+
+    #[test]
+    fn test_guild_skill_independent_guilds() {
+        let mut controller = GuildController::new();
+        controller.create_guild("Guild1".to_string(), 1);
+        controller.create_guild("Guild2".to_string(), 2);
+
+        controller.set_guild_skill_lv(1, 1001, 5);
+        controller.set_guild_skill_lv(2, 1001, 3);
+
+        assert_eq!(controller.get_guild_skill_lv(1, 1001), 5);
+        assert_eq!(controller.get_guild_skill_lv(2, 1001), 3);
+        assert_eq!(controller.get_guild_skill_lv(3, 1001), 0);
+    }
+
+    #[test]
+    fn test_guild_skill_level_zero_is_default() {
+        let mut controller = GuildController::new();
+        controller.create_guild("TestGuild".to_string(), 1);
+
+        // Level 0 setzen sollte wie nicht gesetzt sein
+        controller.set_guild_skill_lv(1, 1001, 0);
+        assert_eq!(controller.get_guild_skill_lv(1, 1001), 0);
     }
 }

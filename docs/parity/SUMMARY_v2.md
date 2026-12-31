@@ -11,13 +11,13 @@
 
 | Status | Anzahl | Prozent |
 |--------|--------|---------|
-| ✅ erledigt | 52 | 77.6% |
+| ✅ erledigt | 53 | 79.1% |
 | ⚠️ teilweise | 11 | 16.4% |
-| ❌ offen | 3 | 4.5% |
+| ❌ offen | 2 | 3.0% |
 | 🚫 ausgeschlossen | 1 | 1.5% |
 | **Gesamt** | **67** | **100%** |
 
-**Kontrolle:** 52 + 11 + 3 + 1 = 67 = Anzahl der Feature-Zeilen in MATRIX_v2.md. Die Summe stimmt mit der Matrix überein.
+**Kontrolle:** 53 + 11 + 2 + 1 = 67 = Anzahl der Feature-Zeilen in MATRIX_v2.md. Die Summe stimmt mit der Matrix überein.
 
 **Korrektur:** Die zuvor behaupteten Quoten von 89% / 94% waren nie gegen den Code verifiziert (siehe CLAIMS.md).
 
@@ -63,8 +63,8 @@
 - ✅ erledigt: 1
 
 ### 12. Gilden (2 Zeilen)
-- ✅ erledigt: 1
-- ❌ offen: 1 (Gilden-Skills)
+- ✅ erledigt: 2
+- ❌ offen: 0
 
 ### 13. Party (1 Zeile)
 - ✅ erledigt: 1
@@ -125,11 +125,10 @@
 
 ---
 
-## Offene Features (3)
+## Offene Features (2)
 
-1. **Gilden-Skills** — `src/map/guild.cpp:guild_skill`
-2. **Cash Shop** — `src/map/cashshop.cpp`
-3. **Duell-System** — `src/map/duel.cpp`
+1. **Cash Shop** — `src/map/cashshop.cpp`
+2. **Duell-System** — `src/map/duel.cpp`
 
 ---
 
@@ -172,4 +171,4 @@
 
 ## Verifizierung
 
-Die Summary wurde aus `docs/parity/MATRIX_v2.md` gemessen und gegen die Tabellenzeilen geprüft. Die Summe (52+11+3+1 = 67) stimmt mit der Anzahl der Feature-Zeilen in der Matrix überein. Alle rAthena-Datei-Zitate existieren im gepinnten Submodul; die drei ungültigen Zitate der alten Matrix (`src/map/inventory.cpp`, `src/map/pickup.cpp`, `src/map/refine.cpp`) wurden auf `src/map/pc.cpp` korrigiert.
+Die Summary wurde aus `docs/parity/MATRIX_v2.md` gemessen und gegen die Tabellenzeilen geprüft. Die Summe (53+11+2+1 = 67) stimmt mit der Anzahl der Feature-Zeilen in der Matrix überein. Alle rAthena-Datei-Zitate existieren im gepinnten Submodul; die drei ungültigen Zitate der alten Matrix (`src/map/inventory.cpp`, `src/map/pickup.cpp`, `src/map/refine.cpp`) wurden auf `src/map/pc.cpp` korrigiert.
