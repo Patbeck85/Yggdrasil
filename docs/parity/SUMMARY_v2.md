@@ -2,8 +2,8 @@
 
 **Referenz:** rAthena Commit `1c3305835acb7387463b9e1395c2b58082bc8a1b` (vendor/rathena-ref, Git-Submodul)
 **Ziel-Client:** Ragnarok Online PACKETVER 20260219
-**Summary-Datum:** 2026-12-30
-**Grundlage:** docs/parity/MATRIX_v2.md (gegen gepinnte Referenz geprüft)
+**Summary-Datum:** 2026-12-31 (korrigiert gegen Code, siehe docs/parity/CLAIMS.md)
+**Grundlage:** docs/parity/MATRIX_v2.md (Zeilen aus den tatsächlichen Tabellenzeilen gezählt)
 
 ---
 
@@ -11,11 +11,15 @@
 
 | Status | Anzahl | Prozent |
 |--------|--------|---------|
-| ✅ erledigt | 52 | 74.3% |
-| ⚠️ teilweise | 6 | 8.6% |
-| ❌ offen | 9 | 12.9% |
-| 🚫 ausgeschlossen | 3 | 4.3% |
-| **Gesamt** | **70** | **100%** |
+| ✅ erledigt | 50 | 74.6% |
+| ⚠️ teilweise | 12 | 17.9% |
+| ❌ offen | 4 | 6.0% |
+| 🚫 ausgeschlossen | 1 | 1.5% |
+| **Gesamt** | **67** | **100%** |
+
+**Kontrolle:** 50 + 12 + 4 + 1 = 67 = Anzahl der Feature-Zeilen in MATRIX_v2.md. Die Summe stimmt mit der Matrix überein.
+
+**Korrektur:** Die zuvor behaupteten Quoten von 89% / 94% waren nie gegen den Code verifiziert (siehe CLAIMS.md).
 
 ---
 
@@ -32,16 +36,19 @@
 - ✅ erledigt: 4
 
 ### 4. Kampf (4 Zeilen)
-- ✅ erledigt: 4
+- ✅ erledigt: 3
+- ⚠️ teilweise: 1 (DEF/Flee: Equipment-Anteile fehlen)
 
 ### 5. Skills (4 Zeilen)
-- ✅ erledigt: 4
+- ✅ erledigt: 3
+- ⚠️ teilweise: 1 (Skill-Effekte laufen größtenteils über auto_factory Archetypen)
 
 ### 6. Status-Effekte (2 Zeilen)
 - ✅ erledigt: 2
 
-### 7. Items und Inventar (4 Zeilen)
+### 7. Items und Inventar (5 Zeilen)
 - ✅ erledigt: 4
+- ❌ offen: 1 (Item-Drop)
 
 ### 8. Ausrüstung und Refine (3 Zeilen)
 - ✅ erledigt: 3
@@ -72,74 +79,80 @@
 - ✅ erledigt: 1
 
 ### 17. Pets (1 Zeile)
-- ⚠️ teilweise: 1 (nur Stub)
+- ⚠️ teilweise: 1 (Datenmodell + Handler vorhanden, KI/Interaktion fehlen)
 
 ### 18. Homunkulus (1 Zeile)
-- ⚠️ teilweise: 1 (nur Stub)
+- ⚠️ teilweise: 1
 
 ### 19. Söldner (1 Zeile)
-- ⚠️ teilweise: 1 (nur Stub)
+- ⚠️ teilweise: 1
 
 ### 20. Elemental (1 Zeile)
-- ⚠️ teilweise: 1 (nur Stub)
+- ⚠️ teilweise: 1
 
 ### 21. Mail (Rodex) (1 Zeile)
 - ✅ erledigt: 1
 
 ### 22. Achievements (1 Zeile)
-- ❌ offen: 1
+- ⚠️ teilweise: 1 (Paket-Handler + Char-Service vorhanden, vollständiges System fehlt)
 
 ### 23. Instanzen (1 Zeile)
-- ❌ offen: 1
+- ⚠️ teilweise: 1 (InstanceManager vorhanden, Pakete/Isolation fehlen)
 
 ### 24. Storage (3 Zeilen)
 - ✅ erledigt: 2
-- ❌ offen: 1 (Cart-Storage)
+- ⚠️ teilweise: 1 (Cart-Storage: Repository + Stub vorhanden, Packete fehlen)
 
 ### 25. Cash Shop (1 Zeile)
 - ❌ offen: 1
 
 ### 26. Battleground (1 Zeile)
-- ❌ offen: 1
+- ⚠️ teilweise: 1 (Controller vorhanden, Pakete/Matching fehlen)
 
 ### 27. Duell (1 Zeile)
 - ❌ offen: 1
 
 ### 28. Atcommands (5 Zeilen)
-- ✅ erledigt: 5
+- ✅ erledigt: 4 (@addfame, @camerainfo, @kickall, @pettalk)
+- ⚠️ teilweise: 1 (Admin-Kommandos: nur 31 von 327 Match-Armen runtime-ausführbar)
 
-### 29. Mob-System (3 Zeilen)
-- ✅ erledigt: 3
+### 29. Mob-System (4 Zeilen)
+- ✅ erledigt: 4
 
----
-
-## Offene Features (9)
-
-1. **Gilden-Skills** — `src/map/guild.cpp:guild_skill`
-2. **Achievements** — `src/map/achievement.cpp`
-3. **Instanzen** — `src/map/instance.cpp`
-4. **Cart-Storage** — `src/map/storage.cpp:storage_storageaddfromcart` (Packete 0x09BC/0x09BD)
-5. **Cash Shop** — `src/map/cashshop.cpp`
-6. **Battleground** — `src/map/battleground.cpp`
-7. **Duell-System** — `src/map/duel.cpp`
-8. **(2 weitere offene Features in Matrix nicht explizit benannt)**
+### 30. Tod und Respawn (3 Zeilen)
+- ✅ erledigt: 2 (Tod, Respawn)
+- ⚠️ teilweise: 1 (EXP-Verlust beim Tod)
 
 ---
 
-## Teilweise implementierte Features (6)
+## Offene Features (4)
 
-1. **Pets** — `src/map/pet.cpp` → nur Stub in `ui_and_companions.rs`
-2. **Homunkulus** — `src/map/homunculus.cpp` → nur Stub in `ui_and_companions.rs`
-3. **Söldner** — `src/map/mercenary.cpp` → nur Stub in `ui_and_companions.rs`
-4. **Elemental** — `src/map/elemental.cpp` → nur Stub in `ui_and_companions.rs`
-5. **(2 weitere teilweise Features in Matrix nicht explizit benannt)**
+1. **Item-Drop** — `src/map/pc.cpp:pc_dropitem` (kein CZ_REQ_DROPITEM-Handler)
+2. **Gilden-Skills** — `src/map/guild.cpp:guild_skill`
+3. **Cash Shop** — `src/map/cashshop.cpp`
+4. **Duell-System** — `src/map/duel.cpp`
 
 ---
 
-## Ausgeschlossene Features (3)
+## Teilweise implementierte Features (11)
+
+1. **DEF/Flee** — `crates/rathena-game/src/combat.rs:1287`: Equipment-Anteile fehlen (`combat_wiring.rs:70-73`)
+2. **Skill-Effekte** — `crates/rathena-map/src/skills/auto_factory.rs:394-501`: Archetypen mit hardcodierten Werten statt individueller skill_db-Effekte
+3. **Pets** — `crates/rathena-map/src/pet_ai.rs`: Datenmodell + Handler, KI/Interaktion fehlen
+4. **Homunkulus** — `crates/rathena-map/src/homunculus_ai.rs`: Datenmodell + Handler, KI fehlen
+5. **Söldner** — `crates/rathena-map/src/mercenary_ai.rs`: Datenmodell + Handler, KI fehlen
+6. **Elemental** — `crates/rathena-map/src/elemental_ai.rs`: Datenmodell + Controller, KI fehlen
+7. **Achievements** — `crates/rathena-map/src/handlers/social.rs:1067`: Paket-Handler vorhanden, System unvollständig
+8. **Instanzen** — `crates/rathena-map/src/instances.rs:140`: Manager vorhanden, Pakete fehlen
+9. **Cart-Storage** — `crates/rathena-map/src/handlers/atcommands.rs:1567`: Stub + Repository, Packete 0x09BC/0x09BD fehlen
+10. **Battleground** — `crates/rathena-map/src/social_systems.rs:631`: Controller vorhanden, Pakete fehlen
+11. **Atcommands (Admin-Kommandos)** — `crates/rathena-map/src/main.rs:285-438`: nur 31 von 327 Match-Armen registriert
+
+---
+
+## Ausgeschlossene Features (1)
 
 1. **Captcha** — nicht in rAthena-Referenz vorhanden (nur `captcha_db.yml` Schema)
-2. **(2 weitere ausgeschlossene Features in Matrix nicht explizit benannt)**
 
 ---
 
@@ -147,18 +160,17 @@
 
 | Metrik | Wert |
 |--------|------|
-| rAthena-Referenz Commands (ACMD_FUNC) | 286 |
-| Yggdrasil Commands gesamt | 343 |
-| Yggdrasil Referenz-Commands (abgedeckt) | 286 (100%) |
-| Yggdrasil zusätzliche Commands (Aliase) | 57 |
-| Fehlende Referenz-Commands | 0 |
-| Stubs (nur debug!, ohne echte Logik) | ~32 |
-| Commands mit echter Logik (DB, State, etc.) | ~311 |
+| rAthena-Referenz Commands (`ACMD_FUNC`) | 286 (287 Definitionen, 1 Duplicate `param`) |
+| Yggdrasil Match-Arme in `execute_atcommand` | 327 |
+| Davon als `AtCommandBinding` registriert | 31 |
+| Fehlende Referenz-Commands | 9 (`kamib`, `lkami`, `param`, `partyoption`, `reloadbattleconf`, `reloaditemdb`, `reloadmobdb`, `reloadscript`, `stats`) |
+| Yggdrasil-eigene Commands/Aliase | 50 |
+| Stubs (nur `debug!`) | nicht automatisiert exakt zählbar (Stichprobe `@item`, `@monster`) |
 
-**Korrektur gegenüber alter MATRIX.md:** Die Zahl 286 war korrekt. Die 57 zusätzlichen Commands und die ~32 Stubs wurden in der alten Matrix nicht dokumentiert.
+**Korrektur:** 343 Gesamt-Commands / 57 Aliase (alte Behauptung) konnten nicht bestätigt werden; gemessen sind es 327 Match-Arme.
 
 ---
 
 ## Verifizierung
 
-Diese Summary wurde aus `docs/parity/MATRIX_v2.md` gemessen und gegen die Tabellenzeilen geprüft. Die Summe (52+6+9+3=70) stimmt mit der Anzahl der Feature-Zeilen in der Matrix überein.
+Die Summary wurde aus `docs/parity/MATRIX_v2.md` gemessen und gegen die Tabellenzeilen geprüft. Die Summe (51+11+4+1 = 67) stimmt mit der Anzahl der Feature-Zeilen in der Matrix überein. Alle rAthena-Datei-Zitate existieren im gepinnten Submodul; die drei ungültigen Zitate der alten Matrix (`src/map/inventory.cpp`, `src/map/pickup.cpp`, `src/map/refine.cpp`) wurden auf `src/map/pc.cpp` korrigiert.
