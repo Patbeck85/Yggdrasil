@@ -575,10 +575,13 @@ pub async fn handle_cz_request_act(
             let battle = BattleFormula::new(state.battle_config.clone());
 
             // --- Punkt 5: Crit-Würfelung (rAthena battle.cpp:3017) ---
-            // crit = sstatus->cri (aus trait_stats.crt), abzüglich target_luk * 2 (PC) oder *3 (Mob)
-            // Mob hat kein luk-Feld in MobCombatStats -> 0 verwendet (dokumentierte Annäherung)
             let attacker_crit_bp = sess.character.crt as u32;
-            let crit_chance_bp = calc_critical_chance_bp(attacker_crit_bp, 0, false);
+            // rAthena battle.cpp:3017 (is_attack_critical):
+            //   cri = sstatus->cri;
+            //   cri -= tstatus->luk * ((!sd && tsd) ? 3 : 2);
+            // Ziel ist ein Mob → Luk * 3 Abzug (target_is_pc = false).
+            // MobCombatStats.luk liefert das Luk des Ziels (0 wenn nicht in DB).
+            let crit_chance_bp = calc_critical_chance_bp(attacker_crit_bp, stats.luk, false);
             let mut rng = state.rng.lock().await;
             let roll: u32 = rng.random_range(0..1000);
             let is_critical = roll < crit_chance_bp;

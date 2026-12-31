@@ -285,12 +285,18 @@ async fn test_ground_zone_damage() {
         duration_ms: 10000, // 10 Sekunden
         hits_remaining: 0,
         affected_entities: Default::default(),
+        // Caster-Stats für calc_misc_damage (DEX=10, INT=10, BaseLevel=10)
+        caster_dex: 10,
+        caster_int: 10,
+        caster_base_level: 10,
     };
     controller.add_unit(sg_entry);
 
     // Charakter in der Zone: sollte Schaden erleiden
     let result = apply_ground_damage(&controller, pos);
-    assert_eq!(result.damage, 50); // 10 (base) * 5 (skill_lv)
+    // calc_misc_damage Renewal: skill_lv * dex * (3.0 + base_level/100) * (1.0 + int/35)
+    // = 5 * 10 * (3.0 + 10/100) * (1.0 + 10/35) = 50 * 3.1 * 1.2857 = 199.28 → trunc = 199
+    assert_eq!(result.damage, 199);
     assert_eq!(result.zones_triggered, 1);
 
     // Charakter außerhalb der Zone: sollte keinen Schaden erleiden

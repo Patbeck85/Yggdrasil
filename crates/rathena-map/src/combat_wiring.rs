@@ -395,6 +395,25 @@ pub async fn add_ground_zone(
         );
         return;
     };
+    // Caster-Stats aus der Session lesen (für calc_misc_damage in apply_ground_damage).
+    // Wenn die Session nicht gefunden wird, werden 0 als Stats verwendet (dokumentiert).
+    let (caster_dex, caster_int, caster_base_level) = {
+        let sessions = state.sessions.read().await;
+        if let Some(session) = sessions.get(&caster_id) {
+            (
+                u32::from(session.character.dex),
+                u32::from(session.character.int),
+                session.character.base_level,
+            )
+        } else {
+            warn!(
+                "add_ground_zone: Caster {} hat keine Session — Ground-Unit wird mit 0-Stats erstellt",
+                caster_id.0
+            );
+            (0, 0, 0)
+        }
+    };
+
     let entry = GroundUnitEntry {
         effect,
         caster_id,
@@ -406,6 +425,9 @@ pub async fn add_ground_zone(
         duration_ms: 10000,
         hits_remaining: 0,
         affected_entities: Default::default(),
+        caster_dex,
+        caster_int,
+        caster_base_level,
     };
     state.ground_units.lock().await.add_unit(entry);
 }

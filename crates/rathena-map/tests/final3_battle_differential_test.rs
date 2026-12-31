@@ -341,6 +341,9 @@ fn final3_differential_golden_vectors() {
                     duration_ms: 0,
                     hits_remaining: sw_lv + 1,
                     affected_entities: std::collections::HashMap::new(),
+                    caster_dex: 1,
+                    caster_int: 1,
+                    caster_base_level: 1,
                 };
                 let _key = controller.add_unit(entry);
                 let result = controller.check_safety_wall(10, 10);
@@ -373,6 +376,9 @@ fn final3_differential_golden_vectors() {
                     duration_ms: 0,
                     hits_remaining: 0,
                     affected_entities: std::collections::HashMap::new(),
+                    caster_dex: 1,
+                    caster_int: 1,
+                    caster_base_level: 1,
                 };
                 let _key = controller.add_unit(entry);
                 let target = rathena_common::EntityId(42);

@@ -32,6 +32,10 @@ pub struct MobCombatStats {
     /// vendor/rathena-ref/src/map/status.cpp:2634 (status_set_base baut hit
     /// aus der Basis-Dex auf).
     pub hit: u32,
+    /// LUK (Glück) — benötigt für Crit-Würfelung (rAthena battle.cpp:3017:
+    /// cri -= tstatus->luk * 3 für Mob-Ziele). MobData liefert aktuell kein
+    /// Luk-Feld → 0 als Platzhalter, später aus mob_db.yml befüllen.
+    pub luk: u32,
     pub size: String,
     pub race: String,
     pub element: String,
@@ -255,6 +259,7 @@ impl MobRepository {
             magic_defense: data.magic_defense.unwrap_or(0),
             attack_range: data.attack_range.unwrap_or(1),
             hit: data.dx.unwrap_or(0),
+            luk: 0, // MobData hat kein Luk-Feld → 0 (siehe struct-Doku)
             size: data.size.clone().unwrap_or_else(|| "Small".to_string()),
             race: data.race.clone().unwrap_or_else(|| "Formless".to_string()),
             element: data.element.clone().unwrap_or_else(|| "Neutral".to_string()),

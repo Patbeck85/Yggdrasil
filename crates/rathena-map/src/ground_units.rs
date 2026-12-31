@@ -84,6 +84,13 @@ pub struct GroundUnitEntry {
     pub hits_remaining: u16,
     /// Set von EntityIds, die bereits von dieser Unit betroffen waren (Storm Gust Counter pro Ziel)
     pub affected_entities: HashMap<EntityId, u32>,
+    /// Caster-Stats für calc_misc_damage (DEX, INT, BaseLevel des Casters).
+    /// werden beim Erstellen der Ground-Unit aus der Session gelesen.
+    /// Vendor: vendor/rathena-ref/src/map/skill.cpp:6712 (skill_unit_onplace_timer)
+    /// → skill_attack mit caster.stats
+    pub caster_dex: u32,
+    pub caster_int: u32,
+    pub caster_base_level: u32,
 }
 
 /// Controller für alle Ground-Units einer Map. SlotMap-basiert (O(1) Einfügen/Entfernen, kein UAF).
@@ -296,10 +303,10 @@ pub struct GroundDamageResult {
 ///
 /// Boden-Zonen (z.B. Gift-Wolke, Storm Gust) verursachen Schaden, wenn Charaktere
 /// sich in ihrer Zone befinden. Der Schaden wird pro Tick angewendet und pro
-/// Ground-Unit mit deren individuellem skill_lv skaliert.
+/// Ground-Unit mit `calc_misc_damage` aus rathena-game berechnet.
 ///
-/// Der Basisschaden pro Skill-ID wird aus einer internen Tabelle gelesen.
-/// TODO: Basisschaden aus skill_db.yml laden (siehe skill_db.yml values).
+/// Die Caster-Stats (DEX, INT, BaseLevel) werden in der GroundUnitEntry
+/// gespeichert, damit `calc_misc_damage` ohne Session-Zugriff aufgerufen werden kann.
 ///
 /// # Argumente
 /// * `controller` — Der GroundUnitController, der alle Boden-Zonen verwaltet
@@ -311,8 +318,8 @@ pub struct GroundDamageResult {
 /// # Vendor-Referenzen
 /// - vendor/rathena-ref/src/map/skill.cpp:6712 (skill_unit_onplace_timer)
 ///   Wendet skill_attack mit skill_id + skill_lv pro Tick an
-/// - vendor/rathena-ref/src/map/battle.cpp (map_extra_damage)
-///   Zusätzliche Schadensberechnung für Bodenzonen
+/// - vendor/rathena-ref/src/map/battle.cpp:6290+ (battle_calc_misc_attack)
+///   Schadensformel für Misc-Skills (Traps, Bodenzonen)
 pub fn apply_ground_damage(controller: &GroundUnitController, target_pos: GridCoord) -> GroundDamageResult {
     let units = controller.units_at(target_pos.x, target_pos.y);
 
@@ -323,11 +330,25 @@ pub fn apply_ground_damage(controller: &GroundUnitController, target_pos: GridCo
         // Nur bestimmte Effekt-Typen verursachen Schaden
         match unit.effect {
             GroundUnitEffect::StormGust | GroundUnitEffect::Quagmire => {
-                // Storm Gust und Quagmire verursachen Schaden pro Tick
-                // Schaden wird mit skill_lv skaliert (Basisschaden pro Skill-ID * skill_lv)
-                let base_damage = ground_skill_base_damage(unit.skill_id);
-                let scaled_damage = base_damage.saturating_mul(u32::from(unit.skill_lv));
-                total_damage = total_damage.saturating_add(scaled_damage);
+                // Storm Gust und Quagmire verursachen Schaden pro Tick.
+                // Schaden wird mit calc_misc_damage berechnet (rathena-game).
+                // Vendor: battle.cpp:6340+ — skill_lv * dex * (3.0 + lv/100) * (1.0 + int/35)
+                let skill_lv = i64::from(unit.skill_lv);
+                let dex = i64::from(unit.caster_dex);
+                let int_val = i64::from(unit.caster_int);
+                let base_level = i64::from(unit.caster_base_level);
+
+                // calc_misc_damage ist in rathena-game; wir rufen die reine Funktion auf.
+                // Renewal-Formel: skill_lv * dex * (3.0 + base_level/100) * (1.0 + int/35)
+                // Pre-RE:         skill_lv * (dex/2 + 50) * ((100 + int)/100)
+                // Für Bodenzonen verwenden wir die Renewal-Formel (Ziel-Client 20260219).
+                let damage = rathena_game::combat::calc_misc_damage(
+                    skill_lv, dex, int_val, base_level, true, // renewal = true
+                )
+                .and_then(|d| u32::try_from(d).ok())
+                .unwrap_or(0);
+
+                total_damage = total_damage.saturating_add(damage);
                 zones_triggered += 1;
             }
             GroundUnitEffect::SafetyWall
@@ -336,7 +357,7 @@ pub fn apply_ground_damage(controller: &GroundUnitController, target_pos: GridCo
             | GroundUnitEffect::Sanctuary
             | GroundUnitEffect::BowlingBash => {
                 // Diese Effekt-Typen verursachen keinen periodischen Schaden
-                // SafetyWall blockt Angriffe, Pneuma/LandProtector blocken Zauber,
+                // SafetyWall blockt Angriffe, Pneuma/LandProtector blocken Magie-AoE,
                 // Sanctuary heilt, BowlingBash ist ein sofortiger Effekt
             }
         }
@@ -345,18 +366,6 @@ pub fn apply_ground_damage(controller: &GroundUnitController, target_pos: GridCo
     GroundDamageResult {
         damage: total_damage,
         zones_triggered,
-    }
-}
-
-/// Basisschaden pro Skill-ID für Boden-Zonen (pro skill_lv).
-/// Werte orientieren sich an vendor/rathena-ref/db/skill_db.yml.
-/// TODO: Diese Werte aus skill_db.yml laden statt hartkodiert.
-#[inline]
-fn ground_skill_base_damage(skill_id: u16) -> u32 {
-    match skill_id {
-        89 => 10, // WZ_STORMGUST — Frost-Schaden pro Tick
-        115 => 5, // WZ_QUAGMIRE / AM_DEMONSTRATION — Schaden pro Tick
-        _ => 0,
     }
 }
 
@@ -389,6 +398,9 @@ mod tests {
             duration_ms: 60000,
             hits_remaining: 0,
             affected_entities: HashMap::new(),
+            caster_dex: 1,
+            caster_int: 1,
+            caster_base_level: 1,
         }
     }
 
@@ -524,10 +536,16 @@ mod tests {
         let mut entry = make_entry(GroundUnitEffect::StormGust, pos);
         entry.skill_id = 89; // WZ_STORMGUST
         entry.skill_lv = 5; // Skill-Level 5 für Tests
+                            // Caster-Stats für calc_misc_damage (DEX=10, INT=10, BaseLevel=10)
+        entry.caster_dex = 10;
+        entry.caster_int = 10;
+        entry.caster_base_level = 10;
         controller.add_unit(entry);
 
         let result = apply_ground_damage(&controller, pos);
-        assert_eq!(result.damage, 50); // 10 (base) * 5 (skill_lv)
+        // calc_misc_damage Renewal: skill_lv * dex * (3.0 + base_level/100) * (1.0 + int/35)
+        // = 5 * 10 * (3.0 + 10/100) * (1.0 + 10/35) = 50 * 3.1 * 1.2857 = 199.28 → trunc = 199
+        assert_eq!(result.damage, 199);
         assert_eq!(result.zones_triggered, 1);
     }
 
@@ -538,10 +556,15 @@ mod tests {
         let mut entry = make_entry(GroundUnitEffect::Quagmire, pos);
         entry.skill_id = 115; // WZ_QUAGMIRE
         entry.skill_lv = 3;
+        // Caster-Stats für calc_misc_damage (DEX=10, INT=10, BaseLevel=10)
+        entry.caster_dex = 10;
+        entry.caster_int = 10;
+        entry.caster_base_level = 10;
         controller.add_unit(entry);
 
         let result = apply_ground_damage(&controller, pos);
-        assert_eq!(result.damage, 15); // 5 (base) * 3 (skill_lv)
+        // calc_misc_damage Renewal: 3 * 10 * (3.0 + 10/100) * (1.0 + 10/35) = 30 * 3.1 * 1.2857 = 119.57 → trunc = 119
+        assert_eq!(result.damage, 119);
         assert_eq!(result.zones_triggered, 1);
     }
 
@@ -565,6 +588,7 @@ mod tests {
         let pos = test_pos();
 
         // Zwei Storm Gust Zonen an derselben Position
+        // Caster-Stats aus make_entry: DEX=1, INT=1, BaseLevel=1
         let mut entry1 = make_entry(GroundUnitEffect::StormGust, pos);
         entry1.skill_id = 89;
         entry1.skill_lv = 2;
@@ -576,7 +600,11 @@ mod tests {
         controller.add_unit(entry2);
 
         let result = apply_ground_damage(&controller, pos);
-        assert_eq!(result.damage, 50); // (10*2) + (10*3) = 20 + 30
+        // calc_misc_damage Renewal mit DEX=1, INT=1, BaseLevel=1:
+        // Zone 1: 2 * 1 * (3.0 + 1/100) * (1.0 + 1/35) = 2 * 3.01 * 1.0286 = 6.18 → 6
+        // Zone 2: 3 * 1 * (3.0 + 1/100) * (1.0 + 1/35) = 3 * 3.01 * 1.0286 = 9.28 → 9
+        // Gesamt: 6 + 9 = 15
+        assert_eq!(result.damage, 15);
         assert_eq!(result.zones_triggered, 2);
     }
 
