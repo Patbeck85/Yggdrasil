@@ -12,9 +12,9 @@
 |---|----------------|-----------------|---------------|---------------|------------|-------------------|--------|
 | 1 | `crates/rathena-map/src/combat_wiring.rs` | 68–69 | — | — | **JA** | Falscher Typ / Fehlerbehandlung: `u16::try_from(agg.bonus.b_def.max(0)).unwrap_or(0)` — Overflow wird still zu `0`, kein Log, kein Skip | ✅ behoben (`2d60ecb`) |
 | 2 | `crates/rathena-map/src/combat_wiring.rs` | 268–269 | — | — | **JA** | Identisch zu #1 im Mob-Skill-Pfad | ✅ behoben (`2d60ecb`) |
-| 3 | `crates/rathena-map/src/handlers/combat.rs` | 581 | `vendor/rathena-ref/src/map/battle.cpp` | 3017–3060 | **JA** | Falscher Wert: `calc_critical_chance_bp(attacker_crit_bp, 0, false)` — `target_luk=0` bedeutet, dass die LUK-Strafe (`cri -= tstatus->luk * 2/3`) nie angewendet wird | ⚠️ offen (Datenlücke: `MobCombatStats` hat kein `luk`-Feld) |
+| 3 | `crates/rathena-map/src/handlers/combat.rs` | 581 | `vendor/rathena-ref/src/map/battle.cpp` | 3017–3060 | **JA** | Falscher Wert: `calc_critical_chance_bp(attacker_crit_bp, 0, false)` — `target_luk=0` bedeutet, dass die LUK-Strafe (`cri -= tstatus->luk * 2/3`) nie angewendet wird | ✅ behoben (`c224819`) — `MobCombatStats.luk` hinzugefügt, Handler übergibt `stats.luk` |
 | 4 | `crates/rathena-game/src/combat.rs` | 1242–1253 | `vendor/rathena-ref/src/map/battle.cpp` | 6340+ | **JA** | Formel/Typ: `as f64`-Casts in `calc_misc_damage` verstoßen gegen Enterprise-Regel (keine as-Casts bei Schaden). Formel selbst stimmt mit rAthena HT_LANDMINE etc. überein | ✅ behoben (`2d60ecb`) |
-| 5 | `crates/rathena-map/src/ground_units.rs` | 355–361 | `vendor/rathena-ref/src/map/battle.cpp` | 6290+ | **JA** | Fehlende Logik: `ground_skill_base_damage` nutzt hardcodierte Werte (89→10, 115→5) statt `calc_misc_damage` oder echtem Skill-Schaden aus skill_db | ⚠️ offen (zu umfangreich für Kampf-Rubrik) |
+| 5 | `crates/rathena-map/src/ground_units.rs` | 355–361 | `vendor/rathena-ref/src/map/battle.cpp` | 6290+ | **JA** | Fehlende Logik: `ground_skill_base_damage` nutzt hardcodierte Werte (89→10, 115→5) statt `calc_misc_damage` oder echtem Skill-Schaden aus skill_db | ✅ behoben (`c224819`) — `calc_misc_damage` mit Caster-Stats aus `GroundUnitEntry` |
 | 6 | — | — | `vendor/rathena-ref/src/map/battle.cpp` | 4274–4340 | **JA** | Fehlende Logik: Doppelschlag (TF_DOUBLE) nicht implementiert | ⚠️ offen (benötigt Skill-DB-Integration) |
 | 7 | — | — | `vendor/rathena-ref/src/map/battle.cpp` | 5424 | **JA** | Fehlende Logik: flee2 / Lucky Dodge nicht implementiert | ⚠️ offen (`flee2`-Feld fehlt in Datenmodellen) |
 | 8 | `crates/rathena-game/src/combat.rs` | 777–781 | `vendor/rathena-ref/src/map/battle.cpp` | 4810–4812 | **JA** | Formel: Pre-RE `calc_vit_def_pre_re_pc` fehlt der zufällige Anteil `rnd_value(0, max(0, (def2*def2)/150 - (3*def2)/10 - 1))` | ⚠️ offen (benötigt RNG-Integration) |
@@ -31,9 +31,9 @@
 |-----------|--------|
 | Verglichene Funktionen | 12 |
 | Abweichungen gefunden | 9 |
-| Davon behoben | 3 (#1, #2, #4) |
+| Davon behoben | 5 (#1, #2, #3, #4, #5) |
 | Davon ausgeschlossen | 0 |
-| Davon offen | 6 (#3, #5, #6, #7, #8, #12) |
+| Davon offen | 4 (#6, #7, #8, #12) |
 
 ---
 

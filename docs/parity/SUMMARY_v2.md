@@ -25,20 +25,22 @@
 
 | Rubrik | Compare-Datei | Abweichungen gefunden | Behoben | Offen |
 |--------|---------------|----------------------|---------|-------|
-| 1. KAMPF | `COMPARE_kampf.md` | 9 | 3 | 6 |
+| 1. KAMPF | `COMPARE_kampf.md` | 9 | 5 | 4 |
 | 2. SKILLS | `COMPARE_skills.md` | 15 | 0 | 15 |
 | 3. PETS | `COMPARE_pets.md` | 10 | 0 | 10 |
 | 4. CART-STORAGE | `COMPARE_cart_storage.md` | 7 | 0 | 7 |
 | 5. DUEL | `COMPARE_duel.md` | 8 | 0 | 8 |
 | 6. ATCOMMANDS | `COMPARE_atcommands.md` | 20 | 0 | 20 |
-| **Gesamt** | — | **69** | **3** | **66** |
+| **Gesamt** | — | **69** | **5** | **64** |
 
-**Behobene Abweichungen (Commit `2d60ecb`):**
-1. `unwrap_or(0)` in combat_wiring.rs:68-69, 268-269 — Overflow wird jetzt geloggt + Angriff/Skill übersprungen
-2. `as f64`-Casts in calc_misc_damage (combat.rs:1242-1253) — `NumCast::from(i64)` statt `as f64`
+**Behobene Abweichungen:**
+1. `unwrap_or(0)` in combat_wiring.rs:68-69, 268-269 — Overflow wird jetzt geloggt + Angriff/Skill übersprungen (Commit `2d60ecb`)
+2. `as f64`-Casts in calc_misc_damage (combat.rs:1242-1253) — `NumCast::from(i64)` statt `as f64` (Commit `2d60ecb`)
+3. Crit-LUK-Strafe (handlers/combat.rs:581) — `MobCombatStats.luk` hinzugefügt, Handler übergibt `stats.luk` (Commit `c224819`)
+4. Bodenzonen-Schaden (ground_units.rs:355-361) — `calc_misc_damage` mit Caster-Stats aus `GroundUnitEntry` (Commit `c224819`)
 
 **Offene Abweichungen (dokumentiert in COMPARE-Dateien):**
-- Kampf: Crit-LUK-Strafe, Bodenzonen-Schaden, Doppelschlag, flee2/Lucky Dodge, Pre-RE vit_def, Equipment-Boni
+- Kampf: Doppelschlag, flee2/Lucky Dodge, Pre-RE vit_def, Equipment-Boni
 - Skills: Hardcodierte Power/tick_damage/amount-Werte in auto_factory.rs
 - Pets: pet_db.yml nicht verwendet, Hunger-Timer fehlt, Feed-Werte hardcodiert
 - Cart-Storage: Nur Open-Handler, keine Add/Remove, keine Atomicität
