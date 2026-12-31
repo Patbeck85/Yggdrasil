@@ -2163,7 +2163,9 @@ fn build_character_stats(c: &Character) -> CharacterStats {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::useless_conversion)]
 mod tests {
-    use super::{check_equipable, handle_cz_use_item2, run_use_item, EquipTakeoffOutcome, UseItemOutcome};
+    use super::{
+        check_equipable, handle_cz_item_throw, handle_cz_use_item2, run_use_item, EquipTakeoffOutcome, UseItemOutcome,
+    };
     use crate::server::ClientSession;
     use crate::test_helpers::for_test;
     use rathena_common::{CharId, EntityId, MapId};
@@ -2837,5 +2839,138 @@ mod tests {
             .expect("find_by_id")
             .expect("Item muss existieren");
         assert_eq!(after.amount, 4, "Inventar-Menge sollte 4 sein");
+    }
+
+    // --- Punkt: Item-Drop (CZ_ITEM_THROW, 0x00A2) ---
+    // Vendor: vendor/rathena-ref/src/map/clif.cpp:2894 (clif_dropitem),
+    //         vendor/rathena-ref/src/map/pc.cpp:6137 (pc_dropitem)
+    #[tokio::test]
+    async fn test_handle_cz_item_throw_short_body_rejected() {
+        let Some(_pool) = test_pool().await else {
+            return;
+        };
+        let state = crate::test_helpers::for_test(_pool);
+        let mut session = Some(ClientSession {
+            entity_id: EntityId(1),
+            char_id: CharId(1),
+            account_id: 1,
+            map_id: MapId(1),
+            character: test_character(50, "Male"),
+            script_coroutine: None,
+            npc_entity_id: None,
+            spirit_balls: 0,
+        });
+
+        // Body mit nur 2 Bytes ist zu kurz (benötigt 4: index(2) + count(2))
+        let result = handle_cz_item_throw(state, &mut session, &[0u8; 2], &Arc::new(PacketEncoder::new())).await;
+
+        assert!(result.is_err(), "zu kurzer Body muss Fehler zurückgeben");
+        assert_eq!(result.unwrap_err().to_string(), "CZ_ITEM_THROW body too short");
+    }
+
+    #[tokio::test]
+    async fn test_handle_cz_item_throw_consumes_amount() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let state = crate::test_helpers::for_test(pool);
+        let char_id: u64 = 100;
+
+        // Item mit Menge 5 ins Inventar einfügen (Slot-Index 0)
+        let item_id = state
+            .inventory_repo
+            .insert(&test_inventory_item(char_id, 501, 5, 1))
+            .await
+            .expect("inventory insert");
+
+        let mut session = Some(ClientSession {
+            entity_id: EntityId(1),
+            char_id: CharId(u32::try_from(char_id).expect("char_id passt in u32")),
+            account_id: 1,
+            map_id: MapId(1),
+            character: {
+                let mut c = test_character(50, "Male");
+                c.char_id = u32::try_from(char_id).expect("char_id passt in u32");
+                c
+            },
+            script_coroutine: None,
+            npc_entity_id: None,
+            spirit_balls: 0,
+        });
+
+        // CZ_ITEM_THROW Body: index=0 (2 Bytes), count=2 (2 Bytes)
+        let mut body = Vec::with_capacity(4);
+        body.extend_from_slice(&0u16.to_le_bytes()); // index 0
+        body.extend_from_slice(&2u16.to_le_bytes()); // count 2
+
+        let result = handle_cz_item_throw(Arc::clone(&state), &mut session, &body, &Arc::new(PacketEncoder::new()))
+            .await
+            .expect("handle_cz_item_throw darf nicht scheitern");
+
+        let response = result.expect("sollte Antwort senden");
+        // ZC_ITEM_THROW_ACK (0x00AF, 6 bytes) + ZC_ITEM_FALL_ENTRY (0x009E, 19 bytes) = 25 bytes
+        assert_eq!(response.len(), 25, "ZC_ITEM_THROW_ACK + ZC_ITEM_FALL_ENTRY = 25 Bytes");
+        assert_eq!(
+            u16::from_le_bytes([response[0], response[1]]),
+            0x00AF,
+            "Packet ID sollte ZC_ITEM_THROW_ACK (0x00AF) sein"
+        );
+        assert_eq!(u16::from_le_bytes([response[2], response[3]]), 0, "Index sollte 0 sein");
+        assert_eq!(u16::from_le_bytes([response[4], response[5]]), 2, "Count sollte 2 sein");
+
+        // Menge im Inventar sollte 3 sein (5 - 2)
+        let after = state
+            .inventory_repo
+            .find_by_id(item_id)
+            .await
+            .expect("find_by_id")
+            .expect("Item muss existieren");
+        assert_eq!(after.amount, 3, "Inventar-Menge sollte 3 sein (5-2)");
+    }
+
+    #[tokio::test]
+    async fn test_handle_cz_item_throw_deletes_item_when_count_equals_amount() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let state = crate::test_helpers::for_test(pool);
+        let char_id: u64 = 101;
+
+        // Item mit Menge 1 ins Inventar einfügen (Slot-Index 0)
+        let item_id = state
+            .inventory_repo
+            .insert(&test_inventory_item(char_id, 502, 1, 2))
+            .await
+            .expect("inventory insert");
+
+        let mut session = Some(ClientSession {
+            entity_id: EntityId(2),
+            char_id: CharId(u32::try_from(char_id).expect("char_id passt in u32")),
+            account_id: 1,
+            map_id: MapId(1),
+            character: {
+                let mut c = test_character(50, "Female");
+                c.char_id = u32::try_from(char_id).expect("char_id passt in u32");
+                c
+            },
+            script_coroutine: None,
+            npc_entity_id: None,
+            spirit_balls: 0,
+        });
+
+        // CZ_ITEM_THROW Body: index=0 (2 Bytes), count=1 (2 Bytes) == amount
+        let mut body = Vec::with_capacity(4);
+        body.extend_from_slice(&0u16.to_le_bytes()); // index 0
+        body.extend_from_slice(&1u16.to_le_bytes()); // count 1
+
+        let result = handle_cz_item_throw(Arc::clone(&state), &mut session, &body, &Arc::new(PacketEncoder::new()))
+            .await
+            .expect("handle_cz_item_throw darf nicht scheitern");
+
+        let _response = result.expect("sollte Antwort senden");
+
+        // Item sollte gelöscht worden sein (Menge 1 <= count 1)
+        let after = state.inventory_repo.find_by_id(item_id).await.expect("find_by_id");
+        assert!(after.is_none(), "Item sollte gelöscht sein wenn count >= amount");
     }
 }
