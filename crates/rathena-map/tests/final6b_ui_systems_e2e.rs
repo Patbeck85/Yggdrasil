@@ -110,14 +110,14 @@ async fn final6b_ui_systems() {
     // ============================================================
 
     // CZ_SE_PC_BUY_CASHITEM_LIST (0x0848): CashShop Kauf
-    let mut sess = sess.clone();
+    let sess = sess.clone();
     let result =
-        handle_cz_se_pc_buy_cashitem_list(Arc::clone(&state), &mut sess, &build_cashshop_buy_body(), &encoder).await;
+        handle_cz_se_pc_buy_cashitem_list(Arc::clone(&state), &sess, &build_cashshop_buy_body(), &encoder).await;
     assert!(result.is_err(), "CashShop buy handler not wired: {:?}", result);
 
     // CZ_SE_CASHSHOP_CLOSE (0x084a): CashShop schließen
-    let mut sess = sess.clone();
-    let result = handle_cz_se_pc_close_cashshop(Arc::clone(&state), &mut sess, &[], &encoder).await;
+    let sess = sess.clone();
+    let result = handle_cz_se_pc_close_cashshop(Arc::clone(&state), &sess, &[], &encoder).await;
     assert!(result.is_err(), "CashShop close handler not wired: {:?}", result);
 
     // ============================================================

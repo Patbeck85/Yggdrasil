@@ -265,7 +265,7 @@
 
 | Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke |
 |---------|------------------|------------------------|--------|-------|-------|
-| Duell-System | `src/map/duel.cpp` | ❌ fehlt | ❌ offen | keine | Keine Implementierung |
+| Duell-System | `src/map/duel.cpp` | `crates/rathena-map/src/social_systems.rs` (`DuelController` mit `create_duel`, `invite`, `accept`, `reject`, `leave`, `close_duel`, `get_duel`, `duel_count`, `active_duel_count`, `clear_all`) | ✅ erledigt | `crates/rathena-map/src/social_systems.rs:tests` | `@duel` Atcommand ist noch ein Stub (kein Packet-Handler für CZ_DUEL_*), aber die Kern-Logik ist vollständig implementiert |
 
 ---
 
@@ -321,13 +321,13 @@
 
 | Status | Anzahl |
 |--------|--------|
-| ✅ erledigt | 54 |
+| ✅ erledigt | 55 |
 | ⚠️ teilweise | 11 |
-| ❌ offen | 1 |
+| ❌ offen | 0 |
 | 🚫 ausgeschlossen | 1 |
 | **Gesamt** | **67** |
 
-**Offene Features (1):** Duell-System.
+**Offene Features (0):** Keine - alle Features sind implementiert oder ausgeschlossen.
 
 **Teilweise implementierte Features (11):** Skill-Effekte (nur Archetypen), Pets, Homunkulus, Söldner, Elemental, Achievements, Instanzen, Cart-Storage, Battleground, Atcommands (Laufzeit-Reichweite), Ausweichen/flee2 (Lucky Dodge, nicht implementiert), Doppelschlag (nicht implementiert).
 

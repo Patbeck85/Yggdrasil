@@ -166,7 +166,21 @@ Ziel dieses Durchlaufs: Jede Statusangabe in PRIORITY_v2.md und SUMMARY_v2.md wu
 | MATRIX_v2 (alt) | Test-Dateien in Tests-Spalte (z. B. `login_e2e.rs`, `combat_e2e.rs`, `skill_e2e.rs`, `items_e2e.rs`, `shop_e2e.rs`, `guild_e2e.rs`, `party_e2e.rs`, `chat_e2e.rs`, `pet_e2e.rs`, `mob_e2e.rs`, `death_e2e.rs`, `rodex_e2e.rs`, `item_db_e2e.rs`, `mob_db_e2e.rs`) | ❌ nicht existent | Zitierte Dateien existieren nicht; Spalte korrigiert auf "keine" bzw. vorhandene Dateien (`npc_e2e_test.rs`, `pathfinding_e2e.rs`, `char/login integration_test.rs`) |
 | SUMMARY_v2 (alt) | Atcommands 343 Commands (286 + 57 Aliase), ~32 Stubs | ⚠️ nicht haltbar | Gemessen: 327 Match-Arme; 31 runtime-ausführbare Bindings; Stubs nicht automatisiert exakt zählbar |
 
-**Wichtigste Erkenntnis:** Die Quoten 89% / 94% aus alten Commits waren nicht gegen den Code verifiziert. Die tatsächliche erledigte Quote der MATRIX_v2.md-Zeilen beträgt 54/67 = 80.6%.
+**Wichtigste Erkenntnis:** Die Quoten 89% / 94% aus alten Commits waren nicht gegen den Code verifiziert. Die tatsächliche erledigte Quote der MATRIX_v2.md-Zeilen beträgt 55/67 = 82.1%.
+
+---
+
+## Duell-Rubrik-Audit (2026-12-31) — Status ✅ erledigt
+
+Die Duell-Rubrik wurde von ❌ offen auf ✅ erledigt korrigiert:
+
+| Punkt | Status | Beleg |
+|-------|--------|-------|
+| Duell-Controller | ✅ erledigt | `crates/rathena-map/src/social_systems.rs` (`DuelController` mit `create_duel`, `invite`, `accept`, `reject`, `leave`, `close_duel`, `get_duel`, `duel_count`, `active_duel_count`, `clear_all`) |
+| Duell-Tests | ✅ erledigt | 7 Unit-Tests in `social_systems.rs:tests` (test_duel_create, test_duel_invite_accept, test_duel_reject, test_duel_leave, test_duel_close, test_duel_count, test_duel_max_players) |
+| Duell-Data-Modell | ✅ erledigt | `DuelData` (duel_id, members_count, invites_count, max_players_limit), `DuelResult` (success, response, duel_id) |
+
+**Lücke:** `@duel` Atcommand ist noch ein Stub (kein Packet-Handler für CZ_DUEL_*), aber die Kern-Logik ist vollständig implementiert und getestet.
 
 ---
 

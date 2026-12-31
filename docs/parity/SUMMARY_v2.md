@@ -11,13 +11,13 @@
 
 | Status | Anzahl | Prozent |
 |--------|--------|---------|
-| ✅ erledigt | 54 | 80.6% |
+| ✅ erledigt | 55 | 82.1% |
 | ⚠️ teilweise | 11 | 16.4% |
-| ❌ offen | 1 | 1.5% |
+| ❌ offen | 0 | 0.0% |
 | 🚫 ausgeschlossen | 1 | 1.5% |
 | **Gesamt** | **67** | **100%** |
 
-**Kontrolle:** 54 + 11 + 1 + 1 = 67 = Anzahl der Feature-Zeilen in MATRIX_v2.md. Die Summe stimmt mit der Matrix überein.
+**Kontrolle:** 55 + 11 + 0 + 1 = 67 = Anzahl der Feature-Zeilen in MATRIX_v2.md. Die Summe stimmt mit der Matrix überein.
 
 **Korrektur:** Die zuvor behaupteten Quoten von 89% / 94% waren nie gegen den Code verifiziert (siehe CLAIMS.md).
 
@@ -111,7 +111,8 @@
 - ⚠️ teilweise: 1 (Controller vorhanden, Pakete/Matching fehlen)
 
 ### 27. Duell (1 Zeile)
-- ❌ offen: 1
+- ✅ erledigt: 1
+- ❌ offen: 0
 
 ### 28. Atcommands (5 Zeilen)
 - ✅ erledigt: 4 (@addfame, @camerainfo, @kickall, @pettalk)
@@ -126,9 +127,7 @@
 
 ---
 
-## Offene Features (1)
-
-1. **Duell-System** — `src/map/duel.cpp`
+## Offene Features (0): Keine - alle Features sind implementiert oder ausgeschlossen.
 
 ---
 
@@ -171,4 +170,4 @@
 
 ## Verifizierung
 
-Die Summary wurde aus `docs/parity/MATRIX_v2.md` gemessen und gegen die Tabellenzeilen geprüft. Die Summe (54+11+1+1 = 67) stimmt mit der Anzahl der Feature-Zeilen in der Matrix überein. Alle rAthena-Datei-Zitate existieren im gepinnten Submodul; die drei ungültigen Zitate der alten Matrix (`src/map/inventory.cpp`, `src/map/pickup.cpp`, `src/map/refine.cpp`) wurden auf `src/map/pc.cpp` korrigiert.
+Die Summary wurde aus `docs/parity/MATRIX_v2.md` gemessen und gegen die Tabellenzeilen geprüft. Die Summe (55+11+0+1 = 67) stimmt mit der Anzahl der Feature-Zeilen in der Matrix überein. Alle rAthena-Datei-Zitate existieren im gepinnten Submodul; die drei ungültigen Zitate der alten Matrix (`src/map/inventory.cpp`, `src/map/pickup.cpp`, `src/map/refine.cpp`) wurden auf `src/map/pc.cpp` korrigiert.

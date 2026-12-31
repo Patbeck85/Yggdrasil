@@ -4,12 +4,11 @@
 //! CashShop, SearchStore and Barter (RODecomp V2).
 //! Extracted 1:1 from server.rs — 0 Verhaltensänderung.
 
-use crate::marketplace::{CashItem, CashItemTab, CashShopBuyResult, CashShopTab};
+use crate::marketplace::CashShopBuyResult;
 use crate::script_host_impl::{MapScriptHost, MapScriptHostParams};
 use crate::server::{ClientSession, MapError, MapState};
 use rathena_db::repositories::GuildStorageItem;
 use rathena_db::static_db::item_db::ItemId;
-use rathena_db::ResilientPool;
 use rathena_protocol::codec::PacketEncoder;
 use rathena_protocol::item_trade_packets::{
     FlaggedEquipRecord, FlaggedItemRecord, ZcCloseStorePacket, ZcPcPurchaseResultPacket, ZcPcSellResultPacket,
@@ -800,7 +799,7 @@ pub async fn handle_cz_move_item_from_guild_storage_to_body(
 ///       per item: amount(2) + nameid(2) + tab(2)
 pub async fn handle_cz_se_pc_buy_cashitem_list(
     state: Arc<MapState>,
-    session: &mut Option<ClientSession>,
+    session: &Option<ClientSession>,
     body: &[u8],
     _encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
@@ -808,7 +807,7 @@ pub async fn handle_cz_se_pc_buy_cashitem_list(
         return Err(MapError::Packet("CZ_SE_PC_BUY_CASHITEM_LIST body too short".into()));
     }
 
-    let sess = session.as_mut().ok_or_else(|| MapError::Packet("No session".into()))?;
+    let sess = session.as_ref().ok_or_else(|| MapError::Packet("No session".into()))?;
 
     // Decode: skip packet_len(2) + count(2) + packet_len(2) = 6 bytes
     let _kafra_points = u32::from_le_bytes([body[6], body[7], body[8], body[9]]);
@@ -875,7 +874,7 @@ pub async fn handle_cz_se_pc_buy_cashitem_list(
 /// CZ_SE_CASHSHOP_CLOSE (0x084A): Client schließt CashShop.
 pub async fn handle_cz_se_pc_close_cashshop(
     _state: Arc<MapState>,
-    _session: &mut Option<ClientSession>,
+    _session: &Option<ClientSession>,
     _body: &[u8],
     _encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
@@ -1010,13 +1009,22 @@ pub async fn get_item_buy_price(_npc_entity_id: u32, _index: u16) -> Result<u32,
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::useless_conversion)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::useless_conversion,
+    clippy::items_after_test_module,
+    unused_variables
+)]
 mod tests {
     use super::*;
+    use crate::marketplace::{CashItem, CashItemTab, CashShopTab};
     use crate::server::ClientSession;
     use crate::test_helpers::for_test;
     use rathena_common::{CharId, EntityId, MapId};
     use rathena_db::repositories::Character;
+    use rathena_db::ResilientPool;
     use rathena_protocol::codec::PacketEncoder;
     use std::sync::Arc;
 
@@ -1121,7 +1129,7 @@ mod tests {
         let Some(state) = setup_state_with_cashshop().await else {
             return;
         };
-        let mut session = Some(ClientSession {
+        let session = Some(ClientSession {
             entity_id: EntityId(1),
             char_id: CharId(1),
             account_id: 1,
@@ -1134,7 +1142,7 @@ mod tests {
 
         let body = build_buy_cashitem_body(1000, &[(1, 501, 0)]);
         let result =
-            handle_cz_se_pc_buy_cashitem_list(Arc::clone(&state), &mut session, &body, &Arc::new(PacketEncoder::new()))
+            handle_cz_se_pc_buy_cashitem_list(Arc::clone(&state), &session, &body, &Arc::new(PacketEncoder::new()))
                 .await;
 
         assert!(result.is_ok(), "Buy cash item should succeed");
@@ -1154,7 +1162,7 @@ mod tests {
         let Some(state) = setup_state_with_cashshop().await else {
             return;
         };
-        let mut session = Some(ClientSession {
+        let session = Some(ClientSession {
             entity_id: EntityId(1),
             char_id: CharId(1),
             account_id: 1,
@@ -1168,7 +1176,7 @@ mod tests {
         // Request item 9999 which doesn't exist in the shop
         let body = build_buy_cashitem_body(1000, &[(1, 9999, 0)]);
         let result =
-            handle_cz_se_pc_buy_cashitem_list(Arc::clone(&state), &mut session, &body, &Arc::new(PacketEncoder::new()))
+            handle_cz_se_pc_buy_cashitem_list(Arc::clone(&state), &session, &body, &Arc::new(PacketEncoder::new()))
                 .await;
 
         assert!(result.is_ok(), "Handler should not error on unknown item");
@@ -1181,7 +1189,7 @@ mod tests {
         let Some(state) = setup_state_with_cashshop().await else {
             return;
         };
-        let mut session = Some(ClientSession {
+        let session = Some(ClientSession {
             entity_id: EntityId(1),
             char_id: CharId(1),
             account_id: 1,
@@ -1194,7 +1202,7 @@ mod tests {
 
         // Character has 10000 zeny, item costs 100 -> sufficient
         // To test insufficient, we need a character with 0 zeny
-        let mut session_poor = Some(ClientSession {
+        let session_poor = Some(ClientSession {
             entity_id: EntityId(2),
             char_id: CharId(2),
             account_id: 2,
@@ -1212,7 +1220,7 @@ mod tests {
         let body = build_buy_cashitem_body(1000, &[(1, 501, 0)]);
         let result = handle_cz_se_pc_buy_cashitem_list(
             Arc::clone(&state),
-            &mut session_poor,
+            &session_poor,
             &body,
             &Arc::new(PacketEncoder::new()),
         )
@@ -1228,7 +1236,7 @@ mod tests {
         let Some(state) = setup_state_with_cashshop().await else {
             return;
         };
-        let mut session = Some(ClientSession {
+        let session = Some(ClientSession {
             entity_id: EntityId(1),
             char_id: CharId(1),
             account_id: 1,
@@ -1241,8 +1249,7 @@ mod tests {
 
         let body = build_close_body();
         let result =
-            handle_cz_se_pc_close_cashshop(Arc::clone(&state), &mut session, &body, &Arc::new(PacketEncoder::new()))
-                .await;
+            handle_cz_se_pc_close_cashshop(Arc::clone(&state), &session, &body, &Arc::new(PacketEncoder::new())).await;
 
         assert!(result.is_ok(), "Close cashshop should succeed");
     }
