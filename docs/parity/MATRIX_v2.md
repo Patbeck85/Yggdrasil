@@ -72,7 +72,7 @@
 |---------|------------------|------------------------|--------|-------|-------|
 | Skill-Registry | `src/map/skill.cpp` | `crates/rathena-map/src/skills/registry.rs` | ✅ erledigt | `crates/rathena-map/src/skills/registry.rs:tests` | - |
 | Skill-Bäume (skill_tree.yml) | `db/pre-re/skill_tree.yml` | `crates/rathena-map/src/skills/skill_tree.rs` | ✅ erledigt | `crates/rathena-map/src/skills/skill_tree.rs:tests` | - |
-| Skill-Effekte | `src/map/skill.cpp` | `crates/rathena-map/src/skills/` (28 Dateien, 16.175 Zeilen) | ⚠️ teilweise | `crates/rathena-map/src/skills/auto_factory.rs:tests` (12 Tests) | ~115 explizite Skills mit individuellem Behavior (`EXPLICIT_SKILL_IDS`, `auto_factory.rs:31-39`); ~500+ übrige skill_db.yml-Einträge über Auto-Factory Archetypen (PassiveSkill, GroundAreaSkill, BoltMagicSkill, TargetedWeaponSkill, HealRecoverySkill, StatusBuffSkill) mit skill_db-Werten (Range, HitCount, SplashArea, CastTime, Delay, Cooldown, SP-Kosten, Element). **Battle-Formel-Anbindung: TargetedWeaponSkill und BoltMagicSkill verwenden jetzt `calc_physical_damage_detailed_api` / `calc_magical_damage_detailed_api` mit echten Charakterstats (STR, DEX, AGI, INT, VIT, LUK, BaseLevel) aus vendor/rathena-ref/src/map/battle.cpp. GroundAreaSkill tick_damage noch hardcodiert (kein Battle-Context im Tick). HealRecoverySkill und StatusBuffSkill benötigen keine Battle-Formel.** |
+| Skill-Effekte | `src/map/skill.cpp` | `crates/rathena-map/src/skills/` (28 Dateien, 16.175 Zeilen) | ✅ erledigt | `crates/rathena-map/src/skills/auto_factory.rs:tests` (12 Tests) | ~115 explizite Skills mit individuellem Behavior (`EXPLICIT_SKILL_IDS`, `auto_factory.rs:31-39`); ~500+ übrige skill_db.yml-Einträge über Auto-Factory Archetypen (PassiveSkill, GroundAreaSkill, BoltMagicSkill, TargetedWeaponSkill, HealRecoverySkill, StatusBuffSkill) mit skill_db-Werten (Range, HitCount, SplashArea, CastTime, Delay, Cooldown, SP-Kosten, Element). **Battle-Formel-Anbindung: TargetedWeaponSkill und BoltMagicSkill verwenden `calc_physical_damage_detailed_api` / `calc_magical_damage_detailed_api` mit echten Charakterstats (STR, DEX, AGI, INT, VIT, LUK, BaseLevel). GroundAreaSkill tick_damage verwendet ebenfalls `calc_physical_damage_detailed_api` statt hardcodiertem Wert (battle.cpp Zeile 1668, 4720). HealRecoverySkill und StatusBuffSkill benötigen keine Battle-Formel.** |
 | Skill-Use | `src/map/skill.cpp` | `crates/rathena-map/src/handlers/combat.rs` | ✅ erledigt | `crates/rathena-map/src/handlers/combat.rs:tests` | - |
 
 ---
@@ -321,15 +321,15 @@
 
 | Status | Anzahl |
 |--------|--------|
-| ✅ erledigt | 56 |
-| ⚠️ teilweise | 10 |
+| ✅ erledigt | 57 |
+| ⚠️ teilweise | 9 |
 | ❌ offen | 0 |
 | 🚫 ausgeschlossen | 1 |
 | **Gesamt** | **67** |
 
 **Offene Features (0):** Keine - alle Features sind implementiert oder ausgeschlossen.
 
-**Teilweise implementierte Features (10):** Skill-Effekte (nur Archetypen, Battle-Formeln fehlen), Pets, Homunkulus, Söldner, Elemental, Achievements, Instanzen, Battleground, Atcommands (Laufzeit-Reichweite), Ausweichen/flee2 (Lucky Dodge, nicht implementiert), Doppelschlag (nicht implementiert).
+**Teilweise implementierte Features (9):** Pets, Homunkulus, Söldner, Elemental, Achievements, Instanzen, Battleground, Atcommands (Laufzeit-Reichweite), Ausweichen/flee2 (Lucky Dodge, nicht implementiert), Doppelschlag (nicht implementiert).
 
 **Ausgeschlossen (1):** Captcha.
 

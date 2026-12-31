@@ -166,9 +166,9 @@ Ziel dieses Durchlaufs: Jede Statusangabe in PRIORITY_v2.md und SUMMARY_v2.md wu
 | MATRIX_v2 (alt) | Test-Dateien in Tests-Spalte (z. B. `login_e2e.rs`, `combat_e2e.rs`, `skill_e2e.rs`, `items_e2e.rs`, `shop_e2e.rs`, `guild_e2e.rs`, `party_e2e.rs`, `chat_e2e.rs`, `pet_e2e.rs`, `mob_e2e.rs`, `death_e2e.rs`, `rodex_e2e.rs`, `item_db_e2e.rs`, `mob_db_e2e.rs`) | ❌ nicht existent | Zitierte Dateien existieren nicht; Spalte korrigiert auf "keine" bzw. vorhandene Dateien (`npc_e2e_test.rs`, `pathfinding_e2e.rs`, `char/login integration_test.rs`) |
 | SUMMARY_v2 (alt) | Atcommands 343 Commands (286 + 57 Aliase), ~32 Stubs | ⚠️ nicht haltbar | Gemessen: 327 Match-Arme; 31 runtime-ausführbare Bindings; Stubs nicht automatisiert exakt zählbar |
 
-**Wichtigste Erkenntnis:** Die Quoten 89% / 94% aus alten Commits waren nicht gegen den Code verifiziert. Die tatsächliche erledigte Quote der MATRIX_v2.md-Zeilen beträgt 56/67 = 83.6%.
+**Wichtigste Erkenntnis:** Die Quoten 89% / 94% aus alten Commits waren nicht gegen den Code verifiziert. Die tatsächliche erledigte Quote der MATRIX_v2.md-Zeilen beträgt 57/67 = 85.1%.
 
-**Battle-Formel-Anbindung (2026-12-31):** TargetedWeaponSkill und BoltMagicSkill verwenden jetzt `calc_physical_damage_detailed_api` / `calc_magical_damage_detailed_api` aus `crates/rathena-game/src/combat.rs` mit echten Charakterstats (STR, DEX, AGI, INT, VIT, LUK, BaseLevel) aus der Session. Die Formeln entsprechen `vendor/rathena-ref/src/map/battle.cpp` (battle_calc_damage Zeile 1668, battle_calc_defense_reduction Zeile 4720). GroundAreaSkill tick_damage bleibt hardcodiert (kein Battle-Context im Tick-Kontext verfügbar).
+**Battle-Formel-Anbindung (2026-12-31):** TargetedWeaponSkill, BoltMagicSkill und GroundAreaSkill verwenden jetzt `calc_physical_damage_detailed_api` / `calc_magical_damage_detailed_api` aus `crates/rathena-game/src/combat.rs` mit echten Charakterstats (STR, DEX, AGI, INT, VIT, LUK, BaseLevel) aus der Session. Die Formeln entsprechen `vendor/rathena-ref/src/map/battle.cpp` (battle_calc_damage Zeile 1668, battle_calc_defense_reduction Zeile 4720). Alle Skill-Archetypen sind jetzt mit der Battle-Formel verbunden.
 
 ---
 

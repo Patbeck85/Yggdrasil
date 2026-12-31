@@ -9,6 +9,7 @@ use crate::{
 };
 use crate::{DamageType, ScType};
 use rathena_common::EntityId;
+use rathena_game::combat::BattleFormula;
 
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
@@ -79,7 +80,7 @@ impl SkillBehavior for WzStormGust {
             },
         }
     }
-    fn on_unit_tick(&self, unit: &SkillUnitInstance, _tick: u64) -> UnitTickResult {
+    fn on_unit_tick(&self, unit: &SkillUnitInstance, _battle: &BattleFormula, _tick: u64) -> UnitTickResult {
         let dmg = [0u32, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150]
             .get(unit.skill_level as usize)
             .copied()

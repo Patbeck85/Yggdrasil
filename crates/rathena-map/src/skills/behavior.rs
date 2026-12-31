@@ -191,6 +191,19 @@ pub struct SkillUnitInstance {
     pub skill_level: u16,
     pub center: GridCoord,
     pub tick: u64,
+    /// Angreifer-ATK (Waffe, inkl. Refine/Items/Boni).
+    pub caster_atk: u32,
+    /// Angreifer-MATK.
+    pub caster_matk: u32,
+    /// Angreifer-Statuswerte für Battle-Formel.
+    pub caster_str: u32,
+    pub caster_dex: u32,
+    pub caster_agi: u32,
+    pub caster_int: u32,
+    pub caster_vit: u32,
+    pub caster_luk: u32,
+    /// Angreifer Base-Level für Battle-Formel.
+    pub caster_base_level: u32,
 }
 
 /// Ergebnis eines `on_unit_tick`.
@@ -289,7 +302,7 @@ pub trait SkillBehavior: Debug + Send + Sync {
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult;
 
     /// Tick einer auf dem Boden platzierten Skill-Unit.
-    fn on_unit_tick(&self, _unit: &SkillUnitInstance, _tick: u64) -> UnitTickResult {
+    fn on_unit_tick(&self, _unit: &SkillUnitInstance, _battle: &BattleFormula, _tick: u64) -> UnitTickResult {
         UnitTickResult::Continue
     }
 

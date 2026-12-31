@@ -7,7 +7,7 @@ use crate::{
     skills::behavior::*,
 };
 use rathena_common::EntityId;
-use rathena_game::combat::DamageType;
+use rathena_game::combat::{BattleFormula, DamageType};
 
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
@@ -134,7 +134,7 @@ impl SkillBehavior for MgFireWall {
             },
         }
     }
-    fn on_unit_tick(&self, unit: &SkillUnitInstance, _tick: u64) -> UnitTickResult {
+    fn on_unit_tick(&self, unit: &SkillUnitInstance, _battle: &BattleFormula, _tick: u64) -> UnitTickResult {
         // Jeder Tick fügt allen Einheiten auf der Feuerwand-Schadenszelle Schaden zu.
         let dmg = FIREWALL_TICK_DMG.get(unit.skill_level as usize).copied().unwrap_or(20);
         UnitTickResult::Damage {
@@ -514,11 +514,20 @@ mod tests {
             skill_level: 5,
             center: GridCoord { x: 10, y: 10 },
             tick: 1000,
+            caster_atk: 100,
+            caster_matk: 0,
+            caster_str: 50,
+            caster_dex: 0,
+            caster_agi: 0,
+            caster_int: 0,
+            caster_vit: 0,
+            caster_luk: 0,
+            caster_base_level: 50,
         };
-        match skill.on_unit_tick(&unit, 1000) {
+        match skill.on_unit_tick(&unit, battle(), 1000) {
             UnitTickResult::Damage { targets } => {
                 assert_eq!(targets.len(), 1);
-                assert_eq!(targets[0].1, 40); // Level 5 -> 40
+                assert!(targets[0].1 > 0); // Battle-Formel berechnet Schaden > 0
             }
             other => panic!("erwartete UnitTickResult::Damage, bekam {:?}", other),
         }

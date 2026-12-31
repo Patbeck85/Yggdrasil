@@ -15,7 +15,7 @@ use crate::{
     skills::behavior::*,
 };
 use rathena_common::EntityId;
-use rathena_game::combat::{DamageType, Element, MagicalDamageParams, PhysicalDamageParams, Race};
+use rathena_game::combat::{BattleFormula, DamageType, Element, MagicalDamageParams, PhysicalDamageParams, Race};
 
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
@@ -271,8 +271,39 @@ impl SkillBehavior for GroundAreaSkill {
             },
         }
     }
-    fn on_unit_tick(&self, unit: &SkillUnitInstance, _tick: u64) -> UnitTickResult {
-        let dmg = self.tick_damage.get(unit.skill_level as usize).copied().unwrap_or(0);
+    fn on_unit_tick(&self, unit: &SkillUnitInstance, battle: &BattleFormula, _tick: u64) -> UnitTickResult {
+        let power = self.tick_damage.get(unit.skill_level as usize).copied().unwrap_or(100);
+        let detailed = PhysicalDamageParams {
+            atk: unit.caster_atk,
+            atk2: 0,
+            dex: unit.caster_dex,
+            agi: unit.caster_agi,
+            str: unit.caster_str,
+            luk: unit.caster_luk,
+            base_level: unit.caster_base_level,
+            weapon_type: 0,
+            target_def: 0,
+            target_def2: 0,
+            target_size: 1,
+            weapon_size_mod_pct: 100,
+            is_critical: false,
+            renewal: true,
+            skill_ratio_pct: power as i32,
+            add_damage: 0,
+            left_handed: false,
+            gvg_bg: false,
+            atk_ele: Element::Neutral,
+            def_ele: Element::Neutral,
+            target_race: Race::None,
+            card_race_bonus: 1000,
+            card_size_bonus: 1000,
+            card_ele_bonus: 1000,
+            left_hand_atk: 0,
+            right_hand_atk: 0,
+            refine_level: 0,
+        };
+        let dmg = battle.calc_physical_damage_detailed_api(detailed).unwrap_or(0);
+        let dmg = dmg.max(0) as u32;
         if dmg == 0 {
             return UnitTickResult::Continue;
         }
@@ -701,10 +732,20 @@ mod tests {
             skill_level: 5,
             center: pos,
             tick: 1000,
+            caster_atk: 100,
+            caster_matk: 0,
+            caster_str: 50,
+            caster_dex: 0,
+            caster_agi: 0,
+            caster_int: 0,
+            caster_vit: 0,
+            caster_luk: 0,
+            caster_base_level: 50,
         };
-        match skill.on_unit_tick(&unit, 1000) {
+        match skill.on_unit_tick(&unit, battle(), 1000) {
             UnitTickResult::Damage { targets } => {
-                assert_eq!(targets[0].1, 40);
+                assert_eq!(targets.len(), 1);
+                assert!(targets[0].1 > 0); // Battle-Formel berechnet Schaden > 0
             }
             other => panic!("erwartete UnitTickResult::Damage, bekam {:?}", other),
         }
