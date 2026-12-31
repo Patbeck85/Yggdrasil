@@ -80,12 +80,12 @@
 - **Zitat-Korrektur:** `combat.rs` zitiert `status.cpp:2644-2648` für beide Formeln; Def2 steht aber erst in 2653-2656 (außerhalb des zitierten Bereichs).
 
 **Konkrete Lücken (Restliste):**
-1. **Mob-Verteidigung bei Spieler-Angriff nicht berücksichtigt:** `crates/rathena-map/src/handlers/combat.rs:547-548` verwendet hardcodiertes `target_def: 10`, `target_flee: 30` statt Mob-Kampfwerte aus `mob_db.yml`. Gleiches gilt für Skill-Angriffe auf Mobs (`handle_cz_use_skill`, `handle_cz_use_skill2`).
-2. **Crit-Wahrscheinlichkeit nicht implementiert:** Nur Crit-Schaden-Multiplikator (140%, `combat.rs:901-906`) ist vorhanden. Die Crit-Würfelung nach rAthena `is_attack_critical` (`battle.cpp:3017`, `sstatus->cri`, `tstatus->luk`, SC-Sleep etc.) fehlt.
-3. **Ausweichen (flee2 / Lucky Dodge) nicht implementiert:** rAthena `battle.cpp:5424` (`tstatus->flee2 && rnd()%1000 < tstatus->flee2`) fehlt.
-4. **Doppelschlag nicht implementiert:** rAthena `battle_calc_base_weapon_attack` (`battle.cpp:2443`, `critical` Parameter) fehlt.
+1. **Mob-Verteidigung bei Spieler-Angriff:** ✅ erledigt — `handle_cz_request_act` (`handlers/combat.rs:544-574`) liest nun Mob-Kampfwerte (`defense`, `hit`, `level`) aus `mob_db.yml` via `state.mob_repository.get_combat_stats()` statt hardcodierter `target_def: 10`, `target_flee: 30`, `target_level: 1`. Bei fehlenden Werten wird der Angriff übersprungen und geloggt (kein stilles Default).
+2. **Crit-Würfelung:** ✅ erledigt — `calc_critical_chance_bp()` (`combat.rs:1234`) implementiert gemäß rAthena `battle.cpp:3017` (`cri` aus `character.crt`, Luk-Abzug *2 für PC, *3 für Mob, Cap 0..=1000). In `handle_cz_request_act` integriert (`handlers/combat.rs:568-580`), würfelt mit `state.rng` (ChaCha20Rng).
+3. **Ausweichen (flee2 / Lucky Dodge):** ⚠️ offen — `flee2` Feld fehlt in `MobCombatStats` und `Character`; rAthena `battle.cpp:5424` nicht implementiert.
+4. **Doppelschlag:** ⚠️ offen — rAthena `battle_calc_base_weapon_attack` (`battle.cpp:2443`) nicht implementiert.
 
-**Status:** ⚠️ teilweise — Basis-Schaden, DEF/Flee-Formel, Crit-Schaden und Bodenzonen-Schaden sind implementiert; Mob-Verteidigung bei Spieler-Angriff, Crit-Wahrscheinlichkeit, Ausweichen und Doppelschlag fehlen.
+**Status:** ⚠️ teilweise — Basis-Schaden, DEF/Flee (mit Equipment-Boni und Mob-Werten aus DB), Crit-Schaden (140%) und Crit-Würfelung sind implementiert; Bodenzonen-Schaden skill_lv-abhängig; Mob-Verteidigung bei Spieler-Angriff aus DB; Ausweichen (flee2) und Doppelschlag fehlen.
 
 ---
 

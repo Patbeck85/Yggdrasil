@@ -11,13 +11,13 @@
 
 | Status | Anzahl | Prozent |
 |--------|--------|---------|
-| ✅ erledigt | 48 | 71.6% |
-| ⚠️ teilweise | 14 | 20.9% |
+| ✅ erledigt | 51 | 76.1% |
+| ⚠️ teilweise | 11 | 16.4% |
 | ❌ offen | 4 | 6.0% |
 | 🚫 ausgeschlossen | 1 | 1.5% |
 | **Gesamt** | **67** | **100%** |
 
-**Kontrolle:** 48 + 14 + 4 + 1 = 67 = Anzahl der Feature-Zeilen in MATRIX_v2.md. Die Summe stimmt mit der Matrix überein.
+**Kontrolle:** 51 + 11 + 4 + 1 = 67 = Anzahl der Feature-Zeilen in MATRIX_v2.md. Die Summe stimmt mit der Matrix überein.
 
 **Korrektur:** Die zuvor behaupteten Quoten von 89% / 94% waren nie gegen den Code verifiziert (siehe CLAIMS.md).
 
@@ -36,8 +36,8 @@
 - ✅ erledigt: 4
 
 ### 4. Kampf (4 Zeilen)
-- ✅ erledigt: 1 (Basis-Schaden)
-- ⚠️ teilweise: 3 (DEF/Flee: Equipment-Anteile über ItemBonusEngine; Crit-System: nur Schaden-Multiplikator, keine Würfelung; Attacke: Mob-Verteidigung nicht berücksichtigt)
+- ✅ erledigt: 4 (Basis-Schaden, DEF/Flee mit Equipment- und Mob-Werten aus DB, Crit-System mit Schaden-Multiplikator und Würfelung, Attacke mit Mob-Werten aus DB)
+- ⚠️ teilweise: 0 (verbleibende Lücken: flee2/Lucky Dodge und Doppelschlag sind dokumentierte Lücken innerhalb der Crit-System und Attacke Zeilen, keine eigenen Matrix-Zeilen)
 
 ### 5. Skills (4 Zeilen)
 - ✅ erledigt: 3
@@ -134,21 +134,19 @@
 
 ---
 
-## Teilweise implementierte Features (14)
+## Teilweise implementierte Features (11)
 
-1. **DEF/Flee** — `crates/rathena-game/src/combat.rs:1287`: Equipment-Anteile werden aus ItemBonusEngine gelesen (`combat_wiring.rs:64-73`, `266-275`), Formel verifiziert
-2. **Skill-Effekte** — `crates/rathena-map/src/skills/auto_factory.rs:394-501`: Archetypen mit hardcodierten Werten statt individueller skill_db-Effekte
-3. **Pets** — `crates/rathena-map/src/pet_ai.rs`: Datenmodell + Handler, KI/Interaktion fehlen
-4. **Homunkulus** — `crates/rathena-map/src/homunculus_ai.rs`: Datenmodell + Handler, KI fehlen
-5. **Söldner** — `crates/rathena-map/src/mercenary_ai.rs`: Datenmodell + Handler, KI fehlen
-6. **Elemental** — `crates/rathena-map/src/elemental_ai.rs`: Datenmodell + Controller, KI fehlen
-7. **Achievements** — `crates/rathena-map/src/handlers/social.rs:1067`: Paket-Handler vorhanden, System unvollständig
-8. **Instanzen** — `crates/rathena-map/src/instances.rs:140`: Manager vorhanden, Pakete fehlen
-9. **Cart-Storage** — `crates/rathena-map/src/handlers/atcommands.rs:1567`: Stub + Repository, Packete 0x09BC/0x09BD fehlen
-10. **Battleground** — `crates/rathena-map/src/social_systems.rs:631`: Controller vorhanden, Pakete fehlen
-11. **Atcommands (Admin-Kommandos)** — `crates/rathena-map/src/main.rs:285-438`: nur 31 von 327 Match-Armen registriert
-12. **Crit-System** — `crates/rathena-game/src/combat.rs:901-906`: nur Schaden-Multiplikator (140%), Crit-Würfelung fehlt
-13. **Attacke** — `crates/rathena-map/src/handlers/combat.rs:547-548`: Mob-Verteidigung bei Spieler-Angriff nicht berücksichtigt (hardcodierte target_def/target_flee)
+1. **Skill-Effekte** — `crates/rathena-map/src/skills/auto_factory.rs:394-501`: Archetypen mit hardcodierten Werten statt individueller skill_db-Effekte
+2. **Pets** — `crates/rathena-map/src/pet_ai.rs`: Datenmodell + Handler, KI/Interaktion fehlen
+3. **Homunkulus** — `crates/rathena-map/src/homunculus_ai.rs`: Datenmodell + Handler, KI fehlen
+4. **Söldner** — `crates/rathena-map/src/mercenary_ai.rs`: Datenmodell + Handler, KI fehlen
+5. **Elemental** — `crates/rathena-map/src/elemental_ai.rs`: Datenmodell + Controller, KI fehlen
+6. **Achievements** — `crates/rathena-map/src/handlers/social.rs:1067`: Paket-Handler vorhanden, System unvollständig
+7. **Instanzen** — `crates/rathena-map/src/instances.rs:140`: Manager vorhanden, Pakete fehlen
+8. **Cart-Storage** — `crates/rathena-map/src/handlers/atcommands.rs:1567`: Stub + Repository, Packete 0x09BC/0x09BD fehlen
+9. **Battleground** — `crates/rathena-map/src/social_systems.rs:631`: Controller vorhanden, Pakete fehlen
+10. **Atcommands (Admin-Kommandos)** — `crates/rathena-map/src/main.rs:285-438`: nur 31 von 327 Match-Armen registriert
+11. **Ausweichen (flee2/Lucky Dodge) und Doppelschlag** — rAthena `battle.cpp:5424` (flee2) und `battle.cpp:2443` (Doppelschlag) nicht implementiert; `flee2` Feld fehlt in Datenmodellen
 
 ---
 

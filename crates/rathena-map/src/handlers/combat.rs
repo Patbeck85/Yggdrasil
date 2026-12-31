@@ -16,9 +16,10 @@ use crate::{
     DamageLogEntry, DamageLogFlag, FloorItemDrop, MobSkillState, ShardedWorldDirectory, WorldMap,
 };
 use bytes::BytesMut;
+use rand::Rng;
 use rathena_common::{CharId, EntityId, MapId};
 use rathena_db::repositories::CharacterStats;
-use rathena_game::combat::BattleFormula;
+use rathena_game::combat::{calc_critical_chance_bp, BattleFormula};
 use rathena_protocol::codec::PacketEncoder;
 use rathena_protocol::gameplay_packets::{ZcNotifyActPacketFixed, ZcNotifySkillPacket, ZcUseSkillAckPacket};
 use rathena_protocol::item_trade_packets::ZcItemEntryPacket;
@@ -564,14 +565,27 @@ pub async fn handle_cz_request_act(
             };
 
             let battle = BattleFormula::new(state.battle_config.clone());
-            let dmg_result = battle.calc_physical_damage(mob_combat_stats_to_damage_params(
+
+            // --- Punkt 5: Crit-Würfelung (rAthena battle.cpp:3017) ---
+            // crit = sstatus->cri (aus trait_stats.crt), abzüglich target_luk * 2 (PC) oder *3 (Mob)
+            // Mob hat kein luk-Feld in MobCombatStats -> 0 verwendet (dokumentierte Annäherung)
+            let attacker_crit_bp = sess.character.crt as u32;
+            let crit_chance_bp = calc_critical_chance_bp(attacker_crit_bp, 0, false);
+            let mut rng = state.rng.lock().await;
+            let roll: u32 = rng.random_range(0..1000);
+            let is_critical = roll < crit_chance_bp;
+            drop(rng);
+
+            let mut params = mob_combat_stats_to_damage_params(
                 stats.defense, // mob_defense
                 stats.hit,     // mob_hit (beste DB-Annäherung für flee)
                 stats.level,   // mob_level
                 100,           // attacker_atk (vereinfacht, später aus Spieler-Stats)
                 50,            // attacker_hit (vereinfacht, später aus Spieler-Stats)
                 50,            // attacker_level (vereinfacht, später aus Spieler-Stats)
-            ));
+            );
+            params.is_critical = is_critical;
+            let dmg_result = battle.calc_physical_damage(params);
             let mut mob_died = false;
             if !dmg_result.miss {
                 let damage = dmg_result.damage;

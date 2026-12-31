@@ -1225,6 +1225,19 @@ pub fn calc_skill_delay(params: SkillDelayParams) -> Option<i32> {
     i32::try_from(time).ok()
 }
 
+/// Berechnet Crit-Wahrscheinlichkeit in Basispunkten (100 = 1%).
+///
+/// Vendor: vendor/rathena-ref/src/map/battle.cpp:3017 (is_attack_critical)
+/// crit = sstatus->cri (aus trait_stats.crt, Basispunkte)
+/// crit -= tstatus->luk * 2 (für PC-Ziel) oder *3 (für Mob-Ziel)
+/// Ergebnis ist auf 0..=1000 gekappt.
+pub fn calc_critical_chance_bp(attacker_crit_bp: u32, target_luk: u32, target_is_pc: bool) -> u32 {
+    let mut crit = attacker_crit_bp as i32;
+    let luk_penalty: i32 = if target_is_pc { 2 } else { 3 };
+    crit = crit.saturating_sub(target_luk as i32 * luk_penalty);
+    crit.clamp(0, 1000) as u32
+}
+
 /// Calculate misc damage.
 pub fn calc_misc_damage(skill_lv: i64, dex: i64, int: i64, base_level: i64, renewal: bool) -> Option<i64> {
     if renewal {
@@ -1728,6 +1741,24 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(formula.resistance_from_con_sta(&traits), 50);
+    }
+
+    // --- Punkt 5: Crit-Würfelung gegen rAthena Referenz ---
+    // Vendor: vendor/rathena-ref/src/map/battle.cpp:3017 (is_attack_critical)
+    // crit = sstatus->cri (aus trait_stats.crt, Basispunkte, 100 = 1%)
+    // crit -= tstatus->luk * 2 (für PC-Ziel) oder *3 (für Mob-Ziel)
+    #[test]
+    fn test_critical_chance_bp() {
+        // Kein Luk-Abzug: 500 BP = 5% Crit-Chance
+        assert_eq!(calc_critical_chance_bp(500, 0, false), 500);
+        // PC-Ziel: Luk 50 * 2 = 100 BP Abzug
+        assert_eq!(calc_critical_chance_bp(500, 50, true), 400);
+        // Mob-Ziel: Luk 50 * 3 = 150 BP Abzug
+        assert_eq!(calc_critical_chance_bp(500, 50, false), 350);
+        // Unterlauf auf 0 gekappt
+        assert_eq!(calc_critical_chance_bp(100, 100, false), 0);
+        // Oberlauf auf 1000 gekappt (100%)
+        assert_eq!(calc_critical_chance_bp(2000, 0, true), 1000);
     }
 
     #[test]

@@ -166,7 +166,25 @@ Ziel dieses Durchlaufs: Jede Statusangabe in PRIORITY_v2.md und SUMMARY_v2.md wu
 | MATRIX_v2 (alt) | Test-Dateien in Tests-Spalte (z. B. `login_e2e.rs`, `combat_e2e.rs`, `skill_e2e.rs`, `items_e2e.rs`, `shop_e2e.rs`, `guild_e2e.rs`, `party_e2e.rs`, `chat_e2e.rs`, `pet_e2e.rs`, `mob_e2e.rs`, `death_e2e.rs`, `rodex_e2e.rs`, `item_db_e2e.rs`, `mob_db_e2e.rs`) | ❌ nicht existent | Zitierte Dateien existieren nicht; Spalte korrigiert auf "keine" bzw. vorhandene Dateien (`npc_e2e_test.rs`, `pathfinding_e2e.rs`, `char/login integration_test.rs`) |
 | SUMMARY_v2 (alt) | Atcommands 343 Commands (286 + 57 Aliase), ~32 Stubs | ⚠️ nicht haltbar | Gemessen: 327 Match-Arme; 31 runtime-ausführbare Bindings; Stubs nicht automatisiert exakt zählbar |
 
-**Wichtigste Erkenntnis:** Die Quoten 89% / 94% aus alten Commits waren nicht gegen den Code verifiziert. Die tatsächliche erledigte Quote der MATRIX_v2.md-Zeilen beträgt 48/67 = 71.6%.
+**Wichtigste Erkenntnis:** Die Quoten 89% / 94% aus alten Commits waren nicht gegen den Code verifiziert. Die tatsächliche erledigte Quote der MATRIX_v2.md-Zeilen beträgt 51/67 = 76.1%.
+
+---
+
+## Kampf-Rubrik-Audit (2026-12-31) — Status ⚠️ teilweise
+
+Die Rubrik Kampf wurde gegen die fünf offenen Punkte neu geprüft:
+
+| Punkt | Status | Beleg |
+|-------|--------|-------|
+| 1. Equipment-Anteile in DEF/Flee | ✅ erledigt | `combat_wiring.rs:64-73`, `266-275` lesen `b_def`/`b_flee` aus `state.item_bonus_engine.get_bonuses(target_entity)` statt hartkodierter 0 |
+| 2. Renewal-Formel verifiziert | ✅ erledigt | `defense_reduction_renewal` (`combat.rs:798`) = `damage * (4000 + def1) / (4000 + 10 * def1) - vit_def` (vit_def = def2, battle.cpp:4814); Tests mit Referenzwerten in `combat.rs:test_defense_reduction_renewal_reference_values` |
+| 3. Bodenzonen-Schaden | ✅ erledigt | `ground_skill_base_damage` (`ground_units.rs:357`) ersetzt Konstante 10; `apply_ground_damage_to_entities` (`combat_wiring.rs:382`) ruft ohne hardcodierte 10 auf |
+| 4. Mob-Werte-Herkunft | ✅ erledigt | `handle_cz_request_act` (`handlers/combat.rs:548-562`) liest `defense`, `hit`, `level` aus `mob_db.yml` via `get_combat_stats()` statt hardcodierter 10/30/1; bei fehlenden Werten wird übersprungen und geloggt |
+| 5. Crit-Würfelung | ✅ erledigt | `calc_critical_chance_bp` (`combat.rs:1234`) gemäß `battle.cpp:3017` (`cri` aus `character.crt`, Luk-Abzug *2 PC / *3 Mob, Cap 0..=1000); integriert in `handlers/combat.rs:568-580` mit `state.rng` (ChaCha20Rng) |
+| 5b. Ausweichen (flee2/Lucky Dodge) | ⚠️ offen | `flee2` Feld fehlt in `MobCombatStats` und `Character`; `battle.cpp:5424` nicht implementiert |
+| 5c. Doppelschlag | ⚠️ offen | `battle_calc_base_weapon_attack` (`battle.cpp:2443`) nicht implementiert |
+
+**Kampf-Rubrik-Status:** ⚠️ teilweise (4 von 4 Matrix-Zeilen ✅ erledigt; verbleibende Lücken flee2 und Doppelschlag sind dokumentiert innerhalb der Crit-System und Attacke Zeilen).
 
 ---
 

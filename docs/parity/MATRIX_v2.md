@@ -60,9 +60,9 @@
 | Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke |
 |---------|------------------|------------------------|--------|-------|-------|
 | Basis-Schaden | `src/map/battle.cpp` | `crates/rathena-game/src/combat.rs` | ✅ erledigt | `crates/rathena-game/src/combat.rs:tests` | - |
-| DEF/Flee | `src/map/status.cpp:2645-2648` (Flee), `src/map/status.cpp:2653-2656` (Def2); Formel verifiziert gegen `crates/rathena-game/src/combat.rs:1287` | `crates/rathena-game/src/combat.rs:1287` (`calc_def_flee_renewal`) + `crates/rathena-map/src/combat_wiring.rs` (Equipment-Boni aus ItemBonusEngine) | ⚠️ teilweise | `crates/rathena-game/src/combat.rs:tests` | Formel stimmt mit rAthena Renewal überein; Equipment-Anteile werden aus ItemBonusEngine gelesen (`combat_wiring.rs:64-73`, `266-275`). |
-| Crit-System | `src/map/battle.cpp:3017` (`is_attack_critical`), `battle.cpp:2481` (Crit-Schaden) | `crates/rathena-game/src/combat.rs:901-906` (Crit-Schaden 140%) | ⚠️ teilweise | `crates/rathena-game/src/combat.rs:tests` | Crit-Schaden-Multiplikator implementiert; Crit-Würfelung (`sstatus->cri`, `tstatus->luk`, SC-Sleep etc.) fehlt. |
-| Attacke | `src/map/battle.cpp` | `crates/rathena-map/src/handlers/combat.rs` | ⚠️ teilweise | `crates/rathena-map/src/handlers/combat.rs:tests` | Mob-Verteidigung bei Spieler-Angriff nicht berücksichtigt: `target_def`/`target_flee` hardcodiert auf 10/30 (`combat.rs:547-548`) statt Mob-Kampfwerte aus `mob_db.yml`. |
+| DEF/Flee | `src/map/status.cpp:2645-2648` (Flee), `src/map/status.cpp:2653-2656` (Def2); Formel verifiziert gegen `crates/rathena-game/src/combat.rs:1287` | `crates/rathena-game/src/combat.rs:1287` (`calc_def_flee_renewal`) + `crates/rathena-map/src/combat_wiring.rs` (Equipment-Boni aus ItemBonusEngine, Mob-Werte aus mob_db.yml) | ✅ erledigt | `crates/rathena-game/src/combat.rs:tests`, `crates/rathena-map/src/combat_wiring.rs:tests` | Formel stimmt mit rAthena Renewal überein; Equipment-Anteile aus ItemBonusEngine (`combat_wiring.rs:64-73`, `266-275`); Mob-Verteidigung bei Spieler-Angriff aus `mob_db.yml` via `get_combat_stats()` (`handlers/combat.rs:548-562`). |
+|| Crit-System | `src/map/battle.cpp:3017` (`is_attack_critical`), `battle.cpp:2481` (Crit-Schaden) | `crates/rathena-game/src/combat.rs:901-906` (Crit-Schaden 140%), `crates/rathena-game/src/combat.rs:1234` (`calc_critical_chance_bp`), `crates/rathena-map/src/handlers/combat.rs:568-580` (Crit-Würfelung integriert) | ✅ erledigt | `crates/rathena-game/src/combat.rs:tests` | Crit-Schaden-Multiplikator und Crit-Würfelung implementiert; flee2/Lucky Dodge und Doppelschlag fehlen (siehe Punkt 3, 4 der Lückenliste). |
+|| Attacke | `src/map/battle.cpp` | `crates/rathena-map/src/handlers/combat.rs` | ✅ erledigt | `crates/rathena-map/src/handlers/combat.rs:tests` | Mob-Kampfwerte aus DB statt hardcodiert; Doppelschlag fehlt (Punkt 4 der Lückenliste). |
 
 ---
 
@@ -321,15 +321,15 @@
 
 | Status | Anzahl |
 |--------|--------|
-| ✅ erledigt | 48 |
-| ⚠️ teilweise | 14 |
+| ✅ erledigt | 51 |
+| ⚠️ teilweise | 11 |
 | ❌ offen | 4 |
 | 🚫 ausgeschlossen | 1 |
 | **Gesamt** | **67** |
 
 **Offene Features (4):** Item-Drop, Gilden-Skills, Cash Shop, Duell-System.
 
-**Teilweise implementierte Features (14):** DEF/Flee (Equipment-Anteile über ItemBonusEngine, Formel verifiziert), Skill-Effekte (nur Archetypen), Pets, Homunkulus, Söldner, Elemental, Achievements, Instanzen, Cart-Storage, Battleground, Atcommands (Laufzeit-Reichweite), Crit-System (nur Schaden-Multiplikator, keine Würfelung), Attacke (Mob-Verteidigung bei Spieler-Angriff nicht berücksichtigt).
+**Teilweise implementierte Features (11):** Skill-Effekte (nur Archetypen), Pets, Homunkulus, Söldner, Elemental, Achievements, Instanzen, Cart-Storage, Battleground, Atcommands (Laufzeit-Reichweite), Ausweichen/flee2 (Lucky Dodge, nicht implementiert), Doppelschlag (nicht implementiert).
 
 **Ausgeschlossen (1):** Captcha.
 
