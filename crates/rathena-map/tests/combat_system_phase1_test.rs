@@ -289,13 +289,13 @@ async fn test_ground_zone_damage() {
     controller.add_unit(sg_entry);
 
     // Charakter in der Zone: sollte Schaden erleiden
-    let result = apply_ground_damage(&controller, pos, 10);
-    assert_eq!(result.damage, 50); // 10 * 5 (skill_damage * skill_lv)
+    let result = apply_ground_damage(&controller, pos);
+    assert_eq!(result.damage, 50); // 10 (base) * 5 (skill_lv)
     assert_eq!(result.zones_triggered, 1);
 
     // Charakter außerhalb der Zone: sollte keinen Schaden erleiden
     let outside_pos = GridCoord { x: 15, y: 25 };
-    let result_outside = apply_ground_damage(&controller, outside_pos, 10);
+    let result_outside = apply_ground_damage(&controller, outside_pos);
     assert_eq!(result_outside.damage, 0);
     assert_eq!(result_outside.zones_triggered, 0);
 }

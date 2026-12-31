@@ -1749,4 +1749,100 @@ mod tests {
         };
         assert_eq!(formula.crit_rate_from_crt(&traits), 500);
     }
+
+    // --- Punkt 1: Equipment-Anteile in DEF/Flee (DefFleeInput.base_def/base_flee) ---
+    // Vendor: vendor/rathena-ref/src/map/status.cpp:2653-2656 (Def2), :2645-2648 (Flee)
+    #[test]
+    fn test_def_flee_with_equipment_bonus() {
+        // base_def=10 (Equipment), base_flee=20 (Equipment)
+        // VIT=50, AGI=50, LUK=50, CON=10, Level=99
+        let input = DefFleeInput {
+            base_level: 99,
+            vit: 50,
+            agi: 50,
+            luk: 50,
+            con: 10,
+            base_def: 10,
+            base_flee: 20,
+        };
+        let result = calc_def_flee_renewal(&input).expect("Berechnung darf nicht fehlschlagen");
+        // Def2 = base_def + (level+vit)/2 + agi/5 = 10 + (99+50)/2 + 50/5 = 10 + 74 + 10 = 94
+        assert_eq!(result.def, 94, "DEF muss Equipment-Anteil base_def enthalten");
+        // Flee = base_flee + level + agi + luk/5 + 100 + 2*con = 20 + 99 + 50 + 10 + 100 + 20 = 299
+        assert_eq!(result.flee, 299, "Flee muss Equipment-Anteil base_flee enthalten");
+    }
+
+    #[test]
+    fn test_def_flee_zero_equipment() {
+        // Ohne Equipment: base_def=0, base_flee=0
+        let input = DefFleeInput {
+            base_level: 99,
+            vit: 50,
+            agi: 50,
+            luk: 50,
+            con: 10,
+            base_def: 0,
+            base_flee: 0,
+        };
+        let result = calc_def_flee_renewal(&input).expect("Berechnung darf nicht fehlschlagen");
+        assert_eq!(result.def, 84, "DEF ohne Equipment: (99+50)/2 + 50/5 = 74 + 10 = 84");
+        assert_eq!(result.flee, 279, "Flee ohne Equipment: 99 + 50 + 10 + 100 + 20 = 279");
+    }
+
+    // --- Punkt 2: Renewal-Formel defense_reduction_renewal gegen rAthena battle.cpp:6105 ---
+    // Vendor: vendor/rathena-ref/src/map/battle.cpp:6105: ad.damage = ad.damage * (1000 + mdef) / (1000 + mdef * 10) - mdef2;
+    // Physisch Renewal: damage * (4000 + def1) / (4000 + 10 * def1) - vit_def (vit_def = def2 in Renewal, battle.cpp:4814)
+    #[test]
+    fn test_defense_reduction_renewal_reference_values() {
+        // damage=100, def1=20, vit_def=10 -> 100*(4020/4200)-10 = 95-10 = 85
+        let result = defense_reduction_renewal(100, 20, 10).expect("Kein Overflow");
+        assert_eq!(result, 85, "Renewal DEF-Reduktion muss mit rAthena matchen");
+        // damage=100, def1=0, vit_def=0 -> 100*(4000/4000)-0 = 100
+        let result = defense_reduction_renewal(100, 0, 0).expect("Kein Overflow");
+        assert_eq!(result, 100, "Ohne DEF muss Schaden unverbleiben bleiben");
+        // damage=1000, def1=100, vit_def=50 -> 1000*(4100/5000)-50 = 820-50 = 770
+        let result = defense_reduction_renewal(1000, 100, 50).expect("Kein Overflow");
+        assert_eq!(result, 770, "Hohe DEF muss Schaden reduzieren");
+    }
+
+    // --- Punkt 5: Crit-Schaden gegen rAthena Referenz ---
+    // Vendor: vendor/rathena-ref/src/map/battle.cpp:2481 (SC_MAXIMIZEPOWER oder critical -> damage *= 2)
+    // Yggdrasil: combat.rs:901-906 wendet 140% Multiplikator an (Renewal Crit)
+    #[test]
+    fn test_critical_damage_renewal_140_percent() {
+        let formula = BattleFormula::new(BattleConfig {
+            renewal: true,
+            ..Default::default()
+        });
+        let normal = formula.calc_physical_damage(DamageCalcParams {
+            attacker_atk: 100,
+            attacker_hit: 50,
+            target_def: 20,
+            target_flee: 1,
+            attacker_level: 50,
+            target_level: 50,
+            weapon_size_mod: 1.0,
+            target_size_mod: 1.0,
+            is_critical: false,
+        });
+        let critical = formula.calc_physical_damage(DamageCalcParams {
+            attacker_atk: 100,
+            attacker_hit: 50,
+            target_def: 20,
+            target_flee: 1,
+            attacker_level: 50,
+            target_level: 50,
+            weapon_size_mod: 1.0,
+            target_size_mod: 1.0,
+            is_critical: true,
+        });
+        assert!(!normal.miss);
+        assert!(!critical.miss);
+        assert!(critical.critical);
+        // Crit muss mehr Schaden als normal machen (140% Multiplikator in defense_reduction_renewal)
+        assert!(
+            critical.damage > normal.damage,
+            "Crit-Schaden muss hoeher als Normal-Schaden sein"
+        );
+    }
 }

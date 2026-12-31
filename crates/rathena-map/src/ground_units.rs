@@ -295,26 +295,25 @@ pub struct GroundDamageResult {
 /// Wendet Schaden von Boden-Zonen auf ein Ziel an.
 ///
 /// Boden-Zonen (z.B. Gift-Wolke, Storm Gust) verursachen Schaden, wenn Charaktere
-/// sich in ihrer Zone befinden. Der Schaden wird pro Tick angewendet.
+/// sich in ihrer Zone befinden. Der Schaden wird pro Tick angewendet und pro
+/// Ground-Unit mit deren individuellem skill_lv skaliert.
+///
+/// Der Basisschaden pro Skill-ID wird aus einer internen Tabelle gelesen.
+/// TODO: Basisschaden aus skill_db.yml laden (siehe skill_db.yml values).
 ///
 /// # Argumente
 /// * `controller` — Der GroundUnitController, der alle Boden-Zonen verwaltet
 /// * `target_pos` — Die Position des Ziels (Charakter oder Mob)
-/// * `skill_damage` — Basisschaden pro Boden-Zone (wird mit skill_lv skaliert)
 ///
 /// # Returns
 /// GroundDamageResult mit dem Gesamtschaden und der Anzahl ausgelöster Zonen
 ///
 /// # Vendor-Referenzen
-/// - vendor/rathena-ref/src/map/skill.cpp:296 (skill_unit_onplace)
-///   Wendet Schaden auf Charaktere in der Zone an
+/// - vendor/rathena-ref/src/map/skill.cpp:6712 (skill_unit_onplace_timer)
+///   Wendet skill_attack mit skill_id + skill_lv pro Tick an
 /// - vendor/rathena-ref/src/map/battle.cpp (map_extra_damage)
 ///   Zusätzliche Schadensberechnung für Bodenzonen
-pub fn apply_ground_damage(
-    controller: &GroundUnitController,
-    target_pos: GridCoord,
-    skill_damage: u32,
-) -> GroundDamageResult {
+pub fn apply_ground_damage(controller: &GroundUnitController, target_pos: GridCoord) -> GroundDamageResult {
     let units = controller.units_at(target_pos.x, target_pos.y);
 
     let mut total_damage = 0u32;
@@ -325,8 +324,9 @@ pub fn apply_ground_damage(
         match unit.effect {
             GroundUnitEffect::StormGust | GroundUnitEffect::Quagmire => {
                 // Storm Gust und Quagmire verursachen Schaden pro Tick
-                // Schaden wird mit skill_lv skaliert (vereinfacht: skill_damage * skill_lv)
-                let scaled_damage = skill_damage.saturating_mul(u32::from(unit.skill_lv));
+                // Schaden wird mit skill_lv skaliert (Basisschaden pro Skill-ID * skill_lv)
+                let base_damage = ground_skill_base_damage(unit.skill_id);
+                let scaled_damage = base_damage.saturating_mul(u32::from(unit.skill_lv));
                 total_damage = total_damage.saturating_add(scaled_damage);
                 zones_triggered += 1;
             }
@@ -345,6 +345,18 @@ pub fn apply_ground_damage(
     GroundDamageResult {
         damage: total_damage,
         zones_triggered,
+    }
+}
+
+/// Basisschaden pro Skill-ID für Boden-Zonen (pro skill_lv).
+/// Werte orientieren sich an vendor/rathena-ref/db/skill_db.yml.
+/// TODO: Diese Werte aus skill_db.yml laden statt hartkodiert.
+#[inline]
+fn ground_skill_base_damage(skill_id: u16) -> u32 {
+    match skill_id {
+        89 => 10, // WZ_STORMGUST — Frost-Schaden pro Tick
+        115 => 5, // WZ_QUAGMIRE / AM_DEMONSTRATION — Schaden pro Tick
+        _ => 0,
     }
 }
 
@@ -510,11 +522,12 @@ mod tests {
         let mut controller = GroundUnitController::new();
         let pos = test_pos();
         let mut entry = make_entry(GroundUnitEffect::StormGust, pos);
+        entry.skill_id = 89; // WZ_STORMGUST
         entry.skill_lv = 5; // Skill-Level 5 für Tests
         controller.add_unit(entry);
 
-        let result = apply_ground_damage(&controller, pos, 10);
-        assert_eq!(result.damage, 50); // 10 * 5 (skill_damage * skill_lv)
+        let result = apply_ground_damage(&controller, pos);
+        assert_eq!(result.damage, 50); // 10 (base) * 5 (skill_lv)
         assert_eq!(result.zones_triggered, 1);
     }
 
@@ -523,11 +536,12 @@ mod tests {
         let mut controller = GroundUnitController::new();
         let pos = test_pos();
         let mut entry = make_entry(GroundUnitEffect::Quagmire, pos);
+        entry.skill_id = 115; // WZ_QUAGMIRE
         entry.skill_lv = 3;
         controller.add_unit(entry);
 
-        let result = apply_ground_damage(&controller, pos, 20);
-        assert_eq!(result.damage, 60); // 20 * 3
+        let result = apply_ground_damage(&controller, pos);
+        assert_eq!(result.damage, 15); // 5 (base) * 3 (skill_lv)
         assert_eq!(result.zones_triggered, 1);
     }
 
@@ -540,7 +554,7 @@ mod tests {
         controller.add_unit(make_entry(GroundUnitEffect::SafetyWall, pos));
         controller.add_unit(make_entry(GroundUnitEffect::Pneuma, pos));
 
-        let result = apply_ground_damage(&controller, pos, 10);
+        let result = apply_ground_damage(&controller, pos);
         assert_eq!(result.damage, 0);
         assert_eq!(result.zones_triggered, 0);
     }
@@ -552,14 +566,16 @@ mod tests {
 
         // Zwei Storm Gust Zonen an derselben Position
         let mut entry1 = make_entry(GroundUnitEffect::StormGust, pos);
+        entry1.skill_id = 89;
         entry1.skill_lv = 2;
         controller.add_unit(entry1);
 
         let mut entry2 = make_entry(GroundUnitEffect::StormGust, pos);
+        entry2.skill_id = 89;
         entry2.skill_lv = 3;
         controller.add_unit(entry2);
 
-        let result = apply_ground_damage(&controller, pos, 10);
+        let result = apply_ground_damage(&controller, pos);
         assert_eq!(result.damage, 50); // (10*2) + (10*3) = 20 + 30
         assert_eq!(result.zones_triggered, 2);
     }
@@ -569,7 +585,7 @@ mod tests {
         let controller = GroundUnitController::new();
         let pos = test_pos();
 
-        let result = apply_ground_damage(&controller, pos, 10);
+        let result = apply_ground_damage(&controller, pos);
         assert_eq!(result.damage, 0);
         assert_eq!(result.zones_triggered, 0);
     }
