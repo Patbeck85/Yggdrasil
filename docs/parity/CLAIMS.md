@@ -143,3 +143,27 @@ Die Commit-Messages wurden **nicht umgeschrieben**. Alte Commits bleiben unverä
 ---
 
 **Hinweis:** Diese CLAIMS.md ist eine Momentaufnahme. Bei zukünftigen Änderungen ist sie zu aktualisieren.
+
+---
+
+## Zweiter Audit-Durchlauf (2026-12-31) — PRIORITY_v2 / SUMMARY_v2 / MATRIX_v2 gegen Code
+
+Ziel dieses Durchlaufs: Jede Statusangabe in PRIORITY_v2.md und SUMMARY_v2.md wurde gegen den tatsächlichen Code belegt oder korrigiert. Alte Aussagen bleiben in dieser Datei nachvollziehbar.
+
+| Quelle | Aussage | Bewertung | Korrektur |
+|--------|---------|-----------|-----------|
+| PRIORITY_v2 (alt) | Kampf ✅ erledigt (alle Features) | ⚠️ teilweise | Equipment-Anteile fehlen in DEF/Flee (`combat_wiring.rs:70-73`, `base_def`/`base_flee` = 0); Bodenschaden konstant 10 statt skill_lv (`combat_wiring.rs:374`, `auto_factory.rs:425-431`); Zitat `status.cpp:2644-2648` deckt nur Flee ab, Def2 steht in 2653-2656 |
+| PRIORITY_v2 (alt) | Skills ✅ erledigt (alle Features) | ⚠️ teilweise | Nicht-explizite Skills laufen über `auto_factory` Archetypen (hardcoded Power 100 / Tick 10 / Heal 50), nicht über individuelle skill_db-Effekte (`auto_factory.rs:394-501`); ~115 explizite Skills (`auto_factory.rs:31-39`) |
+| PRIORITY_v2 (alt) | Atcommands ✅ erledigt (286/286, 343 total) | ⚠️ teilweise | 286 einzigartige `ACMD_FUNC` im Submodul korrekt, aber nur 31 von 327 `execute_atcommand`-Armen über `AtCommandController` registriert (`main.rs:285-438`); 9 Referenz-Commands fehlen (`kamib`, `lkami`, `param`, `partyoption`, `reloadbattleconf`, `reloaditemdb`, `reloadmobdb`, `reloadscript`, `stats`); ~32 Stubs nicht exakt zählbar |
+| PRIORITY_v2 (alt) | Tod/Respawn fehlte als ganze Sektion in MATRIX_v2 | ❌ offen → ✅ erledigt | Wiederhergestellt: `handle_cz_restart` (`combat.rs:1170-1368`, CZ_RESTART 0x00B2, ZC_RESTART_ACK 0x00B3 bei 1337), Mob-Tod/Drop `combat.rs:601+` |
+| PRIORITY_v2 (alt) | Achievements ❌ offen | ⚠️ teilweise | `CZ_REQ_ACH_REWARD` (0xa25) Handler `social.rs:1067`, QuestController, `quest_achievement_clan` Service in rathena-char; vollständiges System fehlt |
+| PRIORITY_v2 (alt) | Instanzen ❌ offen | ⚠️ teilweise | `InstanceManager` `instances.rs:140`, in MapState `main.rs:757`; Instanz-Pakete/Isolation fehlen |
+| PRIORITY_v2 (alt) | Battleground ❌ offen | ⚠️ teilweise | `BattlegroundController` `social_systems.rs:631`, in MapState `:1089`; Pakete/Matching fehlen |
+| PRIORITY_v2 (alt) | Cart-Storage ❌ offen | ⚠️ teilweise | `CartRepository` in `main.rs`, `@cartstorage` Stub `atcommands.rs:1567`; Packete 0x09BC/0x09BD fehlen |
+| PRIORITY_v2 (alt) | Pets/Hom/Söldner/Elemental ⚠️ "nur Stub" | ⚠️ teilweise (genauer) | Datenmodell vorhanden (`pet_ai.rs`, `homunculus_ai.rs`, `mercenary_ai.rs`, `elemental_ai.rs`) + Packet-Handler in `ui_and_companions.rs`; vollständige KI/Interaktion fehlen |
+| SUMMARY_v2 (alt) | Gesamt 70 Zeilen, 52/6/9/3 | ❌ nicht haltbar | Tatsächliche Matrix-Zeilen: 67; Status-Verteilung 50 erledigt / 12 teilweise / 4 offen / 1 ausgeschlossen (nach Korrekturen und Wiederherstellungen) |
+| MATRIX_v2 (alt) | Zitate `src/map/inventory.cpp`, `src/map/pickup.cpp`, `src/map/refine.cpp` | ❌ Zitat ungültig | Dateien existieren im Submodul nicht; Logik sitzt in `src/map/pc.cpp`, Zitate korrigiert |
+| MATRIX_v2 (alt) | Test-Dateien in Tests-Spalte (z. B. `login_e2e.rs`, `combat_e2e.rs`, `skill_e2e.rs`, `items_e2e.rs`, `shop_e2e.rs`, `guild_e2e.rs`, `party_e2e.rs`, `chat_e2e.rs`, `pet_e2e.rs`, `mob_e2e.rs`, `death_e2e.rs`, `rodex_e2e.rs`, `item_db_e2e.rs`, `mob_db_e2e.rs`) | ❌ nicht existent | Zitierte Dateien existieren nicht; Spalte korrigiert auf "keine" bzw. vorhandene Dateien (`npc_e2e_test.rs`, `pathfinding_e2e.rs`, `char/login integration_test.rs`) |
+| SUMMARY_v2 (alt) | Atcommands 343 Commands (286 + 57 Aliase), ~32 Stubs | ⚠️ nicht haltbar | Gemessen: 327 Match-Arme; 31 runtime-ausführbare Bindings; Stubs nicht automatisiert exakt zählbar |
+
+**Wichtigste Erkenntnis:** Die Quoten 89% / 94% aus alten Commits waren nicht gegen den Code verifiziert. Die tatsächliche erledigte Quote der MATRIX_v2.md-Zeilen beträgt 50/67 = 74.6%.
