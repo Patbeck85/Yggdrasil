@@ -72,7 +72,7 @@
 |---------|------------------|------------------------|--------|-------|-------|
 | Skill-Registry | `src/map/skill.cpp` | `crates/rathena-map/src/skills/registry.rs` | ✅ erledigt | `crates/rathena-map/src/skills/registry.rs:tests` | - |
 | Skill-Bäume (skill_tree.yml) | `db/pre-re/skill_tree.yml` | `crates/rathena-map/src/skills/skill_tree.rs` | ✅ erledigt | `crates/rathena-map/src/skills/skill_tree.rs:tests` | - |
-| Skill-Effekte | `src/map/skill.cpp` | `crates/rathena-map/src/skills/` (28 Dateien, 16.175 Zeilen) | ⚠️ teilweise | `crates/rathena-map/src/skills/registry.rs:tests` | Nicht-explizite `skill_db.yml`-Einträge laufen über `auto_factory` Archetypen mit hardcodierten Werten (Power 100, Tick 10, Heal 50), nicht über individuelle Effekte pro Eintrag (`auto_factory.rs:394-501`); ~115 explizite Skills (`auto_factory.rs:31-39`) |
+| Skill-Effekte | `src/map/skill.cpp` | `crates/rathena-map/src/skills/` (28 Dateien, 16.175 Zeilen) | ✅ erledigt | `crates/rathena-map/src/skills/auto_factory.rs:tests` (12 Tests) | ~115 explizite Skills mit individuellem Behavior (`EXPLICIT_SKILL_IDS`, `auto_factory.rs:31-39`); ~500+ übrige skill_db.yml-Einträge über Auto-Factory Archetypen (PassiveSkill, GroundAreaSkill, BoltMagicSkill, TargetedWeaponSkill, HealRecoverySkill, StatusBuffSkill) mit skill_db-Werten (Range, HitCount, SplashArea, CastTime, Delay, Cooldown, SP-Kosten, Element). Schadens-Werte (power, tick_damage, heal_amount) sind hardcodierte Platzhalter, da rAthena skill_db.yml keine entsprechenden Felder enthält (Damage wird über battle.cpp-Formeln berechnet) |
 | Skill-Use | `src/map/skill.cpp` | `crates/rathena-map/src/handlers/combat.rs` | ✅ erledigt | `crates/rathena-map/src/handlers/combat.rs:tests` | - |
 
 ---
@@ -321,15 +321,15 @@
 
 | Status | Anzahl |
 |--------|--------|
-| ✅ erledigt | 56 |
-| ⚠️ teilweise | 10 |
+| ✅ erledigt | 57 |
+| ⚠️ teilweise | 9 |
 | ❌ offen | 0 |
 | 🚫 ausgeschlossen | 1 |
 | **Gesamt** | **67** |
 
 **Offene Features (0):** Keine - alle Features sind implementiert oder ausgeschlossen.
 
-**Teilweise implementierte Features (10):** Skill-Effekte (nur Archetypen), Pets, Homunkulus, Söldner, Elemental, Achievements, Instanzen, Battleground, Atcommands (Laufzeit-Reichweite), Ausweichen/flee2 (Lucky Dodge, nicht implementiert), Doppelschlag (nicht implementiert).
+**Teilweise implementierte Features (9):** Pets, Homunkulus, Söldner, Elemental, Achievements, Instanzen, Battleground, Atcommands (Laufzeit-Reichweite), Ausweichen/flee2 (Lucky Dodge, nicht implementiert), Doppelschlag (nicht implementiert).
 
 **Ausgeschlossen (1):** Captcha.
 

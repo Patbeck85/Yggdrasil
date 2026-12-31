@@ -986,6 +986,117 @@ Requires:
     }
 
     #[test]
+    fn test_build_behavior_ground_area() {
+        let entry = AutoSkillEntry {
+            id: 100,
+            name: "TEST_GROUND".into(),
+            max_level: 5,
+            skill_type: SkillType::Magic,
+            target_type: TargetType::Ground,
+            damage_flags: DamageFlags::default(),
+            element: [1; 13],
+            range: [7; 13],
+            hit: 0,
+            hit_count: [1; 13],
+            splash_area: [3; 13],
+            cast_time: [0; 13],
+            delay: [0; 13],
+            cooldown: [0; 13],
+            sp_cost: [10; 13],
+            ap_cost: [0; 13],
+            unit_id: 0,
+            status_sc: 0,
+        };
+        let behavior = build_behavior(&entry);
+        assert_eq!(behavior.skill_id(), 100);
+        assert!(behavior.is_attack_skill());
+    }
+
+    #[test]
+    fn test_build_behavior_targeted_weapon() {
+        let entry = AutoSkillEntry {
+            id: 101,
+            name: "TEST_WEAPON".into(),
+            max_level: 10,
+            skill_type: SkillType::Weapon,
+            target_type: TargetType::Attack,
+            damage_flags: DamageFlags::default(),
+            element: [0; 13],
+            range: [9; 13],
+            hit: 0,
+            hit_count: [1; 13],
+            splash_area: [0; 13],
+            cast_time: [0; 13],
+            delay: [0; 13],
+            cooldown: [0; 13],
+            sp_cost: [5; 13],
+            ap_cost: [0; 13],
+            unit_id: 0,
+            status_sc: 0,
+        };
+        let behavior = build_behavior(&entry);
+        assert_eq!(behavior.skill_id(), 101);
+        assert!(behavior.is_attack_skill());
+    }
+
+    #[test]
+    fn test_build_behavior_heal_recovery() {
+        let entry = AutoSkillEntry {
+            id: 102,
+            name: "TEST_HEAL".into(),
+            max_level: 10,
+            skill_type: SkillType::None,
+            target_type: TargetType::Support,
+            damage_flags: DamageFlags {
+                nodamage: true,
+                ..Default::default()
+            },
+            element: [0; 13],
+            range: [0; 13],
+            hit: 0,
+            hit_count: [0; 13],
+            splash_area: [0; 13],
+            cast_time: [0; 13],
+            delay: [0; 13],
+            cooldown: [0; 13],
+            sp_cost: [10; 13],
+            ap_cost: [0; 13],
+            unit_id: 0,
+            status_sc: 123,
+        };
+        let behavior = build_behavior(&entry);
+        assert_eq!(behavior.skill_id(), 102);
+        assert!(!behavior.is_attack_skill());
+    }
+
+    #[test]
+    fn test_build_behavior_status_buff() {
+        let entry = AutoSkillEntry {
+            id: 103,
+            name: "TEST_BUFF".into(),
+            max_level: 10,
+            skill_type: SkillType::None,
+            target_type: TargetType::Support,
+            damage_flags: DamageFlags::default(),
+            element: [0; 13],
+            range: [0; 13],
+            hit: 0,
+            hit_count: [0; 13],
+            splash_area: [0; 13],
+            cast_time: [0; 13],
+            delay: [0; 13],
+            cooldown: [0; 13],
+            sp_cost: [20; 13],
+            ap_cost: [0; 13],
+            unit_id: 0,
+            status_sc: 456,
+        };
+        let behavior = build_behavior(&entry);
+        assert_eq!(behavior.skill_id(), 103);
+        assert!(!behavior.is_attack_skill());
+    }
+
+    #[test]
     fn test_is_explicit() {
         assert!(is_explicit(SkillId(5))); // SM_BASH
         assert!(is_explicit(SkillId(142))); // NV_FIRSTAID
