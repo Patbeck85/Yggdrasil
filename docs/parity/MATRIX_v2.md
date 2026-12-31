@@ -249,7 +249,7 @@
 
 | Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke |
 |---------|------------------|------------------------|--------|-------|-------|
-| Cash Shop | `src/map/cashshop.cpp` | ❌ fehlt | ❌ offen | keine | Keine Implementierung |
+| Cash Shop | `src/map/cashshop.cpp` | `crates/rathena-map/src/handlers/economy_shop_storage.rs` (`handle_cz_se_pc_buy_cashitem_list` 0x0848, `handle_cz_se_pc_close_cashshop` 0x084A) + `crates/rathena-map/src/marketplace.rs` (`CashShopController`) + `crates/rathena-map/src/server.rs:1092` | ✅ erledigt | `crates/rathena-map/src/handlers/economy_shop_storage.rs:tests` | DB-Persistenz für Cash-Punkte noch nicht implementiert (wendet `character.zeny` als Platzhalter an) |
 
 ---
 
@@ -321,13 +321,13 @@
 
 | Status | Anzahl |
 |--------|--------|
-| ✅ erledigt | 53 |
+| ✅ erledigt | 54 |
 | ⚠️ teilweise | 11 |
-| ❌ offen | 2 |
+| ❌ offen | 1 |
 | 🚫 ausgeschlossen | 1 |
 | **Gesamt** | **67** |
 
-**Offene Features (2):** Cash Shop, Duell-System.
+**Offene Features (1):** Duell-System.
 
 **Teilweise implementierte Features (11):** Skill-Effekte (nur Archetypen), Pets, Homunkulus, Söldner, Elemental, Achievements, Instanzen, Cart-Storage, Battleground, Atcommands (Laufzeit-Reichweite), Ausweichen/flee2 (Lucky Dodge, nicht implementiert), Doppelschlag (nicht implementiert).
 

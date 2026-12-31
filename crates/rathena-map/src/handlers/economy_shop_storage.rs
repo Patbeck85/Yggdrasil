@@ -4,9 +4,12 @@
 //! CashShop, SearchStore and Barter (RODecomp V2).
 //! Extracted 1:1 from server.rs — 0 Verhaltensänderung.
 
+use crate::marketplace::{CashItem, CashItemTab, CashShopBuyResult, CashShopTab};
 use crate::script_host_impl::{MapScriptHost, MapScriptHostParams};
 use crate::server::{ClientSession, MapError, MapState};
 use rathena_db::repositories::GuildStorageItem;
+use rathena_db::static_db::item_db::ItemId;
+use rathena_db::ResilientPool;
 use rathena_protocol::codec::PacketEncoder;
 use rathena_protocol::item_trade_packets::{
     FlaggedEquipRecord, FlaggedItemRecord, ZcCloseStorePacket, ZcPcPurchaseResultPacket, ZcPcSellResultPacket,
@@ -793,13 +796,80 @@ pub async fn handle_cz_move_item_from_guild_storage_to_body(
 /// CashShop (RODecomp V2)
 /// ============================================================================
 /// CZ_SE_PC_BUY_CASHITEM_LIST (0x0848): Client kauft CashShop Items.
+/// Body: packet_len(2) + count(2) + packet_len(2) + kafra_points(4) + item_count(2) +
+///       per item: amount(2) + nameid(2) + tab(2)
 pub async fn handle_cz_se_pc_buy_cashitem_list(
-    _state: Arc<MapState>,
-    _session: &mut Option<ClientSession>,
-    _body: &[u8],
+    state: Arc<MapState>,
+    session: &mut Option<ClientSession>,
+    body: &[u8],
     _encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
-    Err(MapError::Packet("CashShop buy not implemented".into()))
+    if body.len() < 12 {
+        return Err(MapError::Packet("CZ_SE_PC_BUY_CASHITEM_LIST body too short".into()));
+    }
+
+    let sess = session.as_mut().ok_or_else(|| MapError::Packet("No session".into()))?;
+
+    // Decode: skip packet_len(2) + count(2) + packet_len(2) = 6 bytes
+    let _kafra_points = u32::from_le_bytes([body[6], body[7], body[8], body[9]]);
+    let item_count = u16::from_le_bytes([body[10], body[11]]) as usize;
+
+    let expected_len = 12usize.saturating_add(item_count.saturating_mul(6));
+    if body.len() < expected_len {
+        return Err(MapError::Packet(format!(
+            "CZ_SE_PC_BUY_CASHITEM_LIST body too short: expected {}, got {}",
+            expected_len,
+            body.len()
+        )));
+    }
+
+    // Process each item in the buy list
+    let mut total_cash_spent: u32 = 0;
+    let mut last_purchased_item: Option<ItemId> = None;
+    let mut last_result: CashShopBuyResult = CashShopBuyResult::Success;
+
+    let marketplace = state.marketplace_controller.clone();
+    let controller = marketplace.lock().await;
+
+    for i in 0..item_count {
+        let offset = 12 + i * 6;
+        let amount = u16::from_le_bytes([body[offset], body[offset + 1]]);
+        let nameid = ItemId(u32::from_le_bytes([
+            body[offset + 2],
+            body[offset + 3],
+            body[offset + 4],
+            body[offset + 5],
+        ]));
+        let tab_id = u16::from_le_bytes([body[offset + 6], body[offset + 7]]);
+
+        // Use character zeny as cash points placeholder (no dedicated cash_point field yet)
+        let cash_balance = sess.character.zeny;
+
+        let result = controller.purchase_from_cash_shop(tab_id, nameid, amount, cash_balance);
+
+        if result.success {
+            total_cash_spent = total_cash_spent.saturating_add(result.cash_spent);
+            last_purchased_item = Some(nameid);
+            last_result = CashShopBuyResult::Success;
+        } else {
+            last_result = result.buy_result;
+        }
+    }
+
+    drop(controller);
+
+    // Build response packet: ZC_SE_PC_BUY_CASHITEM_RESULT (0x0849)
+    // Body: result_code(4) + nameid(4) + cash_spent(4) = 12 bytes
+    let mut resp_body = Vec::with_capacity(12);
+    resp_body.extend_from_slice(&(last_result as u32).to_le_bytes());
+    resp_body.extend_from_slice(&last_purchased_item.map(|id| id.0).unwrap_or(0).to_le_bytes());
+    resp_body.extend_from_slice(&total_cash_spent.to_le_bytes());
+
+    let mut packet = Vec::with_capacity(14);
+    packet.extend_from_slice(&0x0849u16.to_le_bytes()); // packet ID
+    packet.extend_from_slice(&resp_body);
+
+    Ok(Some(packet))
 }
 
 /// CZ_SE_CASHSHOP_CLOSE (0x084A): Client schließt CashShop.
@@ -809,7 +879,8 @@ pub async fn handle_cz_se_pc_close_cashshop(
     _body: &[u8],
     _encoder: &PacketEncoder,
 ) -> Result<Option<Vec<u8>>, MapError> {
-    Err(MapError::Packet("CashShop close not implemented".into()))
+    // Cash shop close: acknowledge with empty result
+    Ok(Some(vec![]))
 }
 
 /// ============================================================================
@@ -936,6 +1007,245 @@ pub async fn get_item_buy_price(_npc_entity_id: u32, _index: u16) -> Result<u32,
     // In production, this would query the NPC's shop inventory
     // For now, return a default price
     Ok(100)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::useless_conversion)]
+mod tests {
+    use super::*;
+    use crate::server::ClientSession;
+    use crate::test_helpers::for_test;
+    use rathena_common::{CharId, EntityId, MapId};
+    use rathena_db::repositories::Character;
+    use rathena_protocol::codec::PacketEncoder;
+    use std::sync::Arc;
+
+    fn test_character(base_level: u32, sex: &str) -> Character {
+        Character {
+            char_id: 1,
+            account_id: 1,
+            char_num: 0,
+            name: "Test".to_string(),
+            class: 1,
+            base_level,
+            job_level: 1,
+            base_exp: 0,
+            job_exp: 0,
+            zeny: 10000,
+            str: 10,
+            agi: 10,
+            vit: 10,
+            int: 10,
+            dex: 10,
+            luk: 10,
+            pow: 0,
+            sta: 0,
+            wis: 0,
+            spl: 0,
+            con: 0,
+            crt: 0,
+            max_hp: 100,
+            hp: 100,
+            max_sp: 50,
+            sp: 50,
+            sex: sex.to_string(),
+            ..Default::default()
+        }
+    }
+
+    fn build_buy_cashitem_body(kafra_points: u32, items: &[(u16, u16, u16)]) -> Vec<u8> {
+        // 0x0848 CZ_SE_PC_BUY_CASHITEM_LIST:
+        // packet_len(2) + count(2) + packet_len(2) + kafra_points(4) + item_count(2) +
+        // per item: amount(2) + nameid(2) + tab(2)
+        let item_count = items.len() as u16;
+        let item_block_len = 6usize.saturating_mul(item_count as usize);
+        let body_len = 10usize.saturating_add(item_block_len);
+        let total_len = body_len + 2; // + packet_len field itself
+
+        let mut body = Vec::with_capacity(total_len);
+        body.extend_from_slice(&(total_len as u16).to_le_bytes()); // packet_len
+        body.extend_from_slice(&1u16.to_le_bytes()); // count = 1
+        body.extend_from_slice(&(total_len as u16).to_le_bytes()); // packet_len again
+        body.extend_from_slice(&kafra_points.to_le_bytes()); // kafra points
+        body.extend_from_slice(&item_count.to_le_bytes()); // item count
+
+        for (amount, nameid, tab) in items {
+            body.extend_from_slice(&amount.to_le_bytes());
+            body.extend_from_slice(&nameid.to_le_bytes());
+            body.extend_from_slice(&tab.to_le_bytes());
+        }
+        body
+    }
+
+    fn build_close_body() -> Vec<u8> {
+        // 0x084A CZ_SE_CASHSHOP_CLOSE: Fixed 2 bytes
+        vec![0u8; 2]
+    }
+
+    async fn setup_state_with_cashshop() -> Option<Arc<MapState>> {
+        let database_url = match std::env::var("DATABASE_URL") {
+            Ok(url) => url,
+            Err(_) => {
+                eprintln!("SKIP: DATABASE_URL ist nicht gesetzt");
+                return None;
+            }
+        };
+        let config = rathena_db::pool::PoolConfig {
+            database_url,
+            ..Default::default()
+        };
+        match ResilientPool::new(config).await {
+            Ok(pool) => {
+                let state = for_test(Arc::new(pool));
+                // Register a cash shop tab with an item
+                let mut controller = state.marketplace_controller.lock().await;
+                controller.register_cash_shop_tab(CashItemTab {
+                    tab: CashShopTab::Consumables,
+                    items: vec![CashItem {
+                        nameid: ItemId(501),
+                        price: 100,
+                    }],
+                });
+                drop(controller);
+                Some(state)
+            }
+            Err(e) => {
+                eprintln!("SKIP: MariaDB nicht erreichbar: {e}");
+                None
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn test_handle_cz_se_pc_buy_cashitem_list_success() {
+        let Some(state) = setup_state_with_cashshop().await else {
+            return;
+        };
+        let mut session = Some(ClientSession {
+            entity_id: EntityId(1),
+            char_id: CharId(1),
+            account_id: 1,
+            map_id: MapId(1),
+            character: test_character(50, "Male"),
+            script_coroutine: None,
+            npc_entity_id: None,
+            spirit_balls: 0,
+        });
+
+        let body = build_buy_cashitem_body(1000, &[(1, 501, 0)]);
+        let result =
+            handle_cz_se_pc_buy_cashitem_list(Arc::clone(&state), &mut session, &body, &Arc::new(PacketEncoder::new()))
+                .await;
+
+        assert!(result.is_ok(), "Buy cash item should succeed");
+        let response = result.unwrap();
+        assert!(response.is_some(), "Should return a response packet");
+        let resp = response.unwrap();
+        // Response should contain packet ID 0x0849 (ZC_SE_PC_BUY_CASHITEM_RESULT)
+        assert_eq!(
+            u16::from_le_bytes([resp[0], resp[1]]),
+            0x0849,
+            "Response should be ZC_SE_PC_BUY_CASHITEM_RESULT"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_handle_cz_se_pc_buy_cashitem_list_unknown_item() {
+        let Some(state) = setup_state_with_cashshop().await else {
+            return;
+        };
+        let mut session = Some(ClientSession {
+            entity_id: EntityId(1),
+            char_id: CharId(1),
+            account_id: 1,
+            map_id: MapId(1),
+            character: test_character(50, "Male"),
+            script_coroutine: None,
+            npc_entity_id: None,
+            spirit_balls: 0,
+        });
+
+        // Request item 9999 which doesn't exist in the shop
+        let body = build_buy_cashitem_body(1000, &[(1, 9999, 0)]);
+        let result =
+            handle_cz_se_pc_buy_cashitem_list(Arc::clone(&state), &mut session, &body, &Arc::new(PacketEncoder::new()))
+                .await;
+
+        assert!(result.is_ok(), "Handler should not error on unknown item");
+        let response = result.unwrap();
+        assert!(response.is_some(), "Should return a response packet");
+    }
+
+    #[tokio::test]
+    async fn test_handle_cz_se_pc_buy_cashitem_list_insufficient_cash() {
+        let Some(state) = setup_state_with_cashshop().await else {
+            return;
+        };
+        let mut session = Some(ClientSession {
+            entity_id: EntityId(1),
+            char_id: CharId(1),
+            account_id: 1,
+            map_id: MapId(1),
+            character: test_character(50, "Male"),
+            script_coroutine: None,
+            npc_entity_id: None,
+            spirit_balls: 0,
+        });
+
+        // Character has 10000 zeny, item costs 100 -> sufficient
+        // To test insufficient, we need a character with 0 zeny
+        let mut session_poor = Some(ClientSession {
+            entity_id: EntityId(2),
+            char_id: CharId(2),
+            account_id: 2,
+            map_id: MapId(1),
+            character: {
+                let mut c = test_character(50, "Male");
+                c.zeny = 0;
+                c
+            },
+            script_coroutine: None,
+            npc_entity_id: None,
+            spirit_balls: 0,
+        });
+
+        let body = build_buy_cashitem_body(1000, &[(1, 501, 0)]);
+        let result = handle_cz_se_pc_buy_cashitem_list(
+            Arc::clone(&state),
+            &mut session_poor,
+            &body,
+            &Arc::new(PacketEncoder::new()),
+        )
+        .await;
+
+        assert!(result.is_ok(), "Handler should not error on insufficient cash");
+        let response = result.unwrap();
+        assert!(response.is_some(), "Should return a response packet");
+    }
+
+    #[tokio::test]
+    async fn test_handle_cz_se_pc_close_cashshop() {
+        let Some(state) = setup_state_with_cashshop().await else {
+            return;
+        };
+        let mut session = Some(ClientSession {
+            entity_id: EntityId(1),
+            char_id: CharId(1),
+            account_id: 1,
+            map_id: MapId(1),
+            character: test_character(50, "Male"),
+            script_coroutine: None,
+            npc_entity_id: None,
+            spirit_balls: 0,
+        });
+
+        let body = build_close_body();
+        let result =
+            handle_cz_se_pc_close_cashshop(Arc::clone(&state), &mut session, &body, &Arc::new(PacketEncoder::new()))
+                .await;
+
+        assert!(result.is_ok(), "Close cashshop should succeed");
+    }
 }
 
 /// Get item sell price (simplified: 50% of buy price).

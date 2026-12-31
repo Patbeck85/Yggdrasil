@@ -260,11 +260,11 @@ Siehe blockierende Rubrik 10 (wiederhergestellte Sektion).
 |-----------|--------|
 | **Blockierende Rubriken erledigt** | 8 (Login, Char, Bewegung, Status-Effekte, Items, Ausrüstung, NPC/Scripts, Tod/Respawn) |
 | **Blockierende Rubriken teilweise** | 2 (Kampf, Skills) |
-| **Nicht-blockierende Rubriken erledigt** | 9 (Händler/Shop, Vending, Handel, Party, Quests, Chat, Mail/Rodex, Mob-System, Gilden) |
+| **Nicht-blockierende Rubriken erledigt** | 10 (Händler/Shop, Vending, Handel, Party, Quests, Chat, Mail/Rodex, Mob-System, Gilden, Cash Shop) |
 | **Nicht-blockierende Rubriken teilweise** | 9 (Pets, Homunkulus, Söldner, Elemental, Achievements, Instanzen, Storage, Battleground, Atcommands) |
-| **Nicht-blockierende Rubriken offen** | 2 (Cash Shop, Duell) |
+| **Nicht-blockierende Rubriken offen** | 1 (Duell) |
 
-**Gesamt: 30 Rubriken.** Matrix-Zeilen: 67 (53 erledigt / 11 teilweise / 2 offen / 1 ausgeschlossen = 79.1% erledigt).
+**Gesamt: 30 Rubriken.** Matrix-Zeilen: 67 (54 erledigt / 11 teilweise / 1 offen / 1 ausgeschlossen = 80.6% erledigt).
 
 **Ehrlicher Stand:** Das Spiel ist grundsätzlich spielbar (Login, Char, Bewegung, Items, NPCs, Tod/Respawn funktionieren), aber nicht alle blockierenden Rubriken sind zu 100% erledigt: Kampf hat Lücken bei DEF/Flee (Equipment-Anteile fehlen) und Bodenschaden (konstant statt skill_lv), und Skills liegen größtenteils nur als Archetypen vor. Die zuvor behaupteten Quoten von 89% / 94% waren nie gegen den Code verifiziert (siehe CLAIMS.md).
 
