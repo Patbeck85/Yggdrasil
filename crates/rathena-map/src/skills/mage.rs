@@ -225,8 +225,8 @@ impl SkillBehavior for MgStoneCurse {
     }
     fn calc_cast_delay(&self, _level: u16) -> CastDelay {
         CastDelay {
-            cast_time_ms: 1000,
-            delay_ms: 400,
+            cast_time_ms: 0,
+            delay_ms: 0,
             walk_delay_ms: 0,
         }
     }
