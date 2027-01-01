@@ -4,6 +4,7 @@
 //! Zero unsafe_code, strict clippy, deterministic by default.
 
 use rathena_common::EntityId;
+use rathena_game::combat::refine_atk_bonus;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use tracing::debug;
@@ -33,6 +34,12 @@ pub struct ItemBonus {
     pub b_max_sp: i32,
     /// bBaseAtk — Base ATK (flat)
     pub b_base_atk: i32,
+    /// bRefineAtk — flacher ATK-Bonus aus der Verfeinerungsstufe des
+    /// ausgerüsteten Items (Instanz-Eigenschaft, nicht aus item_db.yml).
+    /// Vendor: vendor/rathena-ref/src/map/status.cpp:3965-3966
+    /// (patk/smatk += refine * 2 bei Waffe, Renewal, wlv == 5).
+    /// Die Werte stammen aus refine_atk_bonus() (refine.yml-Stufentabelle).
+    pub b_refine_atk: i32,
     /// bMatk — Magic ATK (flat)
     pub b_matk: i32,
     /// bDef — Defense (flat, aus `bonus bDef` Skript)
@@ -159,19 +166,30 @@ impl ItemBonusEngine {
 
     /// Apply an item's bonus set to an entity (on equip).
     /// Returns the previous aggregate bonuses (if any).
+    /// `refine_level` ist die Verfeinerungsstufe der Item-Instanz; der
+    /// zugehörige ATK-Bonus (status.cpp:3965-3966) wird zum Set addiert.
     pub fn apply_item_bonus(
         &mut self,
         entity_id: EntityId,
         item_slot: u32,
         bonus_set: &ItemBonusSet,
+        refine_level: u16,
     ) -> Option<AggregateBonuses> {
         let prev = self.item_sets.get(&entity_id).and_then(|m| m.get(&item_slot)).copied();
+
+        // Refine-ATK-Bonus der Item-Instanz zur gespeicherten Kopie
+        // hinzufuegen (ItemData kennt keine Refine-Stufe).
+        let mut set_with_refine = *bonus_set;
+        set_with_refine.bonus.b_refine_atk = set_with_refine
+            .bonus
+            .b_refine_atk
+            .saturating_add(refine_atk_bonus(refine_level));
 
         // Store the item's bonus set
         self.item_sets
             .entry(entity_id)
             .or_default()
-            .insert(item_slot, *bonus_set);
+            .insert(item_slot, set_with_refine);
 
         // Recompute aggregate for this entity
         let aggregate = self.recompute_entity_bonuses(entity_id);
@@ -244,6 +262,7 @@ impl ItemBonusEngine {
             agg.bonus.b_max_hp = agg.bonus.b_max_hp.saturating_add(set.bonus.b_max_hp);
             agg.bonus.b_max_sp = agg.bonus.b_max_sp.saturating_add(set.bonus.b_max_sp);
             agg.bonus.b_base_atk = agg.bonus.b_base_atk.saturating_add(set.bonus.b_base_atk);
+            agg.bonus.b_refine_atk = agg.bonus.b_refine_atk.saturating_add(set.bonus.b_refine_atk);
             agg.bonus.b_matk = agg.bonus.b_matk.saturating_add(set.bonus.b_matk);
             agg.bonus.b_def = agg.bonus.b_def.saturating_add(set.bonus.b_def);
             agg.bonus.b_base_def = agg.bonus.b_base_def.saturating_add(set.bonus.b_base_def);
@@ -268,6 +287,7 @@ impl ItemBonusEngine {
             agg.bonus.b_max_hp = agg.bonus.b_max_hp.saturating_add(set.card_bonus.b_max_hp);
             agg.bonus.b_max_sp = agg.bonus.b_max_sp.saturating_add(set.card_bonus.b_max_sp);
             agg.bonus.b_base_atk = agg.bonus.b_base_atk.saturating_add(set.card_bonus.b_base_atk);
+            agg.bonus.b_refine_atk = agg.bonus.b_refine_atk.saturating_add(set.card_bonus.b_refine_atk);
             agg.bonus.b_matk = agg.bonus.b_matk.saturating_add(set.card_bonus.b_matk);
             agg.bonus.b_def = agg.bonus.b_def.saturating_add(set.card_bonus.b_def);
             agg.bonus.b_base_def = agg.bonus.b_base_def.saturating_add(set.card_bonus.b_base_def);
@@ -316,6 +336,10 @@ impl ItemBonusEngine {
 
 /// Erstellt ein `ItemBonusSet` aus `ItemData` (Basis-DEF/MDEF/Flee aus item_db.yml).
 /// Vendor: vendor/rathena-ref/src/map/status.cpp:7748+ (status_calc_def nutzt Equipment-Basiswerte)
+///
+/// b_refine_atk bleibt 0: ItemData kennt keine Refine-Stufe. Der
+/// Instanz-Refine-Bonus wird erst bei apply_item_bonus(refine_level)
+/// (Equip-Zeit) addiert, siehe vendor/rathena-ref/src/map/status.cpp:3965-3966.
 pub fn item_data_to_bonus_set(data: &rathena_db::static_db::item_db::ItemData) -> ItemBonusSet {
     ItemBonusSet {
         bonus: ItemBonus {
@@ -413,7 +437,7 @@ mod tests {
         };
 
         // Apply
-        engine.apply_item_bonus(entity, 0, &bonus_set);
+        engine.apply_item_bonus(entity, 0, &bonus_set, 0);
         let agg = engine.get_bonuses(entity);
         assert_eq!(agg.bonus.b_base_atk, 50);
         assert_eq!(agg.bonus.b_max_hp, 150); // 100 from item + 50 from card
@@ -425,6 +449,47 @@ mod tests {
         assert_eq!(agg.bonus.b_base_atk, 0);
         assert_eq!(agg.bonus.b_max_hp, 0);
         assert_eq!(agg.bonus.b_critical, 0);
+    }
+
+    #[test]
+    fn test_item_bonus_refine_atk() {
+        let mut engine = ItemBonusEngine::new();
+        let entity = EntityId(4);
+        let bonus_set = ItemBonusSet::default();
+
+        // Referenz: vendor/rathena-ref/src/map/status.cpp:3965-3966
+        // (patk/smatk += refine * 2). refine_atk_bonus(7) == 14.
+        engine.apply_item_bonus(entity, 0, &bonus_set, 7);
+        let agg = engine.get_bonuses(entity);
+        assert_eq!(agg.bonus.b_refine_atk, 14, "Refine +7 muss +14 ATK liefern");
+
+        // Zweites verfeinertes Item addiert sich (z. B. Dual-Wield).
+        engine.apply_item_bonus(entity, 1, &bonus_set, 10);
+        let agg = engine.get_bonuses(entity);
+        assert_eq!(
+            agg.bonus.b_refine_atk,
+            14 + 24,
+            "Refine +7 und +10 muessen sich addieren"
+        );
+
+        // Unequip entfernt den Bonus wieder.
+        engine.remove_item_bonus(entity, 1);
+        let agg = engine.get_bonuses(entity);
+        assert_eq!(agg.bonus.b_refine_atk, 14, "Nach Unequip muss nur noch Stufe 7 gelten");
+    }
+
+    #[test]
+    fn test_refine_atk_bonus_matches_rathena_ref() {
+        // vendor/rathena-ref/src/map/status.cpp:3965-3966:
+        // base_status->patk += refine * 2 (Waffe, Renewal, wlv == 5).
+        for lvl in 1..=7 {
+            let lvl_u16 = u16::try_from(lvl).unwrap_or(0);
+            assert_eq!(
+                refine_atk_bonus(lvl_u16),
+                i32::from(lvl_u16) * 2,
+                "Refine-ATK-Bonus muss zu status.cpp:3965 (refine * 2) passen"
+            );
+        }
     }
 
     #[test]
@@ -449,8 +514,8 @@ mod tests {
             ..Default::default()
         };
 
-        engine.apply_item_bonus(entity, 0, &sword);
-        engine.apply_item_bonus(entity, 1, &shield);
+        engine.apply_item_bonus(entity, 0, &sword, 0);
+        engine.apply_item_bonus(entity, 1, &shield, 0);
 
         let agg = engine.get_bonuses(entity);
         assert_eq!(agg.bonus.b_base_atk, 100);
@@ -479,7 +544,7 @@ mod tests {
                 },
                 ..Default::default()
             };
-            engine.apply_item_bonus(entity, 0, &bonus_set);
+            engine.apply_item_bonus(entity, 0, &bonus_set, 0);
         }
 
         let agg = engine.get_bonuses(entity);

@@ -532,7 +532,7 @@ async fn verify_3b_item_bonus_engine_real_bonus() {
         },
         ..Default::default()
     };
-    engine.apply_item_bonus(entity, 0, &bonus_set);
+    engine.apply_item_bonus(entity, 0, &bonus_set, 0);
     let agg: AggregateBonuses = engine.get_bonuses(entity);
     eprintln!("[VERIFY-3b] MaxHP-Bonus: {}", agg.bonus.b_max_hp);
     assert_eq!(agg.bonus.b_max_hp, 50, "ItemBonusEngine muss +50 MaxHP liefern");
@@ -544,7 +544,7 @@ async fn verify_3b_item_bonus_engine_real_bonus() {
         },
         ..Default::default()
     };
-    engine.apply_item_bonus(EntityId(2), 0, &bonus_set2);
+    engine.apply_item_bonus(EntityId(2), 0, &bonus_set2, 0);
     let agg2: AggregateBonuses = engine.get_bonuses(EntityId(2));
     eprintln!("[VERIFY-3b] ATK-Bonus: {}", agg2.bonus.b_base_atk);
     assert_eq!(agg2.bonus.b_base_atk, 10, "ItemBonusEngine muss +10 ATK liefern");

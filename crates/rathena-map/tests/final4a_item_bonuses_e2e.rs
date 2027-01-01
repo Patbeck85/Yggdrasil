@@ -40,7 +40,7 @@ fn final4a_item_bonus_equip_unequip_with_cards() {
     };
 
     // Equip armor with Pecopeco Card
-    engine.apply_item_bonus(entity, 0, &pepeco_card_bonus);
+    engine.apply_item_bonus(entity, 0, &pepeco_card_bonus, 0);
 
     let agg = engine.get_bonuses(entity);
     assert_eq!(
@@ -77,7 +77,7 @@ fn final4a_item_bonus_hydra_card_demihuman() {
         ..Default::default()
     };
 
-    engine.apply_item_bonus(entity, 0, &hydra_card_bonus);
+    engine.apply_item_bonus(entity, 0, &hydra_card_bonus, 0);
 
     let agg = engine.get_bonuses(entity);
     assert_eq!(
@@ -273,9 +273,9 @@ fn final4a_aggregate_bonuses_multiple_items() {
         ..Default::default()
     };
 
-    engine.apply_item_bonus(entity, 0, &weapon);
-    engine.apply_item_bonus(entity, 1, &armor);
-    engine.apply_item_bonus(entity, 2, &accessory);
+    engine.apply_item_bonus(entity, 0, &weapon, 0);
+    engine.apply_item_bonus(entity, 1, &armor, 0);
+    engine.apply_item_bonus(entity, 2, &accessory, 0);
 
     let agg = engine.get_bonuses(entity);
     assert_eq!(agg.bonus.b_base_atk, 50);

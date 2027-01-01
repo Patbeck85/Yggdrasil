@@ -598,11 +598,12 @@ pub async fn handle_cz_req_wear_equip(
         };
         if let Some(item_data) = item_data {
             let bonus_set = crate::item_bonus_engine::item_data_to_bonus_set(&item_data);
-            let _ = state
-                .item_bonus_engine
-                .lock()
-                .await
-                .apply_item_bonus(sess.entity_id, item.id as u32, &bonus_set);
+            let _ = state.item_bonus_engine.lock().await.apply_item_bonus(
+                sess.entity_id,
+                item.id as u32,
+                &bonus_set,
+                u16::from(item.refine),
+            );
         }
     }
 
