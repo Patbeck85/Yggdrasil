@@ -302,9 +302,25 @@ async fn test_mob_skill_applied_or_logged() {
 async fn test_ground_zone_damage_only_in_area() {
     let (state, _pool) = build_test_state().await;
 
+    // Caster-Session anlegen, damit add_ground_zone nicht auf 0-Stats zurueck-
+    // fallt (vorheriger Stand: caster_dex/caster_int/base_level = 0 ->
+    // Schaden 0 -> Test fehlerhaft, vor diesem Auftrag bereits rot).
+    let caster_id = EntityId(1);
+    let session = ClientSession {
+        entity_id: caster_id,
+        char_id: CharId(1),
+        account_id: 1,
+        map_id: MapId(1),
+        character: make_test_char(1, 1000),
+        script_coroutine: None,
+        npc_entity_id: None,
+        spirit_balls: 0,
+    };
+    state.sessions.write().await.insert(caster_id, session);
+
     add_ground_zone(
         &state,
-        EntityId(1), // Caster
+        caster_id,
         89,          // WZ_STORMGUST
         5,           // skill_lv
         GridCoord { x: 10, y: 20 },
