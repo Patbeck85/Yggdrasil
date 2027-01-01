@@ -590,6 +590,20 @@ pub async fn handle_cz_req_wear_equip(
             .update_stats(char_id, &stats)
             .await
             .map_err(|e| MapError::Db(e.to_string()))?;
+
+        // ItemBonusEngine aktualisieren (Basis-DEF aus item_db.yml, Parität mit rAthena status_calc_def)
+        let item_data = {
+            let item_db = state.item_db.read().await;
+            item_db.get(&ItemId(item.nameid)).ok().flatten()
+        };
+        if let Some(item_data) = item_data {
+            let bonus_set = crate::item_bonus_engine::item_data_to_bonus_set(&item_data);
+            let _ = state
+                .item_bonus_engine
+                .lock()
+                .await
+                .apply_item_bonus(sess.entity_id, item.id as u32, &bonus_set);
+        }
     }
 
     // V5-ACK (0x0999): index(2) + location(4) + view_id(2) + result(1) = 9 Bytes
@@ -670,6 +684,13 @@ pub async fn handle_cz_req_takeoff_equip(
         .update_equip(item.id, 0)
         .await
         .map_err(|e| MapError::Db(e.to_string()))?;
+
+    // ItemBonusEngine aktualisieren (Boni entfernen, Parität mit rAthena)
+    let _ = state
+        .item_bonus_engine
+        .lock()
+        .await
+        .remove_item_bonus(sess.entity_id, item.id as u32);
 
     // Charakter-Statistiken neu berechnen
     let char_id = sess.character.char_id as u64;

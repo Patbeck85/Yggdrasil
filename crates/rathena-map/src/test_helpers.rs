@@ -171,7 +171,7 @@ pub fn for_test(pool: Arc<ResilientPool>) -> Arc<MapState> {
         regs_repo,
         social_systems,
         status_change_engine: Arc::new(tokio::sync::Mutex::new(StatusChangeEngine::new())),
-        item_bonus_engine: Arc::new(ItemBonusEngine::new()),
+        item_bonus_engine: Arc::new(tokio::sync::Mutex::new(ItemBonusEngine::new())),
         rng: Arc::new(Mutex::new(ChaCha20Rng::from_rng(&mut rand::rng()))),
         floor_items: Arc::new(RwLock::new(HashMap::new())),
         item_name_to_id: Arc::new(RwLock::new(HashMap::new())),

@@ -120,6 +120,7 @@ fn final3_differential_golden_vectors() {
                     left_hand_atk: 0,
                     right_hand_atk: 0,
                     refine_level: 0,
+                    rng_seed: 0,
                 };
                 let result = formula
                     .calc_physical_damage_detailed_api(params)
@@ -441,6 +442,7 @@ fn final3_overflow_freedom_extreme_values() {
             left_hand_atk: 0,
             right_hand_atk: 0,
             refine_level: 0,
+            rng_seed: 0,
         };
         let _ = formula.calc_physical_damage_detailed_api(phys);
     }

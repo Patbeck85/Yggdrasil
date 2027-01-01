@@ -184,6 +184,7 @@ fn final4a_combat_damage_increases_with_card_bonus() {
         left_hand_atk: 0,
         right_hand_atk: 0,
         refine_level: 0,
+        rng_seed: 0,
     };
 
     let damage_with_card = formula
@@ -333,6 +334,7 @@ fn final4a_battle_formula_element_fix_in_damage() {
         left_hand_atk: 0,
         right_hand_atk: 0,
         refine_level: 0,
+        rng_seed: 0,
     };
 
     let damage_neutral = formula

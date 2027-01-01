@@ -608,7 +608,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         guild_repo,
         social_systems: Arc::new(tokio::sync::Mutex::new(SocialSystemsController::default())),
         status_change_engine: Arc::new(tokio::sync::Mutex::new(StatusChangeEngine::new())),
-        item_bonus_engine: Arc::new(ItemBonusEngine::new()),
+        item_bonus_engine: Arc::new(tokio::sync::Mutex::new(ItemBonusEngine::new())),
         rng: Arc::new(Mutex::new(ChaCha20Rng::from_os_rng())),
         floor_items: Arc::new(RwLock::new(HashMap::new())),
         item_name_to_id: Arc::new(RwLock::new(HashMap::new())),

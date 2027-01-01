@@ -371,6 +371,7 @@ async fn verify_3a_battle_differential_oracle_golden_vectors() {
                     left_hand_atk: 0,
                     right_hand_atk: 0,
                     refine_level: 0,
+                    rng_seed: 0,
                 };
                 let result = f
                     .calc_physical_damage_detailed_api(params)

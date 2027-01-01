@@ -146,6 +146,7 @@ fn main() {
                             left_hand_atk: 0,
                             right_hand_atk: 0,
                             refine_level: 0,
+                            rng_seed: 0,
                         };
                         let dmg = formula_pre.calc_physical_damage_detailed_api(params).unwrap_or(0) as u32;
                         push(
@@ -229,6 +230,7 @@ fn main() {
                             left_hand_atk: 0,
                             right_hand_atk: 0,
                             refine_level: 0,
+                            rng_seed: 0,
                         };
                         let dmg = formula.calc_physical_damage_detailed_api(params).unwrap_or(0) as u32;
                         push(

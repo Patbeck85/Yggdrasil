@@ -475,7 +475,7 @@ pub struct MapState {
     /// Status Change Engine — SC_* effects per entity (Freeze, Stun, Berserk, etc.).
     pub status_change_engine: Arc<tokio::sync::Mutex<StatusChangeEngine>>,
     /// Item Bonus Engine — equipment/autobonus stat recalculation.
-    pub item_bonus_engine: Arc<ItemBonusEngine>,
+    pub item_bonus_engine: Arc<tokio::sync::Mutex<ItemBonusEngine>>,
     /// RNG Source for fair random generation (ChaCha20Rng in production).
     pub rng: Arc<Mutex<ChaCha20Rng>>,
     /// Floor-Items auf der Map — Key: item_gid, Value: FloorItemDrop (String item_id).

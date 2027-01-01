@@ -64,24 +64,25 @@ pub async fn mob_attack_damage(state: &MapState, mob_id: u32, target_entity: Ent
             return None;
         };
         // Equipment-Boni aus ItemBonusEngine (ausgerüstete Items + Karten)
-        let agg = state.item_bonus_engine.get_bonuses(target_entity);
+        // Basis-DEF/Flee aus item_db.yml (base_def/base_flee) + Skript-Boni (b_def/b_flee)
+        let agg = state.item_bonus_engine.lock().await.get_bonuses(target_entity);
         // Overflow darf nicht still zu 0 werden (ERROR-001): loggen + Angriff ueberspringen.
-        let base_def = match u16::try_from(agg.bonus.b_def.max(0)) {
+        let base_def = match u16::try_from(agg.base_def.max(0).saturating_add(agg.bonus.b_def.max(0))) {
             Ok(v) => v,
             Err(e) => {
                 warn!(
-                    "Mob-Angriff: b_def {} passt nicht in u16 ({e}) — Angriff uebersprungen (kein stiller 0-Wert)",
-                    agg.bonus.b_def
+                    "Mob-Angriff: base_def+b_def {} passt nicht in u16 ({e}) — Angriff uebersprungen (kein stiller 0-Wert)",
+                    agg.base_def.saturating_add(agg.bonus.b_def)
                 );
                 return None;
             }
         };
-        let base_flee = match u16::try_from(agg.bonus.b_flee.max(0)) {
+        let base_flee = match u16::try_from(agg.base_flee.max(0).saturating_add(agg.bonus.b_flee.max(0))) {
             Ok(v) => v,
             Err(e) => {
                 warn!(
-                    "Mob-Angriff: b_flee {} passt nicht in u16 ({e}) — Angriff uebersprungen (kein stiller 0-Wert)",
-                    agg.bonus.b_flee
+                    "Mob-Angriff: base_flee+b_flee {} passt nicht in u16 ({e}) — Angriff uebersprungen (kein stiller 0-Wert)",
+                    agg.base_flee.saturating_add(agg.bonus.b_flee)
                 );
                 return None;
             }
@@ -284,23 +285,25 @@ pub async fn apply_mob_skill_results(state: &MapState, results: Vec<MobSkillResu
                         };
                         // Equipment-Boni aus ItemBonusEngine
                         // Overflow darf nicht still zu 0 werden (ERROR-001): loggen + Skill ueberspringen.
-                        let agg = state.item_bonus_engine.get_bonuses(target_id);
-                        let base_def = match u16::try_from(agg.bonus.b_def.max(0)) {
+                        let agg = state.item_bonus_engine.lock().await.get_bonuses(target_id);
+                        let base_def = match u16::try_from(agg.base_def.max(0).saturating_add(agg.bonus.b_def.max(0))) {
                             Ok(v) => v,
                             Err(e) => {
                                 warn!(
-                                    "Mob-Skill: b_def {} passt nicht in u16 ({e}) — Skill {} nicht angewendet (kein stiller 0-Wert)",
-                                    agg.bonus.b_def, skill_id
+                                    "Mob-Skill: base_def+b_def {} passt nicht in u16 ({e}) — Skill {} nicht angewendet (kein stiller 0-Wert)",
+                                    agg.base_def.saturating_add(agg.bonus.b_def), skill_id
                                 );
                                 continue;
                             }
                         };
-                        let base_flee = match u16::try_from(agg.bonus.b_flee.max(0)) {
+                        let base_flee = match u16::try_from(
+                            agg.base_flee.max(0).saturating_add(agg.bonus.b_flee.max(0)),
+                        ) {
                             Ok(v) => v,
                             Err(e) => {
                                 warn!(
-                                    "Mob-Skill: b_flee {} passt nicht in u16 ({e}) — Skill {} nicht angewendet (kein stiller 0-Wert)",
-                                    agg.bonus.b_flee, skill_id
+                                    "Mob-Skill: base_flee+b_flee {} passt nicht in u16 ({e}) — Skill {} nicht angewendet (kein stiller 0-Wert)",
+                                    agg.base_flee.saturating_add(agg.bonus.b_flee), skill_id
                                 );
                                 continue;
                             }

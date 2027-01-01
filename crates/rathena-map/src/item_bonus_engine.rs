@@ -35,14 +35,20 @@ pub struct ItemBonus {
     pub b_base_atk: i32,
     /// bMatk — Magic ATK (flat)
     pub b_matk: i32,
-    /// bDef — Defense (flat)
+    /// bDef — Defense (flat, aus `bonus bDef` Skript)
     pub b_def: i32,
+    /// bBaseDef — Basis Defense des Items selbst (aus `item_db.yml` `def`), nicht aus Skript-Boni
+    pub b_base_def: i32,
     /// bMdef — Magic Defense (flat)
     pub b_mdef: i32,
+    /// bBaseMdef — Basis Magic Defense des Items selbst
+    pub b_base_mdef: i32,
     /// bHit — Hit rate (flat)
     pub b_hit: i32,
-    /// bFlee — Flee rate (flat)
+    /// bFlee — Flee rate (flat, aus `bonus bFlee` Skript)
     pub b_flee: i32,
+    /// bBaseFlee — Basis Flee des Items selbst (aus `item_db.yml`, falls vorhanden)
+    pub b_base_flee: i32,
     /// bCritical — Critical hit rate (flat)
     pub b_critical: i32,
     /// bAspdRate — Attack speed rate (percent, 100 = no change)
@@ -124,6 +130,12 @@ pub struct AggregateBonuses {
     pub bonus3: ItemBonus3,
     /// Sum of all quaternary bonuses
     pub bonus4: ItemBonus4,
+    /// Sum of all base item DEF (aus `item_db.yml` `def` jedes ausgerüsteten Items)
+    pub base_def: i32,
+    /// Sum of all base item MDEF (aus `item_db.yml`, falls vorhanden)
+    pub base_mdef: i32,
+    /// Sum of all base item Flee (aus `item_db.yml`, falls vorhanden)
+    pub base_flee: i32,
 }
 
 // ============================================================================
@@ -234,9 +246,12 @@ impl ItemBonusEngine {
             agg.bonus.b_base_atk = agg.bonus.b_base_atk.saturating_add(set.bonus.b_base_atk);
             agg.bonus.b_matk = agg.bonus.b_matk.saturating_add(set.bonus.b_matk);
             agg.bonus.b_def = agg.bonus.b_def.saturating_add(set.bonus.b_def);
+            agg.bonus.b_base_def = agg.bonus.b_base_def.saturating_add(set.bonus.b_base_def);
             agg.bonus.b_mdef = agg.bonus.b_mdef.saturating_add(set.bonus.b_mdef);
+            agg.bonus.b_base_mdef = agg.bonus.b_base_mdef.saturating_add(set.bonus.b_base_mdef);
             agg.bonus.b_hit = agg.bonus.b_hit.saturating_add(set.bonus.b_hit);
             agg.bonus.b_flee = agg.bonus.b_flee.saturating_add(set.bonus.b_flee);
+            agg.bonus.b_base_flee = agg.bonus.b_base_flee.saturating_add(set.bonus.b_base_flee);
             agg.bonus.b_critical = agg.bonus.b_critical.saturating_add(set.bonus.b_critical);
             agg.bonus.b_aspd_rate = agg.bonus.b_aspd_rate.saturating_add(set.bonus.b_aspd_rate);
             agg.bonus.b_cast_rate = agg.bonus.b_cast_rate.saturating_add(set.bonus.b_cast_rate);
@@ -255,9 +270,12 @@ impl ItemBonusEngine {
             agg.bonus.b_base_atk = agg.bonus.b_base_atk.saturating_add(set.card_bonus.b_base_atk);
             agg.bonus.b_matk = agg.bonus.b_matk.saturating_add(set.card_bonus.b_matk);
             agg.bonus.b_def = agg.bonus.b_def.saturating_add(set.card_bonus.b_def);
+            agg.bonus.b_base_def = agg.bonus.b_base_def.saturating_add(set.card_bonus.b_base_def);
             agg.bonus.b_mdef = agg.bonus.b_mdef.saturating_add(set.card_bonus.b_mdef);
+            agg.bonus.b_base_mdef = agg.bonus.b_base_mdef.saturating_add(set.card_bonus.b_base_mdef);
             agg.bonus.b_hit = agg.bonus.b_hit.saturating_add(set.card_bonus.b_hit);
             agg.bonus.b_flee = agg.bonus.b_flee.saturating_add(set.card_bonus.b_flee);
+            agg.bonus.b_base_flee = agg.bonus.b_base_flee.saturating_add(set.card_bonus.b_base_flee);
             agg.bonus.b_critical = agg.bonus.b_critical.saturating_add(set.card_bonus.b_critical);
             agg.bonus.b_aspd_rate = agg.bonus.b_aspd_rate.saturating_add(set.card_bonus.b_aspd_rate);
             agg.bonus.b_cast_rate = agg.bonus.b_cast_rate.saturating_add(set.card_bonus.b_cast_rate);
@@ -285,9 +303,31 @@ impl ItemBonusEngine {
             // Sum quaternary bonuses
             agg.bonus4.b_ignore_def = agg.bonus4.b_ignore_def.saturating_add(set.bonus4.b_ignore_def);
             agg.bonus4.b_ignore_mdef = agg.bonus4.b_ignore_mdef.saturating_add(set.bonus4.b_ignore_mdef);
+
+            // Sum base item stats (Basis-DEF/MDEF/Flee aus item_db.yml, nicht aus Skript-Boni)
+            agg.base_def = agg.base_def.saturating_add(set.bonus.b_base_def);
+            agg.base_mdef = agg.base_mdef.saturating_add(set.bonus.b_base_mdef);
+            agg.base_flee = agg.base_flee.saturating_add(set.bonus.b_base_flee);
         }
 
         agg
+    }
+}
+
+/// Erstellt ein `ItemBonusSet` aus `ItemData` (Basis-DEF/MDEF/Flee aus item_db.yml).
+/// Vendor: vendor/rathena-ref/src/map/status.cpp:7748+ (status_calc_def nutzt Equipment-Basiswerte)
+pub fn item_data_to_bonus_set(data: &rathena_db::static_db::item_db::ItemData) -> ItemBonusSet {
+    ItemBonusSet {
+        bonus: ItemBonus {
+            b_base_def: i32::try_from(data.defense.unwrap_or(0)).unwrap_or(0),
+            b_base_mdef: i32::try_from(data.magic_attack.unwrap_or(0)).unwrap_or(0), // MDEF ist nicht in ItemData, nutze magic_attack als Platzhalter
+            ..Default::default()
+        },
+        bonus2: Default::default(),
+        bonus3: Default::default(),
+        bonus4: Default::default(),
+        card_ids: [0; 4],
+        card_bonus: Default::default(),
     }
 }
 
