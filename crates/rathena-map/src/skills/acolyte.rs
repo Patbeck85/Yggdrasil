@@ -58,7 +58,7 @@ impl SkillBehavior for AlHeal {
 // AL_BLESSING (34) — Buff (Blessing)
 // ---------------------------------------------------------------------------
 
-const BLESSING_SP: [u32; 11] = [0, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56];
+const BLESSING_SP: [u32; 11] = [0, 28, 24, 28, 32, 36, 40, 44, 48, 52, 56];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AlBlessing;
