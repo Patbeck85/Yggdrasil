@@ -94,7 +94,7 @@ impl SkillBehavior for CrGrandCross {
         SkillInf::ATTACK | SkillInf::GROUND
     }
     fn check_require(&self, level: u16, ctx: &RequirementContext<'_>) -> RequirementResult {
-        let sp = [0u32, 60, 65, 70, 75, 80, 85, 90, 95, 100, 105, 110, 115]
+        let sp = [0u32, 37, 65, 70, 75, 80, 85, 90, 95, 100, 105, 110, 115]
             .get(level as usize)
             .copied()
             .unwrap_or(0);
@@ -108,8 +108,8 @@ impl SkillBehavior for CrGrandCross {
     }
     fn calc_cast_delay(&self, _level: u16) -> CastDelay {
         CastDelay {
-            cast_time_ms: 1000,
-            delay_ms: 600,
+            cast_time_ms: 0,
+            delay_ms: 0,
             walk_delay_ms: 0,
         }
     }
