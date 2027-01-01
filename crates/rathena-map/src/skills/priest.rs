@@ -42,7 +42,7 @@ impl SkillBehavior for PrSanctuary {
         SkillInf::SUPPORT | SkillInf::GROUND
     }
     fn check_require(&self, level: u16, ctx: &RequirementContext<'_>) -> RequirementResult {
-        let sp = [0u32, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84]
+        let sp = [0u32, 15, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84]
             .get(level as usize)
             .copied()
             .unwrap_or(0);
@@ -53,8 +53,8 @@ impl SkillBehavior for PrSanctuary {
     }
     fn calc_cast_delay(&self, _level: u16) -> CastDelay {
         CastDelay {
-            cast_time_ms: 1000,
-            delay_ms: 300,
+            cast_time_ms: 0,
+            delay_ms: 0,
             walk_delay_ms: 0,
         }
     }
