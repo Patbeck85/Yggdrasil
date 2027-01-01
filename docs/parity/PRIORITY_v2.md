@@ -101,11 +101,13 @@
 
 ### 5. Skills ✅ erledigt (Reihenfolge 5) — Paritäts-Audit 2027-01-01
 
-**Begründung:** Alle 63 explizit implementierten Skills lesen SP/Cast/Cooldown-Werte aus `db/re/skill_db.yml` über den `DbDrivenBehavior` Wrapper (`crates/rathena-map/src/skills/auto_factory.rs`). Die Auto-Factory Archetypen (1.572 Skills) lasen bereits vorher die DB-Werte. 20 Stichprobe-Skills detailliert geprüft: alle 20 stimmen exakt mit `skill_db.yml` überein.
+**Begründung:** Alle 63 explizit implementierten Skills lesen SP/Cast/Cooldown-Werte aus `db/pre-re/skill_db.yml` + `db/re/skill_db.yml` (merged via Layer, letzter Layer gewinnt) über den `DbDrivenBehavior` Wrapper (`crates/rathena-map/src/skills/auto_factory.rs`). Die Auto-Factory Archetypen (1.573 Skills) lasen bereits vorher die DB-Werte. 20 Stichprobe-Skills detailliert geprüft: alle 20 stimmen exakt mit `skill_db.yml` überein.
 
 **Code-Belege:**
+- `crates/rathena-db/src/static_db/skill_db.rs:32-40` — `SkillDb::load()` lädt `skill_db.yml` über `YamlDb::load_named()`, das alle Layer-Verzeichnisse (`db/pre-re/`, `db/re/`, `db/import/`) mit Precedence durchläuft (letzter Layer gewinnt)
+- `crates/rathena-db/src/yaml_loader.rs:345-383` — `load_layers()`: Layer werden in Reihenfolge `pre-re` → `re` → `import` verarbeitet, spätere Einträge überschreiben frühere
 - `crates/rathena-map/src/skills/auto_factory.rs` — `DbDrivenBehavior` Wrapper liest `sp_cost`, `cast_time`, `delay`, `cooldown` aus `skill_db.yml` und wickelt alle 63 expliziten Skills ein
-- `crates/rathena-map/src/skills/auto_factory.rs:392-501` — `build_behavior()`: alle übrigen `skill_db.yml`-Einträge bekommen Archetypen mit echten DB-Werten (`sp_cost: entry.sp_cost`, `cast_time_ms` aus `entry.cast_time`, `delay_ms` aus `entry.delay`, `cooldown` aus `entry.cooldown`)
+- `crates/rathena-map/src/skills/auto_factory.rs:392-501` — `build_behavior()`: alle übrigen `skill_db.yml`-Einträge bekommen Archetypen mit echten DB-Werten
 - `crates/rathena-map/src/skills/registry.rs:38` — `SkillRegistry::from_skill_db()` registriert alle Einträge aus `skill_db.yml` mit `coverage_check()`
 - `docs/parity/COMPARE_skills.md` — Vollständige Vergleichstabelle (63 explizite + 20 Stichprobe-Skills, alle ✅ behoben)
 

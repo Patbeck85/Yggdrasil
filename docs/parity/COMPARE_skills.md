@@ -10,9 +10,12 @@
 
 | Metrik | Wert |
 |--------|------|
-| Aktive Skills in `db/re/skill_db.yml` | 1.635 |
+| Aktive Skills in `db/pre-re/skill_db.yml` + `db/re/skill_db.yml` (merged via Layer) | 1.636 |
+| Davon nur in pre-re (nicht in re) | 1 (ID 487) |
+| Davon nur in re | 408 |
+| Davon in beiden (re überschreibt pre-re) | 1.227 |
 | Explizit implementierte Skills (EXPLICIT_SKILL_IDS) | 63 |
-| Skills über Auto-Factory Archetypen | 1.572 |
+| Skills über Auto-Factory Archetypen | 1.573 |
 | Archetypen | 7 (TargetedWeaponSkill, BoltMagicSkill, GroundAreaSkill, StatusBuffSkill, StatusDebuffSkill, HealRecoverySkill, PassiveSkill) |
 | Stichprobe-Skills detailliert geprüft | 20 |
 | Alle expliziten Skills mit DB-Werten verknüpft | 63/63 ✅ |
