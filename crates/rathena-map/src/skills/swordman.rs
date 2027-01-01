@@ -184,7 +184,7 @@ impl SkillBehavior for SmRecovery {
 // SM_MAGNUM (7) — Magnum Break (physische Area, Feuer-Element)
 // ---------------------------------------------------------------------------
 
-const MAGNUM_SP: [u32; 11] = [0, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42];
+const MAGNUM_SP: [u32; 11] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 const MAGNUM_POWER: [u32; 11] = [0, 150, 170, 190, 210, 230, 250, 270, 290, 310, 330];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -216,7 +216,7 @@ impl SkillBehavior for SmMagnum {
     fn calc_cast_delay(&self, _level: u16) -> CastDelay {
         CastDelay {
             cast_time_ms: 0,
-            delay_ms: 900,
+            delay_ms: 0,
             walk_delay_ms: 0,
         }
     }
