@@ -78,7 +78,7 @@ impl SkillBehavior for MgFireBolt {
 // MG_FIREWALL (18) — Boden-Skill (Ground-Unit, Feuerwand)
 // ---------------------------------------------------------------------------
 
-const FIREWALL_SP: [u32; 11] = [0, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70];
+const FIREWALL_SP: [u32; 11] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 const FIREWALL_TICK_DMG: [u32; 11] = [0, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -106,8 +106,8 @@ impl SkillBehavior for MgFireWall {
     }
     fn calc_cast_delay(&self, _level: u16) -> CastDelay {
         CastDelay {
-            cast_time_ms: 1500,
-            delay_ms: 500,
+            cast_time_ms: 1600,
+            delay_ms: 0,
             walk_delay_ms: 0,
         }
     }
