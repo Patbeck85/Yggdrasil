@@ -37,7 +37,7 @@ impl SkillBehavior for MoTripleAttack {
         SkillInf::ATTACK
     }
     fn check_require(&self, level: u16, ctx: &RequirementContext<'_>) -> RequirementResult {
-        let sp = [0u32, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30]
+        let sp = [0u32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
             .get(level as usize)
             .copied()
             .unwrap_or(0);
@@ -49,7 +49,7 @@ impl SkillBehavior for MoTripleAttack {
     fn calc_cast_delay(&self, _level: u16) -> CastDelay {
         CastDelay {
             cast_time_ms: 0,
-            delay_ms: 400,
+            delay_ms: 0,
             walk_delay_ms: 0,
         }
     }
