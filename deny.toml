@@ -6,9 +6,10 @@
 # und nicht die Kern-Server-Crates (rathena-map, rathena-login, rathena-char, etc.)
 # Diese sind nur für den Accesskit/AtSpi/Linux-GUI-Zugänglichkeits-Stack relevant.
 #
+# RUSTSEC-2026-0752: zbus 3.15.2 — D-Bus service tree deadlock
 # RUSTSEC-2026-0740: zbus 3.15.2 — D-Bus memory/connection issue
 # RUSTSEC-2026-0741: zvariant 3.15.2 — untrusted data memory/panic
-# Beide betreffen nur yggdrasil-launcher -> eframe -> egui -> accesskit_winit -> accesskit_unix -> zbus/zvariant
+# Alle drei betreffen nur yggdrasil-launcher -> eframe -> egui -> accesskit_winit -> accesskit_unix -> zbus/zvariant
 # Die Kern-Server-Crates verwenden kein zbus/zvariant.
 ignore = [
     "RUSTSEC-2021-0072",
@@ -23,6 +24,7 @@ ignore = [
     "RUSTSEC-2026-0724",
     "RUSTSEC-2026-0740",
     "RUSTSEC-2026-0741",
+    "RUSTSEC-2026-0752",
 ]
 
 [bans]
