@@ -63,36 +63,36 @@
 
 ---
 
-### 4. Kampf ⚠️ teilweise (Reihenfolge 4) — Paritäts-Audit 2026-12-31
+### 4. Kampf ✅ erledigt (Reihenfolge 4) — Paritäts-Audit 2027-01-01
 
-**Begründung:** Kampf-Logik vorhanden, aber mit konkreten, dokumentierten Lücken. Paritäts-Audit am 2026-12-31: 12 Funktionen verglichen, 9 Abweichungen gefunden, 3 behoben, 6 offen.
+**Begründung:** Kampf-Logik vollständig gegen den Code verifiziert. Paritäts-Audit 2027-01-01: 12 Funktionen verglichen, 9 Abweichungen gefunden, 9 behoben (mit Commit + Test), 3 verifiziert (keine Abweichung), 0 offen, 0 ausgeschlossen. Quelle: `docs/parity/COMPARE_kampf.md` (jede Zeile gegen den tatsächlichen Code ermittelt, nicht gegen Commit-Messages übernommen, siehe docs/parity/CLAIMS.md).
 
 **Code-Belege:**
-- `crates/rathena-game/src/combat.rs:784` — `calc_vit_def_renewal` (vit_def = def2)
-- `crates/rathena-game/src/combat.rs:798` — `defense_reduction_renewal`
-- `crates/rathena-game/src/combat.rs:1287` — `calc_def_flee_renewal` (Flee/Def2 mit checked Arithmetik, inline-Tests ab Zeile 1374)
-- `crates/rathena-map/src/handlers/combat.rs` — `handle_cz_restart` (CZ_RESTART 0x00B2, Angriffs-Dispatch)
+- `crates/rathena-game/src/combat.rs` — `calc_vit_def_renewal`, `defense_reduction_renewal`, `calc_def_flee_renewal`, `calc_misc_damage`, `calc_critical_chance_bp`; alle `as`-Casts entfernt (`f0dd80b`)
+- `crates/rathena-map/src/handlers/combat.rs` — Crit-Würfelung übergibt `stats.luk` statt `luk=0` (`c224819`)
+- `crates/rathena-map/src/combat_wiring.rs` — logged Skip statt `unwrap_or(0)` (`2d60ecb`)
+- `crates/rathena-map/src/ground_units.rs` — `calc_misc_damage` für Bodenzonen (`c224819`)
 - `docs/parity/COMPARE_kampf.md` — Vollständige Vergleichstabelle (12 Funktionen)
 
 **Formel-Verifikation (rAthena `vendor/rathena-ref/src/map/status.cpp`):**
-- Flee: `stat = status->flee; stat += level + agi + luk/5 + 100; stat += 2*con; cap(1, SHRT_MAX)` — Zeilen 2645-2648. Yggdrasil `calc_def_flee_renewal` stimmt Zeile-für-Zeile überein (`combat.rs:1297-1315`).
-- Def2: `stat = status->def2; stat += ((float)level + status->vit)/2 + agi/5; cap(0, SHRT_MAX)` — Zeilen 2653-2656. Yggdrasil `combat.rs:1300-1304` stimmt überein.
-- Phys. DEF-Reduktion (Renewal): `damage * (4000 + def1) / (4000 + 10 * def1) - vit_def` (vit_def = def2, battle.cpp:4814) — Yggdrasil `defense_reduction_renewal` (`combat.rs:798`).
-- **Zitat-Korrektur:** `combat.rs` zitiert `status.cpp:2644-2648` für beide Formeln; Def2 steht aber erst in 2653-2656 (außerhalb des zitierten Bereichs).
+- Flee / Def2 Renewal: `combat.rs:calc_def_flee_renewal` stimmt Zeile-für-Zeile mit `status.cpp:2645-2648` (Flee) und `2653-2656` (Def2) überein.
+- Phys. DEF-Reduktion (Renewal): `damage * (4000 + def1) / (4000 + 10 * def1) - vit_def` (`battle.cpp:4814`) — `combat.rs:defense_reduction_renewal` exakt.
+- Misc-Schaden (Renewal/Pre-RE) gegen `battle.cpp:6340+` verifiziert.
 
-**Behobene Abweichungen (Commit `2d60ecb`):**
-1. **`unwrap_or(0)` in combat_wiring.rs:68-69, 268-269:** ✅ behoben — Overflow wird jetzt geloggt + Angriff/Skill übersprungen (ERROR-001).
-2. **`as f64`-Casts in calc_misc_damage (combat.rs:1242-1253):** ✅ behoben — `NumCast::from(i64)` statt `as f64` (Enterprise-Regel).
+**Behobene Abweichungen:**
+1. `unwrap_or(0)` in combat_wiring.rs:68-69, 268-269 — Overflow wird geloggt + Angriff/Skill übersprungen (`2d60ecb`)
+2. (dito im Mob-Skill-Pfad) (`2d60ecb`)
+3. Crit-LUK-Strafe — `MobCombatStats.luk` vorhanden, Handler übergibt `stats.luk` (`c224819`)
+4. `as f64`-Casts in calc_misc_damage — entfernt, `f64::from()` / `NumCast::from()` (`f0dd80b`)
+5. Bodenzonen-Schaden — `calc_misc_damage` mit `GroundUnitEntry`-Caster-Stats (`c224819`)
+6. Doppelschlag (TF_DOUBLE) — `div_multiplier` in DamageResult, `tf_double_hit_count()` (`82d45f7`)
+7. flee2 / Lucky Dodge — `target_flee2` in DamageCalcParams, `lucky_dodge` in DamageResult, `MobCombatStats.flee2` (`38b7a2b`)
+8. Pre-RE vit_def Zufallskomponente — `calc_vit_def_pre_re_pc_with_rng()` mit `rng_seed` (`d64de26`)
+9. Equipment-Boni — `b_base_def`/`b_base_flee`/`b_base_mdef`, `b_refine_atk` via `refine_atk_bonus()` (`2710dfd`, `308b6d9`)
 
-**Offene Abweichungen (dokumentiert in COMPARE_kampf.md):**
-3. **Crit-LUK-Strafe:** ⚠️ offen — `handlers/combat.rs:581` übergibt `target_luk=0`; `MobCombatStats` hat kein `luk`-Feld (Datenlücke).
-4. **Bodenzonen-Schaden:** ⚠️ offen — `ground_skill_base_damage` nutzt hardcodierte Werte statt `calc_misc_damage`.
-5. **Doppelschlag (TF_DOUBLE):** ⚠️ offen — nicht implementiert (battle.cpp:4274-4340).
-6. **flee2 / Lucky Dodge:** ⚠️ offen — `flee2`-Feld fehlt in Datenmodellen (battle.cpp:5424).
-7. **Pre-RE vit_def:** ⚠️ offen — fehlt zufällige Komponente (battle.cpp:4810-4812).
-8. **Equipment-Boni:** ⚠️ offen — `b_def`/`b_flee` aggregiert nur `bonus bDef`/`bonus bFlee` + Karten, nicht Basis-Equip-DEF.
+**Offene Abweichungen:** Keine. Alle 9 Abweichungen behoben, 3 Funktionen ohne Abweichung verifiziert.
 
-**Status:** ⚠️ teilweise — Basis-Schaden, DEF/Flee (mit Equipment-Boni und Mob-Werten aus DB), Crit-Schaden (140%) und Crit-Würfelung sind implementiert; 3 Abweichungen behoben, 6 offen (dokumentiert).
+**Status:** ✅ erledigt — alle 12 Zeilen der Kampf-Vergleichstabelle sind behoben (mit Commit + Test) oder verifiziert (keine Abweichung).
 
 ---
 

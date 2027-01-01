@@ -11,13 +11,13 @@
 
 | Status | Anzahl | Prozent |
 |--------|--------|---------|
-| ✅ erledigt | 55 | 82.1% |
-| ⚠️ teilweise | 11 | 16.4% |
+| ✅ erledigt | 57 | 85.1% |
+| ⚠️ teilweise | 9 | 13.4% |
 | ❌ offen | 0 | 0.0% |
 | 🚫 ausgeschlossen | 1 | 1.5% |
 | **Gesamt** | **67** | **100%** |
 
-**Kontrolle:** 55 + 11 + 0 + 1 = 67 = Anzahl der Feature-Zeilen in MATRIX_v2.md. Die Summe stimmt mit der Matrix überein.
+**Kontrolle:** 57 + 9 + 0 + 1 = 67 = Anzahl der Feature-Zeilen in MATRIX_v2.md. Die Summe stimmt mit der Matrix überein.
 
 ---
 
@@ -69,8 +69,8 @@
 - ✅ erledigt: 4
 
 ### 4. Kampf (4 Zeilen)
-- ✅ erledigt: 4 (Basis-Schaden, DEF/Flee mit Equipment- und Mob-Werten aus DB, Crit-System mit Schaden-Multiplikator und Würfelung, Attacke mit Mob-Werten aus DB)
-- ⚠️ teilweise: 0 (verbleibende Lücken: flee2/Lucky Dodge und Doppelschlag sind dokumentierte Lücken innerhalb der Crit-System und Attacke Zeilen, keine eigenen Matrix-Zeilen)
+- ✅ erledigt: 4 (Basis-Schaden, DEF/Flee mit Equipment- und Mob-Werten aus DB, Crit-System mit LUK-Strafe, Schaden-Multiplikator und Würfelung, Attacke mit Mob-Werten aus DB und Doppelschlag)
+- ⚠️ teilweise: 0 (keine verbleibenden Lücken; flee2/Lucky Dodge (`38b7a2b`) und Doppelschlag (`82d45f7`) sind implementiert)
 
 ### 5. Skills (4 Zeilen)
 - ✅ erledigt: 3
