@@ -342,6 +342,7 @@ pub async fn apply_mob_skill_results(state: &MapState, results: Vec<MobSkillResu
                         target_size_mod: 1.0,
                         is_critical: false,
                         rng_seed: 0, // Deterministisch (kein Lucky Dodge für Tests)
+                        ..Default::default()
                     });
                     if !dmg_result.miss && dmg_result.damage > 0 {
                         debug!(
