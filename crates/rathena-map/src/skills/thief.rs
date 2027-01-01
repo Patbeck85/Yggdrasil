@@ -29,14 +29,14 @@ impl SkillBehavior for TfSteal {
         false
     }
     fn check_require(&self, _level: u16, ctx: &RequirementContext<'_>) -> RequirementResult {
-        if ctx.resources.sp < 10 {
+        if ctx.resources.sp < 0u32 {
             return RequirementResult::MissingSp;
         }
         RequirementResult::Ok
     }
     fn calc_cast_delay(&self, _level: u16) -> CastDelay {
         CastDelay {
-            cast_time_ms: 500,
+            cast_time_ms: 0,
             delay_ms: 0,
             walk_delay_ms: 0,
         }
