@@ -7,7 +7,7 @@ use crate::script_host_impl::{MapScriptHost, MapScriptHostParams};
 use crate::server::MapError;
 use bytes::{BufMut, BytesMut};
 use rathena_common::{CharId, EntityId, GridCoord, MapId};
-use rathena_db::Character;
+use rathena_db::{static_db::skill_db::SkillId, Character};
 use rathena_protocol::codec::PacketEncoder;
 use rathena_protocol::gameplay_packets::ZcSkillinfoListPacket;
 use rathena_protocol::map_packets::{ZcAcceptEnterPacket, ZcAidPacket};
@@ -105,9 +105,11 @@ pub(crate) async fn handle_cz_enter2(
     let mut skill_list_body = Vec::with_capacity(skill_body_len);
     skill_list_body.extend_from_slice(&skill_count.to_le_bytes());
     for skill in &skills {
+        let skill_id_u32 = skill.id.into();
+        let sp_cost_bytes = skill_sp_cost_to_i16_bytes(&state.skill_registry, skill_id_u32, skill.lv.into())?;
         skill_list_body.extend_from_slice(&skill.id.to_le_bytes());
         skill_list_body.extend_from_slice(&skill.lv.to_le_bytes());
-        skill_list_body.extend_from_slice(&0i16.to_le_bytes()); // sp_cost
+        skill_list_body.extend_from_slice(&sp_cost_bytes);
         skill_list_body.extend_from_slice(&0i16.to_le_bytes()); // range
         skill_list_body.push(1u8); // upgradable
     }
@@ -446,4 +448,199 @@ pub(crate) async fn fire_system_event(state: &Arc<MapState>, event_label: &str) 
     }
     drop(scripts);
     Ok(())
+}
+
+/// Konvertiert die SP-Kosten einer Skill-ID/Level-Kombination in i16-Bytes für das Paket.
+/// Liest die SP-Kosten aus der `skill_db.yml` (über `SkillRegistry`) und wandelt sie mit
+/// `i16::try_from` um. Bei Überlauf wird ein `MapError::Packet` zurückgegeben und geloggt,
+/// niemals ein stiller Default-Wert verwendet.
+fn skill_sp_cost_to_i16_bytes(
+    registry: &crate::skills::registry::SkillRegistry,
+    skill_id: u32,
+    level: u16,
+) -> Result<[u8; 2], MapError> {
+    let id = SkillId(skill_id);
+    let sp_cost = registry
+        .get(id)
+        .and_then(|entry| entry.require.sp.get(level as usize).copied())
+        .unwrap_or(0);
+    i16::try_from(sp_cost).map(|v| v.to_le_bytes()).map_err(|e| {
+        error!(
+            "SP cost {} for skill {} level {} exceeds i16: {}",
+            sp_cost, skill_id, level, e
+        );
+        MapError::Packet(format!("SP cost overflow for skill {}", skill_id))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::skill_factory::{SkillDbEntry, SkillNk};
+    use crate::skills::registry::SkillRegistry;
+    use rathena_db::static_db::skill_db::SkillId;
+    use std::sync::Arc;
+
+    struct DummyBehavior(u16);
+
+    impl std::fmt::Debug for DummyBehavior {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "DummyBehavior({})", self.0)
+        }
+    }
+
+    impl crate::skills::behavior::SkillBehavior for DummyBehavior {
+        fn skill_id(&self) -> u16 {
+            self.0
+        }
+        fn max_level(&self) -> u16 {
+            10
+        }
+        fn is_attack_skill(&self) -> bool {
+            false
+        }
+        fn nk(&self) -> SkillNk {
+            SkillNk::Nodamage
+        }
+        fn inf(&self) -> crate::skill_factory::SkillInf {
+            crate::skill_factory::SkillInf::SUPPORT
+        }
+        fn check_require(
+            &self,
+            _level: u16,
+            _ctx: &crate::skills::behavior::RequirementContext<'_>,
+        ) -> crate::skills::behavior::RequirementResult {
+            crate::skills::behavior::RequirementResult::Ok
+        }
+        fn calc_cast_delay(&self, _level: u16) -> crate::skills::behavior::CastDelay {
+            crate::skills::behavior::CastDelay::default()
+        }
+        fn on_execute(
+            &self,
+            _level: u16,
+            _ctx: &crate::skills::behavior::ExecuteContext<'_>,
+        ) -> crate::skills::behavior::ExecuteResult {
+            crate::skills::behavior::ExecuteResult::Success { effects: vec![] }
+        }
+    }
+
+    /// Rot-Test: CR_GRANDCROSS Level 1 hat SP=37 laut skill_db.yml. Die Paket-Bytes
+    /// müssen 37 (0x25, 0x00) tragen, nicht 0.
+    #[test]
+    fn skill_sp_cost_to_i16_bytes_cr_grandcross_level1() {
+        let mut registry = SkillRegistry::new();
+        let entry = SkillDbEntry {
+            nameid: 254,
+            name: "CR_GRANDCROSS".to_string(),
+            desc: String::new(),
+            range: [11; 13],
+            hit: 0,
+            inf: 0,
+            element: [1; 13],
+            nk: SkillNk::Splash,
+            splash: [7; 13],
+            max: 10,
+            num: [1; 13],
+            castcancel: false,
+            cast_def_rate: 0,
+            skill_type: 0,
+            blewcount: [0; 13],
+            inf2: 0,
+            maxcount: [0; 13],
+            castnodex: 0,
+            delaynodex: 0,
+            nocast: 0,
+            giveap: [0; 13],
+            unit_id: 0,
+            unit_id2: 0,
+            unit_layout_type: [0; 13],
+            unit_range: [0; 13],
+            unit_interval: 0,
+            unit_target: 0,
+            unit_flag: 0,
+            cast: [0; 13],
+            delay: [0; 13],
+            walkdelay: [0; 13],
+            upkeep_time: [0; 13],
+            upkeep_time2: [0; 13],
+            cooldown: [0; 13],
+            require: crate::skill_factory::SkillRequire {
+                sp: [0, 37, 40, 43, 46, 49, 52, 55, 58, 61, 64, 67, 70],
+                ..Default::default()
+            },
+            unit_nonearnpc_range: 0,
+            unit_nonearnpc_type: 0,
+            sc: 0,
+        };
+        let _id = SkillId(254);
+        registry.register(entry, Arc::new(DummyBehavior(254)));
+
+        let result = skill_sp_cost_to_i16_bytes(&registry, 254, 1);
+        assert!(result.is_ok(), "SP-Kosten für CR_GRANDCROSS Level 1 müssen lesbar sein");
+        let bytes = result.unwrap();
+        assert_eq!(bytes, [0x25, 0x00], "SP=37 muss als i16 little-endian 0x25 0x00 sein");
+    }
+
+    /// Test: Skill, der nicht in der Registry ist, liefert SP=0 (Default ohne Fehler).
+    #[test]
+    fn skill_sp_cost_to_i16_bytes_unknown_skill() {
+        let registry = SkillRegistry::new();
+        let result = skill_sp_cost_to_i16_bytes(&registry, 99999, 1);
+        assert!(result.is_ok(), "Unbekannter Skill darf nicht fehlschlagen");
+        assert_eq!(result.unwrap(), [0x00, 0x00], "Unbekannter Skill hat SP=0");
+    }
+
+    /// Test: i16-Überlauf wird als Fehler zurückgegeben, nicht still auf 0 gesetzt.
+    #[test]
+    fn skill_sp_cost_to_i16_bytes_overflow() {
+        let mut registry = SkillRegistry::new();
+        let entry = SkillDbEntry {
+            nameid: 1,
+            name: "OVERFLOW_TEST".to_string(),
+            desc: String::new(),
+            range: [0; 13],
+            hit: 0,
+            inf: 0,
+            element: [0; 13],
+            nk: SkillNk::Nodamage,
+            splash: [0; 13],
+            max: 1,
+            num: [0; 13],
+            castcancel: false,
+            cast_def_rate: 0,
+            skill_type: 0,
+            blewcount: [0; 13],
+            inf2: 0,
+            maxcount: [0; 13],
+            castnodex: 0,
+            delaynodex: 0,
+            nocast: 0,
+            giveap: [0; 13],
+            unit_id: 0,
+            unit_id2: 0,
+            unit_layout_type: [0; 13],
+            unit_range: [0; 13],
+            unit_interval: 0,
+            unit_target: 0,
+            unit_flag: 0,
+            cast: [0; 13],
+            delay: [0; 13],
+            walkdelay: [0; 13],
+            upkeep_time: [0; 13],
+            upkeep_time2: [0; 13],
+            cooldown: [0; 13],
+            require: crate::skill_factory::SkillRequire {
+                sp: [0, i32::MAX, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                ..Default::default()
+            },
+            unit_nonearnpc_range: 0,
+            unit_nonearnpc_type: 0,
+            sc: 0,
+        };
+        let _id = SkillId(1);
+        registry.register(entry, Arc::new(DummyBehavior(1)));
+
+        let result = skill_sp_cost_to_i16_bytes(&registry, 1, 1);
+        assert!(result.is_err(), "i16-Überlauf muss Fehler zurückgeben");
+    }
 }

@@ -13,7 +13,10 @@ use rand_chacha::ChaCha20Rng;
 use rathena_common::{EntityId, GridCoord};
 use rathena_db::{
     repositories::{CharacterStats, HotkeyRepository, NewCartItem, NewHotkey, NewInventoryItem, NewPickLog},
-    static_db::item_db::{ItemId, IT_ARMOR, IT_ETC, IT_WEAPON},
+    static_db::{
+        item_db::{ItemId, IT_ARMOR, IT_ETC, IT_WEAPON},
+        skill_db::SkillId,
+    },
     Character,
 };
 use rathena_game::{
@@ -1661,13 +1664,25 @@ pub async fn handle_cz_upgrade_skilllevel(
     // ZC_SKILLINFO_UPDATE (0x010E, Fixed 11)
     // Body: skill_id(2) + level(2) + sp_cost(2) + range(2) + upgradable(1) = 9 bytes
     let level_i16 = new_level.cast_signed();
+    let sp_cost = state
+        .skill_registry
+        .get(SkillId(skill_id.into()))
+        .and_then(|entry| entry.require.sp.get(new_level as usize).copied())
+        .unwrap_or(0);
+    let sp_cost_i16 = i16::try_from(sp_cost).map_err(|e| {
+        error!(
+            "SP cost {} for skill {} level {} exceeds i16: {}",
+            sp_cost, skill_id, new_level, e
+        );
+        MapError::Packet(format!("SP cost overflow for skill {}", skill_id))
+    })?;
     let body = [
         skill_id.to_le_bytes()[0],
         skill_id.to_le_bytes()[1],
         level_i16.to_le_bytes()[0],
         level_i16.to_le_bytes()[1],
-        0i16.to_le_bytes()[0], // sp_cost
-        0i16.to_le_bytes()[1],
+        sp_cost_i16.to_le_bytes()[0],
+        sp_cost_i16.to_le_bytes()[1],
         0i16.to_le_bytes()[0], // range
         0i16.to_le_bytes()[1],
         1u8, // upgradable
