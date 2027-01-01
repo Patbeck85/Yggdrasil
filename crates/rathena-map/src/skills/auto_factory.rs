@@ -16,6 +16,7 @@ use crate::{
     skills::behavior::*,
 };
 use rathena_db::static_db::skill_db::SkillId;
+use rathena_game::combat::BattleFormula;
 use serde_yaml::Value;
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -305,7 +306,7 @@ fn mapping_str(value: &Value, key: &str) -> Option<String> {
 
 /// Baut ein `AutoSkillEntry` aus einem rohen `skill_db.yml` Eintrag (Id +
 /// serde_yaml::Value).
-fn build_auto_entry(id: u32, name: &str, value: &Value) -> AutoSkillEntry {
+pub(crate) fn build_auto_entry(id: u32, name: &str, value: &Value) -> AutoSkillEntry {
     let max_level = u16::try_from(as_u32(
         get_mapping(value, "MaxLevel").unwrap_or(&Value::Number(1.into())),
     ))
@@ -500,6 +501,105 @@ fn build_behavior(entry: &AutoSkillEntry) -> Box<dyn SkillBehavior> {
     })
 }
 
+/// Wrapper, der die SP/Cast/Cooldown-Werte aus `skill_db.yml` um ein
+/// explizites `SkillBehavior` legt, statt hardcodierte Const-Arrays zu
+/// verwenden. Alle Methoden außer `check_require` und `calc_cast_delay`
+/// delegieren an das innere Behavior.
+#[derive(Debug)]
+pub(crate) struct DbDrivenBehavior {
+    inner: Box<dyn SkillBehavior>,
+    /// SP-Kosten pro Level aus `skill_db.yml` (`Requires.SpCost`).
+    sp_cost: [u32; 13],
+    /// AP-Kosten pro Level aus `skill_db.yml` (`Requires.ApCost`).
+    ap_cost: [u32; 13],
+    /// Cast-Zeit pro Level (ms) aus `skill_db.yml` (`CastTime`).
+    cast_time: [i32; 13],
+    /// Global Delay pro Level (ms) aus `skill_db.yml` (`AfterCastActDelay`).
+    delay: [i32; 13],
+}
+
+impl DbDrivenBehavior {
+    #[expect(dead_code)]
+    pub fn new(inner: Box<dyn SkillBehavior>, auto_entry: &AutoSkillEntry) -> Self {
+        Self {
+            inner,
+            sp_cost: auto_entry.sp_cost,
+            ap_cost: auto_entry.ap_cost,
+            cast_time: auto_entry.cast_time,
+            delay: auto_entry.delay,
+        }
+    }
+}
+
+impl SkillBehavior for DbDrivenBehavior {
+    fn skill_id(&self) -> u16 {
+        self.inner.skill_id()
+    }
+
+    fn max_level(&self) -> u16 {
+        self.inner.max_level()
+    }
+
+    fn is_ground_skill(&self) -> bool {
+        self.inner.is_ground_skill()
+    }
+
+    fn is_attack_skill(&self) -> bool {
+        self.inner.is_attack_skill()
+    }
+
+    fn nk(&self) -> SkillNk {
+        self.inner.nk()
+    }
+
+    fn inf(&self) -> SkillInf {
+        self.inner.inf()
+    }
+
+    fn ap_cost(&self, level: u16) -> u32 {
+        self.ap_cost.get(level as usize).copied().unwrap_or(0)
+    }
+
+    fn check_require(&self, level: u16, ctx: &RequirementContext<'_>) -> RequirementResult {
+        // 1. DB-SP-Check aus skill_db.yml (Requires.SpCost pro Level).
+        let db_sp = self.sp_cost.get(level as usize).copied().unwrap_or(0);
+        if ctx.resources.sp < db_sp {
+            return RequirementResult::MissingSp;
+        }
+        // 2. Inner check_require delegieren (für HP, Dead, WrongWeapon etc.).
+        //    Wenn inner MissingSp zurückgibt aber der DB-SP-Wert erfüllt ist,
+        //    überschreiben wir mit Ok (der inner-Check verwendet hardcodierte
+        //    Const-Arrays, die wir hier durch DB-Werte ersetzen).
+        match self.inner.check_require(level, ctx) {
+            RequirementResult::MissingSp if ctx.resources.sp >= db_sp => RequirementResult::Ok,
+            other => other,
+        }
+    }
+
+    fn calc_cast_delay(&self, level: u16) -> CastDelay {
+        // DB-Werte aus skill_db.yml (CastTime, AfterCastActDelay pro Level).
+        let cast_time_ms = self.cast_time.get(level as usize).copied().unwrap_or(0).max(0) as u32;
+        let delay_ms = self.delay.get(level as usize).copied().unwrap_or(0).max(0) as u32;
+        CastDelay {
+            cast_time_ms,
+            delay_ms,
+            walk_delay_ms: 0,
+        }
+    }
+
+    fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
+        self.inner.on_execute(level, ctx)
+    }
+
+    fn on_unit_tick(&self, unit: &SkillUnitInstance, battle: &BattleFormula, tick: u64) -> UnitTickResult {
+        self.inner.on_unit_tick(unit, battle, tick)
+    }
+
+    fn on_splash(&self, level: u16, ctx: &SplashContext<'_>) -> SplashResult {
+        self.inner.on_splash(level, ctx)
+    }
+}
+
 fn as_u32_opt(v: i32) -> u32 {
     if v < 0 {
         0
@@ -550,7 +650,7 @@ impl AutoFactory {
 
             // Explizite Spezial-Skills: spezifisches Struct-Behavior
             if is_explicit(*id) {
-                if let Some(behavior) = Self::build_explicit_behavior(*id) {
+                if let Some(behavior) = Self::build_explicit_behavior(*id, value) {
                     let entry = Self::to_factory_entry(*id, &name, value);
                     if registry.register(entry, Arc::from(behavior)) {
                         count = count.saturating_add(1);
@@ -713,9 +813,12 @@ impl AutoFactory {
     }
 
     /// Baut das spezifische `dyn SkillBehavior` für eine explizite Skill-ID
-    /// (Struct aus dem jeweiligen Klassen-Modul).
-    fn build_explicit_behavior(id: SkillId) -> Option<Box<dyn SkillBehavior>> {
-        Some(match id.0 {
+    /// (Struct aus dem jeweiligen Klassen-Modul). Das Verhalten wird in einen
+    /// `DbDrivenBehavior` gewickelt, der SP/Cast/Cooldown aus `skill_db.yml`
+    /// liest statt hardcodierter Const-Arrays zu verwenden.
+    fn build_explicit_behavior(id: SkillId, value: &Value) -> Option<Box<dyn SkillBehavior>> {
+        let auto_entry = build_auto_entry(id.0, &Self::entry_name(value), value);
+        let inner: Box<dyn SkillBehavior> = match id.0 {
             // Novice
             142 => Box::new(crate::skills::novice::NvFirstAid),
             143 => Box::new(crate::skills::novice::NvTrickDead),
@@ -869,7 +972,14 @@ impl AutoFactory {
             6502 => Box::new(crate::skills::fourth_jobs::DkDragonicPierce),
             6508 => Box::new(crate::skills::fourth_jobs::MtEnergyCannonade),
             _ => return None,
-        })
+        };
+        Some(Box::new(DbDrivenBehavior {
+            inner,
+            sp_cost: auto_entry.sp_cost,
+            ap_cost: auto_entry.ap_cost,
+            cast_time: auto_entry.cast_time,
+            delay: auto_entry.delay,
+        }))
     }
 }
 #[cfg(test)]

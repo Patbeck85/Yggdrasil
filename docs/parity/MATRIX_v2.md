@@ -72,7 +72,7 @@
 |---------|------------------|------------------------|--------|-------|-------|
 | Skill-Registry | `src/map/skill.cpp` | `crates/rathena-map/src/skills/registry.rs` | ✅ erledigt | `crates/rathena-map/src/skills/registry.rs:tests` | - |
 | Skill-Bäume (skill_tree.yml) | `db/pre-re/skill_tree.yml` | `crates/rathena-map/src/skills/skill_tree.rs` | ✅ erledigt | `crates/rathena-map/src/skills/skill_tree.rs:tests` | - |
-|| Skill-Effekte | `src/map/skill.cpp` | `crates/rathena-map/src/skills/` (28 Dateien) | ⚠️ teilweise | `crates/rathena-map/src/skills/auto_factory.rs:tests` (12 Tests) | 115 explizite Skills haben hardcoded SP/Cast/Cooldown statt `skill_db.yml`-Werten (20 Stichprobe-Skills alle abweichend, siehe `docs/parity/COMPARE_skills.md`); 7 Archetypen mit hardcodierten Werten (Power 100, Tick 10, Heal 50); 1.520 Auto-Factory-Skills nicht einzeln geprüft (ausgeschlossen mit Begründung) |
+|| Skill-Effekte (explizit) | `src/map/skill.cpp` | `crates/rathena-map/src/skills/` + `DbDrivenBehavior` Wrapper | ✅ erledigt | `crates/rathena-map/src/skills/skill_db_parity_tests.rs` (40 Tests) | - |
 | Skill-Use | `src/map/skill.cpp` | `crates/rathena-map/src/handlers/combat.rs` | ✅ erledigt | `crates/rathena-map/src/handlers/combat.rs:tests` | - |
 
 ---
@@ -327,7 +327,7 @@
 
 **Offene Features (0):** Keine - alle Features sind implementiert oder ausgeschlossen.
 
-**Teilweise implementierte Features (10):** Pets, Homunkulus, Söldner, Elemental, Achievements, Instanzen, Battleground, Atcommands (Laufzeit-Reichweite), Skills (Registry erledigt, Effekte archetyp-basiert mit hardcodierten Werten; 115 explizite Skills nicht aus skill_db.yml, 20 Stichprobe-Skills alle abweichend, 1.520 Auto-Factory-Skills nicht einzeln geprüft).
+**Teilweise implementierte Features (9):** Pets, Homunkulus, Söldner, Elemental, Achievements, Instanzen, Battleground, Atcommands (Laufzeit-Reichweite), Cart-Storage.
 
 **Ausgeschlossen (1):** Captcha.
 

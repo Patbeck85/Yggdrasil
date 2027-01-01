@@ -92,7 +92,7 @@ impl SkillBehavior for SmBash {
 // SM_PROVOKE (6) — Provokation (Ziel greift Caster an; Status-Skill)
 // ---------------------------------------------------------------------------
 
-const PROVOKE_SP: [u32; 11] = [0, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10];
+const PROVOKE_SP: [u32; 11] = [0, 4, 10, 10, 10, 10, 10, 10, 10, 10, 10];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SmProvoke;

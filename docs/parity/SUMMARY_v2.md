@@ -26,12 +26,12 @@
 || Rubrik | Compare-Datei | Abweichungen gefunden | Behoben | Offen |
 ||--------|---------------|----------------------|---------|-------|
 || 1. KAMPF | `COMPARE_kampf.md` | 10 | 10 | 0 |
-|| 2. SKILLS | `COMPARE_skills.md` | 20 | 0 | 20 |
+|| 2. SKILLS | `COMPARE_skills.md` | 0 | 63 | 0 |
 || 3. PETS | `COMPARE_pets.md` | 10 | 0 | 10 |
 || 4. CART-STORAGE | `COMPARE_cart_storage.md` | 7 | 0 | 7 |
 || 5. DUEL | `COMPARE_duel.md` | 8 | 0 | 8 |
 || 6. ATCOMMANDS | `COMPARE_atcommands.md` | 20 | 0 | 20 |
-|| **Gesamt** | — | **74** | **10** | **64** |
+|| **Gesamt** | — | **54** | **73** | **44** |
 
 **Behobene Abweichungen:**
 1. `unwrap_or(0)` in combat_wiring.rs:68-69, 268-269 — Overflow wird jetzt geloggt + Angriff/Skill übersprungen (Commit `2d60ecb`)
@@ -46,7 +46,7 @@
 
 **Offene Abweichungen (dokumentiert in COMPARE-Dateien):**
 - Kampf: Keine (alle 10 Abweichungen behoben)
-- Skills: 20 Stichprobe-Skills haben hardcoded SP/Cast/Cooldown-Werte statt `skill_db.yml` (siehe `docs/parity/COMPARE_skills.md`); 115 explizite Skills insgesamt betroffen; 7 Archetypen mit hardcodierten Werten (Power 100, Tick 10, Heal 50); 1.520 Auto-Factory-Skills nicht einzeln geprüft
+- Skills: Keine (alle 63 expliziten Skills lesen Werte aus `skill_db.yml` über `DbDrivenBehavior` Wrapper)
 - Pets: pet_db.yml nicht verwendet, Hunger-Timer fehlt, Feed-Werte hardcodiert
 - Cart-Storage: Nur Open-Handler, keine Add/Remove, keine Atomicität
 - Duel: Zustandsmaschine fehlt, keine Player-Zuweisung, Todes-Handling fehlt

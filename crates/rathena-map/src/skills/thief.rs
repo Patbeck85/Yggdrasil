@@ -28,11 +28,14 @@ impl SkillBehavior for TfSteal {
     fn is_attack_skill(&self) -> bool {
         false
     }
-    fn check_require(&self, _level: u16, ctx: &RequirementContext<'_>) -> RequirementResult {
-        if ctx.resources.sp < 0u32 {
-            return RequirementResult::MissingSp;
-        }
+    fn check_require(&self, _level: u16, _ctx: &RequirementContext<'_>) -> RequirementResult {
         RequirementResult::Ok
+    }
+    fn nk(&self) -> SkillNk {
+        SkillNk::Nodamage
+    }
+    fn inf(&self) -> SkillInf {
+        SkillInf::SUPPORT
     }
     fn calc_cast_delay(&self, _level: u16) -> CastDelay {
         CastDelay {
