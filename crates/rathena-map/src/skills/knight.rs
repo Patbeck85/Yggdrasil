@@ -78,6 +78,7 @@ impl SkillBehavior for KnBowlingBash {
                     weapon_size_mod: 1.0,
                     target_size_mod: 1.0,
                     is_critical: false,
+                    ..Default::default()
                 })
                 .damage
                 .saturating_mul(power)
@@ -208,6 +209,7 @@ impl SkillBehavior for KnSpearStab {
                     weapon_size_mod: 1.0,
                     target_size_mod: 1.0,
                     is_critical: false,
+                    ..Default::default()
                 })
                 .damage
                 .saturating_mul(power)
@@ -282,6 +284,7 @@ impl SkillBehavior for KnSpearBoomerang {
                     weapon_size_mod: 1.0,
                     target_size_mod: 1.0,
                     is_critical: false,
+                    ..Default::default()
                 })
                 .damage
                 .saturating_mul(power)
@@ -387,6 +390,7 @@ impl SkillBehavior for KnChargeAtk {
                     weapon_size_mod: 1.0,
                     target_size_mod: 1.0,
                     is_critical: false,
+                    ..Default::default()
                 })
                 .damage
                 .saturating_mul(power)
@@ -461,6 +465,7 @@ impl SkillBehavior for LkSpiralPierce {
                     weapon_size_mod: 1.0,
                     target_size_mod: 1.0,
                     is_critical: false,
+                    ..Default::default()
                 })
                 .damage
                 .saturating_mul(power)

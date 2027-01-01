@@ -149,6 +149,7 @@ fn final4a_combat_damage_increases_with_card_bonus() {
         weapon_size_mod: 1.0,
         target_size_mod: 1.0,
         is_critical: false,
+        ..Default::default()
     };
 
     let damage_without_card = formula.calc_physical_damage(base_params).damage;
@@ -399,6 +400,7 @@ fn final4a_critical_hit_parity() {
         weapon_size_mod: 1.0,
         target_size_mod: 1.0,
         is_critical: false,
+        ..Default::default()
     };
 
     let normal_pre = formula_pre.calc_physical_damage(params_pre).damage;

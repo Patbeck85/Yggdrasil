@@ -68,6 +68,7 @@ impl SkillBehavior for SuPickyPeck {
                         weapon_size_mod: 1.0,
                         target_size_mod: 1.0,
                         is_critical: false,
+                        ..Default::default()
                     },
                     &Default::default(),
                 )
@@ -136,6 +137,7 @@ impl SkillBehavior for RlFireDance {
                         weapon_size_mod: 1.0,
                         target_size_mod: 1.0,
                         is_critical: false,
+                        ..Default::default()
                     },
                     &Default::default(),
                 )
@@ -197,6 +199,7 @@ impl SkillBehavior for NjIssen {
                         weapon_size_mod: 1.0,
                         target_size_mod: 1.0,
                         is_critical: true,
+                        ..Default::default()
                     },
                     &Default::default(),
                 )
@@ -796,6 +799,7 @@ impl SkillBehavior for NpcPulseStrike {
                     weapon_size_mod: 1.0,
                     target_size_mod: 1.0,
                     is_critical: false,
+                    ..Default::default()
                 })
                 .damage;
             effects.push(SkillEffect::Damage {
@@ -1037,6 +1041,7 @@ impl SkillBehavior for NpcMaxPainAtk {
                     weapon_size_mod: 1.0,
                     target_size_mod: 1.0,
                     is_critical: false,
+                    ..Default::default()
                 })
                 .damage;
             effects.push(SkillEffect::Damage {
@@ -1110,6 +1115,7 @@ impl SkillBehavior for ChChainCrush {
                     weapon_size_mod: 1.0,
                     target_size_mod: 1.0,
                     is_critical: false,
+                    ..Default::default()
                 })
                 .damage
                 .saturating_mul(power)
@@ -1181,6 +1187,7 @@ impl SkillBehavior for SrDragonCombo {
                     weapon_size_mod: 1.0,
                     target_size_mod: 1.0,
                     is_critical: false,
+                    ..Default::default()
                 })
                 .damage
                 .saturating_mul(power)

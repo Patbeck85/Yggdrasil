@@ -28,6 +28,8 @@ pub struct DamageResult {
     pub damage_type: DamageType,
     /// Whether it's a critical hit
     pub critical: bool,
+    /// Whether it's a lucky dodge (flee2)
+    pub lucky_dodge: bool,
     /// Whether it's a miss
     pub miss: bool,
     /// Whether the target was damaged
@@ -41,6 +43,7 @@ impl DamageResult {
             damage: 0,
             damage_type: DamageType::Physical,
             critical: false,
+            lucky_dodge: false,
             miss: true,
             damaged: false,
         }
@@ -52,6 +55,7 @@ impl DamageResult {
             damage: amount,
             damage_type: DamageType::Heal,
             critical: false,
+            lucky_dodge: false,
             miss: false,
             damaged: true,
         }
@@ -99,6 +103,8 @@ pub struct DamageCalcParams {
     pub target_def: u32,
     /// Target's FLEE
     pub target_flee: u32,
+    /// Target's FLEE2 (Lucky Dodge rate, per mille 0-1000)
+    pub target_flee2: u32,
     /// Attacker's level
     pub attacker_level: u32,
     /// Target's level
@@ -109,6 +115,28 @@ pub struct DamageCalcParams {
     pub target_size_mod: f32,
     /// Whether the hit is critical
     pub is_critical: bool,
+    /// RNG seed for Lucky Dodge (0 = deterministic, no lucky dodge)
+    /// Vendor: vendor/rathena-ref/src/map/battle.cpp:5424
+    /// rnd()%1000 < tstatus->flee2
+    pub rng_seed: u64,
+}
+
+impl Default for DamageCalcParams {
+    fn default() -> Self {
+        Self {
+            attacker_atk: 0,
+            attacker_hit: 0,
+            target_def: 0,
+            target_flee: 0,
+            target_flee2: 0,
+            attacker_level: 1,
+            target_level: 1,
+            weapon_size_mod: 1.0,
+            target_size_mod: 1.0,
+            is_critical: false,
+            rng_seed: 0,
+        }
+    }
 }
 
 // -----------------------------------------------------------------------------
@@ -240,12 +268,37 @@ impl BattleFormula {
             attacker_hit,
             target_def,
             target_flee,
+            target_flee2,
             attacker_level,
             target_level,
             weapon_size_mod,
             target_size_mod: _,
             is_critical,
+            rng_seed,
         } = params;
+
+        // Lucky Dodge Check (rAthena battle.cpp:5424):
+        // if ((!skill_id || skill_id == PA_SACRIFICE) && tstatus->flee2 && rnd()%1000 < tstatus->flee2)
+        // Da calc_physical_damage keine skill_id kennt, prüfen wir auf !is_critical
+        // (Lucky Dodge überschreibt Crit auf official Servern).
+        if target_flee2 > 0 && !is_critical && rng_seed != 0 {
+            // Einfacher XORShift PRNG basierend auf rng_seed
+            let mut state = rng_seed as u32;
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            let roll = state % 1000;
+            if roll < target_flee2 {
+                return DamageResult {
+                    damage: 0,
+                    damage_type: DamageType::Physical,
+                    critical: false,
+                    lucky_dodge: true,
+                    miss: false,
+                    damaged: false,
+                };
+            }
+        }
 
         // Check miss first
         if self.is_miss(attacker_hit, target_flee, attacker_level, target_level) {
@@ -291,6 +344,7 @@ impl BattleFormula {
             damage,
             damage_type: DamageType::Physical,
             critical: is_critical,
+            lucky_dodge: false,
             miss: false,
             damaged: damage > 0,
         }
@@ -329,6 +383,7 @@ impl BattleFormula {
             damage,
             damage_type: DamageType::Magical,
             critical: is_critical,
+            lucky_dodge: false,
             miss: false,
             damaged: damage > 0,
         }

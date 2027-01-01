@@ -107,6 +107,7 @@ impl SkillBehavior for DkDragonicBreath {
                         weapon_size_mod: 1.0,
                         target_size_mod: 1.0,
                         is_critical: false,
+                        ..Default::default()
                     },
                     &Default::default(),
                 )
@@ -174,6 +175,7 @@ impl SkillBehavior for DkDragonicPierce {
                         weapon_size_mod: 1.0,
                         target_size_mod: 1.0,
                         is_critical: true,
+                        ..Default::default()
                     },
                     &Default::default(),
                 )
@@ -511,6 +513,7 @@ impl SkillBehavior for ShcImpactCrater {
                         weapon_size_mod: 1.0,
                         target_size_mod: 1.0,
                         is_critical: true,
+                        ..Default::default()
                     },
                     &Default::default(),
                 )
@@ -582,6 +585,7 @@ impl SkillBehavior for MtAxeStomp {
                         weapon_size_mod: 1.0,
                         target_size_mod: 1.0,
                         is_critical: false,
+                        ..Default::default()
                     },
                     &Default::default(),
                 )
@@ -649,6 +653,7 @@ impl SkillBehavior for MtEnergyCannonade {
                         weapon_size_mod: 1.0,
                         target_size_mod: 1.0,
                         is_critical: false,
+                        ..Default::default()
                     },
                     &Default::default(),
                 )

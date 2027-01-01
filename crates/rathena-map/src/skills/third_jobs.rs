@@ -81,6 +81,7 @@ impl SkillBehavior for RkDragonBreath {
                         weapon_size_mod: 1.0,
                         target_size_mod: 1.0,
                         is_critical: false,
+                        ..Default::default()
                     },
                     &Default::default(),
                 )
@@ -147,6 +148,7 @@ impl SkillBehavior for RkIgnitionBreak {
                         weapon_size_mod: 1.0,
                         target_size_mod: 1.0,
                         is_critical: true,
+                        ..Default::default()
                     },
                     &Default::default(),
                 )
@@ -207,6 +209,7 @@ impl SkillBehavior for RkHundredSpear {
                         weapon_size_mod: 1.0,
                         target_size_mod: 1.0,
                         is_critical: false,
+                        ..Default::default()
                     },
                     &Default::default(),
                 )
@@ -437,6 +440,7 @@ impl SkillBehavior for RaArrowStorm {
                         weapon_size_mod: 1.0,
                         target_size_mod: 1.0,
                         is_critical: false,
+                        ..Default::default()
                     },
                     &Default::default(),
                 )
@@ -654,6 +658,7 @@ impl SkillBehavior for GnCartCannon {
                         weapon_size_mod: 1.0,
                         target_size_mod: 1.0,
                         is_critical: false,
+                        ..Default::default()
                     },
                     &Default::default(),
                 )
@@ -721,6 +726,7 @@ impl SkillBehavior for GcCrossImpact {
                         weapon_size_mod: 1.0,
                         target_size_mod: 1.0,
                         is_critical: true,
+                        ..Default::default()
                     },
                     &Default::default(),
                 )
@@ -786,6 +792,7 @@ impl SkillBehavior for LgBanishingPoint {
                         weapon_size_mod: 1.0,
                         target_size_mod: 1.0,
                         is_critical: false,
+                        ..Default::default()
                     },
                     &Default::default(),
                 )
@@ -850,6 +857,7 @@ impl SkillBehavior for LgOverBrand {
                         weapon_size_mod: 1.0,
                         target_size_mod: 1.0,
                         is_critical: false,
+                        ..Default::default()
                     },
                     &Default::default(),
                 )
@@ -981,6 +989,7 @@ impl SkillBehavior for SrTigerCannon {
                         weapon_size_mod: 1.0,
                         target_size_mod: 1.0,
                         is_critical: false,
+                        ..Default::default()
                     },
                     &Default::default(),
                 )
@@ -1045,6 +1054,7 @@ impl SkillBehavior for SrGateOfHell {
                         weapon_size_mod: 1.0,
                         target_size_mod: 1.0,
                         is_critical: false,
+                        ..Default::default()
                     },
                     &Default::default(),
                 )

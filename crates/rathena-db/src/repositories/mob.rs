@@ -36,6 +36,9 @@ pub struct MobCombatStats {
     /// cri -= tstatus->luk * 3 für Mob-Ziele). MobData liefert aktuell kein
     /// Luk-Feld → 0 als Platzhalter, später aus mob_db.yml befüllen.
     pub luk: u32,
+    /// FLEE2 (Lucky Dodge rate, per mille 0-1000) — benötigt für Lucky Dodge
+    /// (rAthena battle.cpp:5424). MobData liefert aktuell kein Flee2-Feld → 0.
+    pub flee2: u32,
     pub size: String,
     pub race: String,
     pub element: String,
@@ -260,6 +263,7 @@ impl MobRepository {
             attack_range: data.attack_range.unwrap_or(1),
             hit: data.dx.unwrap_or(0),
             luk: 0, // MobData hat kein Luk-Feld → 0 (siehe struct-Doku)
+            flee2: 0, // MobData hat kein Flee2-Feld → 0 (siehe struct-Doku)
             size: data.size.clone().unwrap_or_else(|| "Small".to_string()),
             race: data.race.clone().unwrap_or_else(|| "Formless".to_string()),
             element: data.element.clone().unwrap_or_else(|| "Neutral".to_string()),

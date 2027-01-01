@@ -119,6 +119,7 @@ pub async fn mob_attack_damage(state: &MapState, mob_id: u32, target_entity: Ent
         weapon_size_mod: 1.0,
         target_size_mod: 1.0,
         is_critical: false,
+        ..Default::default()
     });
 
     if dmg_result.miss || dmg_result.damage == 0 {
@@ -334,11 +335,13 @@ pub async fn apply_mob_skill_results(state: &MapState, results: Vec<MobSkillResu
                         attacker_hit: stats.hit,
                         target_def,
                         target_flee,
+                        target_flee2: stats.flee2,
                         attacker_level: stats.level,
                         target_level,
                         weapon_size_mod: 1.0,
                         target_size_mod: 1.0,
                         is_critical: false,
+                        rng_seed: 0, // Deterministisch (kein Lucky Dodge für Tests)
                     });
                     if !dmg_result.miss && dmg_result.damage > 0 {
                         debug!(
@@ -479,6 +482,7 @@ pub fn mob_combat_stats_to_damage_params(
         weapon_size_mod: 1.0,
         target_size_mod: 1.0,
         is_critical: false,
+        ..Default::default()
     }
 }
 

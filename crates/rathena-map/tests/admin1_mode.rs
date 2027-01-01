@@ -142,6 +142,7 @@ fn battle_formula_prerenewal_vs_renewal_differ() {
         weapon_size_mod: 1.0,
         target_size_mod: 1.0,
         is_critical: false,
+        ..Default::default()
     };
 
     let pre_re = BattleFormula::new(BattleConfig {

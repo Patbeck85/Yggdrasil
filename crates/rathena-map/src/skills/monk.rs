@@ -73,6 +73,7 @@ impl SkillBehavior for MoTripleAttack {
                     weapon_size_mod: 1.0,
                     target_size_mod: 1.0,
                     is_critical: false,
+                    ..Default::default()
                 })
                 .damage
                 .saturating_mul(power)
@@ -150,6 +151,7 @@ impl SkillBehavior for MoExtremityFist {
                     weapon_size_mod: 1.0,
                     target_size_mod: 1.0,
                     is_critical: false,
+                    ..Default::default()
                 })
                 .damage
                 .saturating_mul(power)
@@ -224,6 +226,7 @@ impl SkillBehavior for MoComboFinish {
                     weapon_size_mod: 1.0,
                     target_size_mod: 1.0,
                     is_critical: false,
+                    ..Default::default()
                 })
                 .damage
                 .saturating_mul(power)
