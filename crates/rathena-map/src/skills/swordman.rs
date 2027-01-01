@@ -67,7 +67,7 @@ impl SkillBehavior for SmBash {
                     attacker_hit: 95,
                     target_def: def,
                     target_flee: 80,
-                    attacker_level: 1,
+                    attacker_level: ctx.caster_base_level,
                     target_level: 1,
                     weapon_size_mod: 1.0,
                     target_size_mod: 1.0,
