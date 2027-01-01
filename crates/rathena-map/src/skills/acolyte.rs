@@ -13,7 +13,7 @@ use std::fmt::Debug;
 // AL_HEAL (28) — Heilung
 // ---------------------------------------------------------------------------
 
-const HEAL_SP: [u32; 11] = [0, 14, 18, 22, 26, 30, 34, 38, 42, 46, 50];
+const HEAL_SP: [u32; 11] = [0, 13, 18, 22, 26, 30, 34, 38, 42, 46, 50];
 const HEAL_AMOUNT: [u32; 11] = [0, 80, 160, 240, 320, 400, 480, 560, 640, 720, 800];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,7 +38,7 @@ impl SkillBehavior for AlHeal {
     }
     fn calc_cast_delay(&self, _level: u16) -> CastDelay {
         CastDelay {
-            cast_time_ms: 1000,
+            cast_time_ms: 0,
             delay_ms: 0,
             walk_delay_ms: 0,
         }
