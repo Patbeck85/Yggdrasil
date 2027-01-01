@@ -3,6 +3,20 @@
 // Compile with: cl.exe /EHsc /O2 battle_oracle.cpp /link /OUT:battle_oracle.exe
 // Usage: battle_oracle.exe < input.json > output.json
 // ============================================================================
+// STATUS (Paritaets-Audit 2027-01-01, Referenz: rAthena
+// vendor/rathena-ref @ 1c3305835acb7387463b9e1395c2b58082bc8a1b):
+//   - main() ist ein STUB: pro Zeile wird {"status":"ok","result":0}
+//     zurueckgegeben, ohne die Formeln zu berechnen. Das Orakel wurde
+//     daher NIEMALS gegen die gepinnte rAthena-Referenz gebaut und fuehrt
+//     keine echten Differential-Pruefungen durch.
+//   - Ein lokaler Build mit cl.exe war nicht moeglich (keine C++
+//     Toolchain auf dem Entwicklungsrechner; auf GitHub Actions
+//     windows-latest ist cl.exe nicht im Default-PATH, er benoetigt
+//     vcvars64.bat).
+//   - Nach Aufgaben-Fallback verifiziert CI die Rust-Implementierung
+//     gegen die committeten Golden Vectors
+//     (crates/rathena-map/tests/fixtures/battle_oracle_vectors.json);
+//     diese fuehren im Dateikopf generated_at und reference_commit.
 // This implements the EXACT formulas from rAthena src/map/battle.cpp,
 // status.cpp, and skill.cpp for differential testing against the Rust port.
 //

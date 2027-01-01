@@ -1,4 +1,10 @@
 {
+  "metadata": {
+    "generated_at": "2027-01-01",
+    "reference_commit": "1c3305835acb7387463b9e1395c2b58082bc8a1b",
+    "reference_file": "vendor/rathena-ref/src/map/battle.cpp",
+    "note": "C++ battle_oracle.cpp ist ein Stub (main() gibt Placeholder aus); Vektoren stammen von crates/rathena-map/tests/generate_golden_vectors.rs (Rust-Formeln gegen die gepinnte rAthena-Referenz). CI vergleicht Rust gegen diese Datei."
+  },
   "vectors": [
     {"category":"pre_re_physical_normal","renewal":false,"input":{"add_damage":0,"agi":50,"atk":50,"atk2":0,"base_level":50,"card_ele_bonus":1000,"card_race_bonus":1000,"card_size_bonus":1000,"dex":50,"gvg_bg":false,"is_critical":false,"left_handed":false,"luk":50,"refine_level":0,"renewal":false,"skill_ratio_pct":100,"str":50,"target_def":10,"target_def2":5,"target_race":"None","target_size":1,"weapon_size_mod_pct":100,"weapon_type":1},"expected_damage":69212,"expected_aspd":null,"expected_cast":null,"expected_delay":null,"expected_misc":null,"expected_type":"damage","expected_cc_rate":null,"expected_cc_tick":null,"expected_cc_immune":null},
     {"category":"pre_re_physical_normal","renewal":false,"input":{"add_damage":0,"agi":50,"atk":50,"atk2":0,"base_level":50,"card_ele_bonus":1000,"card_race_bonus":1000,"card_size_bonus":1000,"dex":50,"gvg_bg":true,"is_critical":false,"left_handed":false,"luk":50,"refine_level":0,"renewal":false,"skill_ratio_pct":100,"str":50,"target_def":10,"target_def2":5,"target_race":"None","target_size":1,"weapon_size_mod_pct":100,"weapon_type":1},"expected_damage":17303,"expected_aspd":null,"expected_cast":null,"expected_delay":null,"expected_misc":null,"expected_type":"damage","expected_cc_rate":null,"expected_cc_tick":null,"expected_cc_immune":null},

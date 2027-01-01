@@ -119,3 +119,31 @@ jobs:
         run: cargo test --workspace --all-features
         env:
           DATABASE_URL: mysql://root:@127.0.0.1:3306/rathena
+
+  # ------------------------------------------------------------------
+  # Job 4: Differential-Orakel — Rust-Implementation gegen committete
+  #        Golden Vectors verifizieren. Der C++ Orakel
+  #        (crates/rathena-map/tests/differential/battle_oracle.cpp) ist
+  #        ein STUB (siehe Status-Kommentar in der Datei) und benoetigt
+  #        MSVC cl.exe mit vcvars64.bat, der auf GitHub Actions
+  #        windows-latest nicht im Default-PATH verfuegbar ist. Ein
+  #        Orakel-Build in CI ist daher nicht moglich; nach
+  #        Aufgaben-Fallback verifiziert dieser Job die Rust-
+  #        Implementation gegen die committeten Vektoren, die im
+  #        Dateikopf generated_at (2027-01-01) sowie
+  #        reference_commit (1c3305835acb7387463b9e1395c2b58082bc8a1b,
+  #        vendor/rathena-ref/src/map/battle.cpp) fuehren.
+  # ------------------------------------------------------------------
+  differential-oracle:
+    runs-on: ubuntu-latest
+    needs: [windows-rust-gates]
+    steps:
+      - name: Checkout code (mit rathena-Referenz-Submodul)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo test differential battle oracle vectors
+        run: cargo test -p rathena-map --test final3_battle_differential_test -- --nocapture
