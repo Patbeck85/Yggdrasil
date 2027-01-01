@@ -47,8 +47,8 @@ impl SkillBehavior for MgFireBolt {
     }
     fn calc_cast_delay(&self, _level: u16) -> CastDelay {
         CastDelay {
-            cast_time_ms: 1000,
-            delay_ms: 200,
+            cast_time_ms: 500,
+            delay_ms: 0,
             walk_delay_ms: 0,
         }
     }
