@@ -2887,7 +2887,10 @@ mod tests {
         let result = handle_cz_item_throw(state, &mut session, &[0u8; 2], &Arc::new(PacketEncoder::new())).await;
 
         assert!(result.is_err(), "zu kurzer Body muss Fehler zurückgeben");
-        assert_eq!(result.unwrap_err().to_string(), "CZ_ITEM_THROW body too short");
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            "Packet error: CZ_ITEM_THROW body too short"
+        );
     }
 
     #[tokio::test]
@@ -2896,15 +2899,23 @@ mod tests {
             return;
         };
         let state = crate::test_helpers::for_test(pool);
-        let char_id: u64 = 100;
+        // Map registrieren für handle_cz_item_throw (get_map + get_actor)
+        let map_config = crate::world_directory::MapConfig {
+            map_id: MapId(1),
+            name: "prontera".to_string(),
+            width: 100,
+            height: 100,
+            cell_size: 16,
+            pvp: false,
+            save_point: false,
+        };
+        state.world.register_map(map_config).await;
+        let map = state.world.get_map(MapId(1)).await.expect("map registered");
+        let actor = crate::map_actor::MapActor::new_mob(EntityId(1), MapId(1), "TestChar".to_string());
+        map.add_actor(actor).await;
+        let char_id: u64 = 10_000_001;
 
-        // Item mit Menge 5 ins Inventar einfügen (Slot-Index 0)
-        let item_id = state
-            .inventory_repo
-            .insert(&test_inventory_item(char_id, 501, 5, 1))
-            .await
-            .expect("inventory insert");
-
+        // Session mit passender char_id erstellen (Handler sucht nach sess.character.char_id)
         let mut session = Some(ClientSession {
             entity_id: EntityId(1),
             char_id: CharId(u32::try_from(char_id).expect("char_id passt in u32")),
@@ -2919,6 +2930,20 @@ mod tests {
             npc_entity_id: None,
             spirit_balls: 0,
         });
+
+        // Vorherige Test-Reste entfernen, damit der Test isoliert ist
+        state
+            .inventory_repo
+            .delete_by_char(char_id)
+            .await
+            .expect("delete leftover items");
+
+        // Item mit Menge 5 ins Inventar einfügen (Slot-Index 0)
+        let item_id = state
+            .inventory_repo
+            .insert(&test_inventory_item(char_id, 501, 5, 1))
+            .await
+            .expect("inventory insert");
 
         // CZ_ITEM_THROW Body: index=0 (2 Bytes), count=2 (2 Bytes)
         let mut body = Vec::with_capacity(4);
@@ -2956,17 +2981,25 @@ mod tests {
             return;
         };
         let state = crate::test_helpers::for_test(pool);
-        let char_id: u64 = 101;
+        // Map registrieren für handle_cz_item_throw (get_map + get_actor)
+        let map_config = crate::world_directory::MapConfig {
+            map_id: MapId(1),
+            name: "prontera".to_string(),
+            width: 100,
+            height: 100,
+            cell_size: 16,
+            pvp: false,
+            save_point: false,
+        };
+        state.world.register_map(map_config).await;
+        let map = state.world.get_map(MapId(1)).await.expect("map registered");
+        let actor = crate::map_actor::MapActor::new_mob(EntityId(1), MapId(1), "TestChar".to_string());
+        map.add_actor(actor).await;
+        let char_id: u64 = 10_000_002;
 
-        // Item mit Menge 1 ins Inventar einfügen (Slot-Index 0)
-        let item_id = state
-            .inventory_repo
-            .insert(&test_inventory_item(char_id, 502, 1, 2))
-            .await
-            .expect("inventory insert");
-
+        // Session mit passender char_id erstellen (Handler sucht nach sess.character.char_id)
         let mut session = Some(ClientSession {
-            entity_id: EntityId(2),
+            entity_id: EntityId(1),
             char_id: CharId(u32::try_from(char_id).expect("char_id passt in u32")),
             account_id: 1,
             map_id: MapId(1),
@@ -2979,6 +3012,13 @@ mod tests {
             npc_entity_id: None,
             spirit_balls: 0,
         });
+
+        // Item mit Menge 1 ins Inventar einfügen (Slot-Index 0)
+        let item_id = state
+            .inventory_repo
+            .insert(&test_inventory_item(char_id, 502, 1, 2))
+            .await
+            .expect("inventory insert");
 
         // CZ_ITEM_THROW Body: index=0 (2 Bytes), count=1 (2 Bytes) == amount
         let mut body = Vec::with_capacity(4);

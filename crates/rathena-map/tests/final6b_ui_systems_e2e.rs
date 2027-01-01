@@ -43,6 +43,10 @@ fn build_cashshop_buy_body() -> Vec<u8> {
     body.extend_from_slice(&(0u16).to_le_bytes()); // tab
     body.extend_from_slice(&(501u32).to_le_bytes()); // item_id
     body.extend_from_slice(&(1u32).to_le_bytes()); // amount
+                                                   // Handler erwartet ab Offset 12 pro Item: amount(2) + nameid(2) + tab_id(2) = 6 Bytes
+    body.extend_from_slice(&(1u16).to_le_bytes()); // amount (2 bytes)
+    body.extend_from_slice(&(501u16).to_le_bytes()); // nameid (2 bytes)
+    body.extend_from_slice(&(0u16).to_le_bytes()); // tab_id (2 bytes)
     body
 }
 
@@ -115,10 +119,14 @@ async fn final6b_ui_systems() {
         handle_cz_se_pc_buy_cashitem_list(Arc::clone(&state), &sess, &build_cashshop_buy_body(), &encoder).await;
     assert!(result.is_err(), "CashShop buy handler not wired: {:?}", result);
 
-    // CZ_SE_CASHSHOP_CLOSE (0x084a): CashShop schließen
+    // CZ_SE_CASHSHOP_CLOSE (0x084a): CashShop schließen — bereits implementiert
     let sess = sess.clone();
     let result = handle_cz_se_pc_close_cashshop(Arc::clone(&state), &sess, &[], &encoder).await;
-    assert!(result.is_err(), "CashShop close handler not wired: {:?}", result);
+    assert!(
+        result.is_ok(),
+        "CashShop close handler sollte Ok zurückgeben: {:?}",
+        result
+    );
 
     // ============================================================
     // 3. SearchStore (0x0835, 0x0837, 0x0838)

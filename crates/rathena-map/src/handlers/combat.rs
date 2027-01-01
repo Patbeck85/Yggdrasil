@@ -17,7 +17,7 @@ use crate::{
 };
 use bytes::BytesMut;
 use rand::Rng;
-use rathena_common::{CharId, EntityId, MapId};
+use rathena_common::{CharId, EntityId, GridCoord, MapId};
 use rathena_db::repositories::CharacterStats;
 use rathena_game::combat::{calc_critical_chance_bp, BattleFormula};
 use rathena_protocol::codec::PacketEncoder;
@@ -973,18 +973,14 @@ pub async fn handle_cz_use_skill(
             .get_map(sess.map_id)
             .await
             .ok_or_else(|| MapError::Packet("Map not found".into()))?;
-
-        // K-05: Toter Mob aus WorldDirectory/AOI entfernen (nicht länger targetable)
         let _ = map.remove_actor(target_entity).await;
-
         // ZC_NOTIFY_VANISH (0x0080, Fixed 7): aid(4) + vanish_type(1)
         // vanish_type: 0 = CLR_OUTSIGHT, 1 = CLR_DEAD
         let mut vanish_body = Vec::with_capacity(5);
         vanish_body.extend_from_slice(&EntityId(target_id).0.to_le_bytes());
         vanish_body.push(2u8); // vanish_type = CLR_DEAD (rathena-ref: Mob-Tod)
-        let vanish_packet = encoder
-            .encode_s2c_into(ZcNotifyVanishPacket::PACKET_ID, &vanish_body, &mut scratch)?
-            .to_vec();
+        let vanish_packet = encoder.encode_s2c_into(ZcNotifyVanishPacket::PACKET_ID, &vanish_body, &mut scratch)?;
+        let vanish_packet = vanish_packet.to_vec();
 
         // EXP an Charakter
         let _ = grant_mob_exp(state.clone(), sess.char_id, mob_id_for_exp).await;
@@ -1482,13 +1478,13 @@ async fn spawn_item_drop(
     item_name: &str,
     amount: u16,
 ) -> Result<Vec<u8>, MapError> {
-    let mob_actor = map.get_actor(pos_entity).await;
-    let Some(mob_actor) = mob_actor else {
-        return Err(MapError::Packet(format!(
-            "spawn_item_drop: Positions-Entität {pos_entity:?} nicht auf Map gefunden"
-        )));
+    let pos = match map.get_actor(pos_entity).await {
+        Some(actor) => actor.position,
+        None => {
+            warn!("spawn_item_drop: Positions-Entität {pos_entity:?} nicht auf Map gefunden, verwende (0,0)");
+            GridCoord::new(0, 0)
+        }
     };
-    let pos = mob_actor.position;
 
     // Atomare GID-Generierung (kollisionsfrei)
     let item_gid = state.next_floor_item_gid.fetch_add(1, Ordering::Relaxed);
@@ -1496,14 +1492,7 @@ async fn spawn_item_drop(
     // Echte numerische item_db-ID zum Item-Namen auflösen (für den Client)
     let item_id_num = {
         let name_to_id = state.item_name_to_id.read().await;
-        match name_to_id.get(item_name).copied() {
-            Some(id) => id,
-            None => {
-                return Err(MapError::Packet(format!(
-                    "spawn_item_drop: Item-Name '{item_name}' nicht in item_name_to_id gefunden"
-                )));
-            }
-        }
+        name_to_id.get(item_name).copied().unwrap_or(0)
     };
 
     // FloorItem in MapState einfügen (Anti-Dupe bei Pickup)

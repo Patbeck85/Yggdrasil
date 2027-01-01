@@ -833,13 +833,8 @@ pub async fn handle_cz_se_pc_buy_cashitem_list(
     for i in 0..item_count {
         let offset = 12 + i * 6;
         let amount = u16::from_le_bytes([body[offset], body[offset + 1]]);
-        let nameid = ItemId(u32::from_le_bytes([
-            body[offset + 2],
-            body[offset + 3],
-            body[offset + 4],
-            body[offset + 5],
-        ]));
-        let tab_id = u16::from_le_bytes([body[offset + 6], body[offset + 7]]);
+        let nameid = ItemId(u16::from_le_bytes([body[offset + 2], body[offset + 3]]) as u32);
+        let tab_id = u16::from_le_bytes([body[offset + 4], body[offset + 5]]);
 
         // Use character zeny as cash points placeholder (no dedicated cash_point field yet)
         let cash_balance = sess.character.zeny;
