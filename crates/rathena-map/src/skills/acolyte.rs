@@ -112,7 +112,7 @@ impl SkillBehavior for AlBlessing {
 // AL_INCAGI (29) — Buff (Agility Up)
 // ---------------------------------------------------------------------------
 
-const INCAGI_SP: [u32; 11] = [0, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28];
+const INCAGI_SP: [u32; 11] = [0, 18, 12, 14, 16, 18, 20, 22, 24, 26, 28];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AlIncAgi;
