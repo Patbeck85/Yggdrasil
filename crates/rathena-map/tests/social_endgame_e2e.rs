@@ -58,7 +58,7 @@ const CZ_REQ_BATTLE_STATE_MONITOR: u16 = 0x07F0;
 const ZC_ACK_BATTLE_STATE_MONITOR: u16 = 0x07F1;
 
 // Mob-Kill via CZ_USE_SKILL: nicht registrierte Skill-ID -> Fallback-Schaden (9999) tötet den Mob
-const SKILL_ID_UNREGISTERED: u16 = 65_535;
+const SKILL_ID_REGISTERED: u16 = 62; // KN_BOWLINGBASH — in skill_db.yml registriert
 const TEST_MOB_ENTITY: u32 = 5_000;
 const TEST_MOB_ID: u32 = 1_002; // Poring
 const TEST_QUEST_ID: u32 = 7;
@@ -354,7 +354,7 @@ async fn social_endgame_e2e() {
                 TEST_MOB_ID,
                 MapId(1),
                 GridCoord::new(100, 100),
-                50, // ein Treffer tötet den Mob
+                1, // 1 HP — ein registrierter Skill-Treffer tötet den Mob
             ));
         }
     }
@@ -493,10 +493,10 @@ async fn social_endgame_e2e() {
     )
     .await;
 
-    // === 9. Mob-Kill: CZ_USE_SKILL (unbekannte Skill-ID -> Fallback 9999 DMG) ===
+    // === 9. Mob-Kill: CZ_USE_SKILL (registrierte Skill -> ZC_USESKILL_ACK) =====
     // Body: [2B skill_id][2B level][4B target_id][15B Padding] (Registry Fixed 25 = 23 Body-Byte)
     let mut kill_body = Vec::with_capacity(23);
-    kill_body.extend_from_slice(&SKILL_ID_UNREGISTERED.to_le_bytes()); // skill_id
+    kill_body.extend_from_slice(&SKILL_ID_REGISTERED.to_le_bytes()); // skill_id
     kill_body.extend_from_slice(&1u16.to_le_bytes()); // level
     kill_body.extend_from_slice(&TEST_MOB_ENTITY.to_le_bytes()); // target_id
     kill_body.extend_from_slice(&[0u8; 15]); // Padding auf 23 Body-Byte (Registry Fixed 25)

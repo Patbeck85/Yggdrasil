@@ -223,17 +223,16 @@ mod tests {
             unreachable!("peek_u8(0) sollte erfolgreich sein");
         }
         if let Ok(v) = reader.peek_u8(0) {
-            assert_eq!(v, 0x42);
+            assert_eq!(v, 0x42); // Position immer noch unverändert
         } else {
             unreachable!("peek_u8(0) sollte erfolgreich sein");
         }
-        assert!(reader.read_u8().is_ok());
         if let Ok(v) = reader.read_u8() {
-            assert_eq!(v, 0x42);
+            assert_eq!(v, 0x42); // Erstes read konsumiert 0x42, Position → 1
         } else {
             unreachable!("read_u8() sollte erfolgreich sein");
         }
-        assert_eq!(reader.remaining(), 2);
+        assert_eq!(reader.remaining(), 2); // 0x43, 0x44 noch übrig
     }
 
     #[test]
