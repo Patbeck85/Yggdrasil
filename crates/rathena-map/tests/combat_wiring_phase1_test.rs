@@ -321,8 +321,8 @@ async fn test_ground_zone_damage_only_in_area() {
     add_ground_zone(
         &state,
         caster_id,
-        89,          // WZ_STORMGUST
-        5,           // skill_lv
+        89, // WZ_STORMGUST
+        5,  // skill_lv
         GridCoord { x: 10, y: 20 },
         MapId(1),
     )
