@@ -355,7 +355,7 @@ impl SkillBehavior for CrHolyCross {
         SkillInf::ATTACK
     }
     fn check_require(&self, level: u16, ctx: &RequirementContext<'_>) -> RequirementResult {
-        let sp = [0u32, 25, 28, 31, 34, 37, 40, 43, 46, 49, 52, 55, 58]
+        let sp = [0u32, 11, 28, 31, 34, 37, 40, 43, 46, 49, 52, 55, 58]
             .get(level as usize)
             .copied()
             .unwrap_or(0);
@@ -367,7 +367,7 @@ impl SkillBehavior for CrHolyCross {
     fn calc_cast_delay(&self, _level: u16) -> CastDelay {
         CastDelay {
             cast_time_ms: 0,
-            delay_ms: 800,
+            delay_ms: 0,
             walk_delay_ms: 0,
         }
     }
