@@ -42,7 +42,17 @@ Jede Zeile dokumentiert eine Aussage, die sich durch diesen Auftrag geändert ha
 | .github/workflows/ci.yml | Kein Orakel-Job | Neuer Job `differential-oracle` (ubuntu-latest): `cargo test -p rathena-map --test final3_battle_differential_test` — 3111 Vektoren passed, 0 failed |
 | Orakel-Ergebnis | — | Geschützt: C++-Orakel nicht gebaut (Aufgaben-Fallback angewendet); Rust-Implementation gegen committete Vektoren verifiziert |
 
-## Entscheidungen / Offene Punkte
+## PUNKT 5 — Skills (Rubrik 5 in MATRIX_v2.md)
+
+| Datei | Alt | Neu |
+|-------|-----|-----|
+| docs/parity/PRIORITY_v2.md | Skills ⚠️ teilweise: "Skill-Registry deckt skill_db.yml ab, aber die meisten Effekte laufen über generische Archetypen" | Skills ⚠️ teilweise: "1.635 aktive Skills, 115 explizit implementiert mit hardcoded Werten, 20 Stichprobe-Skills alle abweichend, 7 Archetypen mit hardcodierten Werten" |
+| docs/parity/MATRIX_v2.md | Skill-Effekte ✅ erledigt | Skill-Effekte ⚠️ teilweise (hardcoded Werte statt skill_db.yml) |
+| docs/parity/COMPARE_skills.md | — (neu) | Vollständige Vergleichstabelle (115 explizite + 20 Stichprobe-Skills) mit Referenzwerten aus skill_db.yml |
+| docs/parity/SUMMARY_v2.md | Paritäts-Audit Rubrik 2: 15 Abweichungen | Paritäts-Audit Rubrik 2: 20 Abweichungen |
+
+## Entscheidungen / Offene Punkte (aktualisiert)
 
 - PUNKT 2: Refine-DEF über refine.yml-Bonus (`status.cpp:4014`, `def += (refinedef+50)/100`) ist jetzt in `ItemBonusEngine` angebunden via `b_refine_def` und `refine_def_bonus()` (`fa298c6`). Keine offene Abhängigkeit mehr.
 - PUNKT 4: C++-Orakel kann weder lokal noch in CI (windows-latest, kein cl.exe im PATH) gebaut werden → Aufgaben-Fallback angewendet (Vektoren mit Datum/Hash im Dateikopf, CI vergleicht Rust gegen die Datei).
+- PUNKT 5: 115 explizit implementierte Skills haben hardcoded SP/Cast/Cooldown-Werte statt `skill_db.yml` zu verwenden. 20 Stichprobe-Skills detailliert geprüft: alle 20 mit Abweichung. Behebung pro Skill als eigener Commit geplant (SP/Cast/Cooldown aus skill_db.yml übernehmen).

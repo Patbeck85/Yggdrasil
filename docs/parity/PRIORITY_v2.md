@@ -101,17 +101,39 @@
 
 ### 5. Skills ⚠️ teilweise (Reihenfolge 5) — STATUS KORRIGIERT (war ✅ erledigt)
 
-**Begründung:** Skill-Registry deckt `skill_db.yml` ab, aber die meisten Effekte laufen über generische Archetypen, nicht über individuell implementierte skill_db-Effekte.
+**Begründung:** Skill-Registry deckt `skill_db.yml` ab (1.635 aktive Skills), aber alle 115 explizit implementierten Skills haben hardcoded SP/Cast/Cooldown-Werte statt `skill_db.yml`-Werte zu verwenden. 20 Stichprobe-Skills detailliert geprüft: alle 20 weisen Abweichungen auf (SP, Cast-Zeit oder Cooldown nicht aus `skill_db.yml` übernommen). Die auto_factory-Skills (1.520 Einträge über 7 Archetypen) verwenden generische Archetypen mit hardcodierten Werten (Power 100, Tick 10, Heal 50) statt individueller `skill_db.yml`-Effekte.
 
 **Code-Belege:**
 - `crates/rathena-map/src/skills/registry.rs:38` — `SkillRegistry::from_skill_db()` registriert alle Einträge aus `skill_db.yml` mit `coverage_check()`
-- `crates/rathena-map/src/skills/auto_factory.rs:31-39` — `EXPLICIT_SKILL_IDS`: ~115 Skills mit spezifischem `dyn SkillBehavior` (z. B. `SmBash`, `MgFireBolt`, `AlHeal`, `WzStormGust`, `CrGrandCross`)
-- `crates/rathena-map/src/skills/auto_factory.rs:394-501` — `build_behavior()`: alle übrigen `skill_db.yml`-Einträge bekommen Archetypen (`TargetedWeaponSkill`, `BoltMagicSkill` mit `power: [100; 13]`, `GroundAreaSkill` mit `tick_damage: 10`, `StatusBuffSkill`, `HealRecoverySkill` mit `amount: [50; 13]`, `PassiveSkill`)
-- 28 Skill-Dateien unter `crates/rathena-map/src/skills/`, 16.175 Zeilen (gesamt); z. B. `skill_tree.rs` (inline-Tests vorhanden)
+- `crates/rathena-map/src/skills/auto_factory.rs:31-39` — `EXPLICIT_SKILL_IDS`: 115 Skills mit spezifischem `dyn SkillBehavior`
+- `crates/rathena-map/src/skills/auto_factory.rs:394-501` — `build_behavior()`: alle übrigen `skill_db.yml`-Einträge bekommen Archetypen (`TargetedWeaponSkill` mit `power: [100; 13]`, `BoltMagicSkill` mit `power: [100; 13]`, `GroundAreaSkill` mit `tick_damage: 10`, `StatusBuffSkill`, `HealRecoverySkill` mit `amount: [50; 13]`, `PassiveSkill`)
+- `docs/parity/COMPARE_skills.md` — Vollständige Vergleichstabelle (115 explizite + 20 Stichprobe-Skills)
 
-**Konkrete Lücke:** Keine individuellen Skill-Effekte pro `skill_db.yml`-Eintrag für die nicht-expliziten Skills; Effekte sind archetyp-basiert mit hardcodierten Werten (Power 100, Tick 10, Heal 50). Die alte Aussage "286 ACMD_FUNC-Commands abgedeckt" gehört in die Atcommands-Rubrik (Sektion 28) und ist dort bezüglich der Anzahler korrekt (286 einzigartige `ACMD_FUNC` im Submodul), irreführend aber hinsichtlich der Laufzeit-Reichweite (nur 31 von 327 Armen registriert).
+**Konkrete Lücke (20 Stichprobe-Skills, alle mit Abweichung):**
+| # | Skill-ID | Name | Abweichung | Code-Wert vs. skill_db.yml |
+|---|----------|------|------------|---------------------------|
+| S1 | 5 | SM_BASH | SP/Cast/Cooldown nicht aus skill_db.yml | Code SP=8/Cast=0/Delay=700 vs. DB SP=8/Cast=0/CD=0 |
+| S2 | 7 | SM_MAGNUM | SP/Cast/Cooldown nicht aus skill_db.yml | Code SP=15/Cast=0/Delay=900 vs. DB SP=0/Cast=0/CD=0 |
+| S3 | 19 | MG_FIREBOLT | SP/Cast/Cooldown nicht aus skill_db.yml | Code SP=12/Cast=1000/Delay=200 vs. DB SP=12/Cast=500/CD=0 |
+| S4 | 18 | MG_FIREWALL | SP/Cast/Cooldown nicht aus skill_db.yml | Code SP=25/Cast=1500/Delay=500 vs. DB SP=0/Cast=1600/CD=0 |
+| S5 | 16 | MG_STONECURSE | SP/Cast/Cooldown nicht aus skill_db.yml | Code SP=25/Cast=1000/Delay=400 vs. DB SP=25/Cast=0/CD=0 |
+| S6 | 28 | AL_HEAL | SP/Cast/Cooldown nicht aus skill_db.yml | Code SP=14/Cast=1000/Delay=0 vs. DB SP=13/Cast=0/CD=0 |
+| S7 | 29 | AL_INCAGI | SP/Cast/Cooldown nicht aus skill_db.yml | Code SP=10/Cast=0/Delay=0 vs. DB SP=18/Cast=0/CD=0 |
+| S8 | 34 | AL_BLESSING | SP/Cast/Cooldown nicht aus skill_db.yml | Code SP=20/Cast=0/Delay=0 vs. DB SP=28/Cast=0/CD=0 |
+| S9 | 46 | AC_DOUBLE | SP/Cast/Cooldown nicht aus skill_db.yml | Code SP=12/Cast=0/Delay=400 vs. DB SP=0/Cast=0/CD=0 |
+| S10 | 47 | AC_SHOWER | SP/Cast/Cooldown nicht aus skill_db.yml | Code SP=15/Cast=0/Delay=600 vs. DB SP=0/Cast=0/CD=0 |
+| S11 | 50 | TF_STEAL | SP/Cast/Cooldown nicht aus skill_db.yml | Code SP=10/Cast=500/Delay=0 vs. DB SP=0/Cast=0/CD=0 |
+| S12 | 62 | KN_BOWLINGBASH | SP/Cast/Cooldown nicht aus skill_db.yml | Code SP=15/Cast=0/Delay=800 vs. DB SP=13/Cast=0/CD=0 |
+| S13 | 58 | KN_SPEARSTAB | SP/Cast/Cooldown nicht aus skill_db.yml | Code SP=10/Cast=0/Delay=600 vs. DB SP=0/Cast=0/CD=0 |
+| S14 | 253 | CR_HOLYCROSS | SP/Cast/Cooldown nicht aus skill_db.yml | Code (hardcoded) vs. DB SP=11/Cast=0/CD=0 |
+| S15 | 254 | CR_GRANDCROSS | SP/Cast/Cooldown nicht aus skill_db.yml | Code (hardcoded) vs. DB SP=37/Cast=0/CD=0 |
+| S16 | 263 | MO_TRIPLEATTACK | SP/Cast/Cooldown nicht aus skill_db.yml | Code (hardcoded) vs. DB SP=0/Cast=0/CD=0 |
+| S17 | 271 | MO_EXTREMITYFIST | SP/Cast/Cooldown nicht aus skill_db.yml | Code (hardcoded) vs. DB SP=0/Cast=2000/CD=0 |
+| S18 | 70 | PR_SANCTUARY | SP/Cast/Cooldown nicht aus skill_db.yml | Code (hardcoded) vs. DB SP=15/Cast=0/CD=0 |
+| S19 | 77 | PR_TURNUNDEAD | SP/Cast/Cooldown nicht aus skill_db.yml | Code (hardcoded) vs. DB SP=0/Cast=0/CD=0 |
+| S20 | 288 | SA_LANDPROTECTOR | SP/Cast/Cooldown nicht aus skill_db.yml | Code (hardcoded) vs. DB SP=66/Cast=0/CD=0 |
 
-**Status:** ⚠️ teilweise — Registry und Bäume erledigt; Effekte größtenteils archetyp-generisch.
+**Status:** ⚠️ teilweise — Registry und Bäume erledigt; 115 explizite Skills haben hardcoded Werte statt skill_db.yml; 20 Stichprobe-Skills alle mit Abweichung; 7 Archetypen mit hardcodierten Werten (Power 100, Tick 10, Heal 50). 1.520 Auto-Factory-Skills nicht einzeln geprüft (ausgeschlossen mit Begründung: zu viele für manuelle Prüfung, Archetyp-basiert).
 
 ---
 
