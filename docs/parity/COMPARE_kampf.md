@@ -21,7 +21,8 @@
 | 9 | `crates/rathena-game/src/combat.rs` | 784–786 | `vendor/rathena-ref/src/map/battle.cpp` | 4814 | **NEIN** | Renewal `calc_vit_def_renewal(def2) = def2` stimmt exakt | ✅ verifiziert |
 | 10 | `crates/rathena-game/src/combat.rs` | 798–811 | `vendor/rathena-ref/src/map/battle.cpp` | 4867 | **NEIN** | Renewal `defense_reduction_renewal`: `damage * (4000 + def1) / (4000 + 10 * def1) - vit_def` stimmt exakt | ✅ verifiziert |
 | 11 | `crates/rathena-game/src/combat.rs` | 1234–1239 | `vendor/rathena-ref/src/map/battle.cpp` | 3017–3060 | **NEIN** | `calc_critical_chance_bp`-Formel selbst korrekt (`cri -= luk * 2/3`, clamp 0..1000). Aufrufer übergibt jetzt `stats.luk` statt `luk=0` | ✅ verifiziert |
-| 12 | `crates/rathena-map/src/item_bonus_engine.rs` | 236–265 | `vendor/rathena-ref/src/map/status.cpp` | 7748+ | **JA** | Equipment-Anteile: `b_def`/`b_flee` aggregiert nur `bonus bDef`/`bonus bFlee` + Karten-Boni. Basis-Equip-DEF und Refine-Boni fehlten | ✅ behoben (`2710dfd` + `308b6d9`) — `b_base_def`/`b_base_flee`/`b_base_mdef` zu `ItemBonus` hinzugefügt, `item_data_to_bonus_set()` erstellt, Equip/Takeoff binden Engine an, `b_refine_atk` via `refine_atk_bonus(refine_level)` angebunden |
+| 12 | `crates/rathena-map/src/item_bonus_engine.rs` | 236–265 | `vendor/rathena-ref/src/map/status.cpp` | 7748+ | **JA** | Equipment-Anteile: `b_def`/`b_flee` aggregiert nur `bonus bDef`/`bonus bFlee` + Karten-Boni. Basis-Equip-DEF und Refine-ATK fehlten | ✅ behoben (`2710dfd` + `308b6d9`) — `b_base_def`/`b_base_flee`/`b_base_mdef` zu `ItemBonus` hinzugefügt, `item_data_to_bonus_set()` erstellt, Equip/Takeoff binden Engine an, `b_refine_atk` via `refine_atk_bonus(refine_level)` angebunden |
+| 13 | `crates/rathena-map/src/item_bonus_engine.rs` | 42, 190–193, 276–277, 302–303 | `vendor/rathena-ref/src/map/status.cpp` | 4014–4015, 4096 | **JA** | Refine-DEF auf Rüstungen fehlte: `ItemBonus` kannte kein `b_refine_def`-Feld, `apply_item_bonus` addierte keinen Refine-DEF-Bonus | ✅ behoben (`fa298c6`) — `ItemBonus.b_refine_def` hinzugefügt, `apply_item_bonus(refine_level)` addiert `refine_def_bonus(refine_level)` (Armor-Bonus aus refine.yml), Unit-Test gegen Referenzwert (Stufe 7 → 10 = (1000+50)/100) |
 
 ---
 
@@ -29,9 +30,9 @@
 
 | Kategorie | Anzahl |
 |-----------|--------|
-| Verglichene Funktionen | 12 |
-| Abweichungen gefunden | 9 |
-| Davon behoben | 9 (#1, #2, #3, #4, #5, #6, #7, #8, #12) |
+|| Verglichene Funktionen | 13 |
+| Abweichungen gefunden | 10 |
+| Davon behoben | 10 (#1, #2, #3, #4, #5, #6, #7, #8, #12, #13) |
 | Davon verifiziert (keine Abweichung) | 3 (#9, #10, #11) |
 | Davon ausgeschlossen | 0 |
 | Davon offen | 0 |

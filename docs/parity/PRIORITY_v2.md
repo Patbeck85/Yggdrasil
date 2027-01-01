@@ -65,19 +65,21 @@
 
 ### 4. Kampf ✅ erledigt (Reihenfolge 4) — Paritäts-Audit 2027-01-01
 
-**Begründung:** Kampf-Logik vollständig gegen den Code verifiziert. Paritäts-Audit 2027-01-01: 12 Funktionen verglichen, 9 Abweichungen gefunden, 9 behoben (mit Commit + Test), 3 verifiziert (keine Abweichung), 0 offen, 0 ausgeschlossen. Quelle: `docs/parity/COMPARE_kampf.md` (jede Zeile gegen den tatsächlichen Code ermittelt, nicht gegen Commit-Messages übernommen, siehe docs/parity/CLAIMS.md).
+**Begründung:** Kampf-Logik vollständig gegen den Code verifiziert. Paritäts-Audit 2027-01-01: 13 Funktionen verglichen, 10 Abweichungen gefunden, 10 behoben (mit Commit + Test), 3 verifiziert (keine Abweichung), 0 offen, 0 ausgeschlossen. Quelle: `docs/parity/COMPARE_kampf.md` (jede Zeile gegen den tatsächlichen Code ermittelt, nicht gegen Commit-Messages übernommen, siehe docs/parity/CLAIMS.md).
 
 **Code-Belege:**
-- `crates/rathena-game/src/combat.rs` — `calc_vit_def_renewal`, `defense_reduction_renewal`, `calc_def_flee_renewal`, `calc_misc_damage`, `calc_critical_chance_bp`; alle `as`-Casts entfernt (`f0dd80b`)
+- `crates/rathena-game/src/combat.rs` — `calc_vit_def_renewal`, `defense_reduction_renewal`, `calc_def_flee_renewal`, `calc_misc_damage`, `calc_critical_chance_bp`; alle `as`-Casts entfernt (`f0dd80b`); `refine_def_bonus()` hinzugefügt (`fa298c6`)
 - `crates/rathena-map/src/handlers/combat.rs` — Crit-Würfelung übergibt `stats.luk` statt `luk=0` (`c224819`)
 - `crates/rathena-map/src/combat_wiring.rs` — logged Skip statt `unwrap_or(0)` (`2d60ecb`)
 - `crates/rathena-map/src/ground_units.rs` — `calc_misc_damage` für Bodenzonen (`c224819`)
-- `docs/parity/COMPARE_kampf.md` — Vollständige Vergleichstabelle (12 Funktionen)
+- `crates/rathena-map/src/item_bonus_engine.rs` — `b_refine_def` via `refine_def_bonus(refine_level)` angebunden (`fa298c6`)
+- `docs/parity/COMPARE_kampf.md` — Vollständige Vergleichstabelle (13 Funktionen)
 
 **Formel-Verifikation (rAthena `vendor/rathena-ref/src/map/status.cpp`):**
 - Flee / Def2 Renewal: `combat.rs:calc_def_flee_renewal` stimmt Zeile-für-Zeile mit `status.cpp:2645-2648` (Flee) und `2653-2656` (Def2) überein.
 - Phys. DEF-Reduktion (Renewal): `damage * (4000 + def1) / (4000 + 10 * def1) - vit_def` (`battle.cpp:4814`) — `combat.rs:defense_reduction_renewal` exakt.
 - Misc-Schaden (Renewal/Pre-RE) gegen `battle.cpp:6340+` verifiziert.
+- Refine-DEF auf Rüstungen: `status.cpp:4014-4015` (`refinedef += info->bonus` für IT_ARMOR) und `status.cpp:4096` (`base_status->def += (refinedef+50)/100`) — `combat.rs:refine_def_bonus()` + `item_bonus_engine.rs:b_refine_def` angebunden (`fa298c6`).
 
 **Behobene Abweichungen:**
 1. `unwrap_or(0)` in combat_wiring.rs:68-69, 268-269 — Overflow wird geloggt + Angriff/Skill übersprungen (`2d60ecb`)
@@ -88,11 +90,12 @@
 6. Doppelschlag (TF_DOUBLE) — `div_multiplier` in DamageResult, `tf_double_hit_count()` (`82d45f7`)
 7. flee2 / Lucky Dodge — `target_flee2` in DamageCalcParams, `lucky_dodge` in DamageResult, `MobCombatStats.flee2` (`38b7a2b`)
 8. Pre-RE vit_def Zufallskomponente — `calc_vit_def_pre_re_pc_with_rng()` mit `rng_seed` (`d64de26`)
-9. Equipment-Boni — `b_base_def`/`b_base_flee`/`b_base_mdef`, `b_refine_atk` via `refine_atk_bonus()` (`2710dfd`, `308b6d9`)
+9. Equipment-Boni (ATK/DEF) — `b_base_def`/`b_base_flee`/`b_base_mdef`, `b_refine_atk` via `refine_atk_bonus()` (`2710dfd`, `308b6d9`)
+10. Equipment-Boni (Refine-DEF) — `b_refine_def` via `refine_def_bonus()` (`fa298c6`)
 
-**Offene Abweichungen:** Keine. Alle 9 Abweichungen behoben, 3 Funktionen ohne Abweichung verifiziert.
+**Offene Abweichungen:** Keine. Alle 10 Abweichungen behoben, 3 Funktionen ohne Abweichung verifiziert.
 
-**Status:** ✅ erledigt — alle 12 Zeilen der Kampf-Vergleichstabelle sind behoben (mit Commit + Test) oder verifiziert (keine Abweichung).
+**Status:** ✅ erledigt — alle 13 Zeilen der Kampf-Vergleichstabelle sind behoben (mit Commit + Test) oder verifiziert (keine Abweichung).
 
 ---
 

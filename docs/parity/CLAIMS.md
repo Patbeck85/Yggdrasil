@@ -6,18 +6,25 @@ Jede Zeile dokumentiert eine Aussage, die sich durch diesen Auftrag geändert ha
 
 | Datei | Alt | Neu |
 |-------|-----|-----|
-| docs/parity/PRIORITY_v2.md | Kampf ⚠️ teilweise: "12 Funktionen verglichen, 9 Abweichungen gefunden, 3 behoben, 6 offen" | Kampf ✅ erledigt: "12 Funktionen verglichen, 9 Abweichungen gefunden, 9 behoben (Commit + Test), 3 verifiziert (keine Abweichung), 0 offen, 0 ausgeschlossen" |
-| docs/parity/COMPARE_kampf.md | Details-Bereich behauptete für Abweichungen #5, #6, #7, #8, #12 "offene Lücke" (widerspricht Tabelle + Commits) | Details korrigiert: alle neun sind behoben (Commits `2d60ecb`, `c224819`, `d64de26`, `82d45f7`, `38b7a2b`, `2710dfd`, `f0dd80b`, `308b6d9`); #3 Crit-LUK-Strafe geschlossen (`stats.luk` bei `handlers/combat.rs:584`) |
-| docs/parity/COMPARE_kampf.md | Zusammenfassung: "Davon behoben | 9" ohne verifizierte Zeilen | Zusammenfassung ergänzt: "Davon verifiziert | 3 (#9, #10, #11)" |
+| docs/parity/PRIORITY_v2.md | Kampf ⚠️ teilweise: "12 Funktionen verglichen, 9 Abweichungen gefunden, 3 behoben, 6 offen" | Kampf ✅ erledigt: "13 Funktionen verglichen, 10 Abweichungen gefunden, 10 behoben (Commit + Test), 3 verifiziert (keine Abweichung), 0 offen, 0 ausgeschlossen" |
+| docs/parity/COMPARE_kampf.md | Details-Bereich behauptete für Abweichungen #5, #6, #7, #8, #12 "offene Lücke" (widerspricht Tabelle + Commits) | Details korrigiert: alle zehn sind behoben (Commits `2d60ecb`, `c224819`, `d64de26`, `82d45f7`, `38b7a2b`, `2710dfd`, `f0dd80b`, `308b6d9`, `fa298c6`); #3 Crit-LUK-Strafe geschlossen (`stats.luk` bei `handlers/combat.rs:584`) |
+| docs/parity/COMPARE_kampf.md | Zusammenfassung: "Davon behoben | 9" ohne verifizierte Zeilen | Zusammenfassung ergänzt: "Davon verifiziert | 3 (#9, #10, #11)", "Davon behoben | 10 (#1, #2, #3, #4, #5, #6, #7, #8, #12, #13)" |
 | docs/parity/MATRIX_v2.md | Crit-System ⚠️ teilweise (LUK-Strafe fehlt), Attacke ⚠️ teilweise (Doppelschlag fehlt) | Crit-System ✅ erledigt, Attacke ✅ erledigt (Lücke "-") |
 | docs/parity/MATRIX_v2.md | Zusammenfassung: 55 erledigt / 11 teilweise | Zusammenfassung: 57 erledigt / 9 teilweise |
 | docs/parity/SUMMARY_v2.md | Gesamt: 55 erledigt (82.1%) / 11 teilweise (16.4%); Kampf-Abschnitt nannte flee2/Lucky Dodge und Doppelschlag als verbleibende Lücken | Gesamt: 57 erledigt (85.1%) / 9 teilweise (13.4%); Kampf: 4 erledigt / 0 teilweise, Lücken entfernt |
 
-## PUNKT 2 — Refine-Boni
+## PUNKT 2 — Refine-Boni (ATK)
 
 | Datei | Alt | Neu |
 |-------|-----|-----|
 | crates/rathena-map/src/item_bonus_engine.rs | Kein Refine-Feld; `item_data_to_bonus_set` nutzte `magic_attack` als MDEF-Platzhalter | `ItemBonus.b_refine_atk` hinzugefügt (Referenz: `vendor/rathena-ref/src/map/status.cpp:3965-3966`, `patk/smatk += refine * 2`); `apply_item_bonus(... refine_level: u16)` addiert `refine_atk_bonus(refine_level)`; Unit-Test: Stufe 7 → +14 ATK (= refine*2, Referenzwert status.cpp:3965) |
+
+## PUNKT 2b — Refine-Boni (DEF)
+
+| Datei | Alt | Neu |
+|-------|-----|-----|
+| crates/rathena-map/src/item_bonus_engine.rs | Kein `b_refine_def`-Feld in `ItemBonus`; Refine-DEF auf Rüstungen nicht angebunden | `ItemBonus.b_refine_def` hinzugefügt (Referenz: `vendor/rathena-ref/src/map/status.cpp:4014-4015` für IT_ARMOR: `refinedef += info->bonus`, `status.cpp:4096`: `base_status->def += (refinedef+50)/100`); `apply_item_bonus(... refine_level: u16)` addiert `refine_def_bonus(refine_level)` (Armor-Bonus aus refine.yml); Unit-Test: Stufe 7 → +10 DEF (= (1000+50)/100) |
+| crates/rathena-game/src/combat.rs | Keine `refine_def_bonus()` Funktion | `refine_def_bonus(refine_level: u16) -> i32` hinzugefügt mit Armor-Bonus-Werten aus `db/re/refine.yml`, geteilt durch 100 mit (bonus+50)/100 Rundung |
 
 ## PUNKT 3 — as-Casts entfernen
 
@@ -37,5 +44,5 @@ Jede Zeile dokumentiert eine Aussage, die sich durch diesen Auftrag geändert ha
 
 ## Entscheidungen / Offene Punkte
 
-- PUNKT 2: Refine-DEF über refine.yml-Bonus (`status.cpp:4014`, `def += (refinedef+50)/100`) ist nicht in `ItemBonusEngine` abgebildet — Dokumentations-Entscheidung: nur Refine-ATK angebunden; Refine-DEF bleibt offene Abhängigkeit (Item-Instanz + refine.yml Lookup beim Equip).
+- PUNKT 2: Refine-DEF über refine.yml-Bonus (`status.cpp:4014`, `def += (refinedef+50)/100`) ist jetzt in `ItemBonusEngine` angebunden via `b_refine_def` und `refine_def_bonus()` (`fa298c6`). Keine offene Abhängigkeit mehr.
 - PUNKT 4: C++-Orakel kann weder lokal noch in CI (windows-latest, kein cl.exe im PATH) gebaut werden → Aufgaben-Fallback angewendet (Vektoren mit Datum/Hash im Dateikopf, CI vergleicht Rust gegen die Datei).

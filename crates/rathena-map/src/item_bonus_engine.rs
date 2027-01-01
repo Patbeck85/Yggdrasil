@@ -4,7 +4,7 @@
 //! Zero unsafe_code, strict clippy, deterministic by default.
 
 use rathena_common::EntityId;
-use rathena_game::combat::refine_atk_bonus;
+use rathena_game::combat::{refine_atk_bonus, refine_def_bonus};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use tracing::debug;
@@ -40,6 +40,13 @@ pub struct ItemBonus {
     /// (patk/smatk += refine * 2 bei Waffe, Renewal, wlv == 5).
     /// Die Werte stammen aus refine_atk_bonus() (refine.yml-Stufentabelle).
     pub b_refine_atk: i32,
+    /// bRefineDef — flacher DEF-Bonus aus der Verfeinerungsstufe des
+    /// ausgerüsteten Items (Instanz-Eigenschaft, nicht aus item_db.yml).
+    /// Vendor: vendor/rathena-ref/src/map/status.cpp:4014-4015 (IT_ARMOR:
+    /// refinedef += info->bonus) und status.cpp:4096
+    /// (base_status->def += (refinedef+50)/100).
+    /// Die Werte stammen aus refine_def_bonus() (refine.yml Armor-Stufentabelle).
+    pub b_refine_def: i32,
     /// bMatk — Magic ATK (flat)
     pub b_matk: i32,
     /// bDef — Defense (flat, aus `bonus bDef` Skript)
@@ -184,6 +191,10 @@ impl ItemBonusEngine {
             .bonus
             .b_refine_atk
             .saturating_add(refine_atk_bonus(refine_level));
+        set_with_refine.bonus.b_refine_def = set_with_refine
+            .bonus
+            .b_refine_def
+            .saturating_add(refine_def_bonus(refine_level));
 
         // Store the item's bonus set
         self.item_sets
@@ -263,6 +274,7 @@ impl ItemBonusEngine {
             agg.bonus.b_max_sp = agg.bonus.b_max_sp.saturating_add(set.bonus.b_max_sp);
             agg.bonus.b_base_atk = agg.bonus.b_base_atk.saturating_add(set.bonus.b_base_atk);
             agg.bonus.b_refine_atk = agg.bonus.b_refine_atk.saturating_add(set.bonus.b_refine_atk);
+            agg.bonus.b_refine_def = agg.bonus.b_refine_def.saturating_add(set.bonus.b_refine_def);
             agg.bonus.b_matk = agg.bonus.b_matk.saturating_add(set.bonus.b_matk);
             agg.bonus.b_def = agg.bonus.b_def.saturating_add(set.bonus.b_def);
             agg.bonus.b_base_def = agg.bonus.b_base_def.saturating_add(set.bonus.b_base_def);
@@ -288,6 +300,7 @@ impl ItemBonusEngine {
             agg.bonus.b_max_sp = agg.bonus.b_max_sp.saturating_add(set.card_bonus.b_max_sp);
             agg.bonus.b_base_atk = agg.bonus.b_base_atk.saturating_add(set.card_bonus.b_base_atk);
             agg.bonus.b_refine_atk = agg.bonus.b_refine_atk.saturating_add(set.card_bonus.b_refine_atk);
+            agg.bonus.b_refine_def = agg.bonus.b_refine_def.saturating_add(set.card_bonus.b_refine_def);
             agg.bonus.b_matk = agg.bonus.b_matk.saturating_add(set.card_bonus.b_matk);
             agg.bonus.b_def = agg.bonus.b_def.saturating_add(set.card_bonus.b_def);
             agg.bonus.b_base_def = agg.bonus.b_base_def.saturating_add(set.card_bonus.b_base_def);
@@ -337,9 +350,10 @@ impl ItemBonusEngine {
 /// Erstellt ein `ItemBonusSet` aus `ItemData` (Basis-DEF/MDEF/Flee aus item_db.yml).
 /// Vendor: vendor/rathena-ref/src/map/status.cpp:7748+ (status_calc_def nutzt Equipment-Basiswerte)
 ///
-/// b_refine_atk bleibt 0: ItemData kennt keine Refine-Stufe. Der
+/// b_refine_atk und b_refine_def bleiben 0: ItemData kennt keine Refine-Stufe. Der
 /// Instanz-Refine-Bonus wird erst bei apply_item_bonus(refine_level)
-/// (Equip-Zeit) addiert, siehe vendor/rathena-ref/src/map/status.cpp:3965-3966.
+/// (Equip-Zeit) addiert, siehe vendor/rathena-ref/src/map/status.cpp:3965-3966
+/// (ATK) und status.cpp:4014-4096 (DEF).
 pub fn item_data_to_bonus_set(data: &rathena_db::static_db::item_db::ItemData) -> ItemBonusSet {
     ItemBonusSet {
         bonus: ItemBonus {
@@ -574,5 +588,72 @@ mod tests {
         let equipped = [1001, 1002];
         let result = check_item_combo(&combo, &equipped);
         assert!(result.is_none());
+    }
+
+    #[test]
+    fn test_item_bonus_refine_def() {
+        let mut engine = ItemBonusEngine::new();
+        let entity = EntityId(5);
+        let bonus_set = ItemBonusSet::default();
+
+        // Referenz: vendor/rathena-ref/src/map/status.cpp:4014-4015 (IT_ARMOR:
+        // refinedef += info->bonus) und status.cpp:4096
+        // (base_status->def += (refinedef+50)/100).
+        // refine_def_bonus(7) == 10 (Armor Level 7: Bonus 1000 -> (1000+50)/100 = 10).
+        engine.apply_item_bonus(entity, 0, &bonus_set, 7);
+        let agg = engine.get_bonuses(entity);
+        assert_eq!(agg.bonus.b_refine_def, 10, "Refine +7 muss +10 DEF liefern");
+
+        // Zweites verfeinertes Item addiert sich (z. B. Dual-Wield).
+        engine.apply_item_bonus(entity, 1, &bonus_set, 10);
+        let agg = engine.get_bonuses(entity);
+        assert_eq!(
+            agg.bonus.b_refine_def,
+            10 + 18,
+            "Refine +7 und +10 muessen sich addieren"
+        );
+
+        // Unequip entfernt den Bonus wieder.
+        engine.remove_item_bonus(entity, 1);
+        let agg = engine.get_bonuses(entity);
+        assert_eq!(agg.bonus.b_refine_def, 10, "Nach Unequip muss nur noch Stufe 7 gelten");
+    }
+
+    #[test]
+    fn test_refine_def_bonus_matches_rathena_ref() {
+        // vendor/rathena-ref/src/map/status.cpp:4014-4096:
+        // refinedef += info->bonus (IT_ARMOR), dann
+        // base_status->def += (refinedef+50)/100.
+        // Werte aus db/re/refine.yml (Group: Armor, PACKETVER 20260219 Renewal):
+        // L1=100->1, L2=200->2, L3=300->3, L4=400->4, L5=600->6,
+        // L6=800->8, L7=1000->10, L8=1200->12, L9=1500->15, L10=1800->18.
+        for (lvl, expected) in [
+            (1u16, 1),
+            (2, 2),
+            (3, 3),
+            (4, 4),
+            (5, 6),
+            (6, 8),
+            (7, 10),
+            (8, 12),
+            (9, 15),
+            (10, 18),
+            (11, 21),
+            (12, 24),
+            (13, 28),
+            (14, 32),
+            (15, 36),
+            (16, 40),
+            (17, 45),
+            (18, 50),
+            (19, 55),
+            (20, 60),
+        ] {
+            assert_eq!(
+                refine_def_bonus(lvl),
+                expected,
+                "Refine-DEF-Bonus Stufe {lvl} muss zu db/re/refine.yml (Armor) passen"
+            );
+        }
     }
 }

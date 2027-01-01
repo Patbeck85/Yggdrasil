@@ -717,6 +717,44 @@ pub fn refine_atk_bonus(refine_level: u16) -> i32 {
     }
 }
 
+/// Returns the flat DEF bonus for a given armor refine level.
+/// Values mirror rAthena refine.yml (db/re/refine.yml, Group: Armor):
+/// Bonus per level divided by 100 with (bonus+50)/100 rounding, matching
+/// vendor/rathena-ref/src/map/status.cpp:4014 (`refinedef += info->bonus`)
+/// and status.cpp:4096 (`base_status->def += (refinedef+50)/100`).
+/// Renewal (PACKETVER 20260219) values: L1=100→1, L2=200→2, ..., L10=1800→18,
+/// L20=6000→60.
+#[inline]
+pub fn refine_def_bonus(refine_level: u16) -> i32 {
+    match refine_level {
+        0 => 0,
+        1 => 1,
+        2 => 2,
+        3 => 3,
+        4 => 4,
+        5 => 6,
+        6 => 8,
+        7 => 10,
+        8 => 12,
+        9 => 15,
+        10 => 18,
+        11 => 21,
+        12 => 24,
+        13 => 28,
+        14 => 32,
+        15 => 36,
+        16 => 40,
+        17 => 45,
+        18 => 50,
+        19 => 55,
+        20 => 60,
+        _ => {
+            let extra = <i32 as std::convert::From<u16>>::from(refine_level.saturating_sub(20));
+            60i32.saturating_add(extra.saturating_mul(3))
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Weapon mastery — % ATK bonus per weapon type (from skill mastery)
 // ---------------------------------------------------------------------------
