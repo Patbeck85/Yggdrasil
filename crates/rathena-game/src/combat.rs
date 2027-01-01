@@ -170,7 +170,9 @@ fn f64_to_i64_trunc(value: f64) -> Option<i64> {
     if value.is_nan() || value.is_infinite() {
         return None;
     }
-    if value > i64::MAX as f64 || value < i64::MIN as f64 {
+    let i64_max_f64 = num_traits::NumCast::from(i64::MAX).unwrap_or(f64::INFINITY);
+    let i64_min_f64 = num_traits::NumCast::from(i64::MIN).unwrap_or(f64::NEG_INFINITY);
+    if value > i64_max_f64 || value < i64_min_f64 {
         return None;
     }
     NumCast::from(value.trunc())
@@ -188,7 +190,7 @@ pub fn idiv_trunc(a: i64, b: i64) -> Option<i64> {
 /// Multiply with overflow check, result in i128.
 #[inline]
 pub fn imul_i128(a: i64, b: i64) -> Option<i128> {
-    (a as i128).checked_mul(b as i128)
+    <i128 as std::convert::From<i64>>::from(a).checked_mul(<i128 as std::convert::From<i64>>::from(b))
 }
 
 /// Add with overflow check.
@@ -233,7 +235,7 @@ fn i64_to_u32_sat(value: i64) -> u32 {
 /// ATK_RATE: damage = damage * rate / 100.
 #[inline]
 pub fn atk_rate(damage: i64, rate: i32) -> Option<i64> {
-    let rate_i64 = rate as i64;
+    let rate_i64 = <i64 as std::convert::From<i32>>::from(rate);
     let product: i128 = imul_i128(damage, rate_i64)?;
     let product_i64: i64 = product.try_into().ok()?;
     idiv_trunc(product_i64, 100)
@@ -256,7 +258,7 @@ pub fn atk_add2(damage: i64, damage2: i64, val1: i64, val2: i64) -> Option<(i64,
 /// battle_attr_fix: damage = damage * ratio / 100.
 #[inline]
 pub fn attr_fix(damage: i64, ratio: i32) -> Option<i64> {
-    let ratio_i64 = ratio as i64;
+    let ratio_i64 = <i64 as std::convert::From<i32>>::from(ratio);
     let product: i128 = imul_i128(damage, ratio_i64)?;
     let product_i64: i64 = product.try_into().ok()?;
     idiv_trunc(product_i64, 100)
@@ -265,7 +267,7 @@ pub fn attr_fix(damage: i64, ratio: i32) -> Option<i64> {
 /// battle_calc_sizefix: damage = damage * size_mod_pct / 100.
 #[inline]
 pub fn sizefix(damage: i64, size_mod_pct: i32) -> Option<i64> {
-    let pct_i64 = size_mod_pct as i64;
+    let pct_i64 = <i64 as std::convert::From<i32>>::from(size_mod_pct);
     let product: i128 = imul_i128(damage, pct_i64)?;
     let product_i64: i64 = product.try_into().ok()?;
     idiv_trunc(product_i64, 100)
@@ -319,24 +321,34 @@ impl BattleFormula {
         // if ((!skill_id || skill_id == PA_SACRIFICE) && tstatus->flee2 && rnd()%1000 < tstatus->flee2)
         // Da calc_physical_damage keine skill_id kennt, prüfen wir auf !is_critical
         // (Lucky Dodge überschreibt Crit auf official Servern).
-        if target_flee2 > 0 && !is_critical && rng_seed != 0 {
+        // Lucky-Dodge-Prüfung (rAthena battle.cpp:5424: rnd()%1000 < tstatus->flee2)
+        let lucky_dodge = if target_flee2 > 0 && !is_critical && rng_seed != 0 {
             // Einfacher XORShift PRNG basierend auf rng_seed
-            let mut state = rng_seed as u32;
-            state ^= state << 13;
-            state ^= state >> 17;
-            state ^= state << 5;
-            let roll = state % 1000;
-            if roll < target_flee2 {
-                return DamageResult {
-                    damage: 0,
-                    damage_type: DamageType::Physical,
-                    critical: false,
-                    lucky_dodge: true,
-                    miss: false,
-                    damaged: false,
-                    div_multiplier: 1,
-                };
+            match u32::try_from(rng_seed) {
+                // rng_seed > u32::MAX lässt sich nicht als PRNG-Zustand darstellen ->
+                // Prüfung überspringen (kein stiller Wrap/Truncation).
+                Ok(mut state) => {
+                    state ^= state << 13;
+                    state ^= state >> 17;
+                    state ^= state << 5;
+                    state % 1000 < target_flee2
+                }
+                Err(_) => false,
             }
+        } else {
+            false
+        };
+
+        if lucky_dodge {
+            return DamageResult {
+                damage: 0,
+                damage_type: DamageType::Physical,
+                critical: false,
+                lucky_dodge: true,
+                miss: false,
+                damaged: false,
+                div_multiplier: 1,
+            };
         }
 
         // Double Attack / Doppelschlag (rAthena battle.cpp:4274-4340):
@@ -356,7 +368,7 @@ impl BattleFormula {
                 double_attack_rate > 0 || kagemusya
             };
             if can_double {
-                let skill_lv = tf_double_level as u32;
+                let skill_lv = <u32 as std::convert::From<u16>>::from(tf_double_level);
                 let base_rate = if self.config.renewal {
                     7 * skill_lv
                 } else {
@@ -371,13 +383,16 @@ impl BattleFormula {
                     max_rate
                 };
                 if effective_rate > 0 && rng_seed != 0 {
-                    let mut state = rng_seed.wrapping_add(1) as u32;
-                    state ^= state << 13;
-                    state ^= state >> 17;
-                    state ^= state << 5;
-                    let roll = state % 100;
-                    if roll < effective_rate {
-                        div_multiplier = tf_double_hit_count(tf_double_level);
+                    // rng_seed.wrapping_add(1) > u32::MAX: kein darstellbarer
+                    // PRNG-Zustand -> kein Doppelschlag-Wurf (kein stiller Wrap).
+                    if let Ok(mut state) = u32::try_from(rng_seed.wrapping_add(1)) {
+                        state ^= state << 13;
+                        state ^= state >> 17;
+                        state ^= state << 5;
+                        let roll = state % 100;
+                        if roll < effective_rate {
+                            div_multiplier = tf_double_hit_count(tf_double_level);
+                        }
                     }
                 }
             }
@@ -544,16 +559,16 @@ impl BattleFormula {
     /// Check if attack misses
     fn is_miss(&self, hit: u32, flee: u32, attacker_level: u32, target_level: u32) -> bool {
         // Simplified hit calculation
-        let hit_f64: f64 = hit as f64;
-        let flee_f64: f64 = flee as f64;
+        let hit_f64: f64 = <f64 as std::convert::From<u32>>::from(hit);
+        let flee_f64: f64 = <f64 as std::convert::From<u32>>::from(flee);
         let hit_rate = hit_f64 / (flee_f64 + 1.0) * 100.0;
         let level_adjustment = if attacker_level >= target_level {
             let diff: u32 = attacker_level.abs_diff(target_level);
-            let diff_f64: f64 = diff as f64;
+            let diff_f64: f64 = <f64 as std::convert::From<u32>>::from(diff);
             diff_f64 * 2.0
         } else {
             let diff: u32 = target_level.abs_diff(attacker_level);
-            let diff_f64: f64 = diff as f64;
+            let diff_f64: f64 = <f64 as std::convert::From<u32>>::from(diff);
             -diff_f64 * 2.0
         };
         let adjusted_rate = hit_rate + level_adjustment;
@@ -589,7 +604,21 @@ pub enum Element {
 
 impl Element {
     pub fn as_index(self) -> usize {
-        self as usize
+        // Element ist ein Unit-Enum (Werte 0..=10); die Diskriminante wird
+        // explizit gematcht, da es keine From<Element> für usize gibt.
+        match self {
+            Element::Neutral => 0,
+            Element::Water => 1,
+            Element::Earth => 2,
+            Element::Fire => 3,
+            Element::Wind => 4,
+            Element::Poison => 5,
+            Element::Holy => 6,
+            Element::Dark => 7,
+            Element::Ghost => 8,
+            Element::Undead => 9,
+            Element::All => 10,
+        }
     }
 }
 
@@ -625,9 +654,9 @@ pub enum Size {
 // Source: rAthena attr_fix.yml (10x10 + All column/row)
 // ---------------------------------------------------------------------------
 
-/// `ATTR_FIX_TABLE[atk_ele as usize][def_ele as usize]` gives the damage
-/// multiplier in per-cent (100 = 100%). Index `Element::All` (10) is the
-/// catch-all column/row used for “all elements” bonuses.
+/// `ATTR_FIX_TABLE[a][d]` (nach Index-Begrenzung auf 0..=10 via `.min(10)`) gibt den
+/// Schadens-Multiplikator in Promille (100 = 100%). Index `Element::All` (10) ist
+/// die Catch-All-Spalte/-Zeile für „alle Elemente"-Boni.
 const ATTR_FIX_TABLE: [[i32; 11]; 11] = [
     //        Neu  Wat  Ear  Fir  Win  Poi  Hol  Dar  Gh  Und  All
     // Source: vendor/rathena-ref/db/re/attr_fix.yml — Level 1
@@ -682,7 +711,7 @@ pub fn refine_atk_bonus(refine_level: u16) -> i32 {
         9 => 20,
         10 => 24,
         _ => {
-            let extra = refine_level.saturating_sub(10) as i32;
+            let extra = <i32 as std::convert::From<u16>>::from(refine_level.saturating_sub(10));
             24i32.saturating_add(extra.saturating_mul(2))
         }
     }
@@ -1016,11 +1045,11 @@ pub fn mdef_reduction_renewal(damage: i64, mdef: i64, mdef2: i64) -> Option<i64>
 
 /// Calculate physical weapon base damage (before defense reduction).
 fn calc_weapon_base_damage(params: &PhysicalDamageParams) -> Option<(i64, i64)> {
-    let atk = params.atk as i64;
-    let _atk2 = params.atk2 as i64;
-    let str_val = params.str as i64;
-    let dex_val = params.dex as i64;
-    let _base_level = params.base_level as i64;
+    let atk = <i64 as std::convert::From<u32>>::from(params.atk);
+    let _atk2 = <i64 as std::convert::From<u32>>::from(params.atk2);
+    let str_val = <i64 as std::convert::From<u32>>::from(params.str);
+    let dex_val = <i64 as std::convert::From<u32>>::from(params.dex);
+    let _base_level = <i64 as std::convert::From<u32>>::from(params.base_level);
 
     let is_ranged = matches!(params.weapon_type, 6..=12);
     let base_stat = if is_ranged { dex_val } else { str_val };
@@ -1056,7 +1085,7 @@ pub fn calc_physical_damage_detailed(params: PhysicalDamageParams) -> Option<i64
     let mut damage = base_damage.0;
 
     // Refine ATK bonus (flat, added before defense reduction)
-    let refine_bonus = refine_atk_bonus(params.refine_level) as i64;
+    let refine_bonus = <i64 as std::convert::From<i32>>::from(refine_atk_bonus(params.refine_level));
     damage = iadd_i64(damage, refine_bonus)?;
 
     // Weapon mastery rate (per-mille, applied as damage multiplier)
@@ -1065,10 +1094,10 @@ pub fn calc_physical_damage_detailed(params: PhysicalDamageParams) -> Option<i64
 
     if params.renewal {
         damage = atk_rate(damage, params.skill_ratio_pct)?;
-        damage = iadd_i64(damage, params.add_damage as i64)?;
+        damage = iadd_i64(damage, <i64 as std::convert::From<i32>>::from(params.add_damage))?;
 
-        let def1 = params.target_def as i64;
-        let def2 = params.target_def2 as i64;
+        let def1 = <i64 as std::convert::From<u32>>::from(params.target_def);
+        let def2 = <i64 as std::convert::From<u32>>::from(params.target_def2);
         let vit_def = calc_vit_def_renewal(def2);
 
         damage = defense_reduction_renewal(damage, def1, vit_def)?;
@@ -1104,10 +1133,10 @@ pub fn calc_physical_damage_detailed(params: PhysicalDamageParams) -> Option<i64
         }
     } else {
         damage = atk_rate(damage, params.skill_ratio_pct)?;
-        damage = iadd_i64(damage, params.add_damage as i64)?;
+        damage = iadd_i64(damage, <i64 as std::convert::From<i32>>::from(params.add_damage))?;
 
-        let def1 = params.target_def as i64;
-        let def2 = params.target_def2 as i64;
+        let def1 = <i64 as std::convert::From<u32>>::from(params.target_def);
+        let def2 = <i64 as std::convert::From<u32>>::from(params.target_def2);
         // Pre-RE vit_def: falls rng_seed != 0, verwende RNG-Variante (Parität mit rAthena battle.cpp:4810-4812).
         // rng_seed == 0 → deterministisch ohne Zufallskomponente (Tests, Golden Vectors).
         let vit_def = if params.rng_seed != 0 {
@@ -1124,7 +1153,7 @@ pub fn calc_physical_damage_detailed(params: PhysicalDamageParams) -> Option<i64
             damage = 1;
         }
 
-        damage = iadd_i64(damage, params.atk2 as i64)?;
+        damage = iadd_i64(damage, <i64 as std::convert::From<u32>>::from(params.atk2))?;
 
         if damage < 1 {
             damage = 1;
@@ -1187,7 +1216,7 @@ fn apply_card_modifiers(
 /// Default bonus = 100 means no change (100%).
 #[inline]
 fn apply_per_cent(damage: i64, bonus: i32) -> Option<i64> {
-    let multiplier = 100i64.saturating_add(bonus as i64);
+    let multiplier = 100i64.saturating_add(<i64 as std::convert::From<i32>>::from(bonus));
     let product: i128 = imul_i128(damage, multiplier)?;
     let product_i64: i64 = product.try_into().ok()?;
     idiv_trunc(product_i64, 100)
@@ -1195,22 +1224,22 @@ fn apply_per_cent(damage: i64, bonus: i32) -> Option<i64> {
 
 /// Calculate magical damage with full Pre-RE / Renewal pipeline.
 pub fn calc_magical_damage_detailed(params: MagicalDamageParams) -> Option<i64> {
-    let mut damage = params.matk_min as i64;
+    let mut damage = <i64 as std::convert::From<u32>>::from(params.matk_min);
 
     if params.renewal {
         damage = atk_rate(damage, params.skill_ratio_pct)?;
-        damage = iadd_i64(damage, params.add_damage as i64)?;
+        damage = iadd_i64(damage, <i64 as std::convert::From<i32>>::from(params.add_damage))?;
 
-        let mdef = params.target_mdef as i64;
-        let mdef2 = params.target_mdef2 as i64;
+        let mdef = <i64 as std::convert::From<u32>>::from(params.target_mdef);
+        let mdef2 = <i64 as std::convert::From<u32>>::from(params.target_mdef2);
         let mdef_clamped = if mdef < 0 { 0 } else { mdef };
         damage = mdef_reduction_renewal(damage, mdef_clamped, mdef2)?;
     } else {
         damage = atk_rate(damage, params.skill_ratio_pct)?;
-        damage = iadd_i64(damage, params.add_damage as i64)?;
+        damage = iadd_i64(damage, <i64 as std::convert::From<i32>>::from(params.add_damage))?;
 
-        let mdef = params.target_mdef as i64;
-        let mdef2 = params.target_mdef2 as i64;
+        let mdef = <i64 as std::convert::From<u32>>::from(params.target_mdef);
+        let mdef2 = <i64 as std::convert::From<u32>>::from(params.target_mdef2);
         damage = mdef_reduction_pre_re(damage, mdef, mdef2)?;
     }
 
@@ -1228,11 +1257,11 @@ pub fn calc_magical_damage_detailed(params: MagicalDamageParams) -> Option<i64> 
 /// Calculate ASPD delay in ms.
 pub fn calc_aspd(params: AspdParams) -> Option<i32> {
     if params.renewal {
-        let mut amotion = params.base_delay as i64;
+        let mut amotion = <i64 as std::convert::From<u32>>::from(params.base_delay);
 
         if params.dual_wield {
-            let w1 = params.base_delay as i64;
-            let w2 = params.second_weapon_delay as i64;
+            let w1 = <i64 as std::convert::From<u32>>::from(params.base_delay);
+            let w2 = <i64 as std::convert::From<u32>>::from(params.second_weapon_delay);
             let sum = iadd_i64(w1, w2)?;
             let product: i128 = imul_i128(sum, 7)?;
             let product_i64: i64 = product.try_into().ok()?;
@@ -1240,28 +1269,33 @@ pub fn calc_aspd(params: AspdParams) -> Option<i32> {
         }
 
         if params.has_shield {
-            amotion = iadd_i64(amotion, params.base_delay as i64)?;
+            amotion = iadd_i64(amotion, <i64 as std::convert::From<u32>>::from(params.base_delay))?;
         }
 
-        let stat_reduction = iadd_i64(imul_i128(4, params.agi as i64)?.try_into().ok()?, params.dex as i64)?;
+        let stat_reduction = iadd_i64(
+            imul_i128(4, <i64 as std::convert::From<u32>>::from(params.agi))?
+                .try_into()
+                .ok()?,
+            <i64 as std::convert::From<u32>>::from(params.dex),
+        )?;
         let product: i128 = imul_i128(amotion, stat_reduction)?;
         let product_i64: i64 = product.try_into().ok()?;
         let reduction = idiv_trunc(product_i64, 1000)?;
         amotion = isub_i64(amotion, reduction)?;
 
-        amotion = iadd_i64(amotion, params.aspd_add as i64)?;
+        amotion = iadd_i64(amotion, <i64 as std::convert::From<i32>>::from(params.aspd_add))?;
 
         let min_aspd: i64 = 50;
         let amotion = cap_value_i64(amotion, 1, min_aspd);
 
         Some(i32::try_from(amotion).ok()?)
     } else {
-        let mut aspd = params.base_delay as i64;
+        let mut aspd = <i64 as std::convert::From<u32>>::from(params.base_delay);
 
         if params.has_shield {
-            aspd = iadd_i64(aspd, params.base_delay as i64)?;
+            aspd = iadd_i64(aspd, <i64 as std::convert::From<u32>>::from(params.base_delay))?;
         } else if params.dual_wield {
-            let div_result = idiv_trunc(params.second_weapon_delay as i64, 4)?;
+            let div_result = idiv_trunc(<i64 as std::convert::From<u32>>::from(params.second_weapon_delay), 4)?;
             aspd = iadd_i64(aspd, div_result)?;
         }
 
@@ -1270,14 +1304,14 @@ pub fn calc_aspd(params: AspdParams) -> Option<i32> {
         } else {
             5.0f64
         };
-        let dex_sq = (params.dex as f64).powi(2);
-        let agi_sq = (params.agi as f64).powi(2);
+        let dex_sq = <f64 as std::convert::From<u32>>::from(params.dex).powi(2);
+        let agi_sq = <f64 as std::convert::From<u32>>::from(params.agi).powi(2);
         let temp_aspd_inner = dex_sq / div + agi_sq * 0.5f64;
         let temp_aspd = temp_aspd_inner.sqrt() * 0.25f64 + 196.0f64;
 
-        let aspd_bonus = params.aspd_bonus_pct as i64;
-        let val = params.val as i64;
-        let agi = params.agi as i64;
+        let aspd_bonus = <i64 as std::convert::From<i32>>::from(params.aspd_bonus_pct);
+        let val = <i64 as std::convert::From<i32>>::from(params.val);
+        let agi = <i64 as std::convert::From<u32>>::from(params.agi);
 
         let bonus_term_sum = iadd_i64(aspd_bonus, val)?;
         let bonus_term_product: i128 = imul_i128(bonus_term_sum, agi)?;
@@ -1304,16 +1338,16 @@ fn is_ranged_weapon(weapon_type: u8) -> bool {
 /// Calculate skill cast time in ms.
 pub fn calc_cast_time(params: CastTimeParams) -> Option<i32> {
     if params.renewal {
-        let mut time = params.base_cast as i64;
-        let mut fixed = params.fixed_cast as i64;
+        let mut time = <i64 as std::convert::From<i32>>::from(params.base_cast);
+        let mut fixed = <i64 as std::convert::From<i32>>::from(params.fixed_cast);
 
         if fixed < 0 {
             fixed = 0;
         }
 
-        time = iadd_i64(time, params.add_varcast as i64)?;
+        time = iadd_i64(time, <i64 as std::convert::From<i32>>::from(params.add_varcast))?;
 
-        let varcast_reduction = params.reduce_cast_rate as i64;
+        let varcast_reduction = <i64 as std::convert::From<i32>>::from(params.reduce_cast_rate);
         if varcast_reduction > 0 {
             let reduction = isub_i64(100, varcast_reduction)?;
             let product: i128 = imul_i128(time, reduction)?;
@@ -1321,7 +1355,7 @@ pub fn calc_cast_time(params: CastTimeParams) -> Option<i32> {
             time = idiv_trunc(product_i64, 100)?;
         }
 
-        let product: i128 = imul_i128(time, params.cast_rate as i64)?;
+        let product: i128 = imul_i128(time, <i64 as std::convert::From<i32>>::from(params.cast_rate))?;
         let product_i64: i64 = product.try_into().ok()?;
         time = idiv_trunc(product_i64, 100)?;
 
@@ -1330,29 +1364,32 @@ pub fn calc_cast_time(params: CastTimeParams) -> Option<i32> {
 
         Some(i32::try_from(total).ok()?)
     } else {
-        let mut time = params.base_cast as i64;
+        let mut time = <i64 as std::convert::From<i32>>::from(params.base_cast);
 
         if (params.cast_nodex & 1) == 0 {
             let castrate_dex_scale = 150;
-            let scale = isub_i64(castrate_dex_scale as i64, params.dex as i64)?;
+            let scale = isub_i64(
+                <i64 as std::convert::From<i32>>::from(castrate_dex_scale),
+                <i64 as std::convert::From<u32>>::from(params.dex),
+            )?;
             if scale > 0 {
                 let product: i128 = imul_i128(time, scale)?;
                 let product_i64: i64 = product.try_into().ok()?;
-                time = idiv_trunc(product_i64, castrate_dex_scale as i64)?;
+                time = idiv_trunc(product_i64, <i64 as std::convert::From<i32>>::from(castrate_dex_scale))?;
             } else {
                 return Some(0);
             }
         }
 
         if params.reduce_cast_rate != 0 {
-            let reduction = isub_i64(100, params.reduce_cast_rate as i64)?;
+            let reduction = isub_i64(100, <i64 as std::convert::From<i32>>::from(params.reduce_cast_rate))?;
             let product: i128 = imul_i128(time, reduction)?;
             let product_i64: i64 = product.try_into().ok()?;
             time = idiv_trunc(product_i64, 100)?;
         }
 
         if params.cast_rate != 100 {
-            let product: i128 = imul_i128(time, params.cast_rate as i64)?;
+            let product: i128 = imul_i128(time, <i64 as std::convert::From<i32>>::from(params.cast_rate))?;
             let product_i64: i64 = product.try_into().ok()?;
             time = idiv_trunc(product_i64, 100)?;
         }
@@ -1365,29 +1402,41 @@ pub fn calc_cast_time(params: CastTimeParams) -> Option<i32> {
 
 /// Calculate skill delay in ms.
 pub fn calc_skill_delay(params: SkillDelayParams) -> Option<i32> {
-    let mut time = params.base_delay as i64;
+    let mut time = <i64 as std::convert::From<i32>>::from(params.base_delay);
 
     if time < 0 {
         time = isub_i64(0, time)?;
     }
 
     if params.delay_dependon_dex && (params.delay_nodex & 1) == 0 {
-        let scale = isub_i64(params.castrate_dex_scale as i64, params.dex as i64)?;
+        let scale = isub_i64(
+            <i64 as std::convert::From<i32>>::from(params.castrate_dex_scale),
+            <i64 as std::convert::From<u32>>::from(params.dex),
+        )?;
         if scale > 0 {
             let product: i128 = imul_i128(time, scale)?;
             let product_i64: i64 = product.try_into().ok()?;
-            time = idiv_trunc(product_i64, params.castrate_dex_scale as i64)?;
+            time = idiv_trunc(
+                product_i64,
+                <i64 as std::convert::From<i32>>::from(params.castrate_dex_scale),
+            )?;
         } else {
             time = 0;
         }
     }
 
     if params.delay_dependon_agi && (params.delay_nodex & 1) == 0 {
-        let scale = isub_i64(params.castrate_dex_scale as i64, params.agi as i64)?;
+        let scale = isub_i64(
+            <i64 as std::convert::From<i32>>::from(params.castrate_dex_scale),
+            <i64 as std::convert::From<u32>>::from(params.agi),
+        )?;
         if scale > 0 {
             let product: i128 = imul_i128(time, scale)?;
             let product_i64: i64 = product.try_into().ok()?;
-            time = idiv_trunc(product_i64, params.castrate_dex_scale as i64)?;
+            time = idiv_trunc(
+                product_i64,
+                <i64 as std::convert::From<i32>>::from(params.castrate_dex_scale),
+            )?;
         } else {
             time = 0;
         }
@@ -1395,14 +1444,14 @@ pub fn calc_skill_delay(params: SkillDelayParams) -> Option<i32> {
 
     if params.delay_pct != 0 {
         let reduction = if params.delay_pct > 100 { 100 } else { params.delay_pct };
-        let reduction_val = isub_i64(100, reduction as i64)?;
+        let reduction_val = isub_i64(100, <i64 as std::convert::From<i32>>::from(reduction))?;
         let product: i128 = imul_i128(time, reduction_val)?;
         let product_i64: i64 = product.try_into().ok()?;
         time = idiv_trunc(product_i64, 100)?;
     }
 
     if params.delay_rate != 100 {
-        let product: i128 = imul_i128(time, params.delay_rate as i64)?;
+        let product: i128 = imul_i128(time, <i64 as std::convert::From<i32>>::from(params.delay_rate))?;
         let product_i64: i64 = product.try_into().ok()?;
         time = idiv_trunc(product_i64, 100)?;
     }
@@ -1419,10 +1468,14 @@ pub fn calc_skill_delay(params: SkillDelayParams) -> Option<i32> {
 /// crit -= tstatus->luk * 2 (für PC-Ziel) oder *3 (für Mob-Ziel)
 /// Ergebnis ist auf 0..=1000 gekappt.
 pub fn calc_critical_chance_bp(attacker_crit_bp: u32, target_luk: u32, target_is_pc: bool) -> u32 {
-    let mut crit = attacker_crit_bp as i32;
+    let mut crit = i32::try_from(attacker_crit_bp).unwrap_or(i32::MAX);
     let luk_penalty: i32 = if target_is_pc { 2 } else { 3 };
-    crit = crit.saturating_sub(target_luk as i32 * luk_penalty);
-    crit.clamp(0, 1000) as u32
+    let target_luk_i32 = i32::try_from(target_luk).unwrap_or(i32::MAX);
+    crit = crit.saturating_sub(target_luk_i32 * luk_penalty);
+    crit.clamp(0, 1000)
+        // crit ist auf 0..=1000 gekappt, daher passt es stets in u32.
+        .try_into()
+        .unwrap_or(0)
 }
 
 /// Calculate misc damage.
@@ -1431,12 +1484,12 @@ pub fn calc_critical_chance_bp(attacker_crit_bp: u32, target_luk: u32, target_is
 /// Renewal: `(int64)(skill_lv * dex * (3.0 + (float)lv / 100.0) * (1.0 + (float)int / 35.0))`
 /// Pre-RE:  `(int64)(skill_lv * (dex / 2.0 + 50.0) * ((100.0 + int) / 100.0))`
 ///
-/// `NumCast::from(i64)` statt `as f64` (Enterprise-Regel: keine as-Casts bei Schaden).
+/// `NumCast::from(i64)` statt einem `as`-Fließkomma-Cast (Enterprise-Regel: keine as-Casts bei Schaden).
 /// `NumCast::from(i64) -> Option<f64>` ist für Skill-Schaden-Werte immer `Some`
 /// (Präzisionsverlust erst bei > 2^53, irrelevant für gameplay-typische Werte).
 pub fn calc_misc_damage(skill_lv: i64, dex: i64, int: i64, base_level: i64, renewal: bool) -> Option<i64> {
     // NumCast::from(i64) -> Option<f64>: immer Some (Präzisionsverlust nur bei > 2^53,
-    // für Skill-Schaden-Werte irrelevant). Kein `as f64` (Enterprise-Regel).
+    // für Skill-Schaden-Werte irrelevant). Kein `as`-Fließkomma-Cast (Enterprise-Regel).
     let skill_lv_f: f64 = NumCast::from(skill_lv)?;
     let dex_f: f64 = NumCast::from(dex)?;
     let int_f: f64 = NumCast::from(int)?;
@@ -1517,7 +1570,7 @@ pub fn calc_def_flee_renewal(input: &DefFleeInput) -> Option<CalcDefFleeResult> 
     let def_additive = level_plus_vit.checked_div(2)?; // Integer-Division (C++ Truncation)
     let agi_div_5 = agi.checked_div(5)?;
     let def_stat = base_def.checked_add(def_additive)?.checked_add(agi_div_5)?;
-    let def_capped = def_stat.clamp(0, i16::MAX as i64);
+    let def_capped = def_stat.clamp(0, <i64 as std::convert::From<i16>>::from(i16::MAX));
 
     // --- Flee: stat = base_flee; stat += level + agi + luk/5 + 100; stat += 2*con ---
     let luk_div_5 = luk.checked_div(5)?;
@@ -1529,7 +1582,7 @@ pub fn calc_def_flee_renewal(input: &DefFleeInput) -> Option<CalcDefFleeResult> 
         .checked_add(two_con)?;
     let flee_stat = base_flee.checked_add(flee_additive)?;
     // Flee Minimum ist 1 (gemäß cap_value(stat, 1, SHRT_MAX))
-    let flee_capped = flee_stat.clamp(1, i16::MAX as i64);
+    let flee_capped = flee_stat.clamp(1, <i64 as std::convert::From<i16>>::from(i16::MAX));
 
     Some(CalcDefFleeResult {
         def: u32::try_from(def_capped).ok()?,
