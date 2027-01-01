@@ -114,6 +114,7 @@ impl SkillBehavior for TargetedWeaponSkill {
                 left_hand_atk: 0,
                 right_hand_atk: 0,
                 refine_level: 0,
+                rng_seed: 0, // Deterministisch (kein Zufall) für Skill-Archetypen
             };
             let dmg = ctx.battle.calc_physical_damage_detailed_api(detailed).unwrap_or(0);
             let dmg = dmg.max(0) as u32;
@@ -301,6 +302,7 @@ impl SkillBehavior for GroundAreaSkill {
             left_hand_atk: 0,
             right_hand_atk: 0,
             refine_level: 0,
+            rng_seed: 0, // Deterministisch (kein Zufall) für Skill-Archetypen
         };
         let dmg = battle.calc_physical_damage_detailed_api(detailed).unwrap_or(0);
         let dmg = dmg.max(0) as u32;

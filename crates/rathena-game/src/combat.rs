@@ -280,6 +280,7 @@ impl BattleFormula {
             left_hand_atk: 0,
             right_hand_atk: 0,
             refine_level: 0,
+            rng_seed: 0, // Deterministisch (kein Zufall) für backward-compatible API
         };
 
         let damage = crate::combat::calc_physical_damage_detailed(detailed).unwrap_or(0);
@@ -568,6 +569,7 @@ pub fn weapon_mastery_rate(weapon_type: u8) -> i32 {
 // ============================================================================
 
 /// Parameters for detailed physical damage calculation (1:1 rAthena)
+/// Parameters for detailed physical damage calculation (1:1 rAthena)
 #[derive(Debug, Clone, Copy)]
 pub struct PhysicalDamageParams {
     /// Attacker weapon ATK (right hand)
@@ -624,6 +626,11 @@ pub struct PhysicalDamageParams {
     pub right_hand_atk: u32,
     /// Weapon refine level (for refine ATK bonus)
     pub refine_level: u16,
+    /// RNG seed for Pre-RE vit_def random component (0 = no randomness, for tests/deterministic)
+    /// Vendor: vendor/rathena-ref/src/map/battle.cpp:4810-4812
+    /// rnd_value(0, max(0, (def2*def2)/150 - (3*def2)/10 - 1))
+    /// Wenn seed == 0, wird der zufällige Anteil übersprungen (deterministisch).
+    pub rng_seed: u64,
 }
 
 impl Default for PhysicalDamageParams {
@@ -656,6 +663,7 @@ impl Default for PhysicalDamageParams {
             left_hand_atk: 0,
             right_hand_atk: 0,
             refine_level: 0,
+            rng_seed: 0, // Deterministisch (kein Zufall)
         }
     }
 }
@@ -774,6 +782,37 @@ pub struct SkillDelayParams {
 
 /// Pre-RE VIT-based defense reduction (vit_def) for players.
 /// C++: vit_def = ((3 * def2) / 10) + rnd(0, (def2*def2)/150 - (3*def2)/10 - 1) + (def2 / 2)
+///
+/// RNG-Variante: fügt den zufälligen Anteil gemäß rAthena battle.cpp:4810-4812 hinzu.
+/// `rnd_value(0, max(0, (def2*def2)/150 - (3*def2)/10 - 1))`
+fn calc_vit_def_pre_re_pc_with_rng(def2: i64, rng: &mut impl rand::Rng) -> Option<i64> {
+    let term1 = idiv_trunc(imul_i128(3i64, def2)?.try_into().ok()?, 10)?;
+    let term3 = idiv_trunc(def2, 2)?;
+    let mut vit_def = iadd_i64(term1, term3)?;
+
+    // Zufallskomponente: rnd_value(0, max(0, (def2*def2)/150 - (3*def2)/10 - 1))
+    let random_range = {
+        let def2_sq = def2.checked_mul(def2)?;
+        let div150 = idiv_trunc(def2_sq, 150)?;
+        let three_def2_over_10 = idiv_trunc(imul_i128(3i64, def2)?.try_into().ok()?, 10)?;
+        let max_val = div150.saturating_sub(three_def2_over_10).saturating_sub(1);
+        max_val.max(0)
+    };
+
+    if random_range > 0 {
+        let random_val: i64 = rng.gen_range(0..=random_range);
+        vit_def = iadd_i64(vit_def, random_val)?;
+    }
+
+    Some(vit_def)
+}
+
+/// Pre-RE VIT-based defense reduction (vit_def) for players — ohne RNG (Fallback).
+/// C++: vit_def = ((3 * def2) / 10) + rnd(0, (def2*def2)/150 - (3*def2)/10 - 1) + (def2 / 2)
+///
+/// Hinweis: Diese Variante überspringt den zufälligen Anteil und wird nur verwendet,
+/// wenn kein RNG verfügbar ist. Für Parität mit rAthena sollte `calc_vit_def_pre_re_pc_with_rng`
+/// verwendet werden.
 fn calc_vit_def_pre_re_pc(def2: i64) -> Option<i64> {
     let term1 = idiv_trunc(imul_i128(3i64, def2)?.try_into().ok()?, 10)?;
     let term3 = idiv_trunc(def2, 2)?;
@@ -929,7 +968,15 @@ pub fn calc_physical_damage_detailed(params: PhysicalDamageParams) -> Option<i64
 
         let def1 = params.target_def as i64;
         let def2 = params.target_def2 as i64;
-        let vit_def = calc_vit_def_pre_re_pc(def2)?;
+        // Pre-RE vit_def: falls rng_seed != 0, verwende RNG-Variante (Parität mit rAthena battle.cpp:4810-4812).
+        // rng_seed == 0 → deterministisch ohne Zufallskomponente (Tests, Golden Vectors).
+        let vit_def = if params.rng_seed != 0 {
+            use rand::SeedableRng;
+            let mut rng = rand_chacha::ChaCha20Rng::seed_from_u64(params.rng_seed);
+            calc_vit_def_pre_re_pc_with_rng(def2, &mut rng)?
+        } else {
+            calc_vit_def_pre_re_pc(def2)?
+        };
 
         damage = defense_reduction_pre_re(damage, def1, vit_def)?;
 
@@ -1890,5 +1937,64 @@ mod tests {
             critical.damage > normal.damage,
             "Crit-Schaden muss hoeher als Normal-Schaden sein"
         );
+    }
+}
+
+#[cfg(test)]
+mod rng_tests {
+    use super::*;
+    use rand::SeedableRng;
+    use rand_chacha::ChaCha20Rng;
+
+    /// Test: Pre-RE vit_def mit RNG-Zufallskomponente.
+    /// Vendor: vendor/rathena-ref/src/map/battle.cpp:4810-4812
+    /// rnd_value(0, max(0, (def2*def2)/150 - (3*def2)/10 - 1))
+    #[test]
+    fn test_calc_vit_def_pre_re_pc_with_rng_random_range() {
+        // def2 = 60: basis = (3*60)/10 + 60/2 = 18 + 30 = 48
+        // random_range = max(0, (60*60)/150 - (3*60)/10 - 1) = max(0, 24 - 18 - 1) = max(0, 5) = 5
+        let mut rng = ChaCha20Rng::seed_from_u64(42);
+        let result = calc_vit_def_pre_re_pc_with_rng(60, &mut rng).expect("Fehler");
+        assert!(result >= 48, "vit_def muss mindestens basis sein");
+        assert!(
+            result <= 48 + 5,
+            "vit_def darf basis + random_range nicht überschreiten"
+        );
+    }
+
+    #[test]
+    fn test_calc_vit_def_pre_re_pc_with_rng_no_random() {
+        // def2 = 50: basis = (3*50)/10 + 50/2 = 15 + 25 = 40
+        // random_range = max(0, (50*50)/150 - (3*50)/10 - 1) = max(0, 16 - 15 - 1) = 0
+        let mut rng = ChaCha20Rng::seed_from_u64(123);
+        let result = calc_vit_def_pre_re_pc_with_rng(50, &mut rng).expect("Fehler");
+        assert_eq!(result, 40, "Ohne Zufallskomponente sollte das Ergebnis basis sein");
+    }
+
+    #[test]
+    fn test_calc_physical_damage_detailed_with_rng_seed() {
+        // Test: rng_seed != 0 aktiviert RNG-Variante
+        let params = PhysicalDamageParams {
+            rng_seed: 42,
+            ..Default::default()
+        };
+        let result = calc_physical_damage_detailed(params);
+        assert!(result.is_some(), "Berechnung sollte erfolgreich sein");
+    }
+
+    #[test]
+    fn test_calc_physical_damage_detailed_deterministic() {
+        // Test: rng_seed == 0 ist deterministisch (kein Zufall)
+        let params1 = PhysicalDamageParams {
+            rng_seed: 0,
+            ..Default::default()
+        };
+        let params2 = PhysicalDamageParams {
+            rng_seed: 0,
+            ..Default::default()
+        };
+        let result1 = calc_physical_damage_detailed(params1).expect("Fehler");
+        let result2 = calc_physical_damage_detailed(params2).expect("Fehler");
+        assert_eq!(result1, result2, "rng_seed == 0 sollte deterministisch sein");
     }
 }

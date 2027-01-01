@@ -9,6 +9,8 @@ edition = "2021"
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 num-traits = "0.2"
+rand = "0.8"
+rand_chacha = "0.3"
 
 [dev-dependencies]
 proptest = "1"
