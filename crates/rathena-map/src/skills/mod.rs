@@ -34,6 +34,9 @@ pub mod thief;
 pub mod third_jobs;
 pub mod wizard;
 
+#[cfg(test)]
+mod skill_db_parity_tests;
+
 pub use archetypes::*;
 pub use behavior::*;
 pub use executor::SkillExecutor;

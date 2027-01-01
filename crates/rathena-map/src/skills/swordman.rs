@@ -51,7 +51,7 @@ impl SkillBehavior for SmBash {
     fn calc_cast_delay(&self, _level: u16) -> CastDelay {
         CastDelay {
             cast_time_ms: 0,
-            delay_ms: 700,
+            delay_ms: 0,
             walk_delay_ms: 0,
         }
     }
