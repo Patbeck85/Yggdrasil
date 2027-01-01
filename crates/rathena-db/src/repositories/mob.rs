@@ -262,7 +262,7 @@ impl MobRepository {
             magic_defense: data.magic_defense.unwrap_or(0),
             attack_range: data.attack_range.unwrap_or(1),
             hit: data.dx.unwrap_or(0),
-            luk: 0, // MobData hat kein Luk-Feld → 0 (siehe struct-Doku)
+            luk: 0,   // MobData hat kein Luk-Feld → 0 (siehe struct-Doku)
             flee2: 0, // MobData hat kein Flee2-Feld → 0 (siehe struct-Doku)
             size: data.size.clone().unwrap_or_else(|| "Small".to_string()),
             race: data.race.clone().unwrap_or_else(|| "Formless".to_string()),
