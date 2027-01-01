@@ -87,7 +87,7 @@ impl SkillBehavior for AcDouble {
 // AC_SHOWER (47) — Shower (physische Flächenschaden / Splash)
 // ---------------------------------------------------------------------------
 
-const SHOWER_SP: [u32; 11] = [0, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42];
+const SHOWER_SP: [u32; 11] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 const SHOWER_POWER: [u32; 11] = [0, 110, 130, 150, 170, 190, 210, 230, 250, 270, 290];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -119,7 +119,7 @@ impl SkillBehavior for AcShower {
     fn calc_cast_delay(&self, _level: u16) -> CastDelay {
         CastDelay {
             cast_time_ms: 0,
-            delay_ms: 600,
+            delay_ms: 0,
             walk_delay_ms: 0,
         }
     }
