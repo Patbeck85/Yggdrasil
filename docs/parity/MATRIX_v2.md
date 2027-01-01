@@ -68,12 +68,14 @@
 
 ## 5. Skills
 
-| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke |
-|---------|------------------|------------------------|--------|-------|-------|
-| Skill-Registry | `src/map/skill.cpp` | `crates/rathena-map/src/skills/registry.rs` | ✅ erledigt | `crates/rathena-map/src/skills/registry.rs:tests` | - |
-| Skill-Bäume (skill_tree.yml) | `db/pre-re/skill_tree.yml` | `crates/rathena-map/src/skills/skill_tree.rs` | ✅ erledigt | `crates/rathena-map/src/skills/skill_tree.rs:tests` | - |
-|| Skill-Effekte (explizit) | `src/map/skill.cpp` | `crates/rathena-map/src/skills/` + `DbDrivenBehavior` Wrapper | ✅ erledigt | `crates/rathena-map/src/skills/skill_db_parity_tests.rs` (40 Tests) | - |
-| Skill-Use | `src/map/skill.cpp` | `crates/rathena-map/src/handlers/combat.rs` | ✅ erledigt | `crates/rathena-map/src/handlers/combat.rs:tests` | - |
+|| Feature | rAthena-Referenz | Yggdrasil-Entsprechung | Status | Tests | Lücke |
+||---------|------------------|------------------------|--------|-------|-------|
+|| Skill-Registry | `src/map/skill.cpp` | `crates/rathena-map/src/skills/registry.rs` | ✅ erledigt | `crates/rathena-map/src/skills/registry.rs:tests` | - |
+|| Skill-Bäume (skill_tree.yml) | `db/pre-re/skill_tree.yml` | `crates/rathena-map/src/skills/skill_tree.rs` | ✅ erledigt | `crates/rathena-map/src/skills/skill_tree.rs:tests` | - |
+|| Skill-Effekte (explizit, SP/Cast/Cooldown) | `src/map/skill.cpp` | `crates/rathena-map/src/skills/` + `DbDrivenBehavior` Wrapper | ✅ erledigt | `crates/rathena-map/src/skills/skill_db_parity_tests.rs` (40 Tests) | - |
+|| Skill-Effekte (explizit, Schadensformeln) | `vendor/rathena-ref/src/map/battle.cpp:3963` | `crates/rathena-map/src/skills/` (vereinfacht: `dmg * power / 100`) | ⚠️ teilweise | `crates/rathena-map/src/skills/skill_db_parity_tests.rs` | Schadensformeln weichen von rAthena `battle_calc_skill_base_damage` ab |
+|| Skill-Effekte (Auto-Factory) | `vendor/rathena-ref/src/map/battle.cpp:3963` | `crates/rathena-map/src/skills/auto_factory.rs` (Archetypen) | ⚠️ teilweise | - | 1.500 Skills als Restliste, Archetyp-Näherung mit hardcodierten Werten |
+|| Skill-Use | `src/map/skill.cpp` | `crates/rathena-map/src/handlers/combat.rs` | ✅ erledigt | `crates/rathena-map/src/handlers/combat.rs:tests` | - |
 
 ---
 

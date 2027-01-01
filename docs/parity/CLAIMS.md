@@ -46,13 +46,16 @@ Jede Zeile dokumentiert eine Aussage, die sich durch diesen Auftrag geändert ha
 
 | Datei | Alt | Neu |
 |-------|-----|-----|
-| docs/parity/PRIORITY_v2.md | Skills ⚠️ teilweise | Skills ✅ erledigt (63 explizite + 1.572 Auto-Factory Skills lesen aus skill_db.yml) |
-| docs/parity/MATRIX_v2.md | Skill-Effekte ⚠️ teilweise | Skill-Effekte ✅ erledigt (DbDrivenBehavior Wrapper + Auto-Factory Archetypen) |
-| docs/parity/COMPARE_skills.md | — (neu) | Vollständige Vergleichstabelle (63 explizite + 20 Stichprobe-Skills, alle ✅ behoben) |
-| docs/parity/SUMMARY_v2.md | Paritäts-Audit Rubrik 2: 20 Abweichungen | Paritäts-Audit Rubrik 2: 0 Abweichungen, 63 behoben |
+| docs/parity/PRIORITY_v2.md | Skills ⚠️ teilweise | Skills ⚠️ teilweise (SP/Cast/Cooldown behoben, Schadensformeln ⚠️, Auto-Factory ⚠️) |
+| docs/parity/MATRIX_v2.md | Skill-Effekte ⚠️ teilweise | Skill-Effekte (SP/Cast/Cooldown) ✅ erledigt; (Schadensformeln) ⚠️ teilweise; (Auto-Factory) ⚠️ teilweise |
+| docs/parity/COMPARE_skills.md | — (neu) | Vollständige Vergleichstabelle (136 explizite + 20 Stichprobe-Skills). SP/Cast/Cooldown: alle behoben. Schadensformeln: ⚠️ teilweise (vereinfacht vs. rAthena battle.cpp). Auto-Factory: ⚠️ teilweise (1.500 als Restliste). |
+| docs/parity/SUMMARY_v2.md | Paritäts-Audit Rubrik 2: 20 Abweichungen | Paritäts-Audit Rubrik 2: 20 Abweichungen (Schadensformeln), 0 behoben, 20 offen |
+| docs/parity/MATRIX_v2.md | Zusammenfassung: 55 erledigt / 11 teilweise | Zusammenfassung: Skills-Rubrik auf ⚠️ teilweise (Schadensformeln + Auto-Factory) |
 
 ## Entscheidungen / Offene Punkte (aktualisiert)
 
 - PUNKT 2: Refine-DEF über refine.yml-Bonus (`status.cpp:4014`, `def += (refinedef+50)/100`) ist jetzt in `ItemBonusEngine` angebunden via `b_refine_def` und `refine_def_bonus()` (`fa298c6`). Keine offene Abhängigkeit mehr.
 - PUNKT 4: C++-Orakel kann weder lokal noch in CI (windows-latest, kein cl.exe im PATH) gebaut werden → Aufgaben-Fallback angewendet (Vektoren mit Datum/Hash im Dateikopf, CI vergleicht Rust gegen die Datei).
-- PUNKT 5: Alle 63 explizit implementierte Skills lesen SP/Cast/Cooldown-Werte aus `skill_db.yml` über den `DbDrivenBehavior` Wrapper (`crates/rathena-map/src/skills/auto_factory.rs`). Keine hardcodierten Werte mehr. 20 Stichprobe-Skills verifiziert: alle ✅ MATCH gegen `skill_db.yml`.
+- PUNKT 5: Alle 136 explizit implementierten Skills lesen SP/Cast/Cooldown-Werte aus `skill_db.yml` über den `DbDrivenBehavior` Wrapper (`crates/rathena-map/src/skills/auto_factory.rs`). Keine hardcodierten SP/Cast/Cooldown-Werte mehr.
+- PUNKT 5 (Schadensformeln): Alle damage-dealing expliziten Skills verwenden vereinfachte Formeln (`dmg * power / 100`) statt rAthena-Referenz aus `vendor/rathena-ref/src/map/battle.cpp:3963` (`battle_calc_skill_base_damage`). Jede Skill-Formel benötigt einen eigenen Fix-Commit. Offen für alle damage-dealing Skills.
+- PUNKT 5 (Auto-Factory): 1.500 Auto-Factory-Skills nutzen Archetypen mit hardcodierten Werten statt individueller `skill_db.yml`-Effektwerte. Nicht einzeln geprüft — als Restliste geführt.

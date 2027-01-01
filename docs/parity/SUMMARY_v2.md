@@ -26,12 +26,12 @@
 || Rubrik | Compare-Datei | Abweichungen gefunden | Behoben | Offen |
 ||--------|---------------|----------------------|---------|-------|
 || 1. KAMPF | `COMPARE_kampf.md` | 10 | 10 | 0 |
-|| 2. SKILLS | `COMPARE_skills.md` | 0 | 63 | 0 |
+|| 2. SKILLS | `COMPARE_skills.md` | 20 | 0 | 20 |
 || 3. PETS | `COMPARE_pets.md` | 10 | 0 | 10 |
 || 4. CART-STORAGE | `COMPARE_cart_storage.md` | 7 | 0 | 7 |
 || 5. DUEL | `COMPARE_duel.md` | 8 | 0 | 8 |
 || 6. ATCOMMANDS | `COMPARE_atcommands.md` | 20 | 0 | 20 |
-|| **Gesamt** | — | **54** | **73** | **44** |
+|| **Gesamt** | — | **74** | **10** | **64** |
 
 **Behobene Abweichungen:**
 1. `unwrap_or(0)` in combat_wiring.rs:68-69, 268-269 — Overflow wird jetzt geloggt + Angriff/Skill übersprungen (Commit `2d60ecb`)

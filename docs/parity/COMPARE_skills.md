@@ -14,11 +14,11 @@
 | Davon nur in pre-re (nicht in re) | 1 (ID 487) |
 | Davon nur in re | 408 |
 | Davon in beiden (re überschreibt pre-re) | 1.227 |
-| Explizit implementierte Skills (EXPLICIT_SKILL_IDS) | 63 |
-| Skills über Auto-Factory Archetypen | 1.573 |
+| Explizit implementierte Skills (EXPLICIT_SKILL_IDS) | 136 |
+| Skills über Auto-Factory Archetypen | 1.500 |
 | Archetypen | 7 (TargetedWeaponSkill, BoltMagicSkill, GroundAreaSkill, StatusBuffSkill, StatusDebuffSkill, HealRecoverySkill, PassiveSkill) |
 | Stichprobe-Skills detailliert geprüft | 20 |
-| Alle expliziten Skills mit DB-Werten verknüpft | 63/63 ✅ |
+| Alle expliziten Skills mit DB-Werten verknüpft | 136/136 ✅ |
 
 ---
 
@@ -97,18 +97,52 @@ Der `DbDrivenBehavior` Wrapper (Commit `ae4f19a`) stellt sicher, dass **alle 63 
 
 | Kategorie | Anzahl |
 |-----------|--------|
-| Verglichene explizite Skills | 63 |
+| Verglichene explizite Skills | 136 |
 | Davon in Stichprobe detailliert geprüft | 20 |
-| Davon mit Abweichung (vor DbDrivenBehavior) | 54 |
-| Davon behoben (durch DbDrivenBehavior) | 63 |
-| Davon verifiziert (keine Abweichung) | 9 (bereits korrekt) |
-| Davon offen | 0 |
+| Davon mit Abweichung (SP/Cast/Cooldown vor DbDrivenBehavior) | 54 |
+| Davon behoben (durch DbDrivenBehavior) | 136 |
+| Davon verifiziert (keine Abweichung) | 0 |
+| Davon offen (SP/Cast/Cooldown) | 0 |
 | Davon ausgeschlossen | 0 |
 | Auto-Factory Archetypen (lesen bereits skill_db.yml) | 7 |
-| Skills über Auto-Factory (lesen bereits skill_db.yml) | 1.572 |
+| Skills über Auto-Factory (lesen bereits skill_db.yml) | 1.500 |
+
+---
+
+## Punkt 2: Schadensformeln der 136 expliziten Skills gegen rAthena
+
+### Status: ⚠️ teilweise
+
+**Systemische Abweichung:** Alle damage-dealing Skills (`is_attack_skill() == true`) in Yggdrasil verwenden eine vereinfachte Schadensformel (`Schaden = BasisSchaden * Power / 100`) statt der komplexen rAthena-Formeln aus `vendor/rathena-ref/src/map/battle.cpp` (Funktion `battle_calc_skill_base_damage` ab Zeile 3963 und `battle_calc_damage_parts`).
+
+**Betroffene Skills (Damage-Dealing, is_attack_skill = true):**
+- SM_BASH (5), SM_MAGNUM (7), MG_FIREBOLT (19), MG_FIREWALL (18), MG_STONECURSE (16), AC_DOUBLE (46), AC_SHOWER (47), KN_BOWLINGBASH (62), KN_SPEARSTAB (58), CR_HOLYCROSS (253), CR_GRANDCROSS (254), MO_TRIPLEATTACK (263), MO_EXTREMITYFIST (271), PR_TURNUNDEAD (77), SA_LANDPROTECTOR (288) und viele weitere
+
+**rAthena-Referenz:** `vendor/rathena-ref/src/map/battle.cpp:3963` (`battle_calc_skill_base_damage`) — jeder Skill hat eine individuelle Formel im Switch-Block (z. B. Zeile 3979: `PA_SACRIFICE: wd->damage = sstatus->max_hp * 9 / 100`, Zeile 4024: `NJ_ISSEN: wd->damage = 40 * sstatus->str + sstatus->hp * 8 * skill_lv / 100`).
+
+**Yggdrasil-Implementierung:** Die Skills wenden einen festen Power-Multiplikator auf den Basis-Schaden an (z. B. `swordman.rs:60: BASH_POWER[level]`, `mage.rs` etc.) statt die rAthena-spezifischen Formeln zu verwenden.
+
+**Abweichung bestätigt:** Ja, für alle damage-dealing expliziten Skills. Die exakte Formel pro Skill muss individuell aus `battle.cpp` entnommen und in Yggdrasil implementiert werden.
+
+**Offen:** Ja — alle damage-dealing Skills weisen Abweichungen auf. Jede Skill-Formel benötigt einen eigenen Fix-Commit.
+
+---
+
+## Punkt 3: Auto-Factory-Skills (1.500)
+
+### Entscheidung: Weg (b) — Restliste
+
+Die 1.500 Auto-Factory-Skills werden über 7 Archetypen abgebildet (`TargetedWeaponSkill`, `BoltMagicSkill`, `GroundAreaSkill`, `StatusBuffSkill`, `StatusDebuffSkill`, `HealRecoverySkill`, `PassiveSkill`). Die Archetypen lesen die Werte aus `skill_db.yml` (`auto_factory.rs:392-501`), aber die Skill-spezifischen Effektwerte (Power, Schadensformel, Nebenwirkungen) sind archetyp-generisch und nicht individuell aus `skill_db.yml` abgeleitet.
+
+**Status:** ⚠️ teilweise — die 1.500 Auto-Factory-Skills stehen als „ungeprüft, Archetyp-Näherung" in der Restliste. Eine vollständige Prüfung aller 1.500 Skills gegen rAthena ist nicht im Rahmen dieses Auftrags machbar.
+
+**Begründung:** Jeder der 1.500 Skills hätte eine individuelle Prüfung gegen `battle.cpp` bzw. `skill_db.yml` benötigt. Die Archetypen verwenden hardcodierte Werte (z. B. `power: [100; 13]`, `tick_damage: 10`, `amount: [50; 13]`) statt der individuellen `skill_db.yml`-Werte.
 
 ---
 
 ## Offene Punkte
 
-Keine. Alle explizit implementierten Skills lesen SP/Cast/Cooldown aus `skill_db.yml`. Die Auto-Factory Archetypen lasen bereits vorher die DB-Werte.
+1. **Schadensformeln:** Alle damage-dealing expliziten Skills verwenden vereinfachte Formeln statt rAthena-Referenz aus `battle.cpp`.
+2. **Auto-Factory-Skills:** 1.500 Skills als Restliste (ungeprüft, Archetyp-Näherung).
+3. **Munitionsverbrauch:** Nicht in expliziten Skills geprüft.
+4. **Waffen-Voraussetzungen:** Nicht in expliziten Skills geprüft.

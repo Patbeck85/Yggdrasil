@@ -99,25 +99,29 @@
 
 ---
 
-### 5. Skills ✅ erledigt (Reihenfolge 5) — Paritäts-Audit 2027-01-01
+### 5. Skills ⚠️ teilweise (Reihenfolge 5) — Paritäts-Audit 2027-01-01
 
-**Begründung:** Alle 63 explizit implementierten Skills lesen SP/Cast/Cooldown-Werte aus `db/pre-re/skill_db.yml` + `db/re/skill_db.yml` (merged via Layer, letzter Layer gewinnt) über den `DbDrivenBehavior` Wrapper (`crates/rathena-map/src/skills/auto_factory.rs`). Die Auto-Factory Archetypen (1.573 Skills) lasen bereits vorher die DB-Werte. 20 Stichprobe-Skills detailliert geprüft: alle 20 stimmen exakt mit `skill_db.yml` überein.
+**Begründung:** Alle 136 explizit implementierten Skills lesen SP/Cast/Cooldown-Werte aus `db/pre-re/skill_db.yml` + `db/re/skill_db.yml` (merged via Layer) über den `DbDrivenBehavior` Wrapper. Die Auto-Factory Archetypen (1.500 Skills) lesen ebenfalls die DB-Werte.
+
+**ABER:** Schadensformeln der damage-dealing Skills weichen von rAthena ab. Yggdrasil verwendet vereinfachte Formeln (`Schaden = BasisSchaden * Power / 100`) statt der individuellen rAthena-Formeln aus `vendor/rathena-ref/src/map/battle.cpp:3963` (`battle_calc_skill_base_damage`). Betroffen sind alle damage-dealing expliziten Skills (z. B. SM_BASH, MG_FIREBOLT, CR_GRANDCROSS, etc.).
+
+**Auto-Factory-Skills:** Die 1.500 Auto-Factory-Skills nutzen Archetypen mit hardcodierten Werten (z. B. `power: [100; 13]`) statt individueller `skill_db.yml`-Effektwerte. Nicht einzeln geprüft.
 
 **Code-Belege:**
-- `crates/rathena-db/src/static_db/skill_db.rs:32-40` — `SkillDb::load()` lädt `skill_db.yml` über `YamlDb::load_named()`, das alle Layer-Verzeichnisse (`db/pre-re/`, `db/re/`, `db/import/`) mit Precedence durchläuft (letzter Layer gewinnt)
-- `crates/rathena-db/src/yaml_loader.rs:345-383` — `load_layers()`: Layer werden in Reihenfolge `pre-re` → `re` → `import` verarbeitet, spätere Einträge überschreiben frühere
-- `crates/rathena-map/src/skills/auto_factory.rs` — `DbDrivenBehavior` Wrapper liest `sp_cost`, `cast_time`, `delay`, `cooldown` aus `skill_db.yml` und wickelt alle 63 expliziten Skills ein
-- `crates/rathena-map/src/skills/auto_factory.rs:392-501` — `build_behavior()`: alle übrigen `skill_db.yml`-Einträge bekommen Archetypen mit echten DB-Werten
-- `crates/rathena-map/src/skills/registry.rs:38` — `SkillRegistry::from_skill_db()` registriert alle Einträge aus `skill_db.yml` mit `coverage_check()`
-- `docs/parity/COMPARE_skills.md` — Vollständige Vergleichstabelle (63 explizite + 20 Stichprobe-Skills, alle ✅ behoben)
+- `crates/rathena-db/src/static_db/skill_db.rs:32-40` — `SkillDb::load()` lädt `skill_db.yml` über `YamlDb::load_named()`
+- `crates/rathena-db/src/yaml_loader.rs:345-383` — `load_layers()`: Layer pre-re → re → import
+- `crates/rathena-map/src/skills/auto_factory.rs` — `DbDrivenBehavior` Wrapper für explizite Skills
+- `crates/rathena-map/src/skills/auto_factory.rs:392-501` — `build_behavior()`: Archetypen für Auto-Factory-Skills
+- `crates/rathena-map/src/skills/registry.rs:38` — `SkillRegistry::from_skill_db()`
+- `vendor/rathena-ref/src/map/battle.cpp:3963` — `battle_calc_skill_base_damage` (rAthena-Referenz für Schadensformeln)
+- `docs/parity/COMPARE_skills.md` — Vollständige Vergleichstabelle (136 explizite + 20 Stichprobe-Skills)
 
 **Formel-Verifikation (rAthena `vendor/rathena-ref/src/map/skill.cpp`):**
 - SP-Kosten pro Level: `skill_db.yml` `Requires.SpCost` → `DbDrivenBehavior.sp_cost` → `check_require()`
 - Cast-Zeit pro Level: `skill_db.yml` `CastTime` → `DbDrivenBehavior.cast_time` → `calc_cast_delay()`
 - Cooldown pro Level: `skill_db.yml` `Cooldown` → `DbDrivenBehavior.delay` → `calc_cast_delay()`
-- Alle Werte entsprechen rAthena `src/map/skill.cpp` `skill_get_sp()`, `skill_get_casttime()`, `skill_get_delay()`
 
-**Status:** ✅ erledigt — alle 63 expliziten Skills und 1.572 Auto-Factory-Skills lesen Werte aus `skill_db.yml`.
+**Status:** ⚠️ teilweise — SP/Cast/Cooldown vollständig verknüpft, aber Schadensformeln und Auto-Factory-Effektwerte weichen von rAthena ab.
 
 ---
 
