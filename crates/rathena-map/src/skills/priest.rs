@@ -286,7 +286,7 @@ impl SkillBehavior for PrTurnUndead {
         false
     }
     fn check_require(&self, level: u16, ctx: &RequirementContext<'_>) -> RequirementResult {
-        let sp = [0u32, 30, 34, 38, 42, 46, 50, 54, 58, 62, 66, 70, 74]
+        let sp = [0u32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
             .get(level as usize)
             .copied()
             .unwrap_or(0);
@@ -297,8 +297,8 @@ impl SkillBehavior for PrTurnUndead {
     }
     fn calc_cast_delay(&self, _level: u16) -> CastDelay {
         CastDelay {
-            cast_time_ms: 800,
-            delay_ms: 300,
+            cast_time_ms: 0,
+            delay_ms: 0,
             walk_delay_ms: 0,
         }
     }
