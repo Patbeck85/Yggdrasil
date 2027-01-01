@@ -21,7 +21,7 @@
 | 9 | `crates/rathena-game/src/combat.rs` | 784–786 | `vendor/rathena-ref/src/map/battle.cpp` | 4814 | **NEIN** | Renewal `calc_vit_def_renewal(def2) = def2` stimmt exakt | ✅ verifiziert |
 | 10 | `crates/rathena-game/src/combat.rs` | 798–811 | `vendor/rathena-ref/src/map/battle.cpp` | 4867 | **NEIN** | Renewal `defense_reduction_renewal`: `damage * (4000 + def1) / (4000 + 10 * def1) - vit_def` stimmt exakt | ✅ verifiziert |
 | 11 | `crates/rathena-game/src/combat.rs` | 1234–1239 | `vendor/rathena-ref/src/map/battle.cpp` | 3017–3060 | **NEIN** | `calc_critical_chance_bp`-Formel selbst ist korrekt (`cri -= luk * 2/3`, clamp 0..1000). Aber Aufrufer (#3) übergibt `luk=0` | ✅ verifiziert |
-| 12 | `crates/rathena-map/src/item_bonus_engine.rs` | 236–265 | `vendor/rathena-ref/src/map/status.cpp` | 7748+ | **JA** | Equipment-Anteile: `b_def`/`b_flee` aggregiert nur `bonus bDef`/`bonus bFlee` + Karten-Boni. Basis-Equip-DEF (aus Item-DEF-Wert) und Refine-Boni fehlen | ⚠️ offen (benötigt Item-Basis-DEF-Integration) |
+| 12 | `crates/rathena-map/src/item_bonus_engine.rs` | 236–265 | `vendor/rathena-ref/src/map/status.cpp` | 7748+ | **JA** | Equipment-Anteile: `b_def`/`b_flee` aggregiert nur `bonus bDef`/`bonus bFlee` + Karten-Boni. Basis-Equip-DEF (aus Item-DEF-Wert) und Refine-Boni fehlen | ✅ behoben (`2710dfd`) — `b_base_def`/`b_base_flee`/`b_base_mdef` zu `ItemBonus` hinzugefügt, `item_data_to_bonus_set()` erstellt, `handle_cz_req_wear_equip`/`handle_cz_req_takeoff_equip` binden Engine an |
 
 ---
 
@@ -31,9 +31,9 @@
 |-----------|--------|
 | Verglichene Funktionen | 12 |
 | Abweichungen gefunden | 9 |
-| Davon behoben | 6 (#1, #2, #3, #4, #5, #8) |
+| Davon behoben | 7 (#1, #2, #3, #4, #5, #8, #12) |
 | Davon ausgeschlossen | 0 |
-| Davon offen | 3 (#6, #7, #12) |
+| Davon offen | 2 (#6, #7) |
 
 ---
 
