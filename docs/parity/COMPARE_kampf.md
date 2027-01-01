@@ -15,7 +15,7 @@
 | 3 | `crates/rathena-map/src/handlers/combat.rs` | 581 | `vendor/rathena-ref/src/map/battle.cpp` | 3017–3060 | **JA** | Falscher Wert: `calc_critical_chance_bp(attacker_crit_bp, 0, false)` — `target_luk=0` bedeutet, dass die LUK-Strafe (`cri -= tstatus->luk * 2/3`) nie angewendet wird | ✅ behoben (`c224819`) — `MobCombatStats.luk` hinzugefügt, Handler übergibt `stats.luk` |
 | 4 | `crates/rathena-game/src/combat.rs` | 1242–1253 | `vendor/rathena-ref/src/map/battle.cpp` | 6340+ | **JA** | Formel/Typ: `as f64`-Casts in `calc_misc_damage` verstoßen gegen Enterprise-Regel (keine as-Casts bei Schaden). Formel selbst stimmt mit rAthena HT_LANDMINE etc. überein | ✅ behoben (`2d60ecb`) |
 | 5 | `crates/rathena-map/src/ground_units.rs` | 355–361 | `vendor/rathena-ref/src/map/battle.cpp` | 6290+ | **JA** | Fehlende Logik: `ground_skill_base_damage` nutzt hardcodierte Werte (89→10, 115→5) statt `calc_misc_damage` oder echtem Skill-Schaden aus skill_db | ✅ behoben (`c224819`) — `calc_misc_damage` mit Caster-Stats aus `GroundUnitEntry` |
-| 6 | — | — | `vendor/rathena-ref/src/map/battle.cpp` | 4274–4340 | **JA** | Fehlende Logik: Doppelschlag (TF_DOUBLE) nicht implementiert | ⚠️ offen (benötigt Skill-DB-Integration) |
+| 6 | — | — | `vendor/rathena-ref/src/map/battle.cpp` | 4274–4340 | **JA** | Fehlende Logik: Doppelschlag (TF_DOUBLE) nicht implementiert | ✅ behoben (`82d45f7`) — `div_multiplier` in DamageResult, Doppelschlag-Logik in calc_physical_damage, `tf_double_hit_count()` |
 | 7 | — | — | `vendor/rathena-ref/src/map/battle.cpp` | 5424 | **JA** | Fehlende Logik: flee2 / Lucky Dodge nicht implementiert | ✅ behoben (`38b7a2b`) — `target_flee2` in DamageCalcParams, `lucky_dodge` in DamageResult, `MobCombatStats.flee2` |
 | 8 | `crates/rathena-game/src/combat.rs` | 777–781 | `vendor/rathena-ref/src/map/battle.cpp` | 4810–4812 | **JA** | Formel: Pre-RE `calc_vit_def_pre_re_pc` fehlt der zufällige Anteil `rnd_value(0, max(0, (def2*def2)/150 - (3*def2)/10 - 1))` | ✅ behoben (`d64de26`) — `calc_vit_def_pre_re_pc_with_rng` mit `PhysicalDamageParams.rng_seed` |
 | 9 | `crates/rathena-game/src/combat.rs` | 784–786 | `vendor/rathena-ref/src/map/battle.cpp` | 4814 | **NEIN** | Renewal `calc_vit_def_renewal(def2) = def2` stimmt exakt | ✅ verifiziert |
@@ -31,9 +31,9 @@
 |-----------|--------|
 | Verglichene Funktionen | 12 |
 | Abweichungen gefunden | 9 |
-| Davon behoben | 8 (#1, #2, #3, #4, #5, #7, #8, #12) |
+| Davon behoben | 9 (#1, #2, #3, #4, #5, #6, #7, #8, #12) |
 | Davon ausgeschlossen | 0 |
-| Davon offen | 1 (#6) |
+| Davon offen | 0 |
 
 ---
 

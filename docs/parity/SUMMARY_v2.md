@@ -25,13 +25,13 @@
 
 | Rubrik | Compare-Datei | Abweichungen gefunden | Behoben | Offen |
 |--------|---------------|----------------------|---------|-------|
-| 1. KAMPF | `COMPARE_kampf.md` | 9 | 8 | 1 |
+| 1. KAMPF | `COMPARE_kampf.md` | 9 | 9 | 0 |
 | 2. SKILLS | `COMPARE_skills.md` | 15 | 0 | 15 |
 | 3. PETS | `COMPARE_pets.md` | 10 | 0 | 10 |
 | 4. CART-STORAGE | `COMPARE_cart_storage.md` | 7 | 0 | 7 |
 | 5. DUEL | `COMPARE_duel.md` | 8 | 0 | 8 |
 | 6. ATCOMMANDS | `COMPARE_atcommands.md` | 20 | 0 | 20 |
-| **Gesamt** | — | **69** | **8** | **61** |
+| **Gesamt** | — | **69** | **9** | **60** |
 
 **Behobene Abweichungen:**
 1. `unwrap_or(0)` in combat_wiring.rs:68-69, 268-269 — Overflow wird jetzt geloggt + Angriff/Skill übersprungen (Commit `2d60ecb`)
@@ -41,9 +41,11 @@
 5. Pre-RE vit_def Zufallskomponente (combat.rs:777-781) — `calc_vit_def_pre_re_pc_with_rng` mit `PhysicalDamageParams.rng_seed` (Commit `d64de26`)
 6. Equipment-Boni (item_bonus_engine.rs, combat_wiring.rs, handlers/items.rs) — `b_base_def`/`b_base_flee`/`b_base_mdef`, `item_data_to_bonus_set()`, Engine an Equip/Takeoff angebunden (Commit `2710dfd`)
 7. flee2/Lucky Dodge (combat.rs, mob.rs, combat_wiring.rs) — `target_flee2` in DamageCalcParams, `lucky_dodge` in DamageResult, `MobCombatStats.flee2` (Commit `38b7a2b`)
+8. Pre-RE vit_def Zufallskomponente (combat.rs:777-781) — `calc_vit_def_pre_re_pc_with_rng` mit `PhysicalDamageParams.rng_seed` (Commit `d64de26`)
+9. Doppelschlag (TF_DOUBLE) (combat.rs) — `div_multiplier` in DamageResult, Doppelschlag-Logik in calc_physical_damage, `tf_double_hit_count()` (Commit `82d45f7`)
 
 **Offene Abweichungen (dokumentiert in COMPARE-Dateien):**
-- Kampf: Doppelschlag (TF_DOUBLE)
+- Kampf: Keine (alle 9 Abweichungen behoben)
 - Skills: Hardcodierte Power/tick_damage/amount-Werte in auto_factory.rs
 - Pets: pet_db.yml nicht verwendet, Hunger-Timer fehlt, Feed-Werte hardcodiert
 - Cart-Storage: Nur Open-Handler, keine Add/Remove, keine Atomicität
