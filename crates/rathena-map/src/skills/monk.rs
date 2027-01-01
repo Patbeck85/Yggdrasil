@@ -113,7 +113,7 @@ impl SkillBehavior for MoExtremityFist {
         SkillInf::ATTACK
     }
     fn check_require(&self, level: u16, ctx: &RequirementContext<'_>) -> RequirementResult {
-        let sp = [0u32, 40, 46, 52, 58, 64, 70, 76, 82, 88, 94, 100, 106]
+        let sp = [0u32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
             .get(level as usize)
             .copied()
             .unwrap_or(0);
@@ -127,8 +127,8 @@ impl SkillBehavior for MoExtremityFist {
     }
     fn calc_cast_delay(&self, _level: u16) -> CastDelay {
         CastDelay {
-            cast_time_ms: 0,
-            delay_ms: 1000,
+            cast_time_ms: 2000,
+            delay_ms: 0,
             walk_delay_ms: 0,
         }
     }
