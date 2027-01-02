@@ -274,7 +274,7 @@ impl SkillBehavior for WzFrostNova {
         }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
-        let power = [0u32, 100, 130, 160, 190, 220, 250, 280, 310, 340, 370, 400, 430]
+        let power = [0u32, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100]
             .get(level as usize)
             .copied()
             .unwrap_or(100);
@@ -338,10 +338,10 @@ impl SkillBehavior for WzWaterBall {
         }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
-        let power = [0u32, 110, 140, 170, 200, 230, 260, 290, 320, 350, 380, 410, 440]
+        let power = [0u32, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100]
             .get(level as usize)
             .copied()
-            .unwrap_or(110);
+            .unwrap_or(100);
         let mut effects = Vec::new();
         for &(target, _def, mdef) in ctx.targets {
             let dmg = ctx
@@ -467,10 +467,10 @@ impl SkillBehavior for WzMeteor {
         }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
-        let power = [0u32, 200, 240, 280, 320, 360, 400, 440, 480, 520, 560, 600, 640]
+        let power = [0u32, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100]
             .get(level as usize)
             .copied()
-            .unwrap_or(200);
+            .unwrap_or(100);
         let mut effects = Vec::new();
         for &(target, _def, mdef) in ctx.targets {
             let dmg = ctx
@@ -531,10 +531,10 @@ impl SkillBehavior for WzJupitelThunder {
         }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
-        let power = [0u32, 140, 170, 200, 230, 260, 290, 320, 350, 380, 410, 440, 470]
+        let power = [0u32, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100]
             .get(level as usize)
             .copied()
-            .unwrap_or(140);
+            .unwrap_or(100);
         let mut effects = Vec::new();
         for &(target, _def, mdef) in ctx.targets {
             let dmg = ctx

@@ -1097,10 +1097,10 @@ impl SkillBehavior for ChChainCrush {
         }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
-        let power = [0u32, 130, 150, 170, 190, 210, 230, 250, 270, 290, 310, 330]
+        let power = [0u32, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100]
             .get(level as usize)
             .copied()
-            .unwrap_or(130);
+            .unwrap_or(100);
         let mut effects = Vec::new();
         for &(target, def, _mdef) in ctx.targets {
             let dmg = ctx
@@ -1169,10 +1169,10 @@ impl SkillBehavior for SrDragonCombo {
         }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
-        let power = [0u32, 140, 160, 180, 200, 220, 240, 260, 280, 300, 320]
+        let power = [0u32, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100]
             .get(level as usize)
             .copied()
-            .unwrap_or(140);
+            .unwrap_or(100);
         let mut effects = Vec::new();
         for &(target, def, _mdef) in ctx.targets {
             let dmg = ctx

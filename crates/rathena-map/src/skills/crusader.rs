@@ -246,10 +246,10 @@ impl SkillBehavior for CrShieldCharge {
         }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
-        let power = [0u32, 130, 160, 190, 220, 250, 280, 310, 340, 370, 400, 430, 460]
+        let power = [0u32, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100]
             .get(level as usize)
             .copied()
-            .unwrap_or(130);
+            .unwrap_or(100);
         let mut effects = Vec::new();
         for &(target, def, _mdef) in ctx.targets {
             let dmg = ctx
