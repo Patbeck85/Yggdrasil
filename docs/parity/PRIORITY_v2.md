@@ -103,7 +103,7 @@
 
 **Begründung:** Alle 136 explizit implementierten Skills lesen SP/Cast/Cooldown-Werte aus `db/pre-re/skill_db.yml` + `db/re/skill_db.yml` (merged via Layer) über den `DbDrivenBehavior` Wrapper.
 
-**Schadensformeln:** 32 damage-dealing explizite Skills wurden auf rAthena-Default (100% Waffe-Schaden, kein Level-Scaling) angepasst (Power-Arrays auf alle 100 gesetzt). Verbleibende 4 Skills mit speziellen rAthena-Formeln sind offen: CR_GRANDCROSS (254), MO_EXTREMITYFIST (271), LK_SPIRALPIERCE (397), SA_LANDPROTECTOR (288).
+**Schadensformeln:** 33 damage-dealing explizite Skills wurden auf rAthena-Default oder die korrekte rAthena-Formel angepasst. Verbleibende 3 Skills mit speziellen rAthena-Formeln sind offen: MO_EXTREMITYFIST (271), LK_SPIRALPIERCE (397), SA_LANDPROTECTOR (288).
 
 **Auto-Factory-Skills (1.500):** Vollständige Archetyp-Analyse in `docs/parity/COMPARE_skills_auto.md`:
 - 849 Skills (57%) haben einen passenden Archetyp (GroundAreaSkill 387, TargetedWeaponSkill 260, BoltMagicSkill 103, StatusBuffSkill 99) mit DB-Werten für SP/Cast/Cooldown/Element

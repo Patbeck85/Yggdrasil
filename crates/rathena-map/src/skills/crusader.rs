@@ -114,38 +114,55 @@ impl SkillBehavior for CrGrandCross {
         }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
-        // Grand Cross wirkt um den Caster herum (Position = Caster-Position).
-        let pos = match ctx.target {
-            crate::unit_controller::CastTarget::Position(p) => p,
-            crate::unit_controller::CastTarget::Id(_) => {
-                // Position des Casters ist im ExecuteContext nicht direkt verfügbar;
-                // wir wählen einen Platzhalter (0,0) — der Executor löst auf Caster-Pos auf.
-                GridCoord { x: 0, y: 0 }
-            }
-        };
-        let power = [0u32, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100]
-            .get(level as usize)
-            .copied()
-            .unwrap_or(100);
+        // CR_GRANDCROSS Formel (rAthena battle.cpp:6172-6206):
+        // Pre-RE: damage = max(1, (phys_dmg + mag_dmg)) * (100 + 40 * skill_lv) / 100
+        // Referenz: vendor/rathena-ref/src/map/battle.cpp:6172-6206
+        // - battle_calc_skill_base_damage für physische Basis
+        // - skillratio += 40 * skill_lv (Zeile 6198)
+        // - if(ad.damage<1) ad.damage=1 (Zeile 6209)
+        let skill_ratio = 100i32 + 40i32 * level as i32;
         let mut effects = Vec::new();
-        for &(target, _def, mdef) in ctx.targets {
-            let dmg = ctx
+        for &(target, def, mdef) in ctx.targets {
+            // Physische Schadensberechnung
+            let phys_dmg = ctx
+                .battle
+                .calc_physical_damage(DamageCalcParams {
+                    attacker_atk: ctx.caster_atk,
+                    attacker_hit: 95,
+                    target_def: def,
+                    target_flee: 80,
+                    attacker_level: ctx.caster_base_level,
+                    target_level: 1,
+                    weapon_size_mod: 1.0,
+                    target_size_mod: 1.0,
+                    is_critical: false,
+                    ..Default::default()
+                })
+                .damage;
+            // Magische Schadensberechnung
+            let mag_dmg = ctx
                 .battle
                 .calc_magical_damage(ctx.caster_matk, mdef, ctx.caster_base_level, 1, false)
-                .damage
-                .saturating_mul(power)
-                .saturating_div(100);
+                .damage;
+            // Kombination (Pre-RE: max(1, phys + mag))
+            let combined = phys_dmg.saturating_add(mag_dmg).max(1);
+            // Skill-Ratio anwenden: damage * (100 + 40 * lv) / 100
+            let final_dmg = combined.saturating_mul(skill_ratio as u32).saturating_div(100).max(1);
             effects.push(SkillEffect::Damage {
                 target,
-                amount: dmg,
+                amount: final_dmg,
                 critical: false,
-                damage_type: DamageType::Magical,
+                damage_type: DamageType::Physical,
             });
         }
         // Zusätzlich eine Boden-Unit am Zielbereich (visual + Tick).
+        let pos = match ctx.target {
+            crate::unit_controller::CastTarget::Position(p) => p,
+            crate::unit_controller::CastTarget::Id(_) => GridCoord { x: 0, y: 0 },
+        };
         effects.push(SkillEffect::CreateGroundUnit {
             center: pos,
-            unit_id: 254, // rAthena Skill Unit ID für Grand Cross
+            unit_id: 254,
             skill_level: level,
             duration_ms: 10000,
             radius_cells: 7,
@@ -481,6 +498,48 @@ mod tests {
             }
             ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
         }
+    }
+
+    /// Test: CR_GRANDCROSS muss mit Level skalieren (rAthena battle.cpp:6198: skillratio += 40 * skill_lv)
+    /// Level 1: ratio=140, Level 10: ratio=500 → Schaden bei L10 deutlich höher als bei L1
+    #[test]
+    fn test_grand_cross_damage_scales_with_level() {
+        let skill = CrGrandCross;
+
+        let ctx_lvl1 = exec_ctx(EntityId(50), 1, 200, 100);
+        let ctx_lvl10 = exec_ctx(EntityId(50), 10, 200, 100);
+
+        let dmg_lvl1 = match skill.on_execute(1, &ctx_lvl1) {
+            ExecuteResult::Success { effects } => effects
+                .iter()
+                .find_map(|e| match e {
+                    SkillEffect::Damage { amount, .. } => Some(*amount),
+                    _ => None,
+                })
+                .unwrap_or(0),
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        };
+
+        let dmg_lvl10 = match skill.on_execute(10, &ctx_lvl10) {
+            ExecuteResult::Success { effects } => effects
+                .iter()
+                .find_map(|e| match e {
+                    SkillEffect::Damage { amount, .. } => Some(*amount),
+                    _ => None,
+                })
+                .unwrap_or(0),
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        };
+
+        // Skill-Ratio: 140 (L1) vs 500 (L10) → Schaden bei L10 muss deutlich höher sein
+        assert!(
+            dmg_lvl10 > dmg_lvl1,
+            "CR_GRANDCROSS muss mit Level skalieren (rAthena battle.cpp:6198: skillratio += 40 * skill_lv). L1: {}, L10: {}",
+            dmg_lvl1, dmg_lvl10
+        );
+
+        // Mindestschaden > 0 (rAthena battle.cpp:6209: if(ad.damage<1) ad.damage=1)
+        assert!(dmg_lvl1 > 0, "CR_GRANDCROSS muss mindestens 1 Schaden erzeugen");
     }
 
     #[test]

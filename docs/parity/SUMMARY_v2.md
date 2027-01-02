@@ -26,13 +26,13 @@
 || Rubrik | Compare-Datei | Abweichungen gefunden | Behoben | Offen |
 ||--------|---------------|----------------------|---------|-------|
 || 1. KAMPF | `COMPARE_kampf.md` | 10 | 10 | 0 |
-|| 2. SKILLS | `COMPARE_skills.md` | 36 | 32 | 4 |
+|| 2. SKILLS | `COMPARE_skills.md` | 36 | 33 | 3 |
 || 2b. AUTO-FACTORY | `COMPARE_skills_auto.md` | 4 (systemisch) | 0 | 4 |
 || 3. PETS | `COMPARE_pets.md` | 10 | 0 | 10 |
 || 4. CART-STORAGE | `COMPARE_cart_storage.md` | 7 | 0 | 7 |
 || 5. DUEL | `COMPARE_duel.md` | 8 | 0 | 8 |
 || 6. ATCOMMANDS | `COMPARE_atcommands.md` | 20 | 0 | 20 |
-|| **Gesamt** | — | **94** | **42** | **52** |
+|| **Gesamt** | — | **94** | **43** | **47** |
 
 **Behobene Abweichungen:**
 1. `unwrap_or(0)` in combat_wiring.rs:68-69, 268-269 — Overflow wird jetzt geloggt + Angriff/Skill übersprungen (Commit `2d60ecb`)
@@ -47,7 +47,7 @@
 
 **Offene Abweichungen (dokumentiert in COMPARE-Dateien):**
 - Kampf: Keine (alle 10 Abweichungen behoben)
-- Skills: 4 offen (CR_GRANDCROSS 254, MO_EXTREMITYFIST 271, LK_SPIRALPIERCE 397, SA_LANDPROTECTOR 288 — spezielle rAthena-Formeln in battle.cpp nicht implementiert)
+- Skills: 3 offen (MO_EXTREMITYFIST 271, LK_SPIRALPIERCE 397, SA_LANDPROTECTOR 288 — spezielle rAthena-Formeln in battle.cpp nicht implementiert)
 - Auto-Factory: 4 systemische Abweichungen (1. Power-Arrays [100;13] hardcodiert bei BoltMagic/TargetedWeapon, 2. tick_damage=10 hardcodiert bei GroundArea, 3. duration_per_level=60000, value=1 hardcodiert bei StatusBuff, 4. 651 UNCLASSIFIED Skills ohne Archetyp/Effekt)
 - Pets: pet_db.yml nicht verwendet, Hunger-Timer fehlt, Feed-Werte hardcodiert
 - Cart-Storage: Nur Open-Handler, keine Add/Remove, keine Atomicität

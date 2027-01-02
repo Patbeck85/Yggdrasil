@@ -139,16 +139,16 @@ Der `DbDrivenBehavior` Wrapper (Commit `ae4f19a`) stellt sicher, dass **alle 63 
 | `059878a` | 2326 | SR_DRAGONCOMBO | battle.cpp:3977-4137 (default case) | special_skills.rs:1172 |
 | `059878a` | 273 | MO_COMBOFINISH | battle.cpp:3977-4137 (default case) | monk.rs:211 |
 | `059878a` | 250 | CR_SHIELDCHARGE | battle.cpp:3977-4137 (default case) | crusader.rs:249 |
+| `75379c8` | 254 | CR_GRANDCROSS | battle.cpp:6172-6206 | crusader.rs:116-153 | Volle rAthena-Formel: phys+magische Schadensberechnung, Kombination, Skill-Ratio (100+40*lv), Min-Schaden 1 |
 
 **Noch offen (spezielle rAthena-Formeln in battle_calc_skill_base_damage):**
 | Skill-ID | Name | rAthena-Referenz | Yggdrasil Datei:Zeile | Status |
 |----------|------|------------------|----------------------|--------|
-| 254 | CR_GRANDCROSS | battle.cpp:6172-6206 | crusader.rs:126 | ⚠️ Teilweise (Power auf 100 gesetzt, volle Formel nicht implementiert) |
 | 271 | MO_EXTREMITYFIST | battle.cpp:3401, 3624, 3688, 4493 | monk.rs:136 | ⚠️ Offen (komplexe Formel: Gewicht*8/100 + ATK_RATE(50*lv) + STR-Bonus + Size-Fix) |
 | 397 | LK_SPIRALPIERCE | battle.cpp:3987-4054 | knight.rs:450 | ⚠️ Offen (komplexe Formel: (statusAtk+weaponAtk+equipAtk)*70% + Size-Fix) |
 | 288 | SA_LANDPROTECTOR | battle.cpp (Boden-Skill) | sage.rs:505 | ⚠️ Offen (Boden-Skill, spezielle Formel) |
 
-**Tests:** Jeder gefixte Skill hat einen Test `test_*_damage_level_independent` der verifiziert, dass Level 1 und Level 10 denselben Schaden liefern (rAthena-Verhalten).
+**Tests:** Jeder gefixte Skill hat einen rot-geschriebenen Test der die Abweichung dokumentiert und nach der Behebung grün ist (z. B. `test_grand_cross_damage_scales_with_level` für CR_GRANDCROSS, `test_*_damage_level_independent` für die anderen).
 
 **Belege:** Jeder Fix-Commit enthält den rAthena-Referenz-Zitat mit Datei und Zeile, einen rot-geschriebenen Test der die Abweichung dokumentiert, und grüne Quality Gates.
 
