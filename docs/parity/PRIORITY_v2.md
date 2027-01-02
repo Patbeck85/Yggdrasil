@@ -101,30 +101,32 @@
 
 ### 5. Skills ⚠️ teilweise (Reihenfolge 5) — Paritäts-Audit 2027-01-02
 
-**Begründung:** Alle 136 explizit implementierten Skills lesen SP/Cast/Cooldown-Werte aus `db/pre-re/skill_db.yml` + `db/re/skill_db.yml` (merged via Layer) über den `DbDrivenBehavior` Wrapper. Die Auto-Factory Archetypen (1.500 Skills) lesen ebenfalls die DB-Werte.
+**Begründung:** Alle 136 explizit implementierten Skills lesen SP/Cast/Cooldown-Werte aus `db/pre-re/skill_db.yml` + `db/re/skill_db.yml` (merged via Layer) über den `DbDrivenBehavior` Wrapper.
 
 **Schadensformeln:** 32 damage-dealing explizite Skills wurden auf rAthena-Default (100% Waffe-Schaden, kein Level-Scaling) angepasst (Power-Arrays auf alle 100 gesetzt). Verbleibende 4 Skills mit speziellen rAthena-Formeln sind offen: CR_GRANDCROSS (254), MO_EXTREMITYFIST (271), LK_SPIRALPIERCE (397), SA_LANDPROTECTOR (288).
 
-**Auto-Factory-Skills:** Die 1.500 Auto-Factory-Skills nutzen Archetypen mit hardcodierten Werten (z. B. `power: [100; 13]`) statt individueller `skill_db.yml`-Effektwerte. Nicht einzeln geprüft.
+**Auto-Factory-Skills (1.500):** Vollständige Archetyp-Analyse in `docs/parity/COMPARE_skills_auto.md`:
+- 849 Skills (57%) haben einen passenden Archetyp (GroundAreaSkill 387, TargetedWeaponSkill 260, BoltMagicSkill 103, StatusBuffSkill 99) mit DB-Werten für SP/Cast/Cooldown/Element
+- 651 Skills (43%) sind UNCLASSIFIED, werden als PassiveSkill ohne Effekt behandelt
+- Alle Archetypen verwenden hardcodierte Power/Effektwerte statt individueller `skill_db.yml`-Werte
 
 **Code-Belege:**
 - `crates/rathena-db/src/static_db/skill_db.rs:32-40` — `SkillDb::load()` lädt `skill_db.yml` über `YamlDb::load_named()`
 - `crates/rathena-db/src/yaml_loader.rs:345-383` — `load_layers()`: Layer pre-re → re → import
-- `crates/rathena-map/src/skills/auto_factory.rs` — `DbDrivenBehavior` Wrapper für explizite Skills
-- `crates/rathena-map/src/skills/auto_factory.rs:392-501` — `build_behavior()`: Archetypen für Auto-Factory-Skills
+- `crates/rathena-map/src/skills/auto_factory.rs` — `DbDrivenBehavior` Wrapper + `build_behavior()` Archetyp-Auswahl
+- `crates/rathena-map/src/skills/archetypes.rs` — Archetyp-Implementierungen
 - `crates/rathena-map/src/skills/registry.rs:38` — `SkillRegistry::from_skill_db()`
-- `vendor/rathena-ref/src/map/battle.cpp:3963` — `battle_calc_skill_base_damage` (rAthena-Referenz für Schadensformeln)
+- `vendor/rathena-ref/src/map/battle.cpp:3963` — `battle_calc_skill_base_damage` (rAthena-Referenz)
 - `vendor/rathena-ref/src/map/battle.cpp:4355-4397` — `battle_get_atkpercent` (skill ratio 100 für PC)
-- `vendor/rathena-ref/src/map/battle.cpp:6172-6206` — CR_GRANDCROSS spezielle Formel
-- `vendor/rathena-ref/src/map/battle.cpp:3987-4054` — LK_SPIRALPIERCE spezielle Formel
-- `docs/parity/COMPARE_skills.md` — Vollständige Vergleichstabelle (136 explizite + 20 Stichprobe-Skills)
+- `docs/parity/COMPARE_skills.md` — Explizite Skills (136)
+- `docs/parity/COMPARE_skills_auto.md` — Auto-Factory Skills (1.500)
 
 **Formel-Verifikation (rAthena `vendor/rathena-ref/src/map/skill.cpp`):**
 - SP-Kosten pro Level: `skill_db.yml` `Requires.SpCost` → `DbDrivenBehavior.sp_cost` → `check_require()`
 - Cast-Zeit pro Level: `skill_db.yml` `CastTime` → `DbDrivenBehavior.cast_time` → `calc_cast_delay()`
 - Cooldown pro Level: `skill_db.yml` `Cooldown` → `DbDrivenBehavior.delay` → `calc_cast_delay()`
 
-**Status:** ⚠️ teilweise — 32/36 damage-dealing explizite Skills auf rAthena-Default angepasst, 4 Skills mit speziellen Formeln offen, Auto-Factory-Effektwerte weichen von rAthena ab.
+**Status:** ⚠️ teilweise — 32/36 damage-dealing explizite Skills auf rAthena-Default angepasst, 4 Skills mit speziellen Formeln offen. Auto-Factory: 849/1.500 Skills mit Archetyp (hardcodierte Effektwerte), 651/1.500 UNCLASSIFIED (kein Effekt).
 
 ---
 

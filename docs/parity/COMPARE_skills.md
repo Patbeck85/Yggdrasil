@@ -156,13 +156,25 @@ Der `DbDrivenBehavior` Wrapper (Commit `ae4f19a`) stellt sicher, dass **alle 63 
 
 ## Punkt 3: Auto-Factory-Skills (1.500)
 
-### Entscheidung: Weg (b) — Restliste
+### Entscheidung: Weg (a) — Vollständige Archetyp-Analyse (siehe COMPARE_skills_auto.md)
 
-Die 1.500 Auto-Factory-Skills werden über 7 Archetypen abgebildet (`TargetedWeaponSkill`, `BoltMagicSkill`, `GroundAreaSkill`, `StatusBuffSkill`, `StatusDebuffSkill`, `HealRecoverySkill`, `PassiveSkill`). Die Archetypen lesen die Werte aus `skill_db.yml` (`auto_factory.rs:392-501`), aber die Skill-spezifischen Effektwerte (Power, Schadensformel, Nebenwirkungen) sind archetyp-generisch und nicht individuell aus `skill_db.yml` abgeleitet.
+Die 1.500 Auto-Factory-Skills wurden gegen `skill_db.yml` analysiert und den 7 Archetypen zugeordnet. Detaillierte Ergebnisse in `docs/parity/COMPARE_skills_auto.md`.
 
-**Status:** ⚠️ teilweise — die 1.500 Auto-Factory-Skills stehen als „ungeprüft, Archetyp-Näherung" in der Restliste. Eine vollständige Prüfung aller 1.500 Skills gegen rAthena ist nicht im Rahmen dieses Auftrags machbar.
+| Archetyp | Anzahl Skills | Abweichung |
+|----------|---------------|------------|
+| GroundAreaSkill | 387 | tick_damage=10 hardcodiert |
+| TargetedWeaponSkill | 260 | power=[100;13] hardcodiert |
+| BoltMagicSkill | 103 | power=[100;13] hardcodiert |
+| StatusBuffSkill | 99 | duration_per_level=60000, value=1 hardcodiert |
+| PassiveSkill | 0 | — |
+| HealRecoverySkill | 0 | — |
+| StatusDebuffSkill | 0 | — |
+| **UNCLASSIFIED (Fallback PassiveSkill)** | **651** | **Kein Archetyp, kein Schaden/Effekt** |
+| **Gesamt** | **1.500** | |
 
-**Begründung:** Jeder der 1.500 Skills hätte eine individuelle Prüfung gegen `battle.cpp` bzw. `skill_db.yml` benötigt. Die Archetypen verwenden hardcodierte Werte (z. B. `power: [100; 13]`, `tick_damage: 10`, `amount: [50; 13]`) statt der individuellen `skill_db.yml`-Werte.
+**Status:** ⚠️ teilweise — 849 Skills (57%) haben einen passenden Archetyp mit DB-Werten für SP/Cast/Cooldown/Element, aber hardcodierte Power/Effektwerte. 651 Skills (43%) sind UNCLASSIFIED und werden als PassiveSkill ohne Effekt behandelt.
+
+**Dokumentation:** `docs/parity/COMPARE_skills_auto.md` — Vollständige Tabelle mit allen Archetypen, UNCLASSIFIED Skills und Abweichungen.
 
 ---
 
