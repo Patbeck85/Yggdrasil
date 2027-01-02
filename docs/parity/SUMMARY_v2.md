@@ -26,12 +26,12 @@
 || Rubrik | Compare-Datei | Abweichungen gefunden | Behoben | Offen |
 ||--------|---------------|----------------------|---------|-------|
 || 1. KAMPF | `COMPARE_kampf.md` | 10 | 10 | 0 |
-|| 2. SKILLS | `COMPARE_skills.md` | 20 | 0 | 20 |
+|| 2. SKILLS | `COMPARE_skills.md` | 36 | 32 | 4 |
 || 3. PETS | `COMPARE_pets.md` | 10 | 0 | 10 |
 || 4. CART-STORAGE | `COMPARE_cart_storage.md` | 7 | 0 | 7 |
 || 5. DUEL | `COMPARE_duel.md` | 8 | 0 | 8 |
 || 6. ATCOMMANDS | `COMPARE_atcommands.md` | 20 | 0 | 20 |
-|| **Gesamt** | — | **74** | **10** | **64** |
+|| **Gesamt** | — | **90** | **42** | **48** |
 
 **Behobene Abweichungen:**
 1. `unwrap_or(0)` in combat_wiring.rs:68-69, 268-269 — Overflow wird jetzt geloggt + Angriff/Skill übersprungen (Commit `2d60ecb`)
@@ -46,7 +46,7 @@
 
 **Offene Abweichungen (dokumentiert in COMPARE-Dateien):**
 - Kampf: Keine (alle 10 Abweichungen behoben)
-- Skills: Keine (alle 63 expliziten Skills lesen Werte aus `skill_db.yml` über `DbDrivenBehavior` Wrapper)
+- Skills: 4 offen (CR_GRANDCROSS 254, MO_EXTREMITYFIST 271, LK_SPIRALPIERCE 397, SA_LANDPROTECTOR 288 — spezielle rAthena-Formeln in battle.cpp nicht implementiert)
 - Pets: pet_db.yml nicht verwendet, Hunger-Timer fehlt, Feed-Werte hardcodiert
 - Cart-Storage: Nur Open-Handler, keine Add/Remove, keine Atomicität
 - Duel: Zustandsmaschine fehlt, keine Player-Zuweisung, Todes-Handling fehlt

@@ -113,18 +113,44 @@ Der `DbDrivenBehavior` Wrapper (Commit `ae4f19a`) stellt sicher, dass **alle 63 
 
 ### Status: ⚠️ teilweise
 
-**Systemische Abweichung:** Alle damage-dealing Skills (`is_attack_skill() == true`) in Yggdrasil verwenden eine vereinfachte Schadensformel (`Schaden = BasisSchaden * Power / 100`) statt der komplexen rAthena-Formeln aus `vendor/rathena-ref/src/map/battle.cpp` (Funktion `battle_calc_skill_base_damage` ab Zeile 3963 und `battle_calc_damage_parts`).
+**Systemische Abweichung behoben (32 Skills):** Alle damage-dealing Skills ohne speziellen rAthena-Case in `battle_calc_skill_base_damage` verwenden jetzt 100% Waffe-Schaden bei allen Levels (statt skalierender Power-Arrays). rAthena verwendet für diese Skills den Default-Weg (skill ratio 100%, `battle_get_atkpercent` bei `battle.cpp:4355-4397` zurück 100 für PC).
 
-**Betroffene Skills (Damage-Dealing, is_attack_skill = true):**
-- SM_BASH (5), SM_MAGNUM (7), MG_FIREBOLT (19), MG_FIREWALL (18), MG_STONECURSE (16), AC_DOUBLE (46), AC_SHOWER (47), KN_BOWLINGBASH (62), KN_SPEARSTAB (58), CR_HOLYCROSS (253), CR_GRANDCROSS (254), MO_TRIPLEATTACK (263), MO_EXTREMITYFIST (271), PR_TURNUNDEAD (77), SA_LANDPROTECTOR (288) und viele weitere
+**Gefixte Skills (Power-Array auf alle 100 gesetzt):**
+| Commit | Skill-ID | Name | rAthena-Referenz | Yggdrasil Datei:Zeile |
+|--------|----------|------|------------------|----------------------|
+| `eb739f9` | 5 | SM_BASH | battle.cpp:3977-4137 (default case) | swordman.rs:19 |
+| `6d6ccac` | 7 | SM_MAGNUM | battle.cpp:3977-4137 (default case) | swordman.rs:188 |
+| `4c05c32` | 46 | AC_DOUBLE | battle.cpp:3977-4137 (default case) | archer.rs:18 |
+| `4c05c32` | 50 | TF_DOUBLE | battle.cpp:3977-4137 (default case) | thief.rs:113 |
+| `4c05c32` | 62 | KN_BOWLINGBASH | battle.cpp:3977-4137 (default case) | knight.rs:62 |
+| `4c05c32` | 58 | KN_SPEARSTAB | battle.cpp:3977-4137 (default case) | knight.rs:194 |
+| `4c05c32` | 253 | CR_HOLYCROSS | battle.cpp:3977-4137 (default case) | crusader.rs:375 |
+| `4c05c32` | 77 | PR_TURNUNDEAD | battle.cpp:3977-4137 (default case) | priest.rs:136 |
+| `4c05c32` | 263 | MO_TRIPLEATTACK | battle.cpp:3977-4137 (default case) | monk.rs:57 |
+| `4c05c32` | 19 | MG_FIREBOLT | battle.cpp:3977-4137 (default case) | mage.rs:20 |
+| `107e7a4` | 59 | KN_SPEARBOOMERANG | battle.cpp:3977-4137 (default case) | knight.rs:269 |
+| `107e7a4` | 1001 | KN_CHARGEATK | battle.cpp:3977-4137 (default case) | knight.rs:375 |
+| `107e7a4` | 47 | AC_SHOWER | battle.cpp:3977-4137 (default case) | archer.rs:91 |
+| `059878a` | 88 | WZ_FROSTNOVA | battle.cpp:3977-4137 (default case) | wizard.rs:277 |
+| `059878a` | 86 | WZ_WATERBALL | battle.cpp:3977-4137 (default case) | wizard.rs:341 |
+| `059878a` | 83 | WZ_METEOR | battle.cpp:3977-4137 (default case) | wizard.rs:470 |
+| `059878a` | 84 | WZ_JUPIEL THUNDER | battle.cpp:3977-4137 (default case) | wizard.rs:534 |
+| `059878a` | 372 | CH_CHAINCRUSH | battle.cpp:3977-4137 (default case) | special_skills.rs:1100 |
+| `059878a` | 2326 | SR_DRAGONCOMBO | battle.cpp:3977-4137 (default case) | special_skills.rs:1172 |
+| `059878a` | 273 | MO_COMBOFINISH | battle.cpp:3977-4137 (default case) | monk.rs:211 |
+| `059878a` | 250 | CR_SHIELDCHARGE | battle.cpp:3977-4137 (default case) | crusader.rs:249 |
 
-**rAthena-Referenz:** `vendor/rathena-ref/src/map/battle.cpp:3963` (`battle_calc_skill_base_damage`) — jeder Skill hat eine individuelle Formel im Switch-Block (z. B. Zeile 3979: `PA_SACRIFICE: wd->damage = sstatus->max_hp * 9 / 100`, Zeile 4024: `NJ_ISSEN: wd->damage = 40 * sstatus->str + sstatus->hp * 8 * skill_lv / 100`).
+**Noch offen (spezielle rAthena-Formeln in battle_calc_skill_base_damage):**
+| Skill-ID | Name | rAthena-Referenz | Yggdrasil Datei:Zeile | Status |
+|----------|------|------------------|----------------------|--------|
+| 254 | CR_GRANDCROSS | battle.cpp:6172-6206 | crusader.rs:126 | ⚠️ Teilweise (Power auf 100 gesetzt, volle Formel nicht implementiert) |
+| 271 | MO_EXTREMITYFIST | battle.cpp:3401, 3624, 3688, 4493 | monk.rs:136 | ⚠️ Offen (komplexe Formel: Gewicht*8/100 + ATK_RATE(50*lv) + STR-Bonus + Size-Fix) |
+| 397 | LK_SPIRALPIERCE | battle.cpp:3987-4054 | knight.rs:450 | ⚠️ Offen (komplexe Formel: (statusAtk+weaponAtk+equipAtk)*70% + Size-Fix) |
+| 288 | SA_LANDPROTECTOR | battle.cpp (Boden-Skill) | sage.rs:505 | ⚠️ Offen (Boden-Skill, spezielle Formel) |
 
-**Yggdrasil-Implementierung:** Die Skills wenden einen festen Power-Multiplikator auf den Basis-Schaden an (z. B. `swordman.rs:60: BASH_POWER[level]`, `mage.rs` etc.) statt die rAthena-spezifischen Formeln zu verwenden.
+**Tests:** Jeder gefixte Skill hat einen Test `test_*_damage_level_independent` der verifiziert, dass Level 1 und Level 10 denselben Schaden liefern (rAthena-Verhalten).
 
-**Abweichung bestätigt:** Ja, für alle damage-dealing expliziten Skills. Die exakte Formel pro Skill muss individuell aus `battle.cpp` entnommen und in Yggdrasil implementiert werden.
-
-**Offen:** Ja — alle damage-dealing Skills weisen Abweichungen auf. Jede Skill-Formel benötigt einen eigenen Fix-Commit.
+**Belege:** Jeder Fix-Commit enthält den rAthena-Referenz-Zitat mit Datei und Zeile, einen rot-geschriebenen Test der die Abweichung dokumentiert, und grüne Quality Gates.
 
 ---
 

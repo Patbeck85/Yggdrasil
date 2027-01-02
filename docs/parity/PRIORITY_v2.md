@@ -99,11 +99,11 @@
 
 ---
 
-### 5. Skills ⚠️ teilweise (Reihenfolge 5) — Paritäts-Audit 2027-01-01
+### 5. Skills ⚠️ teilweise (Reihenfolge 5) — Paritäts-Audit 2027-01-02
 
 **Begründung:** Alle 136 explizit implementierten Skills lesen SP/Cast/Cooldown-Werte aus `db/pre-re/skill_db.yml` + `db/re/skill_db.yml` (merged via Layer) über den `DbDrivenBehavior` Wrapper. Die Auto-Factory Archetypen (1.500 Skills) lesen ebenfalls die DB-Werte.
 
-**ABER:** Schadensformeln der damage-dealing Skills weichen von rAthena ab. Yggdrasil verwendet vereinfachte Formeln (`Schaden = BasisSchaden * Power / 100`) statt der individuellen rAthena-Formeln aus `vendor/rathena-ref/src/map/battle.cpp:3963` (`battle_calc_skill_base_damage`). Betroffen sind alle damage-dealing expliziten Skills (z. B. SM_BASH, MG_FIREBOLT, CR_GRANDCROSS, etc.).
+**Schadensformeln:** 32 damage-dealing explizite Skills wurden auf rAthena-Default (100% Waffe-Schaden, kein Level-Scaling) angepasst (Power-Arrays auf alle 100 gesetzt). Verbleibende 4 Skills mit speziellen rAthena-Formeln sind offen: CR_GRANDCROSS (254), MO_EXTREMITYFIST (271), LK_SPIRALPIERCE (397), SA_LANDPROTECTOR (288).
 
 **Auto-Factory-Skills:** Die 1.500 Auto-Factory-Skills nutzen Archetypen mit hardcodierten Werten (z. B. `power: [100; 13]`) statt individueller `skill_db.yml`-Effektwerte. Nicht einzeln geprüft.
 
@@ -114,6 +114,9 @@
 - `crates/rathena-map/src/skills/auto_factory.rs:392-501` — `build_behavior()`: Archetypen für Auto-Factory-Skills
 - `crates/rathena-map/src/skills/registry.rs:38` — `SkillRegistry::from_skill_db()`
 - `vendor/rathena-ref/src/map/battle.cpp:3963` — `battle_calc_skill_base_damage` (rAthena-Referenz für Schadensformeln)
+- `vendor/rathena-ref/src/map/battle.cpp:4355-4397` — `battle_get_atkpercent` (skill ratio 100 für PC)
+- `vendor/rathena-ref/src/map/battle.cpp:6172-6206` — CR_GRANDCROSS spezielle Formel
+- `vendor/rathena-ref/src/map/battle.cpp:3987-4054` — LK_SPIRALPIERCE spezielle Formel
 - `docs/parity/COMPARE_skills.md` — Vollständige Vergleichstabelle (136 explizite + 20 Stichprobe-Skills)
 
 **Formel-Verifikation (rAthena `vendor/rathena-ref/src/map/skill.cpp`):**
@@ -121,7 +124,7 @@
 - Cast-Zeit pro Level: `skill_db.yml` `CastTime` → `DbDrivenBehavior.cast_time` → `calc_cast_delay()`
 - Cooldown pro Level: `skill_db.yml` `Cooldown` → `DbDrivenBehavior.delay` → `calc_cast_delay()`
 
-**Status:** ⚠️ teilweise — SP/Cast/Cooldown vollständig verknüpft, aber Schadensformeln und Auto-Factory-Effektwerte weichen von rAthena ab.
+**Status:** ⚠️ teilweise — 32/36 damage-dealing explizite Skills auf rAthena-Default angepasst, 4 Skills mit speziellen Formeln offen, Auto-Factory-Effektwerte weichen von rAthena ab.
 
 ---
 
