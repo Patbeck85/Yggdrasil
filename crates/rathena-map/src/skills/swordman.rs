@@ -185,7 +185,7 @@ impl SkillBehavior for SmRecovery {
 // ---------------------------------------------------------------------------
 
 const MAGNUM_SP: [u32; 11] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-const MAGNUM_POWER: [u32; 11] = [0, 150, 170, 190, 210, 230, 250, 270, 290, 310, 330];
+const MAGNUM_POWER: [u32; 11] = [0, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SmMagnum;
@@ -445,6 +445,57 @@ mod tests {
         assert_eq!(
             dmg_lvl1, dmg_lvl10,
             "SM_BASH muss bei allen Levels denselben Schaden liefern (rAthena: 100% Waffe-Schaden, kein Level-Scaling)"
+        );
+    }
+
+    #[test]
+    fn test_magnum_damage_level_independent() {
+        // rAthena-Referenz: SM_MAGNUM hat keinen speziellen Damage-Case in
+        // vendor/rathena-ref/src/map/battle.cpp:3977-4137 (default case),
+        // daher 100% Waffe-Schaden bei allen Levels.
+        // Yggdrasil skaliert aktuell mit MAGNUM_POWER (150→330) – Abweichung.
+        let skill = SmMagnum;
+        let base_ctx = ExecuteContext {
+            caster: EntityId(1),
+            target: crate::unit_controller::CastTarget::Id(EntityId(10)),
+            level: 1,
+            battle: battle(),
+            caster_atk: 100,
+            caster_matk: 0,
+            caster_str: 0,
+            caster_dex: 0,
+            caster_agi: 0,
+            caster_int: 0,
+            caster_vit: 0,
+            caster_luk: 0,
+            caster_base_level: 1,
+            caster_job_level: 1,
+            targets: targets(),
+        };
+
+        let ctx_lvl1 = ExecuteContext { level: 1, ..base_ctx };
+        let ctx_lvl10 = ExecuteContext { level: 10, ..base_ctx };
+
+        let dmg_lvl1 = match skill.on_execute(1, &ctx_lvl1) {
+            ExecuteResult::Success { effects } => match &effects[0] {
+                SkillEffect::Damage { amount, .. } => *amount,
+                other => panic!("erwartete Damage, bekam {:?}", other),
+            },
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        };
+
+        let dmg_lvl10 = match skill.on_execute(10, &ctx_lvl10) {
+            ExecuteResult::Success { effects } => match &effects[0] {
+                SkillEffect::Damage { amount, .. } => *amount,
+                other => panic!("erwartete Damage, bekam {:?}", other),
+            },
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        };
+
+        // rAthena: gleicher Schaden bei Level 1 und 10 (kein Level-Scaling)
+        assert_eq!(
+            dmg_lvl1, dmg_lvl10,
+            "SM_MAGNUM muss bei allen Levels denselben Schaden liefern (rAthena: 100% Waffe-Schaden, kein Level-Scaling)"
         );
     }
 
