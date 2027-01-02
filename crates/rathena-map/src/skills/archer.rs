@@ -15,7 +15,7 @@ use std::fmt::Debug;
 // ---------------------------------------------------------------------------
 
 const DOUBLE_SP: [u32; 11] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-const DOUBLE_POWER: [u32; 11] = [0, 130, 150, 170, 190, 210, 230, 250, 270, 290, 310];
+const DOUBLE_POWER: [u32; 11] = [0, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AcDouble;

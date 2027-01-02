@@ -59,10 +59,10 @@ impl SkillBehavior for KnBowlingBash {
         }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
-        let power = [0u32, 120, 150, 180, 210, 240, 270, 300, 330, 360, 390, 420, 450]
+        let power = [0u32, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100]
             .get(level as usize)
             .copied()
-            .unwrap_or(120);
+            .unwrap_or(100);
         // Bowling Bash trifft bis zu `level`-abhängig mehrere Ziele (hier: alle übergebene).
         let mut effects = Vec::new();
         for &(target, def, _mdef) in ctx.targets {
@@ -191,10 +191,10 @@ impl SkillBehavior for KnSpearStab {
         }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
-        let power = [0u32, 150, 170, 190, 210, 230, 250, 270, 290, 310, 330, 350, 370]
+        let power = [0u32, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100]
             .get(level as usize)
             .copied()
-            .unwrap_or(150);
+            .unwrap_or(100);
         let mut effects = Vec::new();
         for &(target, def, _mdef) in ctx.targets {
             let dmg = ctx

@@ -17,7 +17,7 @@ use std::fmt::Debug;
 // ---------------------------------------------------------------------------
 
 const FIREBOLT_SP: [u32; 11] = [0, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30];
-const FIREBOLT_POWER: [u32; 11] = [0, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280];
+const FIREBOLT_POWER: [u32; 11] = [0, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MgFireBolt;

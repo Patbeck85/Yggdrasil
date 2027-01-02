@@ -123,10 +123,10 @@ impl SkillBehavior for CrGrandCross {
                 GridCoord { x: 0, y: 0 }
             }
         };
-        let power = [0u32, 150, 180, 210, 240, 270, 300, 330, 360, 390, 420, 450, 480]
+        let power = [0u32, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100]
             .get(level as usize)
             .copied()
-            .unwrap_or(150);
+            .unwrap_or(100);
         let mut effects = Vec::new();
         for &(target, _def, mdef) in ctx.targets {
             let dmg = ctx

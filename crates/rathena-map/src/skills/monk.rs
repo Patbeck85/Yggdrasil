@@ -54,7 +54,7 @@ impl SkillBehavior for MoTripleAttack {
         }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
-        let power = [0u32, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280, 300, 320]
+        let power = [0u32, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100]
             .get(level as usize)
             .copied()
             .unwrap_or(100);

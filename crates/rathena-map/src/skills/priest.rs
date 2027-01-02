@@ -133,10 +133,10 @@ impl SkillBehavior for PrMagnus {
         }
     }
     fn on_execute(&self, level: u16, ctx: &ExecuteContext<'_>) -> ExecuteResult {
-        let power = [0u32, 150, 190, 230, 270, 310, 350, 390, 430, 470, 510, 550, 590]
+        let power = [0u32, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100]
             .get(level as usize)
             .copied()
-            .unwrap_or(150);
+            .unwrap_or(100);
         let mut effects = Vec::new();
         for &(target, _def, mdef) in ctx.targets {
             let dmg = ctx
