@@ -16,7 +16,7 @@ use std::fmt::Debug;
 // ---------------------------------------------------------------------------
 
 const BASH_SP: [u32; 11] = [0, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8];
-const BASH_POWER: [u32; 11] = [0, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280];
+const BASH_POWER: [u32; 11] = [0, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SmBash;
@@ -394,6 +394,58 @@ mod tests {
             }
             ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
         }
+    }
+
+    #[test]
+    fn test_bash_damage_level_independent() {
+        // rAthena-Referenz: SM_BASH hat keinen speziellen Damage-Case in
+        // vendor/rathena-ref/src/map/battle.cpp:3977-4137 (default case),
+        // daher 100% Waffe-Schaden bei allen Levels (skill ratio 100%,
+        // battle_get_atkpercent bei battle.cpp:4355-4397 zurück 100 für PC).
+        // Yggdrasil skaliert aktuell mit BASH_POWER (100→280) – Abweichung.
+        let skill = SmBash;
+        let base_ctx = ExecuteContext {
+            caster: EntityId(1),
+            target: crate::unit_controller::CastTarget::Id(EntityId(10)),
+            level: 1,
+            battle: battle(),
+            caster_atk: 100,
+            caster_matk: 0,
+            caster_str: 0,
+            caster_dex: 0,
+            caster_agi: 0,
+            caster_int: 0,
+            caster_vit: 0,
+            caster_luk: 0,
+            caster_base_level: 1,
+            caster_job_level: 1,
+            targets: targets(),
+        };
+
+        let ctx_lvl1 = ExecuteContext { level: 1, ..base_ctx };
+        let ctx_lvl10 = ExecuteContext { level: 10, ..base_ctx };
+
+        let dmg_lvl1 = match skill.on_execute(1, &ctx_lvl1) {
+            ExecuteResult::Success { effects } => match &effects[0] {
+                SkillEffect::Damage { amount, .. } => *amount,
+                other => panic!("erwartete Damage, bekam {:?}", other),
+            },
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        };
+
+        let dmg_lvl10 = match skill.on_execute(10, &ctx_lvl10) {
+            ExecuteResult::Success { effects } => match &effects[0] {
+                SkillEffect::Damage { amount, .. } => *amount,
+                other => panic!("erwartete Damage, bekam {:?}", other),
+            },
+            ExecuteResult::Failed { reason } => panic!("Fehler: {:?}", reason),
+        };
+
+        // rAthena: gleicher Schaden bei Level 1 und 10 (kein Level-Scaling)
+        assert_eq!(
+            dmg_lvl1, dmg_lvl10,
+            "SM_BASH muss bei allen Levels denselben Schaden liefern (rAthena: 100% Waffe-Schaden, kein Level-Scaling)"
+        );
     }
 
     #[test]
