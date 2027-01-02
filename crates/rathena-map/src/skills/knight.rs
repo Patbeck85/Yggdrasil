@@ -663,7 +663,7 @@ impl SkillBehavior for RkEnchantBlade {
                 sc_type: ScType::Custom(2001),
                 level,
                 duration_ms: 300000,
-                value: level as i32,
+                value: i32::from(level),
             }],
         }
     }
@@ -737,7 +737,7 @@ impl SkillBehavior for RkMillenniumShield {
                 sc_type: ScType::MillenniumShield,
                 level,
                 duration_ms: 300000,
-                value: level as i32,
+                value: i32::from(level),
             }],
         }
     }

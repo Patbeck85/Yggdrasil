@@ -1470,7 +1470,7 @@ impl SkillBehavior for GcRollingCutter {
                 sc_type: ScType::RollingCutter,
                 level,
                 duration_ms: 300000,
-                value: counter as i32,
+                value: i32::from(counter),
             }],
         }
     }

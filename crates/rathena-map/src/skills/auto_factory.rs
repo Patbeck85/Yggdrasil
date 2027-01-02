@@ -578,8 +578,8 @@ impl SkillBehavior for DbDrivenBehavior {
 
     fn calc_cast_delay(&self, level: u16) -> CastDelay {
         // DB-Werte aus skill_db.yml (CastTime, AfterCastActDelay pro Level).
-        let cast_time_ms = self.cast_time.get(level as usize).copied().unwrap_or(0).max(0) as u32;
-        let delay_ms = self.delay.get(level as usize).copied().unwrap_or(0).max(0) as u32;
+        let cast_time_ms = u32::try_from(self.cast_time.get(level as usize).copied().unwrap_or(0).max(0)).unwrap_or(0);
+        let delay_ms = u32::try_from(self.delay.get(level as usize).copied().unwrap_or(0).max(0)).unwrap_or(0);
         CastDelay {
             cast_time_ms,
             delay_ms,

@@ -992,7 +992,7 @@ impl SkillBehavior for NpcMaxPain {
                 sc_type: ScType::MaxPain,
                 level,
                 duration_ms: 10000,
-                value: level as i32,
+                value: i32::from(level),
             }],
         }
     }

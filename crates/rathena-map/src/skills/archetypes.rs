@@ -101,7 +101,7 @@ impl SkillBehavior for TargetedWeaponSkill {
                 weapon_size_mod_pct: 100,
                 is_critical: false,
                 renewal: true,
-                skill_ratio_pct: power as i32,
+                skill_ratio_pct: i32::try_from(power).unwrap_or(0),
                 add_damage: 0,
                 left_handed: false,
                 gvg_bg: false,
@@ -117,7 +117,7 @@ impl SkillBehavior for TargetedWeaponSkill {
                 rng_seed: 0, // Deterministisch (kein Zufall) für Skill-Archetypen
             };
             let dmg = ctx.battle.calc_physical_damage_detailed_api(detailed).unwrap_or(0);
-            let dmg = dmg.max(0) as u32;
+            let dmg = u32::try_from(dmg.max(0)).unwrap_or(0);
             effects.push(SkillEffect::Damage {
                 target,
                 amount: dmg,
@@ -184,12 +184,12 @@ impl SkillBehavior for BoltMagicSkill {
                 target_size: 1,
                 is_critical: false,
                 renewal: true,
-                skill_ratio_pct: power as i32,
+                skill_ratio_pct: i32::try_from(power).unwrap_or(0),
                 add_damage: 0,
                 gvg_bg: false,
             };
             let dmg = ctx.battle.calc_magical_damage_detailed_api(detailed).unwrap_or(0);
-            let dmg = dmg.max(0) as u32;
+            let dmg = u32::try_from(dmg.max(0)).unwrap_or(0);
             effects.push(SkillEffect::Damage {
                 target,
                 amount: dmg,
@@ -289,7 +289,7 @@ impl SkillBehavior for GroundAreaSkill {
             weapon_size_mod_pct: 100,
             is_critical: false,
             renewal: true,
-            skill_ratio_pct: power as i32,
+            skill_ratio_pct: i32::try_from(power).unwrap_or(0),
             add_damage: 0,
             left_handed: false,
             gvg_bg: false,
@@ -305,7 +305,7 @@ impl SkillBehavior for GroundAreaSkill {
             rng_seed: 0, // Deterministisch (kein Zufall) für Skill-Archetypen
         };
         let dmg = battle.calc_physical_damage_detailed_api(detailed).unwrap_or(0);
-        let dmg = dmg.max(0) as u32;
+        let dmg = u32::try_from(dmg.max(0)).unwrap_or(0);
         if dmg == 0 {
             return UnitTickResult::Continue;
         }
