@@ -141,7 +141,7 @@ impl SkillBehavior for PrMagnus {
         for &(target, _def, mdef) in ctx.targets {
             let dmg = ctx
                 .battle
-                .calc_magical_damage(ctx.caster_matk, mdef, 1, 1, false)
+                .calc_magical_damage(ctx.caster_matk, mdef, ctx.caster_base_level, 1, false)
                 .damage
                 .saturating_mul(power)
                 .saturating_div(100);
