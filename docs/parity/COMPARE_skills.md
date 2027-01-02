@@ -2,7 +2,7 @@
 
 **Referenz:** rAthena Commit `1c3305835acb7387463b9e1395c2b58082bc8a1b` (vendor/rathena-ref)
 **Datum:** 2027-01-01
-**Status:** ✅ erledigt
+**Status:** ⚠️ teilweise
 
 ---
 
